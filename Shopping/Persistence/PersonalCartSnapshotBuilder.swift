@@ -38,6 +38,31 @@ enum PersonalCartSnapshotBuilder {
                 String(oneTime ? need.oneTimeAnyStore : need.item?.anyStore ?? false), parts.joined(separator: ",")].joined(separator: "|")
     }
 
+    /// Compares only purchase-rule content. Receipts keep the original evidence format, which also
+    /// carries item and store revision counters; those advance for store order, names, catalog
+    /// category and archive bookkeeping, none of which may reopen a purchased need (SHOPPING-295).
+    static func rulesMatch(captured: String, current: String) -> Bool {
+        ruleContent(captured) == ruleContent(current)
+    }
+
+    /// `kind|item|itemRevision|anyStore|store:archived:revision,...` without its revision counters.
+    /// Evidence in any other shape (for example `retained`) compares verbatim.
+    private static func ruleContent(_ evidence: String) -> String {
+        let fields = evidence.components(separatedBy: "|")
+        guard fields.count == 5 else { return evidence }
+        var stores: [String] = []
+        for part in fields[4].split(separator: ",", omittingEmptySubsequences: false) where !part.isEmpty {
+            let store = part.split(separator: ":", omittingEmptySubsequences: false)
+            guard store.count == 3 else { return evidence }
+            stores.append("\(store[0]):\(store[1])")
+        }
+        return [fields[0], fields[1], fields[3], stores.sorted().joined(separator: ",")].joined(separator: "|")
+    }
+
+    static func rulesMatch(captured: String, need: Need?) -> Bool {
+        rulesMatch(captured: captured, current: need.map(ruleEvidence) ?? "retained")
+    }
+
     static func eligible(_ entry: PersonalCartEntrySnapshot, storeID: UUID?) -> Bool {
         guard entry.purchaseRulesResolved else { return false }
         guard let storeID else { return true }

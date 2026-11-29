@@ -3,8 +3,9 @@ import CoreData
 /// Adds retained causal evidence in the same transaction as each actual need mutation.
 enum HouseholdDemandJournal {
     static func captureChanges(in context: NSManagedObjectContext, persistence: PersistenceController) throws {
+        // Category is display grouping, not demand: a one-time category edit that is demand also advances revision.
         let keys: Set<String> = ["revision", "quantity", "notes", "urgency", "archived", "title", "kind", "item", "list",
-                                 "oneTimeAnyStore", "oneTimeStores", "oneTimeCategory", "person"]
+                                 "oneTimeAnyStore", "oneTimeStores", "person"]
         let needs = context.insertedObjects.union(context.updatedObjects).compactMap { $0 as? Need }
         for need in needs {
             guard context.insertedObjects.contains(need) || !keys.isDisjoint(with: need.changedValues().keys),

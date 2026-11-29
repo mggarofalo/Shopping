@@ -154,7 +154,9 @@ final class CategoryManagementTests: XCTestCase {
         }
     }
 
-    func testRemoveCategoryAdvancesActiveOneTimeRevisionSoEarlierClearSkipsIt() throws {
+    // SHOPPING-295: category removal is display bookkeeping, not a demand edit, so it keeps the
+    // one-time need's revision and an earlier confirmed clear still applies to it.
+    func testRemoveCategoryKeepsActiveOneTimeRevisionSoEarlierClearStillApplies() throws {
         let persistence = try makePersistence()
         let service = NeedService(persistence: persistence)
         let selection = try service.createHousehold()
@@ -164,15 +166,14 @@ final class CategoryManagementTests: XCTestCase {
         let token = try service.captureCarted(householdID: selection.householdID, listID: selection.listID)
 
         try service.removeCategory(categoryID: categoryID, householdID: selection.householdID)
-        XCTAssertEqual(try service.clearCarted(using: token), 0)
+        XCTAssertEqual(try service.clearCarted(using: token), 1)
 
         let context = persistence.simulationContext()
         try context.performAndWait {
             let need = try fetch(Need.self, entity: "Need", id: needID, in: context)
-            XCTAssertFalse(need.archived)
-            XCTAssertTrue(need.carted)
+            XCTAssertTrue(need.archived)
             XCTAssertNil(need.oneTimeCategory)
-            XCTAssertNil(need.clearOperationID)
+            XCTAssertEqual(need.clearOperationID, token.id)
         }
     }
 

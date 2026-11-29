@@ -1161,4 +1161,125 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: false))
     }
 
+    // SHOPPING-295: store order, store names, catalog category, category bookkeeping and
+    // archive no-ops are neither demand nor purchase-rule changes, so they never reopen a purchase.
+    private struct PurchasedRules {
+        let f: Fixture
+        let oneTimeID: UUID
+        let market: UUID
+        let corner: UUID
+        let dairy: UUID
+        let cold: UUID
+        let bob: PersonalCartService
+    }
+
+    private func makePurchasedRules() throws -> PurchasedRules {
+        let f = try makeFixture()
+        let market = try f.service.createStore(name: "Market", householdID: f.householdID)
+        let corner = try f.service.createStore(name: "Corner", householdID: f.householdID)
+        let dairy = try f.service.createCategory(name: "Dairy", householdID: f.householdID)
+        let cold = try f.service.createCategory(name: "Cold", householdID: f.householdID)
+        try f.service.saveCatalogItem(itemID: f.itemID, householdID: f.householdID, values: CatalogItemValues(
+            name: "Milk", notes: "", categoryID: dairy, anyStore: false, storeIDs: [market]))
+        let oneTimeID = try f.service.addOneTimeNeed(title: "Ice", categoryID: dairy, storeIDs: [market],
+                                                     anyStore: false, listID: f.listID)
+        for id in [f.needID, oneTimeID] {
+            try f.cart.cart(needID: id, householdID: f.householdID, listID: f.listID)
+        }
+        let entries = try f.cart.entries(householdID: f.householdID, listID: f.listID)
+        let outcome = try f.cart.checkout(f.cart.prepareCheckout(tokens: entries.map(\.token)))
+        XCTAssertEqual(outcome.purchasedNeedIDs, [f.needID, oneTimeID])
+        let bob = PersonalCartService(persistence: f.persistence, sessionProvider: try session("bob"))
+        return PurchasedRules(f: f, oneTimeID: oneTimeID, market: market, corner: corner,
+                              dairy: dairy, cold: cold, bob: bob)
+    }
+
+    private func outstanding(_ r: PurchasedRules) throws -> (own: Set<UUID>, household: Set<UUID>) {
+        (try r.f.cart.outstandingNeedIDs(householdID: r.f.householdID, listID: r.f.listID),
+         try r.bob.outstandingNeedIDs(householdID: r.f.householdID, listID: r.f.listID))
+    }
+
+    func testUnrelatedStoreCatalogAndCategoryEditsKeepPurchasedNeedsFulfilled() throws {
+        let r = try makePurchasedRules()
+        let f = r.f
+        let purchased: Set<UUID> = [f.needID, r.oneTimeID]
+        func assertFulfilled(_ step: String, file: StaticString = #filePath, line: UInt = #line) throws {
+            let (own, household) = try outstanding(r)
+            XCTAssertTrue(own.isDisjoint(with: purchased), "Own view after \(step)", file: file, line: line)
+            XCTAssertTrue(household.isDisjoint(with: purchased), "Household view after \(step)", file: file, line: line)
+        }
+        try assertFulfilled("checkout")
+        try f.service.reorderStores([r.corner, r.market], householdID: f.householdID)
+        try assertFulfilled("store reorder")
+        try f.service.renameStore(name: "Supermarket", storeID: r.market, householdID: f.householdID)
+        try assertFulfilled("store rename")
+        try f.service.setCategory(itemID: f.itemID, categoryID: r.cold)
+        try assertFulfilled("item category change")
+        try f.service.setCatalogItemArchived(itemID: f.itemID, householdID: f.householdID, archived: false)
+        try assertFulfilled("archive no-op")
+        let merge = try f.service.captureCategoryMerge(sourceCategoryID: r.dairy, destinationCategoryID: r.cold,
+                                                       householdID: f.householdID, listID: f.listID)
+        _ = try f.service.applyCategoryMerge(merge.token)
+        try assertFulfilled("category merge")
+        try f.service.removeCategory(categoryID: r.cold, householdID: f.householdID)
+        try assertFulfilled("category removal")
+    }
+
+    func testUnrelatedEditsBetweenPrepareAndCheckoutDoNotSkipCapturedEntries() throws {
+        let f = try makeFixture()
+        let market = try f.service.createStore(name: "Market", householdID: f.householdID)
+        let corner = try f.service.createStore(name: "Corner", householdID: f.householdID)
+        let dairy = try f.service.createCategory(name: "Dairy", householdID: f.householdID)
+        try f.service.saveCatalogItem(itemID: f.itemID, householdID: f.householdID, values: CatalogItemValues(
+            name: "Milk", notes: "", categoryID: nil, anyStore: false, storeIDs: [market]))
+        let oneTimeID = try f.service.addOneTimeNeed(title: "Ice", categoryID: dairy, listID: f.listID)
+        for id in [f.needID, oneTimeID] {
+            try f.cart.cart(needID: id, householdID: f.householdID, listID: f.listID)
+        }
+        let token = try f.cart.prepareCheckout(tokens: f.cart.entries(householdID: f.householdID, listID: f.listID).map(\.token))
+        try f.service.reorderStores([corner, market], householdID: f.householdID)
+        try f.service.renameStore(name: "Supermarket", storeID: market, householdID: f.householdID)
+        try f.service.setCategory(itemID: f.itemID, categoryID: dairy)
+        try f.service.removeCategory(categoryID: dairy, householdID: f.householdID)
+        XCTAssertEqual(try f.cart.checkout(token).purchasedNeedIDs, [f.needID, oneTimeID])
+    }
+
+    func testPurchaseRuleAndDemandChangesStillReopenPurchasedNeeds() throws {
+        let r = try makePurchasedRules()
+        let f = r.f
+        try f.service.saveCatalogItem(itemID: f.itemID, householdID: f.householdID, values: CatalogItemValues(
+            name: "Milk", notes: "", categoryID: r.dairy, anyStore: false, storeIDs: [r.market, r.corner]))
+        var (own, household) = try outstanding(r)
+        XCTAssertEqual(own, [f.needID], "Adding a store is a purchase-rule change")
+        XCTAssertEqual(household, [f.needID])
+        try f.service.setNeedQuantity(needID: r.oneTimeID, householdID: f.householdID, listID: f.listID, quantity: 2)
+        (own, household) = try outstanding(r)
+        XCTAssertEqual(own, [f.needID, r.oneTimeID], "A quantity edit is a demand change")
+        XCTAssertEqual(household, [f.needID, r.oneTimeID])
+    }
+
+    func testArchivingAPurchaseRuleStoreStillReopensPurchasedNeeds() throws {
+        let r = try makePurchasedRules()
+        try r.f.service.setStoreArchived(true, storeID: r.market, householdID: r.f.householdID)
+        let (own, household) = try outstanding(r)
+        XCTAssertEqual(own, [r.f.needID, r.oneTimeID])
+        XCTAssertEqual(household, [r.f.needID, r.oneTimeID])
+    }
+
+    func testRuleEvidenceCapturedBeforeUpgradeIgnoresRevisionCountersOnly() {
+        let item = UUID().uuidString, store = UUID().uuidString, other = UUID().uuidString
+        let captured = "remembered|\(item)|3|false|\(store):false:2"
+        XCTAssertTrue(PersonalCartSnapshotBuilder.rulesMatch(captured: captured,
+            current: "remembered|\(item)|9|false|\(store):false:7"))
+        XCTAssertFalse(PersonalCartSnapshotBuilder.rulesMatch(captured: captured,
+            current: "remembered|\(item)|3|false|\(store):true:2"), "Archived store")
+        XCTAssertFalse(PersonalCartSnapshotBuilder.rulesMatch(captured: captured,
+            current: "remembered|\(item)|3|true|\(store):false:2"), "Any store")
+        XCTAssertFalse(PersonalCartSnapshotBuilder.rulesMatch(captured: captured,
+            current: "remembered|\(item)|3|false|\(other):false:2,\(store):false:2"), "Store membership")
+        XCTAssertFalse(PersonalCartSnapshotBuilder.rulesMatch(captured: captured,
+            current: "remembered|\(other)|3|false|\(store):false:2"), "Item identity")
+        XCTAssertTrue(PersonalCartSnapshotBuilder.rulesMatch(captured: "retained", current: "retained"))
+        XCTAssertFalse(PersonalCartSnapshotBuilder.rulesMatch(captured: "retained", current: captured))
+    }
 }
