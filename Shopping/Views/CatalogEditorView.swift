@@ -44,14 +44,15 @@ struct CatalogEditorView: View {
     let allowsSaveWithoutAdding: Bool
     let onSaved: (CatalogSaveResult) -> Void
     let onAddToList: (CatalogSaveResult) async -> CatalogEditorAddOutcome
-    let onConfirmAdd: (CatalogAddToken) async -> Bool
+    /// Applies a confirmed add. Returns nil when it completed, otherwise the failure to show.
+    let onConfirmAdd: (CatalogAddToken) async -> String?
 
     init(
         session: CatalogEditSession,
         allowsSaveWithoutAdding: Bool = true,
         onSaved: @escaping (CatalogSaveResult) -> Void,
         onAddToList: @escaping (CatalogSaveResult) async -> CatalogEditorAddOutcome = { _ in .completed },
-        onConfirmAdd: @escaping (CatalogAddToken) async -> Bool = { _ in true }
+        onConfirmAdd: @escaping (CatalogAddToken) async -> String? = { _ in nil }
     ) {
         self.session = session
         self.allowsSaveWithoutAdding = allowsSaveWithoutAdding
@@ -302,11 +303,11 @@ struct CatalogEditorView: View {
         guard let token = addPhase.confirm() else { return }
         isSaving = true
         Task {
-            let added = await onConfirmAdd(token)
+            let failure = await onConfirmAdd(token)
             isSaving = false
-            if addPhase.addFinished(added: added) { finishEditing() }
-            else {
-                errorMessage = "Saved to Catalog, but couldn’t add to the list. Review the item and try again."
+            if addPhase.addFinished(added: failure == nil) { finishEditing() }
+            else if let failure {
+                errorMessage = "Saved to Catalog, but couldn’t add to the list. \(failure)"
                 hapticFeedback.play(.warning)
             }
         }

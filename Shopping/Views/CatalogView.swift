@@ -219,9 +219,14 @@ struct CatalogView: View {
                     addConfirmation = nil
                     return .confirmation(confirmation)
                 } onConfirmAdd: { token in
-                    let result = await applyCatalogAddResult(token, renewCarted: true)
-                    if result != nil { editor = nil }
-                    return result != nil
+                    guard await applyCatalogAddResult(token, renewCarted: true) == nil else {
+                        editor = nil
+                        return nil
+                    }
+                    // The editor stays open and shows the failure, so the parent doesn't alert.
+                    let message = errorMessage ?? "The catalog item could not be added."
+                    errorMessage = nil
+                    return message
                 }
             }
             .alert("Catalog item archived", isPresented: removalNoticePresented) {
