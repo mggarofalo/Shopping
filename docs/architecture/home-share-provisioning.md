@@ -47,6 +47,25 @@ Core Data's documented refusal to share an already-shared graph; an empty local
 lookup is not proof that the earlier operation did nothing. There is no automatic
 retry loop, arbitrary known-share selection, zone purge or replacement household.
 
+## Deleting a home after its recorded share disappears
+
+The journal has no terminal or cleared state, and deletion never edits it. An unshared
+deletion (no locally mapped share) is gated by the intent, in `HomeDeletionService`:
+
+- No intent, or an intent that was never attempted: deletion may proceed.
+- Attempted with no recorded identity: fails closed (`sharingPending`). There is no
+  exact share to verify, and an empty local lookup is not proof.
+- A recorded identity: the owner's private database must report that exact share
+  record absent, with `unknownItem` (record), or `zoneNotFound`/`userDeletedZone` (its
+  zone). Any other result fails closed: a returned record, network or account errors,
+  or a local-only configuration that cannot ask the server. A returned share that has
+  no local mapping yet is treated as pending sync, not as gone.
+
+The server check runs when confirmation is prepared, and again immediately before the
+local delete. The delete is allowed only if the journal still names the same identity
+that was just verified. Absence authorizes deleting the home. It never authorizes a
+replacement share: the recorded identity stays in the journal.
+
 `PreparedHomeShare` means a locally identified private owner share. Its existing-share
 recovery path does not prove export completion. Invitation delivery must separately
 refresh the known share's server metadata and await managed membership persistence.
