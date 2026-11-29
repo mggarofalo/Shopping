@@ -18,7 +18,7 @@ final class HomeDeletionService: @unchecked Sendable {
         if let scope { try validateAccount(scope) }
         let share: HomeEffectShare?
         if let scope { share = try await backend?.share(for: scope) } else { share = nil }
-        return try await Task.detached(priority: .userInitiated) {
+        let command = try await Task.detached(priority: .userInitiated) {
             try self.persistence.writer.performAndWait {
                 let context = self.persistence.writer
                 context.reset()
@@ -35,6 +35,8 @@ final class HomeDeletionService: @unchecked Sendable {
                 return command
             }
         }.value
+        if command.share == nil, let scope { _ = try await verifiedAbsentRecordedShare(scope, storeURL: command.storeURL) }
+        return command
     }
 
     func execute(_ command: HomeDeletionCommand, authority: UICommandAuthority? = nil) async throws -> HomeDeletionStatus {
@@ -46,8 +48,14 @@ final class HomeDeletionService: @unchecked Sendable {
                 try await self.executeShared(command, authority: authority)
             }
         }
+        // Fresh server evidence, not the evidence seen when confirmation was prepared.
+        // A completed deletion needs none; deleteGraph returns its retained status.
+        let verifiedAbsent: HomeShareIdentity?
+        if let scope = command.scope, try await status(command)?.completed != true {
+            verifiedAbsent = try await verifiedAbsentRecordedShare(scope, storeURL: command.storeURL)
+        } else { verifiedAbsent = nil }
         return try await Task.detached(priority: .userInitiated) {
-            try self.deleteGraph(command, authority: authority)
+            try self.deleteGraph(command, authority: authority, verifiedAbsentShare: verifiedAbsent)
         }.value
     }
 
@@ -227,7 +235,8 @@ final class HomeDeletionService: @unchecked Sendable {
         try await statuses().first { $0.command == command }
     }
 
-    private func deleteGraph(_ command: HomeDeletionCommand, authority: UICommandAuthority?) throws -> HomeDeletionStatus {
+    private func deleteGraph(_ command: HomeDeletionCommand, authority: UICommandAuthority?,
+                             verifiedAbsentShare: HomeShareIdentity?) throws -> HomeDeletionStatus {
         if let cart, command.scope != nil {
             return try cart.transact(additionalAuthority: authority) { repository in
                 let store = try self.store(command.graph, scope: command.scope)
@@ -237,7 +246,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 if let cloud = self.persistence.container as? NSPersistentCloudKitContainer {
                     guard try cloud.fetchShares(matching: objects.map(\.objectID)).isEmpty else { throw HomeDeletionError.sharingPending }
                 }
-                try self.requireNoPendingShare(command)
+                try self.requireNoPendingShare(command, verifiedAbsent: verifiedAbsentShare)
                 try repository.retainHomeDeletion(command)
                 try repository.checkpointHomeDeletion(command, stage: .submitted)
                 try self.remove(objects, command: command, context: repository.context)
@@ -341,11 +350,37 @@ final class HomeDeletionService: @unchecked Sendable {
         return true
     }
 
-    private func requireNoPendingShare(_ command: HomeDeletionCommand) throws {
-        guard let scope = command.scope else { return }
-        let intent = try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: command.storeURL, scope: scope))
+    /// The provisioning journal never clears, so an unshared deletion must prove its
+    /// recorded share is gone: only the server's absence report for that exact identity
+    /// counts. An attempt without a recorded identity has nothing to verify and fails closed.
+    /// Returns the verified identity, or nil when no share was ever attempted.
+    private func verifiedAbsentRecordedShare(_ scope: ActiveHomeScope, storeURL: URL) async throws -> HomeShareIdentity? {
+        guard let intent = try Self.provisioningIntent(scope, storeURL: storeURL) else { return nil }
+        guard let identity = intent.identity else {
+            guard !intent.attempted else { throw HomeDeletionError.sharingPending }
+            return nil
+        }
+        guard let backend, try await backend.recordedShareIsAbsent(identity, scope: scope) else {
+            throw HomeDeletionError.sharingPending
+        }
+        return identity
+    }
+
+    /// Synchronous gate at the delete itself: the journal must still describe the
+    /// share whose absence was just verified.
+    private func requireNoPendingShare(_ command: HomeDeletionCommand, verifiedAbsent: HomeShareIdentity?) throws {
+        guard let scope = command.scope,
+              let intent = try Self.provisioningIntent(scope, storeURL: command.storeURL) else { return }
+        if let identity = intent.identity {
+            guard identity == verifiedAbsent else { throw HomeDeletionError.sharingPending }
+        } else {
+            guard !intent.attempted else { throw HomeDeletionError.sharingPending }
+        }
+    }
+
+    private static func provisioningIntent(_ scope: ActiveHomeScope, storeURL: URL) throws -> HomeShareProvisioningJournal.Intent? {
+        try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: storeURL, scope: scope))
             .existingIntent(scope: scope)
-        guard intent?.attempted != true, intent?.identity == nil else { throw HomeDeletionError.sharingPending }
     }
 
     private func store(_ graph: HomeGraphIdentity, scope: ActiveHomeScope?) throws -> NSPersistentStore {
