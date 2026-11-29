@@ -1161,4 +1161,93 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: false))
     }
 
+
+    // MARK: Outbox isolation (SHOPPING-297)
+
+    private struct OutboxScenario {
+        let fixture: Fixture
+        let corruptCheckoutID: UUID
+        let validCheckoutID: UUID
+        let restoreID: UUID
+        let validReceiptID: UUID
+    }
+
+    /// Two checkouts and one restore are left pending while home writes are
+    /// denied. The checkout that sorts first then meets a conflicting shared
+    /// receipt, so publishing it fails with corruptRecord on every retry.
+    private func makeOutboxWithCorruptIntent() throws -> OutboxScenario {
+        let policy = SharedWritePolicy()
+        let f = try makeFixture(permissionPolicy: policy)
+        let bananasItem = try f.service.createItem(name: "Bananas", householdID: f.householdID)
+        let bananasNeed = try f.service.addRememberedNeed(itemID: bananasItem, listID: f.listID,
+            householdID: f.householdID, quantity: nil)
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        try f.cart.cart(needID: bananasNeed, householdID: f.householdID, listID: f.listID)
+        let entries = try f.cart.entries(householdID: f.householdID, listID: f.listID)
+        let milk = try XCTUnwrap(entries.first { $0.needID == f.needID })
+        let bananas = try XCTUnwrap(entries.first { $0.needID == bananasNeed })
+        let corruptID = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+        let validID = try XCTUnwrap(UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"))
+        policy.denied = true
+        let milkToken = try f.cart.prepareCheckout(tokens: [milk.token])
+        XCTAssertTrue(try f.cart.checkout(milkToken, operationID: corruptID).pendingPublication)
+        let bananasToken = try f.cart.prepareCheckout(tokens: [bananas.token])
+        XCTAssertTrue(try f.cart.checkout(bananasToken, operationID: validID).pendingPublication)
+        let restore = try f.cart.restore(checkoutID: validID)
+        XCTAssertTrue(restore.pendingPublication)
+        policy.denied = false
+
+        let receiptID = PersonalCartCoding.stableID("purchase", corruptID.uuidString, f.needID.uuidString)
+        let conflicting = HouseholdPurchaseEvent(id: receiptID, checkoutID: corruptID, shopperID: UUID(),
+            householdID: f.householdID, listID: f.listID, capture: try XCTUnwrap(milkToken.captures.first))
+        let context = fixtureLifetime.own(f.persistence.simulationContext())
+        try context.performAndWait {
+            let record = HouseholdCartRecord(context: context)
+            record.id = receiptID
+            record.kind = "purchase"
+            record.household = try XCTUnwrap(context.fetch(Household.fetchRequest()).first)
+            record.payload = try PersonalCartCoding.encode(conflicting)
+            try context.save()
+        }
+        return OutboxScenario(fixture: f, corruptCheckoutID: corruptID, validCheckoutID: validID,
+            restoreID: restore.operationID,
+            validReceiptID: PersonalCartCoding.stableID("purchase", validID.uuidString, bananasNeed.uuidString))
+    }
+
+    private func assertValidIntentsPublished(_ scenario: OutboxScenario,
+                                             file: StaticString = #filePath, line: UInt = #line) throws {
+        let f = scenario.fixture
+        let published = try f.cart.transact(save: false) { try $0.publishedEffects() }
+        XCTAssertEqual(published.checkouts, [scenario.validCheckoutID], file: file, line: line)
+        XCTAssertEqual(published.restores, [scenario.restoreID], file: file, line: line)
+        let shared = try f.cart.transact(save: false) { repository in
+            (try PersonalCartRepository.sharedValues(HouseholdPurchaseEvent.self, kind: "purchase",
+                householdID: f.householdID, in: repository.context),
+             try PersonalCartRepository.sharedValues(HouseholdRetractionEvent.self, kind: "retraction",
+                householdID: f.householdID, in: repository.context))
+        }
+        XCTAssertEqual(shared.0[scenario.validReceiptID]?.checkoutID, scenario.validCheckoutID, file: file, line: line)
+        XCTAssertEqual(shared.1[scenario.restoreID]?.receiptIDs, [scenario.validReceiptID], file: file, line: line)
+    }
+
+    func testResumePendingPublishesValidIntentsPastACorruptCheckoutAndReportsIt() throws {
+        let scenario = try makeOutboxWithCorruptIntent()
+        XCTAssertThrowsError(try scenario.fixture.cart.resumePending()) {
+            XCTAssertEqual($0 as? PersonalCartError, .corruptRecord)
+        }
+        try assertValidIntentsPublished(scenario)
+    }
+
+    func testDeferredPublicationPassPublishesValidIntentsPastACorruptCheckoutAndReturnsTheFailure() throws {
+        let scenario = try makeOutboxWithCorruptIntent()
+        let failures = scenario.fixture.cart.publishUnpublishedReceipts()
+        XCTAssertEqual(failures.map(\.step), [.checkout])
+        XCTAssertEqual(failures.first?.subjectID, scenario.corruptCheckoutID)
+        XCTAssertEqual(failures.first?.error as? PersonalCartError, .corruptRecord)
+        try assertValidIntentsPublished(scenario)
+        // The failing checkout stays in the outbox and fails the same way again.
+        XCTAssertEqual(scenario.fixture.cart.publishUnpublishedReceipts().map(\.subjectID), [scenario.corruptCheckoutID])
+        try assertValidIntentsPublished(scenario)
+    }
+
 }

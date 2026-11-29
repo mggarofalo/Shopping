@@ -1,26 +1,74 @@
 import CoreData
+import os
+
+/// An outbox step that failed for a reason other than home access, so its
+/// work stays in the durable outbox. Each step is isolated (SHOPPING-297):
+/// one failure never stops later checkouts, restores or presence.
+struct PersonalOutboxFailure {
+    enum Step: String { case scan, checkout, restore, presence }
+    let step: Step
+    /// The checkout, restore or need; nil when the outbox could not be read.
+    let subjectID: UUID?
+    let error: any Error
+}
 
 extension PersonalCartService {
+    /// Retries the whole outbox: every checkout, restore and cart presence.
+    /// Each step runs even when an earlier one fails; the first failure is
+    /// thrown afterwards so the caller can report that work is still waiting.
     func resumePending() throws {
-        let pending = try pendingIntents(unpublishedOnly: false)
-        for id in pending.checkouts { try quarantineUnavailable { try publishCheckout(id: id) } }
-        for id in pending.restores { try quarantineUnavailable { try publishRestore(id: id) } }
-        try quarantineUnavailable { try republishPresence() }
+        if let failure = drainOutbox(receipts: .all, presence: true).first {
+            throw failure.error
+        }
     }
 
     /// Starts a coalesced outbox pass after a deferred Checkout or Restore.
     func requestCheckoutPublication() {
         let service = outboxService
-        checkoutPublication.request { service.publishUnpublishedReceipts() }
+        checkoutPublication.request { _ = service.publishUnpublishedReceipts() }
     }
 
     /// Publishes each checkout and restore whose receipts aren't recorded as written.
     /// Publication is idempotent by receipt key, so a concurrent resumePending() is
-    /// harmless. Anything that fails stays in the outbox for resumePending().
-    func publishUnpublishedReceipts() {
-        guard let pending = try? pendingIntents(unpublishedOnly: true) else { return }
-        for id in pending.checkouts { try? publishCheckout(id: id) }
-        for id in pending.restores { try? publishRestore(id: id) }
+    /// harmless. Anything that fails stays in the outbox for resumePending(), is
+    /// logged, and is returned.
+    @discardableResult
+    func publishUnpublishedReceipts() -> [PersonalOutboxFailure] {
+        drainOutbox(receipts: .unpublished, presence: false)
+    }
+
+    private static let outboxLog = Logger(subsystem: "com.mggarofalo.shopping", category: "CheckoutOutbox")
+
+    /// Republishes cart presence for every need with a recorded edit, each on its own.
+    func republishPresence() throws {
+        if let failure = drainOutbox(receipts: nil, presence: true).first { throw failure.error }
+    }
+
+    private enum PendingReceipts { case all, unpublished }
+
+    private func drainOutbox(receipts: PendingReceipts?, presence: Bool) -> [PersonalOutboxFailure] {
+        var failures: [PersonalOutboxFailure] = []
+        func attempt(_ step: PersonalOutboxFailure.Step, _ subjectID: UUID?, _ work: () throws -> Void) {
+            do { try quarantineUnavailable(work) } catch {
+                let failure = PersonalOutboxFailure(step: step, subjectID: subjectID, error: error)
+                Self.outboxLog.error("""
+                    Outbox \(step.rawValue, privacy: .public) \(subjectID?.uuidString ?? "-", privacy: .public) \
+                    stays pending: \(String(reflecting: error), privacy: .public)
+                    """)
+                failures.append(failure)
+            }
+        }
+        var pending: (checkouts: [UUID], restores: [UUID]) = ([], [])
+        if let receipts {
+            attempt(.scan, nil) { pending = try pendingIntents(unpublishedOnly: receipts == .unpublished) }
+        }
+        for id in pending.checkouts { attempt(.checkout, id) { try publishCheckout(id: id) } }
+        for id in pending.restores { attempt(.restore, id) { try publishRestore(id: id) } }
+        guard presence else { return failures }
+        var needIDs: [UUID] = []
+        attempt(.scan, nil) { needIDs = try presenceNeedIDs() }
+        for needID in needIDs { attempt(.presence, needID) { try republishPresence(needIDs: [needID]) } }
+        return failures
     }
 
     /// The outbox: checkout and restore intents in a stable order, optionally
@@ -91,12 +139,11 @@ extension PersonalCartService {
         }
     }
 
-    func republishPresence() throws {
-        let needIDs = try transact(save: false) { repository in
-            Set(try repository.values(PersonalCartCommandResult.self, kind: "cart").values.compactMap(\.edit).map { $0.snapshot.needID })
-        }
-        for needID in needIDs {
-            try quarantineUnavailable { try republishPresence(needIDs: [needID]) }
+    /// Every need with a recorded cart edit, in a stable order.
+    private func presenceNeedIDs() throws -> [UUID] {
+        try transact(save: false) { repository in
+            Set(try repository.values(PersonalCartCommandResult.self, kind: "cart").values.compactMap(\.edit)
+                .map { $0.snapshot.needID }).sorted { $0.uuidString < $1.uuidString }
         }
     }
 
