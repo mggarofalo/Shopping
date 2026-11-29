@@ -77,6 +77,46 @@ struct CatalogAddConfirmation: Identifiable {
     let itemName: String?
 }
 
+/// The catalog editor's single-item add confirmation: review, then an add that keeps the
+/// editor open until it reports success or failure (SHOPPING-296).
+enum CatalogEditorAddPhase {
+    case editing
+    case confirming(CatalogAddConfirmation)
+    case adding
+
+    var confirmation: CatalogAddConfirmation? {
+        if case .confirming(let confirmation) = self { return confirmation }
+        return nil
+    }
+
+    var isAdding: Bool {
+        if case .adding = self { return true }
+        return false
+    }
+
+    /// Chooses the confirmed add and returns its token; nil unless a confirmation is showing.
+    mutating func confirm() -> CatalogAddToken? {
+        guard let confirmation else { return nil }
+        self = .adding
+        return confirmation.preview.token
+    }
+
+    /// Cancels the review. The editor finishes.
+    mutating func cancel() { self = .editing }
+
+    /// The dialog went away. Returns whether the editor should finish.
+    mutating func dialogDismissed() -> Bool {
+        self = .editing
+        return true
+    }
+
+    /// The confirmed add completed. Returns whether the editor should finish.
+    mutating func addFinished(added: Bool) -> Bool {
+        self = .editing
+        return added
+    }
+}
+
 struct CatalogRefreshKey: Equatable {
     let id: UUID
     let revision: Int64

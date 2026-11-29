@@ -37,7 +37,7 @@ struct CatalogEditorView: View {
     @State private var showingCategoryCreation = false
     @State private var showingStoreCreation = false
     @State private var requestedArchived = true
-    @State private var pendingAddConfirmation: CatalogAddConfirmation?
+    @State private var addPhase = CatalogEditorAddPhase.editing
     @State private var isSaving = false
     @FocusState private var focusedField: Field?
     let session: CatalogEditSession
@@ -189,35 +189,25 @@ struct CatalogEditorView: View {
                         .accessibilityLabel("Save and Add to List")
                         .accessibilityIdentifier("shopping.catalog.saveAndAddToList")
                         .confirmationDialog(
-                            pendingAddConfirmation?.itemName.map { "Need \($0) again?" }
+                            addPhase.confirmation?.itemName.map { "Need \($0) again?" }
                                 ?? "Add item to list?",
                             isPresented: Binding(
-                                get: { pendingAddConfirmation != nil },
-                                set: { if !$0 { pendingAddConfirmation = nil; finishEditing() } }
+                                get: { addPhase.confirmation != nil },
+                                set: { if !$0, addPhase.dialogDismissed() { finishEditing() } }
                             ),
                             titleVisibility: .visible
                         ) {
-                            if let confirmation = pendingAddConfirmation {
+                            if let confirmation = addPhase.confirmation {
                                 Button(confirmation.itemName == nil ? "Add to list" : "Need again") {
-                                    pendingAddConfirmation = nil
-                                    isSaving = true
-                                    Task {
-                                        let added = await onConfirmAdd(confirmation.preview.token)
-                                        isSaving = false
-                                        if added { finishEditing() }
-                                        else {
-                                            errorMessage = "Saved to Catalog, but couldn’t add to the list. Review the item and try again."
-                                            hapticFeedback.play(.warning)
-                                        }
-                                    }
+                                    confirmAdd()
                                 }
                             }
                             Button("Cancel", role: .cancel) {
-                                pendingAddConfirmation = nil
+                                addPhase.cancel()
                                 finishEditing()
                             }
                         } message: {
-                            if let confirmation = pendingAddConfirmation {
+                            if let confirmation = addPhase.confirmation {
                                 Text(CatalogAddCopy.preview(confirmation.preview))
                             }
                         }
@@ -293,7 +283,7 @@ struct CatalogEditorView: View {
                     case .completed: break
                     case .confirmation(let confirmation):
                         self.itemID = savedItemID
-                        pendingAddConfirmation = confirmation
+                        addPhase = .confirming(confirmation)
                         return
                     case .failed(let addError):
                         self.itemID = savedItemID
@@ -305,6 +295,20 @@ struct CatalogEditorView: View {
                 hapticFeedback.play(.success)
                 finishEditing()
             } catch { errorMessage = CatalogErrorCopy.message(error) }
+        }
+    }
+
+    private func confirmAdd() {
+        guard let token = addPhase.confirm() else { return }
+        isSaving = true
+        Task {
+            let added = await onConfirmAdd(token)
+            isSaving = false
+            if addPhase.addFinished(added: added) { finishEditing() }
+            else {
+                errorMessage = "Saved to Catalog, but couldn’t add to the list. Review the item and try again."
+                hapticFeedback.play(.warning)
+            }
         }
     }
 
