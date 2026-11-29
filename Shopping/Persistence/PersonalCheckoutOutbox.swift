@@ -2,12 +2,9 @@ import CoreData
 
 extension PersonalCartService {
     func resumePending() throws {
-        let identifiers = try transact(save: false) { repository in
-            (try repository.values(PersonalCheckoutIntent.self, kind: "checkout").keys.sorted { $0.uuidString < $1.uuidString },
-             try repository.values(PersonalRestoreIntent.self, kind: "restore").keys.sorted { $0.uuidString < $1.uuidString })
-        }
-        for id in identifiers.0 { try quarantineUnavailable { try publishCheckout(id: id) } }
-        for id in identifiers.1 { try quarantineUnavailable { try publishRestore(id: id) } }
+        let pending = try pendingIntents(unpublishedOnly: false)
+        for id in pending.checkouts { try quarantineUnavailable { try publishCheckout(id: id) } }
+        for id in pending.restores { try quarantineUnavailable { try publishRestore(id: id) } }
         try quarantineUnavailable { try republishPresence() }
     }
 
@@ -21,15 +18,22 @@ extension PersonalCartService {
     /// Publication is idempotent by receipt key, so a concurrent resumePending() is
     /// harmless. Anything that fails stays in the outbox for resumePending().
     func publishUnpublishedReceipts() {
-        guard let pending = try? transact(save: false, { repository in
-            let published = try repository.publishedEffects()
-            return (try repository.values(PersonalCheckoutIntent.self, kind: "checkout").keys
-                        .filter { !published.checkouts.contains($0) }.sorted { $0.uuidString < $1.uuidString },
-                    try repository.values(PersonalRestoreIntent.self, kind: "restore").keys
-                        .filter { !published.restores.contains($0) }.sorted { $0.uuidString < $1.uuidString })
-        }) else { return }
-        for id in pending.0 { try? publishCheckout(id: id) }
-        for id in pending.1 { try? publishRestore(id: id) }
+        guard let pending = try? pendingIntents(unpublishedOnly: true) else { return }
+        for id in pending.checkouts { try? publishCheckout(id: id) }
+        for id in pending.restores { try? publishRestore(id: id) }
+    }
+
+    /// The outbox: checkout and restore intents in a stable order, optionally
+    /// without those whose receipts are already recorded as written.
+    private func pendingIntents(unpublishedOnly: Bool) throws -> (checkouts: [UUID], restores: [UUID]) {
+        try transact(save: false) { repository in
+            let published = unpublishedOnly ? try repository.publishedEffects() : nil
+            let checkouts = try repository.values(PersonalCheckoutIntent.self, kind: "checkout").keys
+                .filter { published?.checkouts.contains($0) != true }
+            let restores = try repository.values(PersonalRestoreIntent.self, kind: "restore").keys
+                .filter { published?.restores.contains($0) != true }
+            return (checkouts.sorted { $0.uuidString < $1.uuidString }, restores.sorted { $0.uuidString < $1.uuidString })
+        }
     }
 
     private func quarantineUnavailable(_ publish: () throws -> Void) throws {
