@@ -18,10 +18,11 @@ struct WatchCheckoutView: View {
             }
             Text("Only these captured items will be cleared. Changed items stay in your cart.")
                 .font(.footnote).foregroundStyle(.secondary)
+            WatchCartEditsNotice(session: session)
             Button("Clear \(preview.itemCountText)", role: .destructive) {
                 Task { await session.confirmCheckout(preview) }
             }
-            .disabled(session.isBusy)
+            .disabled(!session.canRunCommand)
             .accessibilityIdentifier("watch.checkout.confirm")
             Button("Cancel", role: .cancel) { dismiss() }
                 .disabled(session.isBusy)
