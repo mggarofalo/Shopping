@@ -6,9 +6,11 @@ enum HouseholdDemandJournal {
         // Category is display grouping, not demand: a one-time category edit that is demand also advances revision.
         let keys: Set<String> = ["revision", "quantity", "notes", "urgency", "archived", "title", "kind", "item", "list",
                                  "oneTimeAnyStore", "oneTimeStores", "person"]
-        let needs = context.insertedObjects.union(context.updatedObjects).compactMap { $0 as? Need }
+        let ruleChanged = ruleChangedNeeds(in: context)
+        let needs = Set(context.insertedObjects.union(context.updatedObjects).compactMap { $0 as? Need }).union(ruleChanged)
         for need in needs {
-            guard context.insertedObjects.contains(need) || !keys.isDisjoint(with: need.changedValues().keys),
+            guard context.insertedObjects.contains(need) || ruleChanged.contains(need)
+                    || !keys.isDisjoint(with: need.changedValues().keys),
                   need.id != PersistenceModel.unsetID,
                   let list = need.list, let household = list.household,
                   let store = household.objectID.persistentStore else { continue }
@@ -34,6 +36,42 @@ enum HouseholdDemandJournal {
             record.kind = "demand"
             record.payload = try PersonalCartCoding.encode(event)
             record.household = household
+        }
+    }
+
+    /// Active needs whose purchase rules really changed through their catalog item or a store.
+    /// Rule evidence compares content only, so a reverted rule change would let an old receipt
+    /// match again; new demand evidence keeps the reopened need outstanding (SHOPPING-295).
+    private static func ruleChangedNeeds(in context: NSManagedObjectContext) -> Set<Need> {
+        var needs = Set<Need>()
+        for object in context.updatedObjects {
+            if let item = object as? Item, differs(item, ["anyStore", "stores"]) {
+                needs.formUnion(item.needs ?? [])
+            } else if let store = object as? Store, differs(store, ["isArchived"]) {
+                needs.formUnion((store.items ?? []).flatMap { $0.needs ?? [] })
+                needs.formUnion(store.oneTimeNeeds ?? [])
+            }
+        }
+        return needs.filter { !$0.archived && !$0.isDeleted }
+    }
+
+    /// True only when a value differs from the last saved one; reassigning an equal value is not a change.
+    private static func differs(_ object: NSManagedObject, _ keys: [String]) -> Bool {
+        let changed = object.changedValues()
+        let committed = object.committedValues(forKeys: keys)
+        return keys.contains { key in
+            guard changed[key] != nil else { return false }
+            return identity(committed[key]) != identity(object.value(forKey: key))
+        }
+    }
+
+    private static func identity(_ value: Any?) -> AnyHashable {
+        switch value {
+        case let objects as Set<NSManagedObject>: return Set(objects.map(\.objectID))
+        case let objects as NSSet: return Set(objects.compactMap { ($0 as? NSManagedObject)?.objectID })
+        case let flag as Bool: return flag
+        case nil, is NSNull: return Set<NSManagedObjectID>()
+        default: return String(describing: value)
         }
     }
 }

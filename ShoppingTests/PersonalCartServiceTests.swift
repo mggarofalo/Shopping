@@ -1215,6 +1215,9 @@ final class PersonalCartServiceTests: XCTestCase {
         try assertFulfilled("store rename")
         try f.service.setCategory(itemID: f.itemID, categoryID: r.cold)
         try assertFulfilled("item category change")
+        try f.service.saveCatalogItem(itemID: f.itemID, householdID: f.householdID, values: CatalogItemValues(
+            name: "Whole milk", notes: "Glass", categoryID: r.cold, anyStore: false, storeIDs: [r.market]))
+        try assertFulfilled("catalog rename with unchanged rules")
         try f.service.setCatalogItemArchived(itemID: f.itemID, householdID: f.householdID, archived: false)
         try assertFulfilled("archive no-op")
         let merge = try f.service.captureCategoryMerge(sourceCategoryID: r.dairy, destinationCategoryID: r.cold,
@@ -1264,6 +1267,26 @@ final class PersonalCartServiceTests: XCTestCase {
         let (own, household) = try outstanding(r)
         XCTAssertEqual(own, [r.f.needID, r.oneTimeID])
         XCTAssertEqual(household, [r.f.needID, r.oneTimeID])
+    }
+
+    func testRevertedPurchaseRuleChangesKeepReopenedNeedsOutstanding() throws {
+        let r = try makePurchasedRules()
+        let f = r.f
+        let purchased: Set<UUID> = [f.needID, r.oneTimeID]
+        func rules(_ stores: Set<UUID>) throws {
+            try f.service.saveCatalogItem(itemID: f.itemID, householdID: f.householdID, values: CatalogItemValues(
+                name: "Milk", notes: "", categoryID: r.dairy, anyStore: false, storeIDs: stores))
+        }
+        try rules([r.market, r.corner])
+        try rules([r.market])
+        var (own, household) = try outstanding(r)
+        XCTAssertTrue(own.contains(f.needID), "Removing the added store again does not revive the old receipt")
+        XCTAssertTrue(household.contains(f.needID))
+        try r.f.service.setStoreArchived(true, storeID: r.market, householdID: f.householdID)
+        try r.f.service.setStoreArchived(false, storeID: r.market, householdID: f.householdID)
+        (own, household) = try outstanding(r)
+        XCTAssertEqual(own, purchased, "Restoring an archived store does not revive old receipts")
+        XCTAssertEqual(household, purchased)
     }
 
     func testRuleEvidenceCapturedBeforeUpgradeIgnoresRevisionCountersOnly() {
