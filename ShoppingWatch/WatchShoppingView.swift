@@ -123,14 +123,14 @@ private struct WatchShoppingErrorPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content.alert("Couldn’t update Shopping", isPresented: Binding(
-            get: { session.errorMessage != nil && (session.sheet != nil) == inSheet },
-            set: { if !$0 { session.errorMessage = nil } }
+            get: { session.notice != nil && (session.sheet != nil) == inSheet },
+            set: { if !$0 { session.dismissNotice() } }
         )) {
             if session.hasUnconfirmedAdd {
                 Button("Check cart") { Task { await session.reload() } }
             }
-            Button("OK", role: .cancel) { session.acknowledgeError() }
-        } message: { Text(session.errorMessage ?? "") }
+            Button("OK", role: .cancel) { session.acknowledgeNotice() }
+        } message: { Text(session.notice?.message ?? "") }
     }
 }
 

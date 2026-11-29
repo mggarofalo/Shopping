@@ -223,3 +223,32 @@ enum WatchShoppingSheet: Identifiable {
         }
     }
 }
+
+/// Feedback from the Watch session. `WatchShoppingSession` owns when each kind clears.
+enum WatchNotice: Equatable {
+    /// An outcome worth reporting that is not a failure.
+    case info(String)
+    /// A command was refused because another one is still finishing.
+    case busy(String)
+    /// An edit may or may not have been saved, or later edits were canceled. The cart needs checking.
+    case uncertain(String)
+    /// An operation failed.
+    case failure(String)
+
+    var message: String {
+        switch self {
+        case .info(let message), .busy(let message), .uncertain(let message), .failure(let message): message
+        }
+    }
+}
+
+/// Whether checkout and restore can run, derived from the session's in-flight work.
+enum WatchCommandAvailability: Equatable {
+    case available
+    /// Cart edits are still saving.
+    case savingEdits
+    /// A cart edit could not be confirmed. A read must resolve it first.
+    case unconfirmedEdits
+    /// A scope change, checkout or recovery reserves the session.
+    case busy
+}

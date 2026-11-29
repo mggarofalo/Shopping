@@ -277,7 +277,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(session.snapshot.cartCount, 1)
         XCTAssertEqual(session.snapshot.item(id: row.id)?.quantity, 8)
         XCTAssertNotEqual(session.snapshot.item(id: row.id)?.id, row.id)
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 
     func testHomeNameFollowsWatchSelectionAndRefreshesAfterRename() async throws {
@@ -711,7 +711,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertEqual(Set(entries.map(\.needID.uuidString)), Set(rows.map(\.occurrenceID)))
         XCTAssertEqual(entries.count, 4, "Each Add is saved once")
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 
     private func addGroceries(_ f: Fixture, _ names: [String]) throws {
@@ -765,7 +765,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         try await settle(session) { self.groceriesSaved(session, count: rows.count) }
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertTrue(entries.isEmpty)
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 
     func testRemoveFromPendingRowRenderedBeforeAddReceiptLeavesNoProblem() async throws {
@@ -788,7 +788,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         try await settle(session) { self.groceriesSaved(session, count: rows.count) }
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertTrue(entries.isEmpty)
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 
     func testRemoveFromConfirmedRowRenderedBeforeRefreshReadLeavesNoProblem() async throws {
@@ -811,7 +811,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         try await settle(session) { self.groceriesSaved(session, count: rows.count) }
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertTrue(entries.isEmpty)
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 
     func testRemoveFromPendingRowAfterAnotherDeviceChangedMembershipStillReportsConflict() async throws {
@@ -829,8 +829,8 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         let phoneEntry = try await Task.detached { try XCTUnwrap(f.cart.entries(householdID: f.householdID, listID: f.listID).first) }.value
         _ = try await Task.detached { try f.cart.setQuantity(4, token: phoneEntry.token) }.value
         XCTAssertTrue(session.remove(rendered))
-        try await settle(session) { session.errorMessage != nil }
-        XCTAssertEqual(session.errorMessage, PersonalCartError.staleEntry.localizedDescription)
+        try await settle(session) { session.notice?.message != nil }
+        XCTAssertEqual(session.notice?.message, PersonalCartError.staleEntry.localizedDescription)
         try await settle(session) { session.snapshot.item(id: row.occurrenceID)?.quantity == 4 }
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertEqual(entries.map(\.quantity), [4], "The phone's newer membership is kept")
@@ -868,7 +868,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(saved.quantity, 2)
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertEqual(entries.map(\.needID.uuidString), [rendered.occurrenceID], "Saved once")
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 
     func testStoreCountsUseAllPendingOccurrencesAndCanonicalPurchaseRules() async throws {
@@ -982,7 +982,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(groceryNames(session), names, "Removed rows are on the list at once")
         try await settle(session) { self.groceriesSaved(session, count: names.count) }
         XCTAssertEqual(service.completedReads, 1, "Only the initial read completed")
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertTrue(entries.isEmpty)
         // Each restored row is addable again from its own receipt token.
@@ -991,7 +991,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertTrue(session.add(bread, quantity: 2))
         try await settle(session) { session.snapshot.item(id: bread.occurrenceID).map { $0.isInOwnCart && !$0.isSavePending } ?? false }
         XCTAssertEqual(session.snapshot.item(id: bread.occurrenceID)?.quantity, 2)
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
         // A later read converges on the same state, with each item exactly once.
         let readsBefore = service.completedReads
         service.releaseReads()
@@ -1021,7 +1021,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
             ((try? row("Bread")).map { !$0.isSavePending && $0.quantity == 4 } ?? false) && self.groceryNames(session) == ["Eggs", "Milk"]
         }
         XCTAssertEqual(service.completedReads, 1, "Only the initial read completed")
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
 
         // Relaunch from the same SQLite file while native verification never answers.
         let persistence = try PersistenceController(storeURL: f.directory.appendingPathComponent("store.sqlite"))
@@ -1350,7 +1350,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
             session.snapshot.grocerySections.flatMap(\.items).allSatisfy { !$0.isSavePending && $0.canAdd }
         }
         XCTAssertEqual(groceryNames(session), ["Bread", "Eggs", "Milk", "Rice"])
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertTrue(entries.isEmpty)
     }
@@ -1496,10 +1496,10 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(cart.first { $0.name == "Bread" }?.quantity, 2, "The offline quantity survives the import")
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertEqual(Set(entries.map(\.needID.uuidString)), Set(cart.map(\.occurrenceID)), "The view matches the durable cart")
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
         // The converged rows remain editable from their refreshed tokens.
         XCTAssertTrue(session.remove(try XCTUnwrap(cart.first { $0.name == "Eggs" })))
         try await settle(session) { self.groceryNames(session) == ["Eggs", "Milk", "Rice"] }
-        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.notice?.message)
     }
 }
