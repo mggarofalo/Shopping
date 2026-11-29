@@ -111,6 +111,32 @@ extension PersonalCartRepository {
     }
 }
 
+/// The only writer of `homeAccess` rows. The guard for each transition is chosen by
+/// the row's action and runs in the caller's transaction, so no caller can append a
+/// grant or writable resolution against a stale boundary.
+extension PersonalCartRepository {
+    /// - `blocked`: unconditional. Loss evidence is never refused by a stale or partial ledger.
+    /// - `readOnly`: unconditional. Retrying the same observation is idempotent; each newer
+    ///   observation advances the boundary so an older writable response cannot clear it.
+    /// - `joined`: the caller must first verify accepted membership for this exact share.
+    /// - `writable`: appends nothing when no restriction is unresolved.
+    func appendHomeAccess(_ record: HomeAccessRecord) throws {
+        let scope = record.scope
+        switch record.action {
+        case .blocked, .readOnly:
+            break
+        case .joined(let observed):
+            try homeEffectAccess(householdID: scope.householdID, listID: scope.listID)
+                .requireGrant(share: record.share, observedBlockIDs: observed)
+        case .writable(let observed):
+            guard try homeEffectAccess(householdID: scope.householdID, listID: scope.listID)
+                .requiresWritableResolution(observedRestrictionIDs: observed) else { return }
+        }
+        try record.validate()
+        try insert(id: record.id, kind: "homeAccess", command: record, value: record)
+    }
+}
+
 extension PersonalCartService {
     func homeEffectBoundary(householdID: UUID, listID: UUID) throws -> Set<UUID> {
         try transact(save: false) { try $0.homeEffectAccess(householdID: householdID, listID: listID).blockIDs }
@@ -121,11 +147,9 @@ extension PersonalCartService {
     func blockHomeEffects(householdID: UUID, listID: UUID, share: HomeEffectShare,
                           reason: HomeAccessRecord.Loss, operationID: UUID) throws {
         try transact { repository in
-            let record = HomeAccessRecord(id: operationID,
+            try repository.appendHomeAccess(HomeAccessRecord(id: operationID,
                 scope: repository.homeEffectScope(householdID: householdID, listID: listID),
-                share: share, action: .blocked(reason))
-            try record.validate()
-            try repository.insert(id: operationID, kind: "homeAccess", command: record, value: record)
+                share: share, action: .blocked(reason)))
         }
     }
 
@@ -134,14 +158,9 @@ extension PersonalCartService {
     func grantHomeEffects(householdID: UUID, listID: UUID, share: HomeEffectShare,
                           observedBlockIDs: Set<UUID>, operationID: UUID) throws {
         try transact { repository in
-            let access = try repository.homeEffectAccess(householdID: householdID, listID: listID)
-            guard access.hasCompleteBoundary, access.blockIDs == observedBlockIDs else { throw PersonalCartError.scopeChanged }
-            guard access.currentGrants.allSatisfy({ $0.share == share }) else { throw PersonalCartError.scopeChanged }
-            let record = HomeAccessRecord(id: operationID,
+            try repository.appendHomeAccess(HomeAccessRecord(id: operationID,
                 scope: repository.homeEffectScope(householdID: householdID, listID: listID),
-                share: share, action: .joined(observedBlockIDs: observedBlockIDs))
-            try record.validate()
-            try repository.insert(id: operationID, kind: "homeAccess", command: record, value: record)
+                share: share, action: .joined(observedBlockIDs: observedBlockIDs)))
         }
     }
 }

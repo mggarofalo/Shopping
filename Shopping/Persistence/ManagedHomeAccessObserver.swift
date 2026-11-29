@@ -120,7 +120,7 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
                 let access = try repository.homeEffectAccess(householdID: capture.scope.householdID, listID: capture.scope.listID)
                 if let record = try Self.record(observation, scope: capture.scope, share: capture.share,
                     access: access, capturedRestrictionIDs: capture.restrictionIDs) {
-                    try repository.insert(id: record.id, kind: "homeAccess", command: record, value: record)
+                    try repository.appendHomeAccess(record)
                 }
             }
             try self.validateAcceptanceEnvironment(capture)
@@ -267,7 +267,7 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
             }
             guard let record = try Self.record(observation, identity: identity, access: access,
                 capturedRestrictionIDs: pending.restrictionIDs) else { return }
-            try repository.insert(id: record.id, kind: "homeAccess", command: record, value: record)
+            try repository.appendHomeAccess(record)
         }
         try validateEnvironment(identity)
         guard persistence.homeNativeAccess.finish(request, access: observation.access) else { throw PersonalCartError.scopeChanged }
@@ -293,10 +293,7 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
             boundary = []
             action = .blocked(.revoked)
         case .writable:
-            guard access.hasCompletePermissions, access.restrictionIDs == capturedRestrictionIDs else {
-                throw PersonalCartError.scopeChanged
-            }
-            guard !access.unresolvedRestrictionIDs.isEmpty else { return nil }
+            guard try access.requiresWritableResolution(observedRestrictionIDs: capturedRestrictionIDs) else { return nil }
             boundary = capturedRestrictionIDs
             action = .writable(observedRestrictionIDs: capturedRestrictionIDs)
         }
