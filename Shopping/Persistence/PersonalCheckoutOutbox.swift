@@ -48,8 +48,10 @@ extension PersonalCartService {
 
     private func drainOutbox(receipts: PendingReceipts?, presence: Bool) -> [PersonalOutboxFailure] {
         var failures: [PersonalOutboxFailure] = []
+        // Only a publish step may be held for home access; a failed scan always
+        // reports, since the pass then never reached the work it should retry.
         func attempt(_ step: PersonalOutboxFailure.Step, _ subjectID: UUID?, _ work: () throws -> Void) {
-            do { try quarantineUnavailable(work) } catch {
+            do { if step == .scan { try work() } else { try quarantineUnavailable(work) } } catch {
                 let failure = PersonalOutboxFailure(step: step, subjectID: subjectID, error: error)
                 Self.outboxLog.error("""
                     Outbox \(step.rawValue, privacy: .public) \(subjectID?.uuidString ?? "-", privacy: .public) \

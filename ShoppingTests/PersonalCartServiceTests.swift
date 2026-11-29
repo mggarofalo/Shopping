@@ -1238,6 +1238,23 @@ final class PersonalCartServiceTests: XCTestCase {
         try assertValidIntentsPublished(scenario)
     }
 
+    func testUnreadableOutboxReportsTheScanInsteadOfSucceeding() throws {
+        let f = try makeFixture()
+        try f.cart.transact { repository in
+            // A private checkout still arriving: its payload hasn't been imported yet.
+            let record = PersonalCartRecord(context: repository.context)
+            repository.context.assign(record, to: try XCTUnwrap(repository.persistence.primaryStore))
+            record.id = UUID(); record.kind = "checkout"; record.accountBinding = repository.session.accountBinding
+        }
+        XCTAssertThrowsError(try f.cart.resumePending()) {
+            XCTAssertEqual($0 as? PersonalCartError, .incompleteImport)
+        }
+        let failures = f.cart.publishUnpublishedReceipts()
+        XCTAssertEqual(failures.map(\.step), [.scan])
+        XCTAssertNil(failures.first?.subjectID)
+        XCTAssertEqual(failures.first?.error as? PersonalCartError, .incompleteImport)
+    }
+
     func testDeferredPublicationPassPublishesValidIntentsPastACorruptCheckoutAndReturnsTheFailure() throws {
         let scenario = try makeOutboxWithCorruptIntent()
         let failures = scenario.fixture.cart.publishUnpublishedReceipts()
