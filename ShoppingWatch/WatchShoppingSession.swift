@@ -36,6 +36,10 @@ final class WatchShoppingSession {
     }
     // Only scope changes, checkout and recovery reserve the whole session.
     private(set) var isBusy = false
+    /// Checkout and restore wait for every cart edit to finish saving or be resolved.
+    var canRunCommand: Bool { !isBusy && pending.isEmpty && uncertain.isEmpty && !isDraining }
+    /// Cart edits are still saving, so commands are briefly unavailable.
+    var isFinishingCartEdits: Bool { !isBusy && !canRunCommand }
     var errorMessage: String?
     var sheet: WatchShoppingSheet?
     var checkoutPreview: WatchCheckoutPreview? {
@@ -399,7 +403,7 @@ final class WatchShoppingSession {
 
     @discardableResult
     private func run(_ operation: () async throws -> Update) async -> Bool {
-        guard !isBusy, pending.isEmpty, uncertain.isEmpty, !isDraining else {
+        guard canRunCommand else {
             errorMessage = "Your cart updates are still finishing. Check the cart before trying this action."
             return false
         }

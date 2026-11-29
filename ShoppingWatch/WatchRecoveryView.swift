@@ -11,7 +11,7 @@ struct WatchRecoveryView: View {
                 Section(operation.storeName) {
                     Text(operation.summary).font(.footnote)
                     Button("Restore items") { confirming = operation }
-                        .disabled(!operation.canRestore || session.isBusy)
+                        .disabled(!operation.canRestore || !session.canRunCommand)
                 }
             }
         }

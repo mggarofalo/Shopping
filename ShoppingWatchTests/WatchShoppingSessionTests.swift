@@ -1236,6 +1236,30 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.errorMessage)
     }
 
+    func testCheckoutClearIsUnavailableWhileCartEditsSaveAndAvailableAfterwards() async throws {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        await session.prepareCheckout()
+        let preview = try XCTUnwrap(session.checkoutPreview)
+        XCTAssertTrue(session.canRunCommand)
+        let started = expectation(description: "Cart edit held")
+        var held: CheckedContinuation<WatchShoppingCommit, Error>?
+        service.commitHandler = { _ in try await withCheckedThrowingContinuation { held = $0; started.fulfill() } }
+        XCTAssertTrue(session.submit(.add(token: "bananas", quantity: 3)))
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertFalse(session.isBusy, "A queued edit is not a running command")
+        XCTAssertFalse(session.canRunCommand, "Clear must be unavailable while a cart edit is saving")
+        XCTAssertTrue(session.isFinishingCartEdits)
+        held?.resume(returning: .item(occurrenceID: "bananas", item: localItem("bananas", token: "bananas-saved", quantity: 3)))
+        for _ in 0..<1_000 where !session.canRunCommand { await Task.yield() }
+        XCTAssertTrue(session.canRunCommand, "Clear becomes available once edits finish")
+        XCTAssertFalse(session.isFinishingCartEdits)
+        await session.confirmCheckout(preview)
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(service.checkoutTokens, [preview.token])
+    }
+
     func testOfflineSnapshotAllowsOwnerRemovalAndRestoreUsesExactToken() async {
         let service = SpyService()
         service.value.statusMessage = "Saved on watch"
