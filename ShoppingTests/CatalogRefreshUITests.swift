@@ -119,6 +119,40 @@ final class CatalogRefreshUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Catalog"].existsOrAppears(timeout: 3))
     }
 
+    func testNeedAgainConfirmationClosesEditorAfterTheAddCompletes() {
+        let app = launchApp(named: "ShoppingCatalogNeedAgainUITest", fixture: "populated")
+        app.tabBars.buttons["Catalog"].tap()
+        searchFor("Strawberries", in: app)
+        let row = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "shopping.catalog.item.", "Strawberries"
+        )).firstMatch
+        XCTAssertTrue(row.existsOrAppears(timeout: 3))
+        row.tap()
+        app.buttons["shopping.catalog.saveAndAddToList"].tap()
+
+        let confirmation = app.sheets["Need Strawberries again?"]
+        XCTAssertTrue(confirmation.existsOrAppears(timeout: 3))
+        let scopedNeedAgain = confirmation.buttons["Need again"]
+        if scopedNeedAgain.exists {
+            scopedNeedAgain.tap()
+        } else {
+            app.buttons["Need again"].firstMatch.tap()
+        }
+        let editorClosed = app.navigationBars["Edit catalog item"].waitForNonExistence(timeout: 5)
+        if !editorClosed {
+            let diagnostic = XCTAttachment(string: app.debugDescription)
+            diagnostic.name = "Need again editor dismissal"
+            diagnostic.lifetime = .keepAlways
+            add(diagnostic)
+        }
+        XCTAssertTrue(editorClosed, "A successful Need again closes the editor")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(
+            format: "label BEGINSWITH %@", "Saved to Catalog, but couldn’t add"
+        )).firstMatch.exists)
+        XCTAssertTrue(app.navigationBars["Catalog"].exists)
+    }
+
     func testGroceryAddSearchesCatalogAndFocusesExistingNeedWithoutDuplicates() {
         let app = launchApp(named: "ShoppingGroceryCatalogChooserUITest")
         app.tabBars.buttons["Catalog"].tap()

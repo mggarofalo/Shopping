@@ -104,8 +104,11 @@ enum CatalogEditorAddPhase {
     /// Cancels the review. The editor finishes.
     mutating func cancel() { self = .editing }
 
-    /// The dialog went away. Returns whether the editor should finish.
+    /// The dialog went away. Returns whether the editor should finish: only when it was
+    /// dismissed without a choice. SwiftUI dismisses after a button's action runs, so a
+    /// confirmed add is already `adding` here and keeps the editor until it completes.
     mutating func dialogDismissed() -> Bool {
+        guard confirmation != nil else { return false }
         self = .editing
         return true
     }
