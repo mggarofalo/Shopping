@@ -109,7 +109,7 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         XCTAssertNil(f.backend.share)
         XCTAssertEqual(f.backend.counts.creates, 0); XCTAssertEqual(f.backend.counts.saves, 0)
         XCTAssertNil(try HomeInviteJournal(url: f.journalURL).load(scope: f.scope))
-        XCTAssertTrue(try XCTUnwrap(HomeShareProvisioningJournal(url: f.provisionURL).existingIntent(scope: f.scope)).attempted)
+        XCTAssertTrue(try XCTUnwrap(HomeShareProvisioningJournal(url: f.provisionURL).existingIntent(scope: f.scope)).hasUnresolvedAttempt)
     }
 
     func testInvalidDomainIdentityStopsInviteBeforeExternalWriteOrJournal() async throws {
@@ -199,8 +199,7 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         XCTAssertNil(model.delivery); XCTAssertNil(model.pending)
         XCTAssertTrue(model.needsPreparationRetry)
         let original = try XCTUnwrap(HomeShareProvisioningJournal(url: f.provisionURL).existingIntent(scope: f.scope))
-        XCTAssertTrue(original.attempted)
-        XCTAssertNil(original.identity)
+        XCTAssertEqual(original.state, .attempted)
         XCTAssertEqual(f.backend.counts.creates, 1)
         try f.reopen()
         f.backend.setOffline(false)

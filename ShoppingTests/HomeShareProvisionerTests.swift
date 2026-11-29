@@ -77,7 +77,7 @@ final class HomeShareProvisionerTests: XCTestCase {
             XCTFail("Expected unresolved failure")
         } catch Failure.offline {}
         let original = try HomeShareProvisioningJournal(url: url).begin(scope: scope)
-        XCTAssertTrue(original.attempted)
+        XCTAssertEqual(original.state, .attempted)
         let restarted = HomeShareProvisioner()
         await transport.configure()
         do {
@@ -141,6 +141,80 @@ final class HomeShareProvisionerTests: XCTestCase {
         } catch {}
         let count = await transport.createCount
         XCTAssertEqual(count, 0)
+    }
+
+    // MARK: Journal states (SHOPPING-305)
+
+    /// The pre-SHOPPING-305 synthesized shape, written by earlier builds.
+    private struct LegacyIntent: Codable {
+        let id: UUID
+        let scope: ActiveHomeScope
+        var attempted: Bool
+        var identity: HomeShareIdentity?
+    }
+
+    func testExistingJournalFilesDecodeIntoEachState() throws {
+        let (scope, url) = try fixture()
+        let identity = HomeShareIdentity(recordName: "share", zoneName: "zone", zoneOwnerName: "owner")
+        let cases: [(attempted: Bool, identity: HomeShareIdentity?, state: HomeShareProvisioningJournal.Intent.State)] = [
+            (false, nil, .begun), (true, nil, .attempted),
+            (true, identity, .associated(identity)), (false, identity, .associated(identity)),
+        ]
+        for legacy in cases {
+            let id = UUID()
+            try JSONEncoder().encode(LegacyIntent(id: id, scope: scope, attempted: legacy.attempted, identity: legacy.identity))
+                .write(to: url)
+            let intent = try XCTUnwrap(HomeShareProvisioningJournal(url: url).existingIntent(scope: scope))
+            XCTAssertEqual(intent.id, id)
+            XCTAssertEqual(intent.state, legacy.state)
+            XCTAssertEqual(intent.hasUnresolvedAttempt, legacy.state == .attempted)
+            XCTAssertEqual(intent.identity, legacy.identity)
+        }
+    }
+
+    func testJournalWritesTheExistingFileShape() throws {
+        let (scope, url) = try fixture(), journal = HomeShareProvisioningJournal(url: url)
+        let identity = HomeShareIdentity(recordName: "share", zoneName: "zone", zoneOwnerName: "owner")
+        let begun = try journal.begin(scope: scope)
+        var written = try JSONDecoder().decode(LegacyIntent.self, from: Data(contentsOf: url))
+        XCTAssertEqual(written.id, begun.id); XCTAssertFalse(written.attempted); XCTAssertNil(written.identity)
+        try journal.markAttempted(scope: scope)
+        written = try JSONDecoder().decode(LegacyIntent.self, from: Data(contentsOf: url))
+        XCTAssertTrue(written.attempted); XCTAssertNil(written.identity)
+        try journal.associate(identity, scope: scope)
+        written = try JSONDecoder().decode(LegacyIntent.self, from: Data(contentsOf: url))
+        XCTAssertTrue(written.attempted); XCTAssertEqual(written.identity, identity)
+    }
+
+    func testJournalTransitionsKeepARecordedIdentity() throws {
+        let (scope, url) = try fixture(), journal = HomeShareProvisioningJournal(url: url)
+        let identity = HomeShareIdentity(recordName: "share", zoneName: "zone", zoneOwnerName: "owner")
+        XCTAssertThrowsError(try journal.markAttempted(scope: scope)) { XCTAssertEqual($0 as? HomeSharingError, .scopeChanged) }
+        XCTAssertEqual(try journal.begin(scope: scope).state, .begun)
+        try journal.markAttempted(scope: scope)
+        try journal.markAttempted(scope: scope)
+        XCTAssertEqual(try journal.existingIntent(scope: scope)?.state, .attempted)
+        try journal.associate(identity, scope: scope)
+        try journal.associate(identity, scope: scope)
+        try journal.markAttempted(scope: scope)
+        XCTAssertEqual(try journal.existingIntent(scope: scope)?.state, .associated(identity))
+        XCTAssertThrowsError(try journal.associate(HomeShareIdentity(recordName: "other", zoneName: "zone", zoneOwnerName: "owner"),
+            scope: scope)) { XCTAssertEqual($0 as? HomeSharingError, .conflictingShare) }
+        XCTAssertEqual(try journal.existingIntent(scope: scope)?.identity, identity)
+    }
+
+    func testRetireRemovesOnlyTheMatchingScopeAndIsIdempotent() throws {
+        let (scope, url) = try fixture(), journal = HomeShareProvisioningJournal(url: url)
+        _ = try journal.begin(scope: scope)
+        let otherSession = try ShopperSession.authenticated(containerIdentifier: scope.containerIdentifier,
+            environment: scope.environment, accountRecordName: "other")
+        XCTAssertThrowsError(try journal.retire(scope: ActiveHomeScope(session: otherSession, graph: scope.graph))) {
+            XCTAssertEqual($0 as? HomeSharingError, .scopeChanged)
+        }
+        XCTAssertNotNil(try journal.existingIntent(scope: scope))
+        try journal.retire(scope: scope)
+        XCTAssertNil(try journal.existingIntent(scope: scope))
+        try journal.retire(scope: scope)
     }
 
     func testConcurrentAndCancelledWaitersDoNotOverlapNativeCreates() async throws {

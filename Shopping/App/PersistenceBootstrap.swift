@@ -2925,8 +2925,7 @@ final class PersistenceBootstrap: ObservableObject {
               })?.store.url else { throw HomeSharingError.ownerRequired }
         let transport = ManagedHomeShareTransport(persistence: ready.persistence,
             authority: ready.presentation.commandAuthority)
-        let journalURL = url.deletingLastPathComponent().appendingPathComponent(
-            "share-provisioning-" + scope.preferenceNamespace + ".json")
+        let journalURL = HomeShareProvisioningJournal.location(storeURL: url, scope: scope)
         let result = try await homeShareProvisioner.prepare(scope: scope, journalURL: journalURL,
             transport: transport, retryInterrupted: retryInterrupted)
         try validateMembershipPresentation(ready, scope: scope)
@@ -3030,7 +3029,7 @@ final class PersistenceBootstrap: ObservableObject {
                     let journalURL = HomeShareProvisioningJournal.location(storeURL: storeURL, scope: scope)
                     let needsRetry = try await Task.detached(priority: .utility) {
                         let intent = try HomeShareProvisioningJournal(url: journalURL).existingIntent(scope: scope)
-                        return intent?.attempted == true && intent?.identity == nil
+                        return intent?.hasUnresolvedAttempt == true
                     }.value
                     try validateMembershipPresentation(ready, scope: scope)
                     return needsRetry

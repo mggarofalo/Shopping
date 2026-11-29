@@ -364,6 +364,11 @@ final class HomeDeletionTests: XCTestCase {
         XCTAssertEqual(checked, [recordedShare, recordedShare], "Prepare and execute each need fresh server evidence")
         XCTAssertEqual(try journal.existingIntent(scope: scope)?.identity, recordedShare,
             "Absence permits deletion only; the recorded identity still forbids a replacement share")
+        let statuses = try await service.statuses()
+        XCTAssertEqual(statuses.map(\.completed), [true])
+        XCTAssertNil(try journal.existingIntent(scope: scope), "A completed deletion retires the provisioning intent")
+        let repeated = try await service.statuses()
+        XCTAssertEqual(repeated.map(\.completed), [true], "Retirement is idempotent")
     }
 
     func testRecordedShareWithoutServerAbsenceStillFailsClosed() async throws {
@@ -381,7 +386,7 @@ final class HomeDeletionTests: XCTestCase {
 
     func testRecordedShareReappearingAfterConfirmationBlocksExecution() async throws {
         let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
-        _ = try recordProvisioning(f, identity: recordedShare)
+        let journal = try recordProvisioning(f, identity: recordedShare)
         let backend = UnmappedShareBackend(serverAbsent: true)
         let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
         let command = try await service.prepare(graph: f.graph, scope: scope)
@@ -391,6 +396,8 @@ final class HomeDeletionTests: XCTestCase {
         XCTAssertEqual(try HomeDiscoveryService(persistence: f.persistence).discover().homes.count, 2)
         let statuses = try await service.statuses()
         XCTAssertTrue(statuses.isEmpty, "A refused deletion retains no intent")
+        XCTAssertEqual(try journal.existingIntent(scope: scope)?.identity, recordedShare,
+            "Only a completed deletion retires the provisioning intent")
     }
 
     func testAttemptWithoutRecordedIdentityCannotBeVerifiedAndFailsClosed() async throws {
