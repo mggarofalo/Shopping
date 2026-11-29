@@ -38,8 +38,8 @@ final class WatchShoppingSession {
     private(set) var isBusy = false
     /// Checkout and restore wait for every cart edit to finish saving or be resolved.
     var canRunCommand: Bool { !isBusy && pending.isEmpty && uncertain.isEmpty && !isDraining }
-    /// Cart edits are still saving, so commands are briefly unavailable.
-    var isFinishingCartEdits: Bool { !isBusy && !canRunCommand }
+    /// Cart edits are still saving. Unconfirmed edits instead wait for a read (`hasUnconfirmedAdd`).
+    var isSavingCartEdits: Bool { !pending.isEmpty || isDraining }
     var errorMessage: String?
     var sheet: WatchShoppingSheet?
     var checkoutPreview: WatchCheckoutPreview? {

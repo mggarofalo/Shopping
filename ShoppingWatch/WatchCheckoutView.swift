@@ -18,14 +18,7 @@ struct WatchCheckoutView: View {
             }
             Text("Only these captured items will be cleared. Changed items stay in your cart.")
                 .font(.footnote).foregroundStyle(.secondary)
-            if session.isFinishingCartEdits {
-                HStack(spacing: 6) {
-                    ProgressView()
-                    Text("Cart updates still finishing…").font(.footnote)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("watch.checkout.savingEdits")
-            }
+            WatchCartEditsNotice(session: session)
             Button("Clear \(preview.itemCountText)", role: .destructive) {
                 Task { await session.confirmCheckout(preview) }
             }

@@ -510,6 +510,8 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertTrue(session.hasUnconfirmedAdd)
         XCTAssertTrue(session.snapshot.item(id: "bananas")?.isAddUnconfirmed ?? false)
         XCTAssertTrue(session.errorMessage?.contains("may already be saved") ?? false)
+        XCTAssertFalse(session.canRunCommand, "Checkout and restore wait for the unconfirmed add")
+        XCTAssertFalse(session.isSavingCartEdits, "An unconfirmed add is not still saving")
         let repeated = await session.perform(command)
         XCTAssertFalse(repeated)
         service.shouldFail = false
@@ -519,6 +521,7 @@ final class WatchShoppingSessionTests: XCTestCase {
         service.failLoad = false
         await session.reload()
         XCTAssertFalse(session.hasUnconfirmedAdd)
+        XCTAssertTrue(session.canRunCommand)
         XCTAssertEqual(session.snapshot, saved)
         XCTAssertNil(session.errorMessage)
     }
@@ -1250,11 +1253,11 @@ final class WatchShoppingSessionTests: XCTestCase {
         await fulfillment(of: [started], timeout: 2)
         XCTAssertFalse(session.isBusy, "A queued edit is not a running command")
         XCTAssertFalse(session.canRunCommand, "Clear must be unavailable while a cart edit is saving")
-        XCTAssertTrue(session.isFinishingCartEdits)
+        XCTAssertTrue(session.isSavingCartEdits)
         held?.resume(returning: .item(occurrenceID: "bananas", item: localItem("bananas", token: "bananas-saved", quantity: 3)))
         for _ in 0..<1_000 where !session.canRunCommand { await Task.yield() }
         XCTAssertTrue(session.canRunCommand, "Clear becomes available once edits finish")
-        XCTAssertFalse(session.isFinishingCartEdits)
+        XCTAssertFalse(session.isSavingCartEdits)
         await session.confirmCheckout(preview)
         XCTAssertNil(session.errorMessage)
         XCTAssertEqual(service.checkoutTokens, [preview.token])
