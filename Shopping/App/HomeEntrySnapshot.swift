@@ -41,7 +41,7 @@ struct HomeEntrySnapshot: Equatable {
         let acceptanceAttempted: Bool
         let participantPending: Bool
         let dismissalRequested: Bool
-        let openRequested: Bool
+        let mayAutoOpen: Bool
 
         init(_ entry: HomeInvitationInbox.Entry) {
             id = entry.id
@@ -52,7 +52,7 @@ struct HomeEntrySnapshot: Equatable {
             acceptanceAttempted = entry.acceptanceAttempted
             participantPending = entry.participantPending
             dismissalRequested = entry.dismissalRequested
-            openRequested = entry.openRequested
+            mayAutoOpen = entry.mayAutoOpen
         }
     }
 
@@ -93,7 +93,7 @@ struct HomeEntrySnapshot: Equatable {
     }
 
     var joinPresentation: JoinPresentation {
-        if let invitation = invitations.first(where: { $0.openRequested }) { return .active(invitation) }
+        if let invitation = invitations.first(where: \.mayAutoOpen) { return .active(invitation) }
         if let invitation = invitations.first(where: {
             if case .ready = $0.state { return true }
             return false
