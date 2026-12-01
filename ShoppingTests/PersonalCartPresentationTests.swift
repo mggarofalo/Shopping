@@ -56,14 +56,14 @@ final class PersonalCartPresentationTests: XCTestCase {
         let presentation = PersonalCartPresentation(service: service, householdID: scope.householdID, listID: scope.listID)
         try await waitUntil { presentation.recovery != nil }
         XCTAssertNotNil(presentation.recovery?.legacyReviewError)
-        XCTAssertNil(presentation.error)
+        XCTAssertEqual(presentation.load, .loaded)
         XCTAssertEqual(Set(presentation.outstandingNeedIDs), [milk, bread])
         let entry = try XCTUnwrap(presentation.entries.first { $0.needID == milk })
         let checkout = try service.prepareCheckout(tokens: [entry.token])
         _ = try service.checkout(checkout, operationID: checkout.id)
         presentation.refresh()
         try await waitUntil { presentation.history.count == 1 }
-        XCTAssertNil(presentation.error)
+        XCTAssertEqual(presentation.load, .loaded)
         try await presentation.uncart(XCTUnwrap(presentation.entries.first { $0.needID == bread })).value
         try await waitUntil { presentation.entries.isEmpty }
     }
@@ -189,7 +189,10 @@ final class PersonalCartPresentationTests: XCTestCase {
         try await waitUntil { presentation.history.count == 1 }
         XCTAssertEqual(presentation.entries.map(\.needID), [milk])
         XCTAssertEqual(presentation.history.map(\.id), [checkout.id])
-        XCTAssertNotNil(presentation.error)
+        guard case .partial = presentation.load else {
+            return XCTFail("A private cart read without household projections is partial, not \(presentation.load)")
+        }
+        XCTAssertTrue(presentation.load.hasReadCart, "The private cart was read, so its entries are not unknown")
         XCTAssertTrue(presentation.outstandingNeedIDs.isEmpty)
         XCTAssertTrue(presentation.presence.isEmpty)
         try await presentation.uncart(XCTUnwrap(presentation.entries.first)).value
@@ -246,10 +249,11 @@ final class PersonalCartPresentationTests: XCTestCase {
         let presentation = PersonalCartPresentation(service: service,
             householdID: scope.householdID, listID: scope.listID)
         // Groceries must show loading here, not an empty list.
-        XCTAssertFalse(presentation.hasLoadedSnapshot)
+        XCTAssertEqual(presentation.load, .loading)
+        XCTAssertFalse(presentation.load.hasReadCart, "The cart screen must not call an unread cart empty")
         XCTAssertTrue(presentation.outstandingNeedIDs.isEmpty)
         release.signal()
-        try await waitForState("first snapshot") { presentation.hasLoadedSnapshot }
+        try await waitForState("first snapshot") { presentation.load == .loaded }
         XCTAssertEqual(presentation.outstandingNeedIDs, [needID])
     }
 
@@ -310,7 +314,7 @@ final class PersonalCartPresentationTests: XCTestCase {
         XCTAssertFalse(presentation.contains(needID))
         XCTAssertFalse(presentation.isCartTransitionPending(needID))
         XCTAssertTrue(presentation.entries.isEmpty)
-        try await waitUntil { !presentation.cartedNeedIDs.contains(needID) && presentation.hasLoadedSnapshot }
+        try await waitUntil { !presentation.cartedNeedIDs.contains(needID) && presentation.load == .loaded }
         XCTAssertTrue(presentation.entries.isEmpty, "A later read agrees with the receipt")
     }
 
@@ -330,6 +334,47 @@ final class PersonalCartPresentationTests: XCTestCase {
     }
 
     @MainActor
+    /// SHOPPING-311: a checkout prepared for one store is dropped when the screen moved to
+    /// another store before the capture returned, so it is never presented.
+    func testStalePrepareAfterScopeChangeIsDropped() async throws {
+        let (presentation, persistence, _) = try await loadedCart(titles: ["Milk"])
+        let tokens = presentation.entries.map(\.token)
+        let requested = presentation.checkoutScope(storeID: nil)
+        var current: PersonalCartPresentation.CheckoutScope? = requested
+        let entered = expectation(description: "writer occupied")
+        let release = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            persistence.writer.performAndWait {
+                entered.fulfill()
+                release.wait()
+            }
+        }
+        await fulfillment(of: [entered], timeout: 2)
+
+        var checks = 0
+        let prepare = Task { @MainActor in
+            try await presentation.prepareCheckout(tokens: tokens, in: requested, currentScope: {
+                checks += 1
+                return current
+            })
+        }
+        // The scope matched when the read started; it changes while the writer is busy.
+        try await waitUntil { checks == 1 }
+        current = presentation.checkoutScope(storeID: UUID())
+        release.signal()
+        let stale = try await prepare.value
+        XCTAssertNil(stale, "A capture for the old store must not be presented")
+        XCTAssertEqual(checks, 2, "The scope is checked again after the capture is read")
+
+        current = requested
+        let fresh = try await presentation.prepareCheckout(tokens: tokens, in: requested, currentScope: { current })
+        XCTAssertEqual(fresh?.captures.count, 1, "An unchanged scope presents its capture")
+        current = nil
+        let inactive = try await presentation.prepareCheckout(tokens: tokens, in: requested, currentScope: { current })
+        XCTAssertNil(inactive, "A retired screen never presents a capture")
+    }
+
+    @MainActor
     private func loadedCart(titles: [String], provider: (ShopperSession) -> any ShopperSessionProviding = FixedSession.init)
         async throws -> (PersonalCartPresentation, PersistenceController, [UUID]) {
         let persistence = try PersistenceController(inMemory: true)
@@ -344,7 +389,7 @@ final class PersonalCartPresentationTests: XCTestCase {
         for id in ids { _ = try service.cart(needID: id, householdID: scope.householdID, listID: scope.listID) }
         let presentation = PersonalCartPresentation(service: service,
             householdID: scope.householdID, listID: scope.listID, presenceDelay: .seconds(3600))
-        try await waitUntil { presentation.hasLoadedSnapshot && presentation.entries.count == ids.count }
+        try await waitUntil { presentation.load == .loaded && presentation.entries.count == ids.count }
         return (presentation, persistence, ids)
     }
 

@@ -5,6 +5,41 @@ import SwiftUI
 
 @Observable @MainActor
 final class PersonalCartPresentation {
+    /// How much of the cart the last read could see. Only `.loaded` and `.partial` read the
+    /// private cart, so only they may present an empty cart as empty.
+    enum Load: Equatable {
+        case loading
+        /// The private cart and the household projections were read.
+        case loaded
+        /// The private cart was read; household projections (outstanding needs, presence) were not.
+        case partial(String)
+        /// The private cart could not be read.
+        case failed(String)
+
+        var message: String? {
+            switch self {
+            case .loading, .loaded: nil
+            case .partial(let message), .failed(let message): message
+            }
+        }
+
+        /// Whether `entries` reflects a read of the private cart, so an empty cart is really empty.
+        var hasReadCart: Bool {
+            switch self {
+            case .loaded, .partial: true
+            case .loading, .failed: false
+            }
+        }
+    }
+
+    /// What a checkout is prepared for. A preparation whose scope no longer matches the
+    /// screen when it returns is dropped rather than presented.
+    struct CheckoutScope: Equatable, Sendable {
+        let householdID: UUID
+        let listID: UUID
+        let storeID: UUID?
+    }
+
     private struct Snapshot: Sendable {
         let entries: [PersonalCartEntrySnapshot]
         let history: [PersonalCheckoutHistoryEntry]
@@ -29,9 +64,8 @@ final class PersonalCartPresentation {
     private(set) var history: [PersonalCheckoutHistoryEntry] = []
     private(set) var recovery: PersonalCartRecoverySnapshot?
     var pendingLegacyReview: [LegacyCartReviewSnapshot] { recovery?.pendingLegacyReview ?? [] }
-    private(set) var error: String?
-    /// False until a complete snapshot is read. Until then, empty sets mean "unknown", not "empty".
-    private(set) var hasLoadedSnapshot = false
+    /// Until `.loaded`, empty household sets mean "unknown", not "empty".
+    private(set) var load: Load = .loading
     /// Local edits whose commit has not yet returned. A command's receipt clears them.
     private var pendingCartState: [UUID: Bool] = [:]
     private var pendingQuantityIDs: Set<UUID> = []
@@ -84,10 +118,9 @@ final class PersonalCartPresentation {
                     publish(\.recovery, snapshot.recovery)
                     publish(\.outstandingNeedIDs, snapshot.outstandingNeedIDs)
                     publish(\.presence, snapshot.presence)
-                    publish(\.error, snapshot.householdError)
-                    if snapshot.householdError == nil { publish(\.hasLoadedSnapshot, true) }
+                    publish(\.load, snapshot.householdError.map(Load.partial) ?? .loaded)
                 case .failure(let failure):
-                    publish(\.error, failure)
+                    publish(\.load, .failed(failure))
                 }
             } while refreshRequested
             refreshInProgress = false
@@ -209,9 +242,21 @@ final class PersonalCartPresentation {
         apply(receipt)
     }
 
-    func prepareCheckout(tokens: [PersonalCartEntryToken], storeID: UUID?) async throws -> PersonalCheckoutToken {
+    func checkoutScope(storeID: UUID?) -> CheckoutScope {
+        CheckoutScope(householdID: householdID, listID: listID, storeID: storeID)
+    }
+
+    /// The only way a screen prepares a checkout. Returns nil when `currentScope` no longer
+    /// matches `scope` once the capture is read (the store, home or presentation changed), so a
+    /// stale capture is never presented.
+    func prepareCheckout(tokens: [PersonalCartEntryToken], in scope: CheckoutScope,
+                         currentScope: @MainActor () -> CheckoutScope?) async throws -> PersonalCheckoutToken? {
+        guard scope.householdID == householdID, scope.listID == listID, currentScope() == scope else { return nil }
         let service = self.service
-        return try await BlockingWriterWork.run { try service.prepareCheckout(tokens: tokens, storeID: storeID) }
+        let storeID = scope.storeID
+        let token = try await BlockingWriterWork.run { try service.prepareCheckout(tokens: tokens, storeID: storeID) }
+        guard currentScope() == scope else { return nil }
+        return token
     }
 
     /// Purchased entries leave the cart and groceries as soon as the intent is saved.

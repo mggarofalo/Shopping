@@ -6,6 +6,7 @@ struct PersonalCartItemView: View {
     var storeID: UUID? = nil
     var storeName: String? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.persistencePresentation) private var presentation
     @State private var error: String?
     @State private var checkout: PersonalCheckoutSheet?
     @State private var isPreparingCheckout = false
@@ -76,15 +77,14 @@ struct PersonalCartItemView: View {
     private func prepare() {
         guard !isPreparingCheckout, !quantityPending else { return }
         isPreparingCheckout = true
-        let service = cart.service
+        let cart = self.cart, presentation = self.presentation
+        let scope = cart.checkoutScope(storeID: storeID)
         let entryToken = current.token
-        let storeID = self.storeID
         Task {
             defer { isPreparingCheckout = false }
             do {
-                let token = try await Task.detached(priority: .userInitiated) {
-                    try service.prepareCheckout(tokens: [entryToken], storeID: storeID)
-                }.value
+                guard let token = try await cart.prepareCheckout(tokens: [entryToken], in: scope,
+                    currentScope: { presentation?.isActive == false ? nil : scope }) else { return }
                 checkout = .init(token: token, storeName: storeName)
             } catch { self.error = error.localizedDescription }
         }

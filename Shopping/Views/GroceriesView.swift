@@ -102,8 +102,11 @@ struct GroceriesView: View {
 
     private var contentState: ContentState {
         if case .failed = visibleRows { return .failed }
-        if let personalCart, !personalCart.hasLoadedSnapshot {
-            return personalCart.error == nil ? .loading : .failed
+        switch personalCart?.load {
+        case .loading: return .loading
+        // Without household projections, outstanding needs are unknown, so rows would read as empty.
+        case .partial, .failed: return .failed
+        case .loaded, nil: break
         }
         guard visibleNeedObjectIDs != nil else { return .loading }
         return visibleNeeds.isEmpty ? .empty : .rows
