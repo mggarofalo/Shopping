@@ -132,7 +132,7 @@ final class HomeInvitationController: ObservableObject {
         self.sharedStoreIdentifier = sharedStoreIdentifier
         self.transport = transport
         hasVerifiedAccount = session != nil
-        if allEntries.contains(where: { !$0.activationResolved && $0.state != .dismissed }) {
+        if allEntries.contains(where: \.holdsAutomaticSelection) {
             persistedActivationHold = true
         }
         publish()
@@ -211,14 +211,7 @@ final class HomeInvitationController: ObservableObject {
     private func publish() {
         hasPendingActivation = persistedActivationHold || pendingIngress > 0
         entries = allEntries.filter { entry in
-            let needsAttention: Bool
-            switch entry.state {
-            case .ready, .failed: needsAttention = entry.acceptanceAttempted
-            default: needsAttention = false
-            }
-            return (entry.session == nil || entry.session == session)
-                && (!entry.dismissalRequested || needsAttention)
-                && !entry.activationResolved && entry.state != .dismissed
+            (entry.session == nil || entry.session == session) && entry.isVisible
         }
         onChange?()
     }
@@ -237,7 +230,7 @@ final class HomeInvitationController: ObservableObject {
                         self.allEntries = snapshot.entries
                         self.loaded = true
                         self.persistedActivationHold = snapshot.currentSession == self.session ? snapshot.hasPendingActivation
-                            : self.allEntries.contains { !$0.activationResolved && ($0.state != .dismissed || $0.acceptanceAttempted) }
+                            : self.allEntries.contains(where: \.holdsAutomaticSelection)
                         self.publish()
                     }
                     completion(.success(result.value))

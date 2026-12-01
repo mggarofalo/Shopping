@@ -277,7 +277,7 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         try await waitForFirstHomeDecision(bootstrap)
         XCTAssertTrue(bootstrap.homeEntry.hasPendingInvitation)
         try await bootstrap.dismissJoin(entry.id)
-        XCTAssertFalse(bootstrap.homeEntry.invitations.first?.openRequested == true)
+        XCTAssertFalse(bootstrap.homeEntry.invitations.first?.mayAutoOpen == true)
         // Not Now may coincide with the already-started connection. Wait for
         // that exact task and the visible Create state before tapping it.
         if let connection = bootstrap.automaticJoinConnectionTask(for: entry.id) {
@@ -291,7 +291,7 @@ final class ActiveHomeBootstrapTests: XCTestCase {
             let entryState = bootstrap.homeEntry
             XCTFail("Create rejected after Not Now: \(error); root=\(entryState.root); local=\(entryState.isLocalStore); "
                 + "resolving=\(entryState.isResolvingFirstAccount); pending=\(entryState.hasPendingInvitation); "
-                + "open=\(entryState.invitations.first?.openRequested == true); state=\(bootstrap.state)")
+                + "open=\(entryState.invitations.first?.mayAutoOpen == true); state=\(bootstrap.state)")
             return
         }
         XCTAssertEqual(bootstrap.homeEntry.root, .localHome)

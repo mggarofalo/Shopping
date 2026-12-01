@@ -314,7 +314,7 @@ final class PersistenceBootstrap: ObservableObject {
         if let id = joiningPresentationID,
            !visibleInvitations.contains(where: { $0.id == id }),
            let held = invitations?.allEntries.first(where: {
-               $0.id == id && $0.openRequested && !$0.activationResolved && $0.state != .dismissed
+               $0.id == id && $0.mayAutoOpen
            }),
            !hasVerifiedDifferentAccount(for: held) {
             // Store retirement temporarily removes a bound entry from the
@@ -428,9 +428,7 @@ final class PersistenceBootstrap: ObservableObject {
                 if self.invitations?.allEntries.contains(activation.entry) != true { activation.authority.retire() }
             }
             if let activeID = self.autoOpeningInvitationID,
-               let latest = self.invitations?.entries.last(where: {
-                   $0.openRequested && !$0.activationResolved
-               }), latest.id != activeID {
+               let latest = self.invitations?.entries.last(where: \.mayAutoOpen), latest.id != activeID {
                 self.invitationActivations[activeID]?.authority.retire()
             }
             self.homeCoordinator.setInvitationPending(self.invitations?.hasPendingActivation == true)
@@ -543,11 +541,20 @@ final class PersistenceBootstrap: ObservableObject {
         guard let invitations else { return .none }
         if invitations.problem != nil || !invitations.importProblems.isEmpty { return .attention }
         let entries = invitations.entries
-        if entries.contains(where: { if case .failed = $0.state { return true }; return false }) { return .attention }
-        if entries.contains(where: { if case .joining = $0.state { return true }; return false }) { return .joining }
-        if entries.contains(where: { if case .loading = $0.state { return true }; return false }) { return .loading }
-        if entries.contains(where: { if case .ready = $0.state { return true }; return false }) { return .ready }
-        return entries.isEmpty ? .none : .joining
+        let progressed = Set(entries.compactMap { Self.sharingInvitationProgress($0.state) })
+        // The most urgent progressed state wins; entries that have not started read as joining.
+        let priority: [HomeSharingStatus.Invitation] = [.attention, .joining, .loading, .ready]
+        return priority.first(where: progressed.contains) ?? (entries.isEmpty ? .none : .joining)
+    }
+
+    private static func sharingInvitationProgress(_ state: HomeInvitationInbox.State) -> HomeSharingStatus.Invitation? {
+        switch state {
+        case .failed: return .attention
+        case .joining: return .joining
+        case .loading: return .loading
+        case .ready: return .ready
+        case .queued, .dismissed: return nil
+        }
     }
 
     /// A timed-out or cancelled callback can still be draining after its UI wait ends.
@@ -1152,7 +1159,7 @@ final class PersistenceBootstrap: ObservableObject {
         previous?.presentation.retire()
         clearHomeLeavePresentation()
         clearSharingStatusPresentation()
-        if let active = invitations?.entries.first(where: { $0.openRequested }) {
+        if let active = invitations?.entries.first(where: \.mayAutoOpen) {
             joiningPresentationID = active.id
         }
         invitations?.configure(session: nil)
@@ -1323,7 +1330,7 @@ final class PersistenceBootstrap: ObservableObject {
                   try verifiedSession(provider) == proposal.session else { throw ShopperSessionError.accountChanged }
             if let joiningInvitationID {
                 guard invitations?.allEntries.contains(where: {
-                    $0.id == joiningInvitationID && $0.openRequested && !$0.activationResolved
+                    $0.id == joiningInvitationID && $0.mayAutoOpen
                         && ($0.session == nil || $0.session == proposal.session)
                 }) == true else { throw HomeAdoptionJournal.Failure.staleProposal }
             }
@@ -1342,7 +1349,7 @@ final class PersistenceBootstrap: ObservableObject {
     func connectForJoiningKeepingLocalHome(invitationID: UUID? = nil) async throws {
         guard requiresHomeAccountSetup else { return }
         if let invitationID {
-            guard invitations?.allEntries.contains(where: { $0.id == invitationID && $0.openRequested }) == true
+            guard invitations?.allEntries.contains(where: { $0.id == invitationID && $0.mayAutoOpen }) == true
                 else { throw HomeAdoptionJournal.Failure.staleProposal }
         }
         if case .ready(let ready) = state, !personalMode, ready.householdID != nil {
@@ -1363,7 +1370,7 @@ final class PersistenceBootstrap: ObservableObject {
             guard generation == capturedGeneration, transition == nil, ready.presentation.isActive,
                   try verifiedSession(provider) == session,
                   invitationID == nil || invitations?.allEntries.contains(where: {
-                      $0.id == invitationID && $0.openRequested && !$0.activationResolved
+                      $0.id == invitationID && $0.mayAutoOpen
                   }) == true else { throw HomeAdoptionJournal.Failure.staleProposal }
             if let prior, prior.session != session || prior.householdID != selected.graph.householdID
                 || prior.listID != selected.graph.listID
@@ -1376,7 +1383,7 @@ final class PersistenceBootstrap: ObservableObject {
                 guard generation == capturedGeneration, transition == nil, ready.presentation.isActive,
                       try verifiedSession(provider) == session,
                       invitationID == nil || invitations?.allEntries.contains(where: {
-                          $0.id == invitationID && $0.openRequested && !$0.activationResolved
+                          $0.id == invitationID && $0.mayAutoOpen
                               && ($0.session == nil || $0.session == session)
                       }) == true else { throw HomeAdoptionJournal.Failure.staleProposal }
                 deviceLocalHome = .selected(selected)
@@ -2417,7 +2424,7 @@ final class PersistenceBootstrap: ObservableObject {
               transition == nil,
               case .ready(let ready) = state, ready.presentation.isActive,
               let entry = invitations?.entries.first(where: {
-                  $0.openRequested && !autoConnectionAttemptedFor.contains($0.id)
+                  $0.mayAutoOpen && !autoConnectionAttemptedFor.contains($0.id)
               }) else { return }
         autoConnectionAttemptedFor.insert(entry.id)
         captureLocalJoinOrigin(entry.id, ready: ready)
@@ -2427,7 +2434,7 @@ final class PersistenceBootstrap: ObservableObject {
                 try await connectForJoiningKeepingLocalHome(invitationID: entry.id)
                 joinError = nil
             } catch {
-                if invitations?.allEntries.first(where: { $0.id == entry.id })?.openRequested == true {
+                if invitations?.allEntries.first(where: { $0.id == entry.id })?.mayAutoOpen == true {
                     joinError = error.localizedDescription
                 }
             }
@@ -2455,7 +2462,7 @@ final class PersistenceBootstrap: ObservableObject {
               record.householdID == origin.householdID, record.listID == origin.listID,
               case .ready(let session) = accountProvider?.state, session == record.session,
               invitations?.allEntries.contains(where: {
-                  $0.id != origin.invitationID && $0.openRequested && !$0.activationResolved
+                  $0.id != origin.invitationID && $0.mayAutoOpen
                       && ($0.session == nil || $0.session == session)
               }) != true else { return }
         let selectionGeneration = homeCoordinator.generation
@@ -2479,7 +2486,7 @@ final class PersistenceBootstrap: ObservableObject {
               case .ready(let ready) = state, ready.presentation.isActive,
               let invitations, let session = try? accountProvider?.currentSession() else { return }
         guard let entry = invitations.entries.last(where: {
-            $0.openRequested && !$0.activationResolved && $0.session == session
+            $0.mayAutoOpen && $0.session == session
         }), !invitations.hasPendingChoiceChange(for: entry.identity),
               !autoOpenFailures.contains(entry.id), case .ready(let graph) = entry.state,
               homeCoordinator.homes.contains(where: { $0.graph == graph }) else { return }
@@ -2503,7 +2510,7 @@ final class PersistenceBootstrap: ObservableObject {
                     expectedSelectionGeneration: selectionGeneration, userInitiated: false)
                 joinError = nil
             } catch {
-                if invitations.allEntries.first(where: { $0.id == entry.id })?.openRequested == true,
+                if invitations.allEntries.first(where: { $0.id == entry.id })?.mayAutoOpen == true,
                    homeCoordinator.generation == selectionGeneration {
                     autoOpenFailures.insert(entry.id)
                     joinError = error.localizedDescription
@@ -2515,7 +2522,7 @@ final class PersistenceBootstrap: ObservableObject {
     private func deferAutomaticInvitationOpens(for session: ShopperSession, except preservedID: UUID? = nil)
         async throws {
         guard let invitations else { return }
-        for entry in invitations.allEntries where entry.openRequested && !entry.activationResolved
+        for entry in invitations.allEntries where entry.mayAutoOpen
             && entry.session == session && entry.id != preservedID {
             try await invitations.deferOpen(entry.id, expectedSession: session)
         }
@@ -2590,8 +2597,7 @@ final class PersistenceBootstrap: ObservableObject {
               let session = try accountProvider?.currentSession() else { throw ShopperSessionError.setupRequired }
         let capturedGeneration = generation
         let pendingEntries = invitations?.allEntries.filter {
-            !$0.activationResolved && ($0.session == nil || $0.session == session)
-                && ($0.state != .dismissed || $0.acceptanceAttempted)
+            $0.holdsAutomaticSelection && ($0.session == nil || $0.session == session)
         } ?? []
         let alreadySelected = homeCoordinator.activeScope?.graph == graph
         let pendingChoice = NSError(domain: "ShoppingHomeChoice", code: 1,
@@ -2608,8 +2614,7 @@ final class PersistenceBootstrap: ObservableObject {
                 // Import notifications can precede the inbox's exact-share resolution.
                 // A different, previously joined share must remain independently selectable.
                 let currentPending = invitations?.allEntries.filter {
-                    !$0.activationResolved && ($0.session == nil || $0.session == session)
-                        && ($0.state != .dismissed || $0.acceptanceAttempted)
+                    $0.holdsAutomaticSelection && ($0.session == nil || $0.session == session)
                 } ?? []
                 guard !currentPending.contains(where: { $0.identity.share == identity || $0.state == .ready(graph) }) else {
                     throw pendingChoice
@@ -2765,7 +2770,7 @@ final class PersistenceBootstrap: ObservableObject {
             if created.selected { try await acknowledgeHomeCreation(created) }
             return
         }
-        guard !entry.invitations.contains(where: { $0.openRequested }) else {
+        guard !entry.invitations.contains(where: \.mayAutoOpen) else {
             throw NeedServiceError.scopeChanged
         }
         try await createFirstLocalHome()
@@ -3559,7 +3564,7 @@ extension PersistenceBootstrap {
                   case .ready(let current) = state, current.presentation.id == presentation,
                   current.presentation.isActive, transition == nil,
                   try verifiedSession(provider) == session,
-                  invitations?.allEntries.contains(where: { $0.id == entry.id && $0.openRequested && !$0.activationResolved }) == true else { return false }
+                  invitations?.allEntries.contains(where: { $0.id == entry.id && $0.mayAutoOpen }) == true else { return false }
             replacementSelectionGeneration = selection
             replacementNavigationAuthority = homeCoordinator.choiceAuthority
             replacementOffer = HomeReplacementProposal(id: UUID(), source: evidence, sourceURL: url,
@@ -3621,7 +3626,7 @@ extension PersistenceBootstrap {
               ready.persistence.primaryStore?.url?.standardizedFileURL != proposal.sourceURL.standardizedFileURL,
               let entry = invitations?.allEntries.first(where: { $0.id == proposal.invitationID }),
               entry.identity == proposal.invitation, entry.session == proposal.session,
-              (entry.openRequested && !entry.activationResolved) || (target != nil && ready.homeScope == target && homeCoordinator.activeScope == target) else {
+              entry.mayAutoOpen || (target != nil && ready.homeScope == target && homeCoordinator.activeScope == target) else {
             throw HomeReplacementError.intentChanged
         }
     }
