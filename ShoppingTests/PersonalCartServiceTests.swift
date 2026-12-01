@@ -596,6 +596,35 @@ final class PersonalCartServiceTests: XCTestCase {
         }
     }
 
+    func testCatalogAddFocusesLegacyCartedNeedAfterActivationWithoutRenewing() throws {
+        let f = try makeFixture()
+        let personID = try f.service.createPerson(name: "Sam", householdID: f.householdID)
+        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try f.service.setUrgency(.urgent, needID: f.needID)
+        try f.persistence.writer.performAndWait {
+            let need = try XCTUnwrap(f.persistence.writer.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            need.person = try XCTUnwrap(f.persistence.writer.fetch(Person.fetchRequest()).first { $0.id == personID })
+            try f.persistence.writer.save()
+        }
+        try f.cart.captureLegacyReview()
+        let preview = try f.service.captureCatalogAdd(itemIDs: [f.itemID], householdID: f.householdID,
+            listID: f.listID, selectedStoreID: nil)
+        // The legacy flag is review evidence after activation; the need is already outstanding.
+        XCTAssertEqual(preview.token.entries.map(\.disposition), [.focusExisting])
+        XCTAssertEqual(preview.needAgainCount, 0)
+        let result = try f.service.applyCatalogAdd(preview.token, renewCarted: true)
+        XCTAssertEqual(result.existingNeedIDs, [f.needID])
+        XCTAssertTrue(result.renewedNeedIDs.isEmpty)
+        XCTAssertEqual(result.changedCount, 0)
+        try f.persistence.writer.performAndWait {
+            let need = try XCTUnwrap(f.persistence.writer.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            XCTAssertEqual(need.urgency, NeedUrgency.urgent.rawValue)
+            XCTAssertEqual(need.person?.id, personID)
+            XCTAssertTrue(need.carted)
+        }
+        XCTAssertEqual(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).map(\.needID), [f.needID])
+    }
+
     func testEquivalentLegacyReviewCopiesClaimOnceWithoutDuplicateOwnership() throws {
         let f = try makeFixture()
         try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)

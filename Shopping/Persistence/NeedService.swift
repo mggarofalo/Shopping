@@ -667,7 +667,7 @@ final class NeedService: @unchecked Sendable {
                           ) {
                     disposition = .ineligible
                     ineligibleCount += 1
-                } else if let need, need.carted {
+                } else if let need, self.legacyCartFlagIsLive(need) {
                     disposition = .needAgain
                     needAgainCount += 1
                 } else if need != nil {
@@ -775,7 +775,7 @@ final class NeedService: @unchecked Sendable {
                     self.setCartedState(destination == .cart, for: created)
                     added.append(created.id)
                 case .focusExisting:
-                    guard let need, !need.carted else { changed += 1; continue }
+                    guard let need, !self.legacyCartFlagIsLive(need) else { changed += 1; continue }
                     if destination == .cart {
                         let (revision, overflow) = need.revision.addingReportingOverflow(1)
                         guard !overflow else { throw NeedServiceError.scopeChanged }
@@ -785,7 +785,7 @@ final class NeedService: @unchecked Sendable {
                     }
                     existing.append(need.id)
                 case .needAgain:
-                    guard let need, need.carted else { changed += 1; continue }
+                    guard let need, self.legacyCartFlagIsLive(need) else { changed += 1; continue }
                     if destination == .cart {
                         existing.append(need.id)
                     } else if renewCarted {
@@ -3053,9 +3053,14 @@ final class NeedService: @unchecked Sendable {
     }
 
     /// After personal-cart activation the legacy flag is LegacyCartReview evidence, not cart
-    /// state, so a re-add must leave it for the explicit Keep/Claim/Discard decision.
+    /// state: it neither drives catalog disposition nor is cleared by a re-add, so it stays
+    /// for the explicit Keep/Claim/Discard decision.
+    private func legacyCartFlagIsLive(_ need: Need) -> Bool {
+        !persistence.personalCartsEnabled && need.carted
+    }
+
     private func renewLegacyCartFlag(for need: Need) {
-        guard !persistence.personalCartsEnabled else { return }
+        guard legacyCartFlagIsLive(need) else { return }
         setCartedState(false, for: need)
     }
 
