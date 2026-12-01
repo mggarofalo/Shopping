@@ -333,6 +333,98 @@ final class PersonalCartPresentationTests: XCTestCase {
         }
     }
 
+    /// SHOPPING-311: after one complete read, later partial or failed reads go stale rather
+    /// than unknown; before one, they leave the household projections unknown.
+    func testLoadTransitionsKeepTheLastCompleteHouseholdRead() {
+        typealias Load = PersonalCartPresentation.Load
+        XCTAssertEqual(Load.loading.next(householdError: "x"), .partial("x"))
+        XCTAssertEqual(Load.loading.next(failure: "x"), .failed("x"))
+        XCTAssertEqual(Load.partial("x").next(failure: "y"), .failed("y"))
+        XCTAssertEqual(Load.failed("x").next(householdError: nil), .loaded)
+        XCTAssertEqual(Load.loaded.next(householdError: "x"), .stale("x"))
+        XCTAssertEqual(Load.loaded.next(failure: "x"), .stale("x"))
+        XCTAssertEqual(Load.stale("x").next(failure: "y"), .stale("y"))
+        XCTAssertEqual(Load.stale("x").next(householdError: nil), .loaded)
+        for load in [Load.loading, .partial("x"), .failed("x")] {
+            XCTAssertFalse(load.hasHouseholdProjection, "\(load) must not show Groceries rows")
+        }
+        for load in [Load.loaded, .stale("x")] { XCTAssertTrue(load.hasHouseholdProjection) }
+    }
+
+    @MainActor
+    /// SHOPPING-311: one undecodable household record after a good load must not empty or
+    /// replace the shopper's list; the last complete projections stay, marked stale.
+    func testPartialReadAfterLoadKeepsTheLastHouseholdProjections() async throws {
+        let (presentation, persistence, ids) = try await loadedCart(titles: ["Milk", "Bread"])
+        let milk = ids[0], bread = ids[1]
+        let breadEntry = try XCTUnwrap(presentation.entries.first { $0.needID == bread })
+        let checkout = try presentation.service.prepareCheckout(tokens: [breadEntry.token])
+        _ = try presentation.service.checkout(checkout, operationID: checkout.id)
+        presentation.refresh()
+        try await waitUntil { presentation.history.count == 1 && presentation.load == .loaded }
+        XCTAssertEqual(presentation.outstandingNeedIDs, [milk])
+        let presence = presentation.presence
+
+        let incoming = persistence.simulationContext()
+        try incoming.performAndWait {
+            let request = NSFetchRequest<HouseholdCartRecord>(entityName: "HouseholdCartRecord")
+            request.predicate = NSPredicate(format: "kind == %@", "purchase")
+            let receipt = try XCTUnwrap(incoming.fetch(request).first)
+            receipt.payload = nil
+            try incoming.save()
+        }
+        presentation.refresh()
+        try await waitUntil { Self.isStale(presentation.load) }
+        XCTAssertEqual(presentation.outstandingNeedIDs, [milk], "The last complete projection is kept, not emptied")
+        XCTAssertEqual(presentation.presence, presence)
+        XCTAssertEqual(presentation.entries.map(\.needID), [milk], "The private cart is still read")
+        XCTAssertNotNil(presentation.load.message)
+    }
+
+    @MainActor
+    /// SHOPPING-311: a failed read after a good load keeps the rows, marked stale.
+    func testFailedReadAfterLoadKeepsRowsAndMarksThemStale() async throws {
+        var sessions: SwitchableSession?
+        let (presentation, _, ids) = try await loadedCart(titles: ["Milk"]) { session in
+            let provider = SwitchableSession(session)
+            sessions = provider
+            return provider
+        }
+        XCTAssertEqual(presentation.outstandingNeedIDs, Set(ids))
+        try XCTUnwrap(sessions).signOut()
+        presentation.refresh()
+        try await waitUntil { Self.isStale(presentation.load) }
+        XCTAssertTrue(presentation.load.hasHouseholdProjection, "Groceries keeps its rows and shows the stale notice")
+        XCTAssertEqual(presentation.outstandingNeedIDs, Set(ids))
+        XCTAssertEqual(presentation.entries.map(\.needID), ids)
+    }
+
+    @MainActor
+    /// SHOPPING-311: a read that fails before any good load is still a full failure.
+    func testFirstLoadFailureIsAFullFailure() async throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let needs = NeedService(persistence: persistence)
+        let scope = try needs.createHousehold()
+        _ = try needs.addOneTimeNeed(title: "Milk", householdID: scope.householdID, listID: scope.listID)
+        let provider = SwitchableSession(try ShopperSession.authenticated(
+            containerIdentifier: "iCloud.shopping.presentation-tests", environment: "Development", accountRecordName: "alice"))
+        provider.signOut()
+        let service = PersonalCartService(persistence: persistence, sessionProvider: provider)
+        let presentation = PersonalCartPresentation(service: service, householdID: scope.householdID, listID: scope.listID)
+        try await waitUntil {
+            if case .failed = presentation.load { return true }
+            return false
+        }
+        XCTAssertFalse(presentation.load.hasHouseholdProjection, "Groceries shows the full failed state")
+        XCTAssertFalse(presentation.load.hasReadCart, "The cart screen does not call an unread cart empty")
+        XCTAssertTrue(presentation.outstandingNeedIDs.isEmpty)
+    }
+
+    private static func isStale(_ load: PersonalCartPresentation.Load) -> Bool {
+        if case .stale = load { return true }
+        return false
+    }
+
     @MainActor
     /// SHOPPING-311: a checkout prepared for one store is dropped when the screen moved to
     /// another store before the capture returned, so it is never presented.

@@ -20,6 +20,10 @@ Catalog is the reference for item rows. Stores is the reference for selection an
 - My cart's Remove swipe action uses `role: .destructive`, so a full swipe collapses the row like a native deletion. The presentation removes the row in the same update and restores it, with a toast, only if the local commit fails. Never delay a removal to wait for a commit.
 - Minimum height is not fixed height. Notes, quantity controls and accessibility-sized text may expand a row. Keep the quantity entry button at least 44 points in each direction and allow their layout to adapt at accessibility sizes. Never clip supporting text to force equal heights for different content.
 
+## Stale list notice
+
+When a list has loaded once and a later read fails or comes back partial, keep the last complete rows and show one notice section directly below the scope controls and above the first category section. It states that the list shown is the last one that loaded, gives the read's message in secondary footnote text, and offers a borderless Try Again. Never replace loaded rows with the full-screen failure state; that state is only for a list that has never loaded (`shopping.groceries.loadFailed`). Groceries' notice is `shopping.groceries.staleNotice`.
+
 ## Store and filter controls
 
 Use `ShoppingScopeLabel` for Store and Filters, including menus. Resolve the unselected Store placeholder at the caller; never replace a matching saved store name. It owns the font, symbol scale, multiline fitting and minimum label height. Keep the store picker left and Filters right in the scrolling list header; stack them at accessibility sizes. Keep the X to clear store scope. Do not add a redundant All control.

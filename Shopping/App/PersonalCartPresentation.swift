@@ -5,38 +5,67 @@ import SwiftUI
 
 @Observable @MainActor
 final class PersonalCartPresentation {
-    /// How much of the cart the last read could see. Only `.loaded` and `.partial` read the
-    /// private cart, so only they may present an empty cart as empty.
+    /// How much of the cart the reads so far could see.
+    ///
+    /// Once a complete read succeeds, a later partial or failed read never discards what it
+    /// showed: the cart moves to `.stale`, keeping the last complete household projections,
+    /// because one bad household record can fail the projection until another member's
+    /// device repairs it.
     enum Load: Equatable {
+        /// Nothing has been read yet.
         case loading
-        /// The private cart and the household projections were read.
+        /// The latest read saw the private cart and the household projections.
         case loaded
-        /// The private cart was read; household projections (outstanding needs, presence) were not.
+        /// The private cart was read, but no read has yet produced household projections
+        /// (outstanding needs, presence).
         case partial(String)
-        /// The private cart could not be read.
+        /// The private cart could not be read, and no complete read has succeeded.
         case failed(String)
+        /// A complete read succeeded earlier; the latest read failed or was partial. The
+        /// household projections are the last complete ones.
+        case stale(String)
 
         var message: String? {
             switch self {
             case .loading, .loaded: nil
-            case .partial(let message), .failed(let message): message
+            case .partial(let message), .failed(let message), .stale(let message): message
             }
         }
 
-        /// Whether `entries` reflects a read of the private cart, so an empty cart is really empty.
+        /// Whether `entries` comes from a read of the private cart, so an empty cart is really empty.
         var hasReadCart: Bool {
             switch self {
-            case .loaded, .partial: true
+            case .loaded, .partial, .stale: true
             case .loading, .failed: false
             }
+        }
+
+        /// Whether `outstandingNeedIDs` and `presence` come from a complete household read.
+        /// Without one, empty sets mean "unknown", not "none".
+        var hasHouseholdProjection: Bool {
+            switch self {
+            case .loaded, .stale: true
+            case .loading, .partial, .failed: false
+            }
+        }
+
+        /// The load after a read whose private cart read succeeded and whose household read
+        /// returned `householdError`, or after a read that failed with `failure`.
+        func next(householdError: String?) -> Load {
+            guard let householdError else { return .loaded }
+            return hasHouseholdProjection ? .stale(householdError) : .partial(householdError)
+        }
+
+        func next(failure: String) -> Load {
+            hasHouseholdProjection ? .stale(failure) : .failed(failure)
         }
     }
 
     /// What a checkout is prepared for. A preparation whose scope no longer matches the
-    /// screen when it returns is dropped rather than presented.
+    /// screen when it returns is dropped rather than presented. The home and list are not
+    /// part of it: they are fixed per presentation, and a home change retires the
+    /// persistence presentation, which `currentScope` reports as nil.
     struct CheckoutScope: Equatable, Sendable {
-        let householdID: UUID
-        let listID: UUID
         let storeID: UUID?
     }
 
@@ -64,7 +93,7 @@ final class PersonalCartPresentation {
     private(set) var history: [PersonalCheckoutHistoryEntry] = []
     private(set) var recovery: PersonalCartRecoverySnapshot?
     var pendingLegacyReview: [LegacyCartReviewSnapshot] { recovery?.pendingLegacyReview ?? [] }
-    /// Until `.loaded`, empty household sets mean "unknown", not "empty".
+    /// Until `load.hasHouseholdProjection`, empty household sets mean "unknown", not "empty".
     private(set) var load: Load = .loading
     /// Local edits whose commit has not yet returned. A command's receipt clears them.
     private var pendingCartState: [UUID: Bool] = [:]
@@ -116,11 +145,14 @@ final class PersonalCartPresentation {
                     publish(\.confirmedEntries, snapshot.entries)
                     publish(\.history, snapshot.history)
                     publish(\.recovery, snapshot.recovery)
-                    publish(\.outstandingNeedIDs, snapshot.outstandingNeedIDs)
-                    publish(\.presence, snapshot.presence)
-                    publish(\.load, snapshot.householdError.map(Load.partial) ?? .loaded)
+                    // A partial read keeps the last complete household projections.
+                    if snapshot.householdError == nil {
+                        publish(\.outstandingNeedIDs, snapshot.outstandingNeedIDs)
+                        publish(\.presence, snapshot.presence)
+                    }
+                    publish(\.load, load.next(householdError: snapshot.householdError))
                 case .failure(let failure):
-                    publish(\.load, .failed(failure))
+                    publish(\.load, load.next(failure: failure))
                 }
             } while refreshRequested
             refreshInProgress = false
@@ -243,15 +275,15 @@ final class PersonalCartPresentation {
     }
 
     func checkoutScope(storeID: UUID?) -> CheckoutScope {
-        CheckoutScope(householdID: householdID, listID: listID, storeID: storeID)
+        CheckoutScope(storeID: storeID)
     }
 
     /// The only way a screen prepares a checkout. Returns nil when `currentScope` no longer
-    /// matches `scope` once the capture is read (the store, home or presentation changed), so a
-    /// stale capture is never presented.
+    /// matches `scope` once the capture is read (the store changed or the presentation was
+    /// retired), so a stale capture is never presented.
     func prepareCheckout(tokens: [PersonalCartEntryToken], in scope: CheckoutScope,
                          currentScope: @MainActor () -> CheckoutScope?) async throws -> PersonalCheckoutToken? {
-        guard scope.householdID == householdID, scope.listID == listID, currentScope() == scope else { return nil }
+        guard currentScope() == scope else { return nil }
         let service = self.service
         let storeID = scope.storeID
         let token = try await BlockingWriterWork.run { try service.prepareCheckout(tokens: tokens, storeID: storeID) }
