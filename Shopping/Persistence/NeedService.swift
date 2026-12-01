@@ -102,6 +102,8 @@ enum NeedServiceError: Error, Equatable {
     case invalidPersonIdentity
     case invalidClearOperationIdentity
     case incompleteRecoveryData
+    /// Personal carts own cart state; the legacy `Need.carted` flag is review evidence only.
+    case legacyCartRetired
 }
 
 enum StoreEligibility: Equatable {
@@ -705,6 +707,7 @@ final class NeedService: @unchecked Sendable {
         let signpostID = OSSignpostID(log: ShoppingPerformanceTrace.log)
         os_signpost(.begin, log: ShoppingPerformanceTrace.log, name: "Catalog add apply", signpostID: signpostID)
         defer { os_signpost(.end, log: ShoppingPerformanceTrace.log, name: "Catalog add apply", signpostID: signpostID) }
+        if destination == .cart { try requireLegacyCartMode() }
         return try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: token.householdID, listID: token.listID, in: context
@@ -772,7 +775,7 @@ final class NeedService: @unchecked Sendable {
                     created.notes = item.notes
                     created.urgency = (scopeConstraint?.newNeedUrgency ?? .normal).rawValue
                     created.person = selectedPerson
-                    self.setCartedState(destination == .cart, for: created)
+                    if destination == .cart { self.setCartedState(true, for: created) }
                     added.append(created.id)
                 case .focusExisting:
                     guard let need, !self.legacyCartFlagIsLive(need) else { changed += 1; continue }
@@ -2013,6 +2016,7 @@ final class NeedService: @unchecked Sendable {
     }
 
     func uncartNeed(needID: UUID, householdID: UUID, listID: UUID) throws {
+        try requireLegacyCartMode()
         try write { context in
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context
@@ -2241,6 +2245,7 @@ final class NeedService: @unchecked Sendable {
         let signpostID = OSSignpostID(log: ShoppingPerformanceTrace.log)
         os_signpost(.begin, log: ShoppingPerformanceTrace.log, name: "Grocery projection", signpostID: signpostID)
         defer { os_signpost(.end, log: ShoppingPerformanceTrace.log, name: "Grocery projection", signpostID: signpostID) }
+        if filter.carted != nil { try requireLegacyCartMode() }
         return try readCommitted { context in
             let activeStores = try self.activeStoreIDs(householdID: householdID, in: context)
             let request = Need.fetchRequest()
@@ -2289,7 +2294,7 @@ final class NeedService: @unchecked Sendable {
                     hasResolvedIdentity: resolvedItem != nil || (item == nil && isOneTime)
                 )
                 // Legacy cart flags have no ownership after personal-cart activation.
-                if self.persistence.personalCartsEnabled || !need.carted {
+                if !self.legacyCartFlagIsLive(need) {
                     let stores = item?.stores ?? (isOneTime ? need.oneTimeStores ?? [] : [])
                     let countRule = PurchaseRuleValue(
                         explicitStoreIDs: value.explicitStoreIDs, anyStore: value.anyStore,
@@ -2482,7 +2487,7 @@ final class NeedService: @unchecked Sendable {
             if let need = active.first {
                 let displayedNeedIsCurrent = need.id == expectedNeedID &&
                     need.revision == expectedNeedRevision
-                guard renewCarted, displayedNeedIsCurrent, need.carted else {
+                guard renewCarted, displayedNeedIsCurrent, self.legacyCartFlagIsLive(need) else {
                     if applyPersonToFocusedNeed, displayedNeedIsCurrent {
                         let (revision, overflow) = need.revision.addingReportingOverflow(1)
                         guard !overflow else { throw NeedServiceError.scopeChanged }
@@ -2583,6 +2588,7 @@ final class NeedService: @unchecked Sendable {
     }
 
     func setCarted(_ carted: Bool, needID: UUID) throws {
+        try requireLegacyCartMode()
         try editNeed(id: needID) { self.setCartedState(carted, for: $0) }
     }
 
@@ -2594,6 +2600,7 @@ final class NeedService: @unchecked Sendable {
     }
 
     func setNeedCarted(needID: UUID, householdID: UUID, listID: UUID, carted: Bool) throws {
+        try requireLegacyCartMode()
         try write { context in
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context)
@@ -2833,7 +2840,8 @@ final class NeedService: @unchecked Sendable {
         filter: GroceryNeedFilter,
         restrictedToNeedIDs: Set<UUID>? = nil
     ) throws -> ClearCartedPreview {
-        try readOnWriter { context in
+        try requireLegacyCartMode()
+        return try readOnWriter { context in
             guard let household = try self.household(id: householdID, in: context),
                 let list = try self.list(id: listID, in: context)
             else { throw NeedServiceError.scopeChanged }
@@ -2921,7 +2929,8 @@ final class NeedService: @unchecked Sendable {
 
     @discardableResult
     func clearCarted(using token: ClearCartedToken) throws -> Int {
-        try write { context in
+        try requireLegacyCartMode()
+        return try write { context in
             guard let household = try self.household(id: token.householdID, in: context),
                   let list = try self.list(id: token.listID, in: context),
                   list.household == household else {
@@ -3057,6 +3066,12 @@ final class NeedService: @unchecked Sendable {
     /// for the explicit Keep/Claim/Discard decision.
     private func legacyCartFlagIsLive(_ need: Need) -> Bool {
         !persistence.personalCartsEnabled && need.carted
+    }
+
+    /// Legacy cart commands (carting, uncarting, Clear carted) exist only before personal-cart
+    /// activation; afterwards the personal cart is the only cart and the flag must stay untouched.
+    private func requireLegacyCartMode() throws {
+        guard !persistence.personalCartsEnabled else { throw NeedServiceError.legacyCartRetired }
     }
 
     private func renewLegacyCartFlag(for need: Need) {
@@ -3782,7 +3797,7 @@ final class NeedService: @unchecked Sendable {
             RememberedDuplicateCandidate(
                 needID: $0.id,
                 quantity: $0.quantity,
-                carted: $0.carted,
+                carted: legacyCartFlagIsLive($0),
                 urgency: NeedUrgency(rawValue: $0.urgency) ?? .normal,
                 notes: $0.notes,
                 revision: $0.revision
