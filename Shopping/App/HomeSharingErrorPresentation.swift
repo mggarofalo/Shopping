@@ -13,7 +13,6 @@ enum HomeSharingErrorPresentation {
         if let error = error as? ShopperSessionError { return error.localizedDescription }
         if let error = error as? HomeLeaveError { return error.localizedDescription }
         if let error = error as? ManagedHomeAccessObserver.Failure { return error.localizedDescription }
-        if let error = error as? UICommandAuthority.Failure { return error.localizedDescription }
         if let error = error as? CKError {
             switch error.code {
             case .networkUnavailable, .networkFailure:
