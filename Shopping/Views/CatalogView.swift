@@ -219,12 +219,14 @@ struct CatalogView: View {
                     addConfirmation = nil
                     return .confirmation(confirmation)
                 } onConfirmAdd: { token in
-                    guard await applyCatalogAddResult(token, renewCarted: true) == nil else {
+                    // A nil result without an error means the household or list changed
+                    // around the add; the editor's item no longer belongs to the shown list.
+                    guard await applyCatalogAddResult(token, renewCarted: true) == nil,
+                          let message = errorMessage else {
                         editor = nil
                         return nil
                     }
                     // The editor stays open and shows the failure, so the parent doesn't alert.
-                    let message = errorMessage ?? "The catalog item could not be added."
                     errorMessage = nil
                     return message
                 }
