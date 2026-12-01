@@ -52,7 +52,7 @@ struct HomeDetailsView: View {
                             Text("Invited as \(record.name)").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                    if !model.isCurrent && !model.busy && !snapshot.removals.contains(where: { $0.absentObservedAt == nil }) {
+                    if !model.isCurrent && !model.busy && !snapshot.removals.contains(where: { !$0.isComplete }) {
                         Button("Check members again") { Task { await model.refresh() } }
                     }
                 }
@@ -65,11 +65,11 @@ struct HomeDetailsView: View {
                     invitationSection
                 }
                 if snapshot.access == .owner && snapshot.source == .server {
-                    let pendingRemovals = snapshot.removals.filter { $0.absentObservedAt == nil }
+                    let pendingRemovals = snapshot.removals.filter { !$0.isComplete }
                     if !pendingRemovals.isEmpty {
                         Section {
                             Text("Sharing changes pending")
-                            if pendingRemovals.contains(where: \.requiresRetry) {
+                            if pendingRemovals.contains(where: \.needsRetry) {
                                 Button("Retry recorded removals") { Task { await model.retryRemovals() } }
                                     .disabled(!model.canManageMembers || invitations.busy)
                                     .accessibilityIdentifier("shopping.home.retryRemovals")

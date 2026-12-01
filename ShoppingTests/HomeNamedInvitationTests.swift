@@ -64,6 +64,40 @@ final class HomeNamedInvitationTests: XCTestCase {
         XCTAssertEqual(counts.added, 1)
     }
 
+    func testHandoffWaitsForInFlightMembershipOperationOnSameScope() async throws {
+        let (url, scope, transport) = try fixture()
+        let coordinator = HomeMembershipCoordinator()
+        let draft = try await coordinator.prepareInvitation(name: "Beka", scope: scope, share: nil, transport: transport)
+        await transport.native.setMode(.hold)
+        let invite = Task { try await coordinator.invite(recordID: draft.id, scope: scope, journalURL: url, transport: transport) }
+        let heldDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while !(await transport.native.isHeld) && ContinuousClock.now < heldDeadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard await transport.native.isHeld else {
+            await transport.native.release()
+            _ = await invite.result
+            return XCTFail("Native submission did not start")
+        }
+        let handoff = Task {
+            try await coordinator.recordInvitationHandoff(recordID: draft.id, scope: scope,
+                share: MembershipTransportDouble.share, transport: transport)
+        }
+        let queueDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while await coordinator.activeRequestCount != 2, ContinuousClock.now < queueDeadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let queued = await coordinator.activeRequestCount
+        let earlyHandoffs = await transport.events.filter { $0.kind == .handoff }
+        await transport.native.release()
+        let delivery = try await invite.value
+        try await handoff.value
+        XCTAssertEqual(queued, 2, "The handoff must queue behind the in-flight membership operation.")
+        XCTAssertTrue(earlyHandoffs.isEmpty, "No handoff may be recorded while the scope's native write is held.")
+        let handoffs = await transport.events.filter { $0.kind == .handoff }
+        XCTAssertEqual(handoffs.map(\.participantID), [delivery.participantID])
+    }
+
     func testCrashAfterBindingNeverCreatesReplacementOrResubmits() async throws {
         let (url, scope, transport) = try fixture()
         let coordinator = HomeMembershipCoordinator()

@@ -171,7 +171,7 @@ final class HomeDetailsUITestFixture {
         try save()
         members.removeAll { confirmation.removal.participantIDs.contains($0.id) }
         if let pending, confirmation.removal.participantIDs.contains(pending.participantID) { self.pending = nil }
-        removals.append(HomeMembershipRemovalStatus(removal: confirmation.removal, absentObservedAt: Date()))
+        removals.append(HomeMembershipRemovalStatus(removal: confirmation.removal, progress: .completed(absentObservedAt: Date())))
         return snapshot
     }
 

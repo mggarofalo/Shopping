@@ -364,7 +364,7 @@ final class HomeNamedInvitationsModelTests: XCTestCase {
         for observed in [false, true] {
             var snapshot = HomeMembershipSnapshot(scope: home, share: Actions.share, homeName: "Home", access: .owner,
                 currentParticipantID: "owner", members: [], changeTag: "v1", observedAt: Date(), source: .server)
-            snapshot.removals = [.init(removal: removal, absentObservedAt: observed ? Date() : nil)]
+            snapshot.removals = [.init(removal: removal, progress: observed ? .completed(absentObservedAt: Date()) : .pending)]
             let presentation = HomeInvitationPresentation(record: bound, snapshot: snapshot)
             XCTAssertEqual(presentation.status, observed ? "Invitation cancelled" : "Cancelling invitation…")
             XCTAssertEqual(presentation.cancelling, !observed)
