@@ -93,8 +93,7 @@ extension PersonalCartService {
             guard command.origin.scope == repository.homeEffectScope(householdID: command.origin.scope.householdID,
                 listID: command.origin.scope.listID) else { throw PersonalCartError.accountChanged }
             try repository.insert(id: command.id, kind: "homeLeave", command: command, value: command)
-            let block = command.quarantine
-            try repository.insert(id: block.id, kind: "homeAccess", command: block, value: block)
+            try repository.appendHomeAccess(command.quarantine)
         }
     }
 
