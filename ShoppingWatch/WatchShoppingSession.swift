@@ -19,13 +19,12 @@ final class WatchShoppingSession {
     // A canceled accepted edit is distinct from uncertainty about its predecessor.
     // Successful reads can resolve uncertainty without having saved that edit.
     private var canceledEditNotice: CanceledEditNotice?
-    private static let cancellationMessage = "Later changes to this item were not applied. Check your cart before trying again."
     private var cancellationNotice: WatchNotice? {
         guard let notice = canceledEditNotice,
               notice.generation == authorityGeneration,
               notice.authorityID == savedSnapshot.authorityID,
               notice.storeID == savedSnapshot.selectedStoreID else { return nil }
-        return .uncertain(Self.cancellationMessage)
+        return .uncertain("Later changes to this item were not applied. Check your cart before trying again.")
     }
     var hasUnconfirmedAdd: Bool { !uncertain.isEmpty }
     var snapshot: WatchShoppingSnapshot {
@@ -156,10 +155,14 @@ final class WatchShoppingSession {
                 let hadUncertainty = !uncertain.isEmpty
                 uncertain.removeAll()
                 applySnapshot(value)
-                if hadUncertainty { notice = cancellationNotice }
+                // Resolved uncertainty replaces its own notice, never an unrelated failure.
+                if hadUncertainty, notice?.isScoped ?? true { notice = cancellationNotice }
             }
         } catch {
-            if generation == authorityGeneration, notice == nil { notice = .failure(error.localizedDescription) }
+            // A read error never hides an uncertain edit or an earlier failure.
+            if generation == authorityGeneration, notice == nil || notice?.isTransient == true {
+                notice = .failure(error.localizedDescription)
+            }
         }
         lastSnapshotRead = ContinuousClock().now
         isRefreshing = false
@@ -307,7 +310,9 @@ final class WatchShoppingSession {
                 }
                 if intent.item != nil { uncertain.append(intent) }
                 failed.append((intent, error.localizedDescription))
-                notice = .failure(error.localizedDescription)
+                // The call may nevertheless have committed. The read below decides
+                // whether this becomes a failure, stays uncertain, or clears.
+                notice = .uncertain(error.localizedDescription)
             }
         }
         // Independent local commits precede reconciliation of uncertain writes.
@@ -458,16 +463,20 @@ final class WatchShoppingSession {
     }
 
     private func applySnapshot(_ value: WatchShoppingSnapshot) {
-        if value.authorityID != savedSnapshot.authorityID || value.selectedStoreID != savedSnapshot.selectedStoreID {
-            if cancellationNotice != nil, notice?.message.contains(Self.cancellationMessage) == true {
-                notice = nil
-            }
+        let authorityChanged = value.authorityID != savedSnapshot.authorityID
+        let scopeChanged = authorityChanged || value.selectedStoreID != savedSnapshot.selectedStoreID
+        if scopeChanged {
             canceledEditNotice = nil
             acknowledgedSuccessors.removeAll()
         }
-        if value.availability != .ready || value.authorityID != savedSnapshot.authorityID {
-            sheet = nil
+        // Feedback from another account never carries over. Within one account, a
+        // store change or unavailable snapshot clears only scoped feedback; a failure
+        // stays until the shopper dismisses it.
+        if authorityChanged || ((scopeChanged || value.availability != .ready) && notice?.isScoped == true) {
             notice = nil
+        }
+        if value.availability != .ready || authorityChanged {
+            sheet = nil
             failedAddDrafts.removeAll()
         }
         // A refresh never rebases queued tokens onto a remote membership. Only

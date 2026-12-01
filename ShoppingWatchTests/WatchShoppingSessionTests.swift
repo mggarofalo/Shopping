@@ -1158,6 +1158,98 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertEqual(session.notice?.message, "Save failed", "A periodic read must not dismiss the error alert")
     }
 
+    // SHOPPING-313: notice clearing rules.
+    func testInformationalAndBusyNoticesAreNotFailures() async throws {
+        let service = SpyService()
+        service.captureRows = []
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        await session.prepareCheckout()
+        XCTAssertEqual(session.notice, .info("Your cart changed. There are no eligible items to check out."))
+        XCTAssertNotEqual(session.notice?.title, WatchNotice.failure("").title)
+
+        let started = expectation(description: "Save held")
+        service.suspendCommand = true
+        service.commandStarted = { started.fulfill() }
+        let save = Task { await session.perform(.remove(token: "milk")) }
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertNil(session.notice, "An accepted edit clears earlier feedback")
+        XCTAssertEqual(session.commandAvailability, .savingEdits)
+        await session.restore(WatchRecoveryOperation(id: UUID(), token: "receipt", storeName: "Costco", summary: "1 item", canRestore: true))
+        guard case .busy = session.notice else { return XCTFail("A refused command is busy feedback, not a failure") }
+        XCTAssertTrue(service.restoreTokens.isEmpty)
+        service.commandContinuation?.resume(returning: service.value)
+        _ = await save.value
+    }
+
+    func testFailureSurvivesUnavailableSnapshotButScopedNoticeDoesNot() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        service.shouldFail = true
+        _ = await session.perform(.add(token: "stale-token", quantity: 2))
+        XCTAssertEqual(session.notice, .failure("Save failed"))
+        service.value.availability = .setupRequired("Sign in again")
+        await session.reload()
+        XCTAssertEqual(session.notice, .failure("Save failed"), "An unrelated snapshot must not clear a real failure")
+        session.acknowledgeNotice()
+        XCTAssertNil(session.notice)
+
+        service.value = WatchPreviewService.sample
+        service.value.canCheckout = true
+        service.captureRows = []
+        await session.reload()
+        await session.prepareCheckout()
+        guard case .info = session.notice else { return XCTFail("Expected informational notice") }
+        service.value.availability = .setupRequired("Sign in again")
+        await session.reload()
+        XCTAssertNil(session.notice, "Informational feedback belongs to the scope that produced it")
+    }
+
+    func testAuthorityChangeClearsFailure() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        service.shouldFail = true
+        _ = await session.perform(.add(token: "stale-token", quantity: 2))
+        XCTAssertEqual(session.notice, .failure("Save failed"))
+        service.value.authorityID = "different-account"
+        await session.reload()
+        XCTAssertNil(session.notice, "Feedback from another account never carries over")
+    }
+
+    func testReadErrorReplacesOnlyTransientNotices() async {
+        let service = SpyService()
+        service.captureRows = []
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        await session.prepareCheckout()
+        guard case .info = session.notice else { return XCTFail("Expected informational notice") }
+        service.failLoad = true
+        await session.reload()
+        XCTAssertEqual(session.notice, .failure("Save failed"), "A read error outranks informational feedback")
+
+        // An unconfirmed edit keeps its notice: a failed read cannot resolve it.
+        service.shouldFail = true
+        _ = await session.perform(.add(token: "bananas", quantity: 1))
+        guard case .uncertain(let message) = session.notice else { return XCTFail("Expected uncertain notice") }
+        XCTAssertTrue(message.contains("may already be saved"))
+        await session.reload()
+        XCTAssertEqual(session.notice, .uncertain(message))
+    }
+
+    func testFailedSaveThatCommittedAnywayClearsItsNotice() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        let saved = savedBananas(service.value, quantity: 1)
+        service.shouldFail = true
+        service.onCommand = { service.value = saved }
+        let success = await session.perform(.add(token: "bananas", quantity: 1))
+        XCTAssertTrue(success, "The read showed the add was saved")
+        XCTAssertNil(session.notice, "A resolved edit is neither a failure nor uncertain")
+    }
+
     func testFailedSaveRetainsSnapshotAndOpaqueCommand() async {
         let service = SpyService()
         let session = WatchShoppingSession(service: service)
