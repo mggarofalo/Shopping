@@ -3111,7 +3111,7 @@ final class PersistenceBootstrap: ObservableObject {
 
     func canResumeHomeLeave(_ status: HomeLeaveStatus) -> Bool {
         guard let provider = accountProvider, (try? verifiedSession(provider)) != nil else { return false }
-        return !status.submitted && !status.completed && homeLeaveIsOnThisDevice(status.command)
+        return status.stage == .retained && homeLeaveIsOnThisDevice(status.command)
     }
 
     func homeLeaveIsOnThisDevice(_ command: HomeLeaveCommand) -> Bool {
@@ -3153,7 +3153,7 @@ final class PersistenceBootstrap: ObservableObject {
             guard reconcile, (try? verifiedSession(provider)) == session else { return }
             var observedFailure = false
             let transport = makeHomeLeaveTransport(cart)
-            for status in retained where status.submitted && !status.completed {
+            for status in retained where status.stage == .submitted {
                 guard isCurrent() else { return }
                 guard (try? verifiedSession(provider)) == session else { break }
                 guard homeLeaveIsOnThisDevice(status.command) else { continue }
@@ -3719,9 +3719,7 @@ extension PersistenceBootstrap {
             let record = try await Task.detached(priority: .utility) {
                 guard var record = try journal.records().last else { return nil as HomeReplacementRecord? }
                 if record.stage == .cleanupPending, let command = record.deletion,
-                   try LocalHomeDeletionJournal(storeURL: command.storeURL).statuses().contains(where: {
-                       $0.command == command && $0.completed
-                   }) {
+                   try LocalHomeDeletionJournal(storeURL: command.storeURL).hasCompleted(command) {
                     let previous = record
                     record.stage = .completed
                     try journal.update(record, replacing: previous)

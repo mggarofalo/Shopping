@@ -145,7 +145,7 @@ final class HomeDeletionService: @unchecked Sendable {
     private func executeShared(_ command: HomeDeletionCommand, authority: UICommandAuthority?) async throws -> HomeDeletionStatus {
         guard let cart, let backend, let scope = command.scope else { throw HomeDeletionError.scopeChanged }
         let saved = try await status(command)
-        if let saved, saved.submitted || saved.completed { return try await reconcileShared(command) }
+        if let saved, saved.stage > .retained { return try await reconcileShared(command) }
         try authority?.validate()
         if saved == nil {
             try await Task.detached(priority: .userInitiated) {
@@ -158,7 +158,7 @@ final class HomeDeletionService: @unchecked Sendable {
         // Intent precedes connectivity; fresh owner/zone validation still precedes submission.
         let coverage = try await captureSharedCoverage(command)
         try await Task.detached(priority: .userInitiated) {
-            try cart.transact { try $0.checkpointHomeDeletion(command, stage: .submitted) }
+            try cart.transact { try $0.advanceHomeDeletion(command, to: .submitted) }
         }.value
         try validateAccount(scope)
         try await backend.purge(command, coveredObjectURIs: coverage)
@@ -181,8 +181,13 @@ final class HomeDeletionService: @unchecked Sendable {
 
     private func reconcileShared(_ command: HomeDeletionCommand) async throws -> HomeDeletionStatus {
         guard let saved = try await status(command) else { throw HomeDeletionError.scopeChanged }
-        guard !saved.completed else { return saved }
-        guard saved.submitted else { return try await executeShared(command, authority: nil) }
+        switch saved.stage {
+        case .completed: return saved
+        // The owner's retained confirmation authorizes submission; executeShared
+        // still revalidates owner, zone and coverage before the purge.
+        case .retained: return try await executeShared(command, authority: nil)
+        case .submitted: break
+        }
         guard let backend else { throw HomeDeletionError.scopeChanged }
         if try await backend.zoneExists(command) {
             let coverage = try await captureSharedCoverage(command)
@@ -198,7 +203,7 @@ final class HomeDeletionService: @unchecked Sendable {
         guard let cart else { throw HomeDeletionError.scopeChanged }
         return try await Task.detached(priority: .userInitiated) {
             try cart.transact { repository in
-                guard try repository.homeDeletions().contains(where: { $0.command == command && $0.submitted && !$0.completed }) else {
+                guard try repository.homeDeletions().contains(where: { $0.command == command && $0.stage == .submitted }) else {
                     throw HomeDeletionError.scopeChanged
                 }
                 let context = repository.context
@@ -233,8 +238,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 guard try self.isAbsent(command, coveredObjectURIs: coverage, store: store, context: context) else {
                     throw HomeDeletionError.outcomeUncertain
                 }
-                try repository.checkpointHomeDeletion(command, stage: .completed)
-                return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                return try repository.advanceHomeDeletion(command, to: .completed)
             }
         }.value
     }
@@ -245,8 +249,7 @@ final class HomeDeletionService: @unchecked Sendable {
             try cart.transact { repository in
                 let store = try self.store(command.graph, scope: command.scope)
                 guard try self.isAbsent(command, coveredObjectURIs: repository.homeDeletionObjectURIs(command), store: store, context: repository.context) else { throw HomeDeletionError.outcomeUncertain }
-                try repository.checkpointHomeDeletion(command, stage: .completed)
-                return try repository.homeDeletions().first { $0.command == command }!
+                return try repository.advanceHomeDeletion(command, to: .completed)
             }
         }.value
     }
@@ -268,11 +271,11 @@ final class HomeDeletionService: @unchecked Sendable {
                 }
                 try self.requireNoPendingShare(command, verifiedAbsent: verifiedAbsentShare)
                 try repository.retainHomeDeletion(command)
-                try repository.checkpointHomeDeletion(command, stage: .submitted)
+                try repository.advanceHomeDeletion(command, to: .submitted)
                 try self.remove(objects, command: command, context: repository.context)
-                try repository.checkpointHomeDeletion(command, stage: .completed)
+                let completed = try repository.advanceHomeDeletion(command, to: .completed)
                 guard store.identifier == command.graph.storeIdentifier else { throw HomeDeletionError.scopeChanged }
-                return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                return completed
             }
         }
         guard command.isLocal, cart == nil else { throw HomeDeletionError.scopeChanged }
@@ -287,8 +290,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 let retained = try journal.statuses().first { $0.command == command }
                 if retained?.completed == true { return retained! }
                 if retained != nil, try self.isAbsent(command, store: store, context: context) {
-                    try journal.complete(command)
-                    return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                    return try journal.complete(command)
                 }
                 guard command.starterRequirement == nil || authority != nil else { throw HomeDeletionError.scopeChanged }
                 try authority?.validate()
@@ -302,8 +304,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 try self.persistence.prepareForSave(context)
                 try authority?.validate()
                 try context.save()
-                try journal.complete(command)
-                return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                return try journal.complete(command)
             } catch { context.rollback(); throw error }
         }
     }

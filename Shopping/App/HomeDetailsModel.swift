@@ -245,7 +245,7 @@ final class HomeDetailsModel: ObservableObject {
             let operationError = error
             let status = try? await deletion.reconcile(command)
             guard active, generation == request else { return }
-            deletionStatus = status ?? HomeDeletionStatus(command: command, submitted: false, completed: false)
+            deletionStatus = status ?? HomeDeletionStatus(command: command, stage: .retained)
             self.error = HomeSharingErrorPresentation.message(operationError)
         }
     }

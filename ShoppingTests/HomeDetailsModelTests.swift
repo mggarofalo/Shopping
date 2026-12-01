@@ -191,7 +191,7 @@ final class HomeDetailsModelTests: XCTestCase {
                 return command
             }, confirm: {
                 confirmed.append($0.id)
-                return HomeLeaveStatus(command: $0, submitted: true, completed: false)
+                return HomeLeaveStatus(command: $0, stage: .submitted)
             })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
@@ -205,8 +205,7 @@ final class HomeDetailsModelTests: XCTestCase {
             XCTAssertEqual(confirmed, [command.id])
             XCTAssertNil(model.leaveConfirmation)
             let status = try XCTUnwrap(model.leaveStatus)
-            XCTAssertTrue(status.submitted)
-            XCTAssertFalse(status.completed, "A pending result must not claim that native leave completed")
+            XCTAssertEqual(status.stage, .submitted, "A pending result must not claim that native leave completed")
             XCTAssertTrue(status.requiresResolution)
             XCTAssertFalse(model.canLeave)
             XCTAssertFalse(model.busy)
@@ -222,7 +221,7 @@ final class HomeDetailsModelTests: XCTestCase {
             let actions = Actions(value: leaveSnapshot(scope: scope, access: access, acceptance: acceptance))
             var calls = 0
             actions.leaveActions = HomeDetailsLeaveActions(prepare: { calls += 1; return command },
-                confirm: { calls += 1; return HomeLeaveStatus(command: $0, submitted: true, completed: true) })
+                confirm: { calls += 1; return HomeLeaveStatus(command: $0, stage: .completed) })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
             XCTAssertFalse(model.canLeave)
@@ -241,7 +240,7 @@ final class HomeDetailsModelTests: XCTestCase {
         let actions = Actions(value: leaveSnapshot(scope: scope))
         actions.leaveActions = HomeDetailsLeaveActions(prepare: { next }, confirm: {
             confirmed.append($0.id)
-            return HomeLeaveStatus(command: $0, submitted: true, completed: true)
+            return HomeLeaveStatus(command: $0, stage: .completed)
         })
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
         await model.refresh()
@@ -293,7 +292,7 @@ final class HomeDetailsModelTests: XCTestCase {
             var confirmations = 0
             actions.leaveActions = HomeDetailsLeaveActions(prepare: { command }, confirm: {
                 confirmations += 1
-                return HomeLeaveStatus(command: $0, submitted: true, completed: true)
+                return HomeLeaveStatus(command: $0, stage: .completed)
             })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
@@ -312,7 +311,7 @@ final class HomeDetailsModelTests: XCTestCase {
         let gate = Gate<HomeLeaveCommand>()
         let actions = Actions(value: leaveSnapshot(scope: scope))
         actions.leaveActions = HomeDetailsLeaveActions(prepare: { try await gate.wait() },
-            confirm: { HomeLeaveStatus(command: $0, submitted: true, completed: true) })
+            confirm: { HomeLeaveStatus(command: $0, stage: .completed) })
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
         await model.refresh()
         try await withGateTask(gate, operation: { await model.prepareLeave() }) { task in
@@ -344,7 +343,7 @@ final class HomeDetailsModelTests: XCTestCase {
             await model.confirmLeave(command)
             XCTAssertEqual(confirmations, 1)
             model.retire()
-            gate.finish(HomeLeaveStatus(command: command, submitted: true, completed: true))
+            gate.finish(HomeLeaveStatus(command: command, stage: .completed))
             try await task.value
             XCTAssertNil(model.leaveStatus)
             XCTAssertNil(model.leaveConfirmation)
