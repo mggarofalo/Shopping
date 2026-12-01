@@ -791,7 +791,7 @@ final class NeedService: @unchecked Sendable {
                     } else if renewCarted {
                         let (revision, overflow) = need.revision.addingReportingOverflow(1)
                         guard !overflow else { throw NeedServiceError.scopeChanged }
-                        self.setCartedState(false, for: need)
+                        self.renewLegacyCartFlag(for: need)
                         need.urgency = NeedUrgency.normal.rawValue
                         need.person = selectedPerson
                         need.clearOperationID = nil
@@ -2393,7 +2393,7 @@ final class NeedService: @unchecked Sendable {
                 guard !overflow else { throw NeedServiceError.scopeChanged }
                 if let quantity { existing.quantity = quantity }
                 if let notes { existing.notes = self.trimmedNotes(notes) }
-                self.setCartedState(false, for: existing)
+                self.renewLegacyCartFlag(for: existing)
                 existing.urgency = urgency.rawValue
                 existing.clearOperationID = nil
                 existing.revision = nextRevision
@@ -2493,7 +2493,7 @@ final class NeedService: @unchecked Sendable {
                 }
                 let (revision, overflow) = need.revision.addingReportingOverflow(1)
                 guard !overflow else { throw NeedServiceError.scopeChanged }
-                self.setCartedState(false, for: need)
+                self.renewLegacyCartFlag(for: need)
                 need.urgency = NeedUrgency.normal.rawValue
                 need.person = selectedPerson
                 need.clearOperationID = nil
@@ -3050,6 +3050,13 @@ final class NeedService: @unchecked Sendable {
         }
         need.list = list
         return need
+    }
+
+    /// After personal-cart activation the legacy flag is LegacyCartReview evidence, not cart
+    /// state, so a re-add must leave it for the explicit Keep/Claim/Discard decision.
+    private func renewLegacyCartFlag(for need: Need) {
+        guard !persistence.personalCartsEnabled else { return }
+        setCartedState(false, for: need)
     }
 
     private func setCartedState(_ carted: Bool, for need: Need) {

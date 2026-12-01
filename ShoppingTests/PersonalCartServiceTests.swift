@@ -569,6 +569,33 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertTrue(try f.cart.retainedScopes().isEmpty)
     }
 
+    func testCatalogReAddKeepsLegacyCartReviewPendingAfterActivation() throws {
+        enum Path: CaseIterable { case catalogNeedAgain, catalogSuggestion, rememberedReAdd }
+        for path in Path.allCases {
+            let f = try makeFixture()
+            try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+            try f.cart.captureLegacyReview()
+            XCTAssertEqual(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).map(\.needID), [f.needID])
+            let preview = try f.service.captureCatalogAdd(itemIDs: [f.itemID], householdID: f.householdID,
+                listID: f.listID, selectedStoreID: nil)
+            let entry = try XCTUnwrap(preview.token.entries.first)
+            switch path {
+            case .catalogNeedAgain:
+                _ = try f.service.applyCatalogAdd(preview.token, renewCarted: true)
+            case .catalogSuggestion:
+                _ = try f.service.applyCatalogSuggestion(itemID: f.itemID, itemRevision: entry.itemRevision,
+                    expectedNeedID: entry.needID, expectedNeedRevision: entry.needRevision,
+                    listID: f.listID, householdID: f.householdID, purchaseFilter: PurchaseFilter(),
+                    categoryID: nil, textFilter: "", urgentOnly: false, renewCarted: true)
+            case .rememberedReAdd:
+                _ = try f.service.addRememberedNeed(itemID: f.itemID, listID: f.listID, householdID: f.householdID)
+            }
+            // Legacy flags are review evidence after activation; a catalog add must not resolve the review.
+            XCTAssertEqual(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).map(\.needID),
+                [f.needID], "\(path)")
+        }
+    }
+
     func testEquivalentLegacyReviewCopiesClaimOnceWithoutDuplicateOwnership() throws {
         let f = try makeFixture()
         try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
