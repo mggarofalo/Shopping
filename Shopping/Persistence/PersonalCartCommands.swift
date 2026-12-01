@@ -57,7 +57,7 @@ extension PersonalCartService {
                                       value: PersonalCartCommandResult(edit: nil, skipped: false))
                 return try self.receipt(for: needID, householdID: householdID, listID: listID, repository)
             }
-            guard let need = try repository.need(needID, householdID: householdID, listID: listID), !need.archived else {
+            guard let need = try repository.need(needID, householdID: householdID, listID: listID), need.lifecycle.isActive else {
                 throw PersonalCartError.unavailable
             }
             let ancestors = try self.evidence(needID: needID, repository: repository)
