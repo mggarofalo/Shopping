@@ -37,8 +37,7 @@ struct CatalogEditorView: View {
     @State private var showingCategoryCreation = false
     @State private var showingStoreCreation = false
     @State private var requestedArchived = true
-    @State private var addPhase = CatalogEditorAddPhase.editing
-    @State private var isSaving = false
+    @State private var mode = CatalogEditorMode.editing
     @FocusState private var focusedField: Field?
     let session: CatalogEditSession
     let allowsSaveWithoutAdding: Bool
@@ -81,7 +80,7 @@ struct CatalogEditorView: View {
         matches.contains { CatalogProjection.normalizedName($0.name) == CatalogProjection.normalizedName(values.name) }
     }
     private var canSave: Bool {
-        !isSaving && scopeAvailable && !CatalogProjection.normalizedName(values.name).isEmpty &&
+        !mode.isInFlight && scopeAvailable && !CatalogProjection.normalizedName(values.name).isEmpty &&
             (itemID == nil || currentItem != nil) && (!hasExactMatch || allowingNameCollision)
     }
 
@@ -168,6 +167,7 @@ struct CatalogEditorView: View {
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             }
             .scrollDismissesKeyboard(.interactively)
+            .disabled(mode.isInFlight)
             .navigationTitle(itemID == nil ? "New catalog item" : "Edit catalog item")
             .onAppear {
                 restoreDraft()
@@ -178,7 +178,7 @@ struct CatalogEditorView: View {
             .onDisappear { retainDraft() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { finishEditing() }.disabled(isSaving)
+                    Button("Cancel") { finishEditing() }.disabled(mode.isInFlight)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     HStack {
@@ -190,25 +190,25 @@ struct CatalogEditorView: View {
                         .accessibilityLabel("Save and Add to List")
                         .accessibilityIdentifier("shopping.catalog.saveAndAddToList")
                         .confirmationDialog(
-                            addPhase.confirmation?.itemName.map { "Need \($0) again?" }
+                            mode.confirmation?.itemName.map { "Need \($0) again?" }
                                 ?? "Add item to list?",
                             isPresented: Binding(
-                                get: { addPhase.confirmation != nil },
+                                get: { mode.confirmation != nil },
                                 set: { if !$0 { dialogDismissed() } }
                             ),
                             titleVisibility: .visible
                         ) {
-                            if let confirmation = addPhase.confirmation {
+                            if let confirmation = mode.confirmation {
                                 Button(confirmation.itemName == nil ? "Add to list" : "Need again") {
                                     confirmAdd()
                                 }
                             }
                             Button("Cancel", role: .cancel) {
-                                addPhase.cancel()
+                                mode.cancel()
                                 finishEditing()
                             }
                         } message: {
-                            if let confirmation = addPhase.confirmation {
+                            if let confirmation = mode.confirmation {
                                 Text(CatalogAddCopy.preview(confirmation.preview))
                             }
                         }
@@ -248,19 +248,18 @@ struct CatalogEditorView: View {
                     values.storeIDs.insert(id)
                 }
             }
-            .interactiveDismissDisabled(isSaving)
+            .interactiveDismissDisabled(mode.isInFlight)
             .environment(\.homeEditorParentKey, draftKey)
         }
     }
 
     private func save(addToList: Bool = false) {
         guard canSave, let service, let householdID = session.selection.householdID,
-              let listID = session.selection.listID else { return }
-        isSaving = true
+              let listID = session.selection.listID, mode.beginSave() else { return }
         let values = self.values, itemID = self.itemID
         let allowingNameCollision = self.allowingNameCollision
         Task {
-            defer { isSaving = false }
+            defer { mode.writeFinished() }
             do {
                 let savedItemID = try await Task.detached(priority: .userInitiated) {
                     if let itemID {
@@ -271,6 +270,7 @@ struct CatalogEditorView: View {
                     return try service.createCatalogItem(values: values, householdID: householdID,
                         listID: listID, allowingNameCollision: allowingNameCollision)
                 }.value
+                // A second Save after a create edits the created item instead of creating another.
                 self.itemID = savedItemID
                 retainDraft()
                 if !addToList { clearDraft() }
@@ -283,11 +283,9 @@ struct CatalogEditorView: View {
                     switch await onAddToList(result) {
                     case .completed: break
                     case .confirmation(let confirmation):
-                        self.itemID = savedItemID
-                        addPhase = .confirming(confirmation)
+                        mode.review(confirmation)
                         return
                     case .failed(let addError):
-                        self.itemID = savedItemID
                         errorMessage = "Saved to Catalog, but couldn’t add to the list. \(addError)"
                         hapticFeedback.play(.warning)
                         return
@@ -300,20 +298,18 @@ struct CatalogEditorView: View {
     }
 
     private func dialogDismissed() {
-        addPhase.dialogDismissed()
+        mode.dialogDismissed()
         // Let a button action from the same event claim the review first.
         Task { @MainActor in
-            if addPhase.dismissalSettled() { finishEditing() }
+            if mode.dismissalSettled() { finishEditing() }
         }
     }
 
     private func confirmAdd() {
-        guard let token = addPhase.confirm() else { return }
-        isSaving = true
+        guard let token = mode.confirm() else { return }
         Task {
             let failure = await onConfirmAdd(token)
-            isSaving = false
-            if addPhase.addFinished(added: failure == nil) { finishEditing() }
+            if mode.addFinished(added: failure == nil) { finishEditing() }
             else if let failure {
                 errorMessage = "Saved to Catalog, but couldn’t add to the list. \(failure)"
                 hapticFeedback.play(.warning)
@@ -359,12 +355,11 @@ struct CatalogEditorView: View {
     }
 
     private func archive(_ archived: Bool) {
-        guard !isSaving, scopeAvailable, let service, let householdID = session.selection.householdID,
-              let listID = session.selection.listID, let itemID else { return }
-        isSaving = true
+        guard scopeAvailable, let service, let householdID = session.selection.householdID,
+              let listID = session.selection.listID, let itemID, mode.beginArchive() else { return }
         let name = values.name
         Task {
-            defer { isSaving = false }
+            defer { mode.writeFinished() }
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try service.setCatalogItemArchived(itemID: itemID, householdID: householdID,
