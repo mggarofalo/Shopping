@@ -64,7 +64,7 @@ actor HomeShareProvisioner {
             return PreparedHomeShare(scope: scope, identity: existing)
         }
         guard intent.identity == nil else { throw HomeSharingError.associationPending }
-        guard !intent.attempted || retryInterrupted else { throw HomeSharingError.retryRequired }
+        guard !intent.hasUnresolvedAttempt || retryInterrupted else { throw HomeSharingError.retryRequired }
         try journal.markAttempted(scope: scope)
         do {
             let identity = try await transport.createShare(for: scope)

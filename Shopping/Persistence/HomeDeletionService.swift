@@ -1,8 +1,11 @@
 import CoreData
 import Foundation
+import os
 
 /// Persistence work is confined to the serial writer. Native deletion uses the exact share zone.
 final class HomeDeletionService: @unchecked Sendable {
+    private static let log = Logger(subsystem: "com.mggarofalo.shopping", category: "HomeDeletion")
+
     private let persistence: PersistenceController
     private let cart: PersonalCartService?
     private let backend: (any HomeDeletionBackend)?
@@ -95,7 +98,15 @@ final class HomeDeletionService: @unchecked Sendable {
                 guard let url = self.persistence.primaryStore?.url else { return [] }
                 statuses = try LocalHomeDeletionJournal(storeURL: url).statuses()
             }
-            for status in statuses where status.completed { try self.retireCreationRequest(status.command) }
+            for status in statuses where status.completed {
+                try self.retireCreationRequest(status.command)
+                // Best-effort: the Home is gone, so a leftover intent guards nothing, and a
+                // permanent completed status must not make every later statuses() call fail.
+                do { try self.retireShareProvisioning(status.command) } catch {
+                    let value = error as NSError
+                    Self.log.error("Retire share provisioning failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
+                }
+            }
             return statuses
         }.value
     }
@@ -120,6 +131,15 @@ final class HomeDeletionService: @unchecked Sendable {
                 try journal.acknowledge(pending)
             }
         }
+    }
+
+    /// A deleted Home has no graph left to share, so its provisioning intent guards nothing.
+    /// Retiring only after completion keeps an unfinished deletion gated by the intent.
+    private func retireShareProvisioning(_ command: HomeDeletionCommand) throws {
+        guard let scope = command.scope, persistence.primaryStore?.identifier == command.graph.storeIdentifier,
+              persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL else { return }
+        try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: command.storeURL, scope: scope))
+            .retire(scope: scope)
     }
 
     private func executeShared(_ command: HomeDeletionCommand, authority: UICommandAuthority?) async throws -> HomeDeletionStatus {
@@ -350,16 +370,14 @@ final class HomeDeletionService: @unchecked Sendable {
         return true
     }
 
-    /// The provisioning journal never clears, so an unshared deletion must prove its
-    /// recorded share is gone: only the server's absence report for that exact identity
-    /// counts. An attempt without a recorded identity has nothing to verify and fails closed.
-    /// Returns the verified identity, or nil when no share was ever attempted.
+    /// The provisioning intent outlives its share until the Home is deleted, so an unshared
+    /// deletion must prove its recorded share is gone: only the server's absence report for
+    /// that exact identity counts. An unresolved attempt has nothing to verify and fails closed.
+    /// Returns the verified identity, or nil when no share was ever recorded.
     private func verifiedAbsentRecordedShare(_ scope: ActiveHomeScope, storeURL: URL) async throws -> HomeShareIdentity? {
         guard let intent = try Self.provisioningIntent(scope, storeURL: storeURL) else { return nil }
-        guard let identity = intent.identity else {
-            guard !intent.attempted else { throw HomeDeletionError.sharingPending }
-            return nil
-        }
+        guard !intent.hasUnresolvedAttempt else { throw HomeDeletionError.sharingPending }
+        guard let identity = intent.identity else { return nil }
         guard let backend, try await backend.recordedShareIsAbsent(identity, scope: scope) else {
             throw HomeDeletionError.sharingPending
         }
@@ -371,11 +389,8 @@ final class HomeDeletionService: @unchecked Sendable {
     private func requireNoPendingShare(_ command: HomeDeletionCommand, verifiedAbsent: HomeShareIdentity?) throws {
         guard let scope = command.scope,
               let intent = try Self.provisioningIntent(scope, storeURL: command.storeURL) else { return }
-        if let identity = intent.identity {
-            guard identity == verifiedAbsent else { throw HomeDeletionError.sharingPending }
-        } else {
-            guard !intent.attempted else { throw HomeDeletionError.sharingPending }
-        }
+        guard !intent.hasUnresolvedAttempt else { throw HomeDeletionError.sharingPending }
+        if let identity = intent.identity, identity != verifiedAbsent { throw HomeDeletionError.sharingPending }
     }
 
     private static func provisioningIntent(_ scope: ActiveHomeScope, storeURL: URL) throws -> HomeShareProvisioningJournal.Intent? {
