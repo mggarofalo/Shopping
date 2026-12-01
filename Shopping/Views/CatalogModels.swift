@@ -77,6 +77,64 @@ struct CatalogAddConfirmation: Identifiable {
     let itemName: String?
 }
 
+/// The catalog editor's single-item add confirmation: review, then an add that keeps the
+/// editor open until it reports success or failure (SHOPPING-296).
+///
+/// SwiftUI may report the dialog's dismissal before or after it runs the chosen button's
+/// action, so dismissal only moves to `dismissing`. The editor finishes on a dismissal
+/// without a choice once `dismissalSettled()` confirms no button claimed it.
+enum CatalogEditorAddPhase {
+    case editing
+    case confirming(CatalogAddConfirmation)
+    case dismissing(CatalogAddConfirmation)
+    case adding
+
+    /// The confirmation the dialog presents; nil once it is dismissing.
+    var confirmation: CatalogAddConfirmation? {
+        if case .confirming(let confirmation) = self { return confirmation }
+        return nil
+    }
+
+    var isAdding: Bool {
+        if case .adding = self { return true }
+        return false
+    }
+
+    /// Chooses the confirmed add and returns its token; nil unless a review is pending.
+    /// Accepts a dismissal SwiftUI reported before the button action.
+    mutating func confirm() -> CatalogAddToken? {
+        switch self {
+        case .confirming(let confirmation), .dismissing(let confirmation):
+            self = .adding
+            return confirmation.preview.token
+        case .editing, .adding:
+            return nil
+        }
+    }
+
+    /// Cancels the review. The editor finishes.
+    mutating func cancel() { self = .editing }
+
+    /// The dialog went away. A button action may still follow in this event.
+    mutating func dialogDismissed() {
+        if case .confirming(let confirmation) = self { self = .dismissing(confirmation) }
+    }
+
+    /// Called after the dismissal's event has been handled. Returns whether the editor
+    /// should finish: only when the dialog was dismissed without a choice.
+    mutating func dismissalSettled() -> Bool {
+        guard case .dismissing = self else { return false }
+        self = .editing
+        return true
+    }
+
+    /// The confirmed add completed. Returns whether the editor should finish.
+    mutating func addFinished(added: Bool) -> Bool {
+        self = .editing
+        return added
+    }
+}
+
 struct CatalogRefreshKey: Equatable {
     let id: UUID
     let revision: Int64

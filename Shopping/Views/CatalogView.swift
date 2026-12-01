@@ -219,9 +219,16 @@ struct CatalogView: View {
                     addConfirmation = nil
                     return .confirmation(confirmation)
                 } onConfirmAdd: { token in
-                    let result = await applyCatalogAddResult(token, renewCarted: true)
-                    if result != nil { editor = nil }
-                    return result != nil
+                    // A nil result without an error means the household or list changed
+                    // around the add; the editor's item no longer belongs to the shown list.
+                    guard await applyCatalogAddResult(token, renewCarted: true) == nil,
+                          let message = errorMessage else {
+                        editor = nil
+                        return nil
+                    }
+                    // The editor stays open and shows the failure, so the parent doesn't alert.
+                    errorMessage = nil
+                    return message
                 }
             }
             .alert("Catalog item archived", isPresented: removalNoticePresented) {
