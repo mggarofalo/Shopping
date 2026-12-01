@@ -669,15 +669,31 @@ final class HomeDetailsModelTests: XCTestCase {
         ("ownerRequired", HomeMembershipError.ownerRequired),
         ("membershipChanged", HomeMembershipError.membershipChanged),
         ("scopeChanged", HomeMembershipError.scopeChanged),
+        // Production participant refresh: the observer's durable lost-access observation.
+        ("observedLoss", observedLossError()),
+        // Production scope and presentation fences on refresh.
+        ("personalCartAccountChanged", PersonalCartError.accountChanged),
+        ("personalCartScopeChanged", PersonalCartError.scopeChanged),
+        ("presentationRetired", UICommandAuthority.Failure.retired),
         ("permissionFailure", CKError(.permissionFailure)),
         ("notAuthenticated", CKError(.notAuthenticated)),
+        ("userDeletedZone", CKError(.userDeletedZone)),
     ]
+
+    private static func observedLossError() -> Error {
+        do {
+            _ = try ManagedHomeAccessObserver.verifiedShare(from: .init(
+                observation: .init(access: .lost, changeTag: nil), share: nil))
+            return CancellationError()
+        } catch { return error }
+    }
 
     private static let connectivityFailures: [(String, Error)] = [
         ("networkUnavailable", CKError(.networkUnavailable)),
         ("networkFailure", CKError(.networkFailure)),
         ("serviceUnavailable", CKError(.serviceUnavailable)),
         ("temporarilyUnavailable", ShopperSessionError.temporarilyUnavailable),
+        ("personalCartIncompleteImport", PersonalCartError.incompleteImport),
     ]
 
     private func ownerModelWithEnabledActions(_ scope: ActiveHomeScope) async -> (Actions, HomeDetailsModel) {

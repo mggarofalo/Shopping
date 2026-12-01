@@ -172,8 +172,13 @@ final class HomeDetailsModel: ObservableObject {
             default: return false
             }
         }
+        if let failure = failure as? PersonalCartError {
+            return failure == .accountChanged || failure == .scopeChanged
+        }
+        if failure as? UICommandAuthority.Failure == .retired { return true }
+        if failure as? ManagedHomeAccessObserver.Failure == .accessLost { return true }
         if let failure = failure as? CKError {
-            return failure.code == .permissionFailure || failure.code == .notAuthenticated
+            return [.permissionFailure, .notAuthenticated, .userDeletedZone].contains(failure.code)
         }
         return false
     }
