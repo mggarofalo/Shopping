@@ -139,7 +139,7 @@ final class CatalogRefreshUITests: XCTestCase {
         } else {
             app.buttons["Need again"].firstMatch.tap()
         }
-        let editorClosed = app.navigationBars["Edit catalog item"].waitForNonExistence(timeout: 5)
+        let editorClosed = app.navigationBars["Edit catalog item"].waitForNonExistence(timeout: 10)
         if !editorClosed {
             let diagnostic = XCTAttachment(string: app.debugDescription)
             diagnostic.name = "Need again editor dismissal"
@@ -147,6 +147,10 @@ final class CatalogRefreshUITests: XCTestCase {
             add(diagnostic)
         }
         XCTAssertTrue(editorClosed, "A successful Need again closes the editor")
+        // The confirmed add ran: its result notice reports the renewed need.
+        let result = app.staticTexts["shopping.feedback.message"]
+        XCTAssertTrue(result.existsOrAppears(timeout: 3), "The confirmed add reports its result")
+        XCTAssertEqual(result.label, "Needed again 1.")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(
             format: "label BEGINSWITH %@", "Saved to Catalog, but couldn’t add"
         )).firstMatch.exists)

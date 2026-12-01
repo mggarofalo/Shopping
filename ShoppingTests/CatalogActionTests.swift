@@ -331,24 +331,39 @@ struct CatalogEditorAddPhaseTests {
         return .confirming(CatalogAddConfirmation(preview: preview, itemName: "Blueberries"))
     }
 
-    @Test("Need again keeps the editor open through the dialog's dismissal")
-    func confirmingDoesNotFinishOnDismissal() throws {
+    @Test("Need again keeps the editor open when SwiftUI dismisses after the action")
+    func confirmingBeforeDismissalKeepsEditor() throws {
         var phase = confirming()
         let expected = try #require(phase.confirmation?.preview.token)
         let token = phase.confirm()
         #expect(token == expected)
-        // SwiftUI dismisses the dialog after the button action runs.
-        let finishedOnDismissal = phase.dialogDismissed()
+        phase.dialogDismissed()
+        let finishedOnDismissal = phase.dismissalSettled()
         #expect(!finishedOnDismissal)
         #expect(phase.isAdding)
         #expect(phase.confirmation == nil)
+    }
+
+    @Test("Need again still adds and keeps the editor when SwiftUI dismisses before the action")
+    func dismissalBeforeConfirmingStillAdds() throws {
+        var phase = confirming()
+        let expected = try #require(phase.confirmation?.preview.token)
+        phase.dialogDismissed()
+        #expect(phase.confirmation == nil, "The dialog stops presenting")
+        let token = phase.confirm()
+        #expect(token == expected)
+        #expect(phase.isAdding)
+        let finishedOnDismissal = phase.dismissalSettled()
+        #expect(!finishedOnDismissal)
+        #expect(phase.isAdding)
     }
 
     @Test("A failed confirmed add leaves the editor open; a successful one finishes it")
     func addCompletionDecidesFinishing() {
         var failed = confirming()
         _ = failed.confirm()
-        _ = failed.dialogDismissed()
+        failed.dialogDismissed()
+        _ = failed.dismissalSettled()
         let failedFinishes = failed.addFinished(added: false)
         #expect(!failedFinishes)
         #expect(!failed.isAdding)
@@ -356,7 +371,8 @@ struct CatalogEditorAddPhaseTests {
 
         var succeeded = confirming()
         _ = succeeded.confirm()
-        _ = succeeded.dialogDismissed()
+        succeeded.dialogDismissed()
+        _ = succeeded.dismissalSettled()
         let succeededFinishes = succeeded.addFinished(added: true)
         #expect(succeededFinishes)
     }
@@ -364,15 +380,22 @@ struct CatalogEditorAddPhaseTests {
     @Test("Dismissing the review without a choice finishes; Cancel leaves nothing pending")
     func dismissalWithoutChoiceFinishes() {
         var dismissed = confirming()
-        let dismissalFinishes = dismissed.dialogDismissed()
-        #expect(dismissalFinishes)
+        dismissed.dialogDismissed()
         #expect(dismissed.confirmation == nil)
+        let dismissalFinishes = dismissed.dismissalSettled()
+        #expect(dismissalFinishes)
+        let settledAgain = dismissed.dismissalSettled()
+        #expect(!settledAgain, "A dismissal finishes the editor once")
 
-        var cancelled = confirming()
-        cancelled.cancel()
-        #expect(cancelled.confirmation == nil)
-        let dismissalAfterCancelFinishes = cancelled.dialogDismissed()
-        #expect(!dismissalAfterCancelFinishes, "Cancel already finished the editor")
+        for setterFirst in [false, true] {
+            var cancelled = confirming()
+            if setterFirst { cancelled.dialogDismissed() }
+            cancelled.cancel()
+            if !setterFirst { cancelled.dialogDismissed() }
+            #expect(cancelled.confirmation == nil)
+            let dismissalAfterCancelFinishes = cancelled.dismissalSettled()
+            #expect(!dismissalAfterCancelFinishes, "Cancel already finished the editor")
+        }
         var idle = CatalogEditorAddPhase.editing
         let idleToken = idle.confirm()
         #expect(idleToken == nil)

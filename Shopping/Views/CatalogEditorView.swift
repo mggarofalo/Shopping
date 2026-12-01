@@ -194,7 +194,7 @@ struct CatalogEditorView: View {
                                 ?? "Add item to list?",
                             isPresented: Binding(
                                 get: { addPhase.confirmation != nil },
-                                set: { if !$0, addPhase.dialogDismissed() { finishEditing() } }
+                                set: { if !$0 { dialogDismissed() } }
                             ),
                             titleVisibility: .visible
                         ) {
@@ -296,6 +296,14 @@ struct CatalogEditorView: View {
                 hapticFeedback.play(.success)
                 finishEditing()
             } catch { errorMessage = CatalogErrorCopy.message(error) }
+        }
+    }
+
+    private func dialogDismissed() {
+        addPhase.dialogDismissed()
+        // Let a button action from the same event claim the review first.
+        Task { @MainActor in
+            if addPhase.dismissalSettled() { finishEditing() }
         }
     }
 
