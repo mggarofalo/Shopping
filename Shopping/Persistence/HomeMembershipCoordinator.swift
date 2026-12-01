@@ -228,7 +228,13 @@ actor HomeMembershipCoordinator {
         try journal.importRemovals(retained, scope: scope, share: share)
         try journal.observed(snapshot)
         let statuses = try journal.removals(scope: scope)
-        let eligible = statuses.filter { $0.absentObservedAt == nil && (!$0.requiresRetry || retryRemovals) }
+        let eligible = statuses.filter {
+            switch $0.progress {
+            case .pending: return true
+            case .needsRetry: return retryRemovals
+            case .completed: return false
+            }
+        }
         let present = Set(snapshot.members.filter { !$0.isCurrentUser && $0.role != .owner }.map(\.id))
         let targets = eligible.reduce(into: Set<String>()) { $0.formUnion($1.removal.participantIDs) }.intersection(present)
         if !targets.isEmpty {

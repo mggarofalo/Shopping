@@ -2,7 +2,30 @@ import Foundation
 
 /// Worker-only, account/home/share-bound storage. The coordinator owns effect ordering.
 final class HomeInviteJournal {
-    enum Phase: String, Codable, Sendable { case prepared, submitted, applied }
+    /// Delivery advances `prepared → submitted → applied`; `applied` is final until
+    /// acknowledgement. Two other steps are legal: `prepared → applied` when the participant
+    /// is already observed on the share, and `submitted → prepared` only when the adapter
+    /// proves the native write never ran (`HomeMembershipNotSubmitted`). Rewriting the same
+    /// phase is allowed so a change tag can be refreshed. Every other step is rejected.
+    ///
+    /// A `submitted` intent whose participant never appears is deliberately not retried:
+    /// the native write may still have granted a capability, so invite and resend keep
+    /// reporting `outcomeUncertain`. The owner's exit is Cancel invitation
+    /// (`prepareRemoval(.cancelInvitation)` or `prepareInvitationCancellation`). The retained
+    /// removal suppresses that participant, archives the intent and frees the journal for a
+    /// separate new invitation; if the participant appears later, it is removed.
+    enum Phase: String, Codable, Sendable {
+        case prepared, submitted, applied
+
+        func permits(_ next: Phase) -> Bool {
+            switch (self, next) {
+            case (.prepared, .prepared), (.prepared, .submitted), (.prepared, .applied),
+                 (.submitted, .submitted), (.submitted, .applied), (.submitted, .prepared),
+                 (.applied, .applied): return true
+            case (.submitted, _), (.applied, _): return false
+            }
+        }
+    }
 
     struct Intent: Codable, Equatable, Sendable {
         let id: UUID
@@ -52,7 +75,8 @@ final class HomeInviteJournal {
             var state = try read(scope: intent.scope)
             guard !Self.suppressed(in: state).contains(intent.material.participantID) else { throw HomeMembershipError.invitationCancelled }
             guard let existing = state.intent, existing.id == intent.id,
-                  existing.share == intent.share, existing.material == intent.material else {
+                  existing.share == intent.share, existing.material == intent.material,
+                  existing.phase.permits(intent.phase) else {
                 throw HomeMembershipError.invalidJournal
             }
             state.intent = intent
@@ -110,8 +134,7 @@ final class HomeInviteJournal {
                     throw HomeMembershipError.membershipChanged
                 }
                 var updated = status
-                updated.absentObservedAt = status.removal.participantIDs.isDisjoint(with: present) ? snapshot.observedAt : nil
-                if updated.absentObservedAt != nil { updated.requiresRetry = false }
+                updated.observe(absentAt: status.removal.participantIDs.isDisjoint(with: present) ? snapshot.observedAt : nil)
                 return updated
             }
             try write(state)
@@ -123,7 +146,7 @@ final class HomeInviteJournal {
             var state = try read(scope: scope)
             state.removals = (state.removals ?? []).map { status in
                 var updated = status
-                if !status.removal.participantIDs.isDisjoint(with: participantIDs) { updated.requiresRetry = true }
+                if !status.removal.participantIDs.isDisjoint(with: participantIDs) { updated.markAttempted() }
                 return updated
             }
             try write(state)
