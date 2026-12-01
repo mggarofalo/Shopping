@@ -140,7 +140,7 @@ struct HomeInvitationDetailView: View {
                 if member?.acceptance == .accepted {
                     Text("Joined as \(member!.label)")
                 } else if let removal {
-                    Text(removal.absentObservedAt == nil ? "Cancelling invitation…" : "Invitation cancelled")
+                    Text(!removal.isComplete ? "Cancelling invitation…" : "Invitation cancelled")
                 } else {
                     Text(member?.acceptance == .pending ? "Ready to share" : "Awaiting confirmation")
                     if supportsLinks && member?.acceptance == .pending {

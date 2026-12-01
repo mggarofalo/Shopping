@@ -445,6 +445,129 @@ final class HomeInvitationInboxTests: XCTestCase {
         XCTAssertEqual(service.entries[0].state, .queued)
     }
 
+    func testFailedOutcomeCommitLeavesMemoryEqualToWhatARelaunchRecovers() throws {
+        let (url, session) = try fixture()
+        let service = try inbox(url)
+        try service.setSession(session)
+        let entry = try service.enqueue(identity: identity(), metadataArchive: Data([1]))
+        let attempt = try service.beginAcceptance(id: entry.id, sharedStoreIdentifier: "shared-store")
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
+        XCTAssertThrowsError(try service.finishAcceptance(attempt))
+        XCTAssertFalse(service.isAcceptanceInFlight)
+        XCTAssertEqual(service.entries[0].state, .failed(.interrupted))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        let relaunched = try inbox(url)
+        try relaunched.setSession(session)
+        XCTAssertEqual(relaunched.entries, service.entries)
+        try service.retry(id: entry.id)
+        XCTAssertEqual(try inbox(url).entries, service.entries)
+    }
+
+    private enum ReopenStart: CaseIterable {
+        case queued, joining, loading, ready, resolved, failed, dismissed, dismissedAfterAttempt
+    }
+
+    /// Drives one entry to `start` through the public transitions and returns its id.
+    private func drive(_ service: HomeInvitationInbox, to start: ReopenStart, home: HomeGraphIdentity) throws -> UUID {
+        let id = try service.enqueue(identity: identity(), metadataArchive: Data([1])).id
+        let store = home.storeIdentifier
+        switch start {
+        case .queued: break
+        case .dismissed: try service.dismiss(id: id)
+        case .joining: _ = try service.beginAcceptance(id: id, sharedStoreIdentifier: store)
+        case .failed:
+            try service.finishAcceptance(service.beginAcceptance(id: id, sharedStoreIdentifier: store),
+                failure: .acceptance("Offline"))
+        case .dismissedAfterAttempt:
+            try service.finishAcceptance(service.beginAcceptance(id: id, sharedStoreIdentifier: store),
+                failure: .acceptance("Offline"))
+            try service.dismiss(id: id)
+        case .loading, .ready, .resolved:
+            try service.finishAcceptance(service.beginAcceptance(id: id, sharedStoreIdentifier: store))
+            guard start != .loading else { break }
+            try service.markReady(service.beginImportResolution(id: id, sharedStoreIdentifier: store), graph: home)
+            if start == .resolved { try service.resolveActivation(id: id) }
+        }
+        return id
+    }
+
+    func testReopenFromEveryStateFollowsOneTransitionTableAndPersists() throws {
+        struct Expected { let state: HomeInvitationInbox.State; let archive: UInt8; let native: Bool }
+        let home = graph()
+        for participantPending in [false, true] {
+            for start in ReopenStart.allCases {
+                let (url, session) = try fixture()
+                let service = try inbox(url)
+                try service.setSession(session)
+                let id = try drive(service, to: start, home: home)
+                let reopened = try service.enqueue(identity: identity(), metadataArchive: Data([9]),
+                    participantPending: participantPending)
+                let expected: Expected
+                switch start {
+                case .queued, .dismissed: expected = Expected(state: .queued, archive: 9, native: false)
+                case .failed, .dismissedAfterAttempt: expected = Expected(state: .queued, archive: 9, native: false)
+                case .joining: expected = Expected(state: .joining, archive: 9, native: false)
+                case .loading:
+                    expected = participantPending ? Expected(state: .queued, archive: 9, native: true)
+                        : Expected(state: .loading, archive: 1, native: false)
+                case .ready, .resolved:
+                    expected = participantPending ? Expected(state: .queued, archive: 9, native: true)
+                        : Expected(state: .ready(home), archive: 1, native: false)
+                }
+                let label = "\(start) participantPending=\(participantPending)"
+                XCTAssertEqual(reopened.id, id, label)
+                XCTAssertEqual(reopened.state, expected.state, label)
+                XCTAssertEqual(reopened.metadataArchive, Data([expected.archive]), label)
+                XCTAssertEqual(reopened.requiresNativeAcceptance, expected.native, label)
+                XCTAssertEqual(reopened.participantPending, participantPending, label)
+                XCTAssertFalse(reopened.dismissalRequested, label)
+                XCTAssertFalse(reopened.activationResolved, label)
+                XCTAssertTrue(reopened.mayAutoOpen, label)
+                XCTAssertTrue(reopened.holdsAutomaticSelection, label)
+                XCTAssertTrue(reopened.isVisible, label)
+                if start != .joining {
+                    let relaunched = try inbox(url)
+                    try relaunched.setSession(session)
+                    XCTAssertEqual(relaunched.entries, [reopened], label)
+                }
+            }
+        }
+    }
+
+    func testNamedPredicatesMatchTheLifecycleDecisions() throws {
+        let home = graph()
+        for start in ReopenStart.allCases {
+            let (url, session) = try fixture()
+            let service = try inbox(url)
+            try service.setSession(session)
+            _ = try drive(service, to: start, home: home)
+            let entry = service.entries[0]
+            let label = "\(start)"
+            switch start {
+            case .queued, .joining, .loading, .ready, .failed:
+                XCTAssertTrue(entry.mayAutoOpen, label)
+                XCTAssertTrue(entry.holdsAutomaticSelection, label)
+                XCTAssertTrue(entry.isVisible, label)
+            case .resolved:
+                XCTAssertFalse(entry.mayAutoOpen, label)
+                XCTAssertFalse(entry.holdsAutomaticSelection, label)
+                XCTAssertFalse(entry.isVisible, label)
+            case .dismissed:
+                XCTAssertFalse(entry.mayAutoOpen, label)
+                XCTAssertFalse(entry.holdsAutomaticSelection, label)
+                XCTAssertFalse(entry.isVisible, label)
+            case .dismissedAfterAttempt:
+                // A started join keeps its selection hold and resurfaces because it failed.
+                XCTAssertFalse(entry.mayAutoOpen, label)
+                XCTAssertTrue(entry.holdsAutomaticSelection, label)
+                XCTAssertTrue(entry.isVisible, label)
+            }
+            XCTAssertEqual(service.hasPendingActivation, entry.holdsAutomaticSelection, label)
+        }
+    }
+
     func testReplacementLinkRecoversFailedParticipantWithoutReplacingInvitationIdentity() throws {
         let (url, session) = try fixture()
         let service = try inbox(url)

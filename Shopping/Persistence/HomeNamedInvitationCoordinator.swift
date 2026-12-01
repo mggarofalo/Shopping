@@ -146,13 +146,15 @@ extension HomeMembershipCoordinator {
 
     func recordInvitationHandoff(recordID: UUID, scope: ActiveHomeScope, share: HomeShareIdentity,
                                  transport: any HomeInvitationTrackingTransport) async throws {
-        let records = try await Self.records(scope: scope, share: share, transport: transport)
-        guard let record = records.first(where: { $0.id == recordID }), let participantID = record.participantID else {
-            throw HomeMembershipError.invitationUnavailable
+        try await serialized(scope: scope) {
+            let records = try await Self.records(scope: scope, share: share, transport: transport)
+            guard let record = records.first(where: { $0.id == recordID }), let participantID = record.participantID else {
+                throw HomeMembershipError.invitationUnavailable
+            }
+            try await transport.retainInvitationEvent(HomeInvitationEvent(id: UUID(), invitationID: recordID,
+                origin: scope, share: share, name: record.name, kind: .handoff,
+                participantID: participantID, createdAt: Date()), scope: scope)
         }
-        try await transport.retainInvitationEvent(HomeInvitationEvent(id: UUID(), invitationID: recordID,
-            origin: scope, share: share, name: record.name, kind: .handoff,
-            participantID: participantID, createdAt: Date()), scope: scope)
     }
 
     static func retainAcceptedInvitations(_ snapshot: HomeMembershipSnapshot,

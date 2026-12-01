@@ -220,14 +220,14 @@ final class HomeMembershipPrivateLedgerTests: XCTestCase {
         let waiting = try await HomeMembershipCoordinator().refresh(scope: scope,
             journalURL: journalURL, transport: recoveredTransport)
         XCTAssertEqual(waiting.removals.map(\.removal), [confirmation.removal])
-        XCTAssertTrue(try XCTUnwrap(waiting.removals.first).requiresRetry)
+        XCTAssertTrue(try XCTUnwrap(waiting.removals.first).needsRetry)
         XCTAssertEqual(Set(waiting.members.map(\.id)), ["owner", "accepted", "pending", "later"])
         let beforeRetry = await native.removedParticipants
         XCTAssertEqual(beforeRetry, [["accepted", "pending"]], "Passive refresh must not retry an uncertain submission")
         let completed = try await recoveredCoordinator.retryRemovals(scope: scope,
             journalURL: journalURL, transport: recoveredTransport)
         XCTAssertEqual(Set(completed.members.map(\.id)), ["owner", "later"])
-        XCTAssertNotNil(try XCTUnwrap(completed.removals.first).absentObservedAt)
+        XCTAssertTrue(try XCTUnwrap(completed.removals.first).isComplete)
         XCTAssertEqual(completed.removals.map(\.removal), [confirmation.removal])
         let submitted = await native.removedParticipants
         XCTAssertEqual(submitted, [["accepted", "pending"], ["accepted", "pending"]])

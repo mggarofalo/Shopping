@@ -21,7 +21,7 @@ struct HomeInvitationPresentation {
         let member = record.hasConflictingParticipants ? nil : snapshot?.members.first { record.participantIDs.contains($0.id) && $0.acceptance == .accepted }
         acceptedMember = member
         let removals = snapshot?.removals.filter { !$0.removal.participantIDs.isDisjoint(with: record.participantIDs) } ?? []
-        cancelling = removals.contains { $0.absentObservedAt == nil }
+        cancelling = removals.contains { !$0.isComplete }
         let pending = snapshot?.members.contains { record.participantIDs.contains($0.id) && $0.acceptance == .pending } == true
         canShare = member == nil && !record.isTerminal && removals.isEmpty && pending && !record.hasConflictingParticipants
         if member != nil { status = "Joined" }

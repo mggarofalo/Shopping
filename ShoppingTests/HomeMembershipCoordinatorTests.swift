@@ -100,6 +100,87 @@ final class HomeMembershipCoordinatorTests: XCTestCase {
         XCTAssertEqual(counts.added, 0)
     }
 
+    func testJournalPhaseTransitionsFollowDeliveryOrder() {
+        let allowed: Set<String> = ["prepared>prepared", "prepared>submitted", "prepared>applied",
+            "submitted>submitted", "submitted>applied", "applied>applied"]
+        let phases: [HomeInviteJournal.Phase] = [.prepared, .submitted, .applied]
+        for old in phases {
+            for next in phases {
+                XCTAssertEqual(old.permits(next), allowed.contains("\(old.rawValue)>\(next.rawValue)"), "\(old) -> \(next)")
+            }
+        }
+    }
+
+    func testJournalRejectsOutOfOrderUpdatesAndKeepsSavedPhase() throws {
+        let (url, scope, _) = try fixture()
+        let journal = HomeInviteJournal(url: url)
+        let applied = try saved(url, scope: scope, phase: .applied)
+        for regressed in [HomeInviteJournal.Phase.submitted, .prepared] {
+            var intent = applied
+            intent.phase = regressed
+            XCTAssertThrowsError(try journal.update(intent)) {
+                XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+            }
+            XCTAssertEqual(try journal.load(scope: scope), applied)
+        }
+        var refreshed = applied
+        refreshed.baseChangeTag = "newer"
+        XCTAssertNoThrow(try journal.update(refreshed))
+        XCTAssertEqual(try journal.load(scope: scope)?.baseChangeTag, "newer")
+    }
+
+    func testSubmittedRollsBackOnlyThroughNotSubmittedProof() throws {
+        let (url, scope, _) = try fixture()
+        let journal = HomeInviteJournal(url: url)
+        let submitted = try saved(url, scope: scope, phase: .submitted)
+        var regressed = submitted
+        regressed.phase = .prepared
+        XCTAssertThrowsError(try journal.update(regressed)) {
+            XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+        }
+        XCTAssertEqual(try journal.load(scope: scope), submitted)
+        let proof = HomeMembershipNotSubmitted(reason: HomeMembershipError.membershipChanged)
+        try journal.rollbackUnsubmitted(submitted, proof: proof)
+        XCTAssertEqual(try journal.load(scope: scope), regressed)
+        XCTAssertThrowsError(try journal.rollbackUnsubmitted(regressed, proof: proof),
+            "Only a submitted intent can be rolled back") {
+            XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+        }
+        var applied = regressed
+        applied.phase = .applied
+        try journal.update(applied)
+        XCTAssertThrowsError(try journal.rollbackUnsubmitted(applied, proof: proof)) {
+            XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+        }
+        XCTAssertEqual(try journal.load(scope: scope)?.phase, .applied)
+    }
+
+    func testStuckSubmittedInvitationExitsThroughOwnerCancellation() async throws {
+        let (url, scope, transport) = try fixture()
+        let stuck = try saved(url, scope: scope, phase: .submitted)
+        let coordinator = HomeMembershipCoordinator()
+        await expect(.outcomeUncertain) {
+            _ = try await coordinator.invite(scope: scope, journalURL: url, transport: transport)
+        }
+        await expect(.outcomeUncertain) {
+            _ = try await coordinator.resend(participantID: stuck.material.participantID, scope: scope,
+                journalURL: url, transport: transport)
+        }
+        let pending = try await coordinator.pending(scope: scope, journalURL: url)
+        XCTAssertEqual(pending?.phase, .submitted, "The stuck state stays visible so the owner can cancel it.")
+        let confirmation = try await coordinator.prepareRemoval(purpose: .cancelInvitation,
+            scope: scope, journalURL: url, transport: transport)
+        XCTAssertEqual(confirmation.removal.cancelledInvitationID, stuck.id)
+        _ = try await coordinator.confirmRemoval(confirmation, scope: scope, journalURL: url, transport: transport)
+        let cleared = try await coordinator.pending(scope: scope, journalURL: url)
+        XCTAssertNil(cleared)
+        let fresh = try await coordinator.invite(scope: scope, journalURL: url, transport: transport)
+        XCTAssertNotEqual(fresh.participantID, stuck.material.participantID)
+        let counts = await transport.counts()
+        XCTAssertEqual(counts.created, 1, "Only the post-cancellation invite creates a participant.")
+        XCTAssertEqual(counts.added, 1, "The stuck participant is never re-added.")
+    }
+
     func testCallbackFailureAfterServerApplicationReconcilesSameParticipant() async throws {
         let (url, scope, transport) = try fixture()
         await transport.setMode(.applyThenFail)

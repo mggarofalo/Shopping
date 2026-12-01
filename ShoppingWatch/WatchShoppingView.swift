@@ -17,10 +17,10 @@ struct WatchShoppingView: View {
                         case .result(let result): WatchResultView(result: result)
                         }
                     }
-                    .modifier(WatchShoppingErrorPresenter(session: session, inSheet: true))
+                    .modifier(WatchShoppingNoticePresenter(session: session, inSheet: true))
                 }
         }
-        .modifier(WatchShoppingErrorPresenter(session: session, inSheet: false))
+        .modifier(WatchShoppingNoticePresenter(session: session, inSheet: false))
         .task {
             await session.reload()
             initialLoadCompleted = true
@@ -117,20 +117,20 @@ struct WatchShoppingView: View {
 
 }
 
-private struct WatchShoppingErrorPresenter: ViewModifier {
+private struct WatchShoppingNoticePresenter: ViewModifier {
     let session: WatchShoppingSession
     let inSheet: Bool
 
     func body(content: Content) -> some View {
-        content.alert("Couldn’t update Shopping", isPresented: Binding(
-            get: { session.errorMessage != nil && (session.sheet != nil) == inSheet },
-            set: { if !$0 { session.errorMessage = nil } }
+        content.alert(session.notice?.title ?? "", isPresented: Binding(
+            get: { session.notice != nil && (session.sheet != nil) == inSheet },
+            set: { if !$0 { session.dismissNotice() } }
         )) {
             if session.hasUnconfirmedAdd {
                 Button("Check cart") { Task { await session.reload() } }
             }
-            Button("OK", role: .cancel) { session.acknowledgeError() }
-        } message: { Text(session.errorMessage ?? "") }
+            Button("OK", role: .cancel) { session.acknowledgeNotice() }
+        } message: { Text(session.notice?.message ?? "") }
     }
 }
 

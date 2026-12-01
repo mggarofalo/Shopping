@@ -321,9 +321,9 @@ struct CatalogActionTests {
     }
 }
 
-@Suite("Catalog editor add confirmation", .tags(.unit, .critical))
-struct CatalogEditorAddPhaseTests {
-    private func confirming() -> CatalogEditorAddPhase {
+@Suite("Catalog editor mode", .tags(.unit, .critical))
+struct CatalogEditorModeTests {
+    private func confirming() -> CatalogEditorMode {
         let token = CatalogAddToken(id: UUID(), householdID: UUID(), listID: UUID(),
             selectedStoreID: nil, entries: [])
         let preview = CatalogAddPreview(token: token, addCount: 0, existingCount: 0,
@@ -396,8 +396,52 @@ struct CatalogEditorAddPhaseTests {
             let dismissalAfterCancelFinishes = cancelled.dismissalSettled()
             #expect(!dismissalAfterCancelFinishes, "Cancel already finished the editor")
         }
-        var idle = CatalogEditorAddPhase.editing
+        var idle = CatalogEditorMode.editing
         let idleToken = idle.confirm()
         #expect(idleToken == nil)
+    }
+
+    @Test("Saving and archiving lock the editor and refuse a second write")
+    func writesLockTheEditor() {
+        for begin in [{ (mode: inout CatalogEditorMode) in mode.beginSave() },
+                      { (mode: inout CatalogEditorMode) in mode.beginArchive() }] {
+            var mode = CatalogEditorMode.editing
+            let started = begin(&mode)
+            #expect(started)
+            #expect(mode.isInFlight)
+            #expect(!mode.acceptsEdits)
+            let started1 = mode.beginSave()
+            #expect(!started1)
+            let started2 = mode.beginArchive()
+            #expect(!started2)
+            let token3 = mode.confirm()
+            #expect(token3 == nil)
+            mode.writeFinished()
+            #expect(mode.acceptsEdits)
+            #expect(!mode.isInFlight)
+        }
+    }
+
+    @Test("A save that needs review presents it; a confirmed add stays in flight")
+    func saveThenReviewThenAdd() throws {
+        let review = try #require(confirming().confirmation)
+        var mode = CatalogEditorMode.editing
+        let started4 = mode.beginSave()
+        #expect(started4)
+        mode.review(review)
+        mode.writeFinished()
+        #expect(mode.confirmation?.id == review.id, "The save's exit does not drop the review")
+        #expect(!mode.isInFlight, "The review can be cancelled")
+        let started5 = mode.beginSave()
+        #expect(!started5, "No save while the review is pending")
+        let token6 = mode.confirm()
+        #expect(token6 == review.preview.token)
+        #expect(mode.isInFlight)
+        let started7 = mode.beginSave()
+        #expect(!started7)
+
+        var idle = CatalogEditorMode.editing
+        idle.review(review)
+        #expect(idle.confirmation == nil, "Only a running save can ask for review")
     }
 }

@@ -396,11 +396,11 @@ final class HomeDetailsModelTests: XCTestCase {
         var confirmations = 0, retries = 0
         actions.removalActions = HomeDetailsRemovalActions(prepare: { _, _ in confirmation }, confirm: { _ in
             confirmations += 1
-            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, requiresRetry: true)]
+            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, progress: .needsRetry)]
             throw HomeMembershipError.outcomeUncertain
         }, retry: {
             retries += 1
-            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, absentObservedAt: Date())]
+            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, progress: .completed(absentObservedAt: Date()))]
             return actions.value
         })
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
@@ -410,10 +410,10 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertEqual(confirmations, 1)
         XCTAssertEqual(retries, 0)
         XCTAssertNotNil(model.error)
-        XCTAssertTrue(model.snapshot?.removals.first?.requiresRetry ?? false)
+        XCTAssertTrue(model.snapshot?.removals.first?.needsRetry ?? false)
         await model.retryRemovals()
         XCTAssertEqual(retries, 1)
-        XCTAssertNotNil(model.snapshot?.removals.first?.absentObservedAt)
+        XCTAssertTrue(model.snapshot?.removals.first?.isComplete ?? false)
         XCTAssertNil(model.error)
     }
 
