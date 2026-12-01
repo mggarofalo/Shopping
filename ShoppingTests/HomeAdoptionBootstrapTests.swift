@@ -1265,6 +1265,12 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         try await assertReplacementRecovery(stage: .cleanupPending, keepMounted: true)
     }
 
+    func testRelaunchFinishesKeepInterruptedBeforeDeletionEntryWasRemoved() async throws {
+        try await assertReplacementRecovery(stage: .sourceKept)
+    }
+
+    /// `.sourceKept` models a crash after Keep was recorded with the prepared
+    /// deletion retained but before its local deletion entry was removed.
     private func assertReplacementRecovery(stage: HomeReplacementRecord.Stage, keepMounted: Bool = false) async throws {
         let fixture = try await importedInvitation()
         let (url, evidence) = try retainedStarter(fixture)
@@ -1290,7 +1296,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         next.stage = .activating
         next.target = ActiveHomeScope(session: session, graph: fixture.invited)
         try journal.update(next, replacing: record); record = next
-        if stage == .cleanupPending {
+        if stage == .cleanupPending || stage == .sourceKept {
             next.stage = .targetActivated
             try journal.update(next, replacing: record); record = next
             next.stage = .cleanupPending
@@ -1298,6 +1304,11 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             try journal.update(next, replacing: record)
             // Crash after retaining exact deletion, before its SQLite save.
             try LocalHomeDeletionJournal(storeURL: url).retain(command)
+            if stage == .sourceKept {
+                record = next
+                next.stage = .sourceKept
+                try journal.update(next, replacing: record)
+            }
         }
         let bootstrap = try await openImportedFixture(fixture, autoJoinInvitations: true)
         try await FixtureReadiness.wait(changes: [
@@ -1312,6 +1323,13 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(bootstrap.replacementRecord?.stage, stage)
         XCTAssertFalse(try LocalHomeDeletionJournal(storeURL: url).statuses().contains { $0.completed },
                        "Generic recovery must not execute replacement cleanup")
+        if stage == .sourceKept {
+            XCTAssertEqual(bootstrap.replacementRecord?.deletion, command)
+            XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().isEmpty,
+                          "Recovery finishes the interrupted Keep")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+            return
+        }
         if keepMounted {
             try await bootstrap.openRetainedLocalHome()
             await bootstrap.runLoadingTransition()

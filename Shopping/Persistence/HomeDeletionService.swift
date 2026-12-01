@@ -62,7 +62,10 @@ final class HomeDeletionService: @unchecked Sendable {
         }.value
     }
 
-    func cancelUncommittedStarter(_ command: HomeDeletionCommand) async throws {
+    /// `recordKept` runs on the writer queue after the root proof and before
+    /// the entry is removed, so a caller's durable Keep never follows a delete.
+    func cancelUncommittedStarter(_ command: HomeDeletionCommand,
+                                  recordKept: @escaping @Sendable () throws -> Void = {}) async throws {
         guard command.isLocal, command.starterRequirement != nil else { throw HomeDeletionError.scopeChanged }
         try await Task.detached(priority: .userInitiated) {
             try self.persistence.writer.performAndWait {
@@ -73,7 +76,12 @@ final class HomeDeletionService: @unchecked Sendable {
                     throw HomeDeletionError.scopeChanged
                 }
                 _ = try Self.root(command.graph, store: store, context: context)
-                try LocalHomeDeletionJournal(storeURL: command.storeURL).cancelUncommittedStarter(command)
+                let journal = LocalHomeDeletionJournal(storeURL: command.storeURL)
+                guard try journal.statuses().first(where: { $0.command == command })?.completed != true else {
+                    throw HomeDeletionError.scopeChanged
+                }
+                try recordKept()
+                try journal.cancelUncommittedStarter(command)
             }
         }.value
     }
