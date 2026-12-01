@@ -667,7 +667,7 @@ final class NeedService: @unchecked Sendable {
                           ) {
                     disposition = .ineligible
                     ineligibleCount += 1
-                } else if let need, need.carted {
+                } else if let need, self.legacyCartFlagIsLive(need) {
                     disposition = .needAgain
                     needAgainCount += 1
                 } else if need != nil {
@@ -775,7 +775,7 @@ final class NeedService: @unchecked Sendable {
                     self.setCartedState(destination == .cart, for: created)
                     added.append(created.id)
                 case .focusExisting:
-                    guard let need, !need.carted else { changed += 1; continue }
+                    guard let need, !self.legacyCartFlagIsLive(need) else { changed += 1; continue }
                     if destination == .cart {
                         let (revision, overflow) = need.revision.addingReportingOverflow(1)
                         guard !overflow else { throw NeedServiceError.scopeChanged }
@@ -785,13 +785,13 @@ final class NeedService: @unchecked Sendable {
                     }
                     existing.append(need.id)
                 case .needAgain:
-                    guard let need, need.carted else { changed += 1; continue }
+                    guard let need, self.legacyCartFlagIsLive(need) else { changed += 1; continue }
                     if destination == .cart {
                         existing.append(need.id)
                     } else if renewCarted {
                         let (revision, overflow) = need.revision.addingReportingOverflow(1)
                         guard !overflow else { throw NeedServiceError.scopeChanged }
-                        self.setCartedState(false, for: need)
+                        self.renewLegacyCartFlag(for: need)
                         need.urgency = NeedUrgency.normal.rawValue
                         need.person = selectedPerson
                         need.clearOperationID = nil
@@ -2393,7 +2393,7 @@ final class NeedService: @unchecked Sendable {
                 guard !overflow else { throw NeedServiceError.scopeChanged }
                 if let quantity { existing.quantity = quantity }
                 if let notes { existing.notes = self.trimmedNotes(notes) }
-                self.setCartedState(false, for: existing)
+                self.renewLegacyCartFlag(for: existing)
                 existing.urgency = urgency.rawValue
                 existing.clearOperationID = nil
                 existing.revision = nextRevision
@@ -2493,7 +2493,7 @@ final class NeedService: @unchecked Sendable {
                 }
                 let (revision, overflow) = need.revision.addingReportingOverflow(1)
                 guard !overflow else { throw NeedServiceError.scopeChanged }
-                self.setCartedState(false, for: need)
+                self.renewLegacyCartFlag(for: need)
                 need.urgency = NeedUrgency.normal.rawValue
                 need.person = selectedPerson
                 need.clearOperationID = nil
@@ -3050,6 +3050,18 @@ final class NeedService: @unchecked Sendable {
         }
         need.list = list
         return need
+    }
+
+    /// After personal-cart activation the legacy flag is LegacyCartReview evidence, not cart
+    /// state: it neither drives catalog disposition nor is cleared by a re-add, so it stays
+    /// for the explicit Keep/Claim/Discard decision.
+    private func legacyCartFlagIsLive(_ need: Need) -> Bool {
+        !persistence.personalCartsEnabled && need.carted
+    }
+
+    private func renewLegacyCartFlag(for need: Need) {
+        guard legacyCartFlagIsLive(need) else { return }
+        setCartedState(false, for: need)
     }
 
     private func setCartedState(_ carted: Bool, for need: Need) {

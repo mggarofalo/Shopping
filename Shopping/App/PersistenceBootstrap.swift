@@ -3116,7 +3116,7 @@ final class PersistenceBootstrap: ObservableObject {
 
     func canResumeHomeLeave(_ status: HomeLeaveStatus) -> Bool {
         guard let provider = accountProvider, (try? verifiedSession(provider)) != nil else { return false }
-        return !status.submitted && !status.completed && homeLeaveIsOnThisDevice(status.command)
+        return status.stage == .retained && homeLeaveIsOnThisDevice(status.command)
     }
 
     func homeLeaveIsOnThisDevice(_ command: HomeLeaveCommand) -> Bool {
@@ -3158,7 +3158,7 @@ final class PersistenceBootstrap: ObservableObject {
             guard reconcile, (try? verifiedSession(provider)) == session else { return }
             var observedFailure = false
             let transport = makeHomeLeaveTransport(cart)
-            for status in retained where status.submitted && !status.completed {
+            for status in retained where status.stage == .submitted {
                 guard isCurrent() else { return }
                 guard (try? verifiedSession(provider)) == session else { break }
                 guard homeLeaveIsOnThisDevice(status.command) else { continue }

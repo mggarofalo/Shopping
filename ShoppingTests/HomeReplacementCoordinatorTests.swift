@@ -240,7 +240,7 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
         if failRemoval { throw Failure.interrupted }
         entries[command.id] = true
         if completeThenFailRemoval { throw Failure.interrupted }
-        return HomeDeletionStatus(command: command, submitted: true, completed: true)
+        return HomeDeletionStatus(command: command, stage: .completed)
     }
     func cancelCleanup(_ command: HomeDeletionCommand, recordKept: @escaping @Sendable () throws -> Void) throws {
         guard entries[command.id] != true else { throw HomeDeletionError.scopeChanged }
@@ -249,7 +249,7 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
         entries[command.id] = nil
     }
     func cleanupStatus(_ command: HomeDeletionCommand) -> HomeDeletionStatus? {
-        entries[command.id].map { HomeDeletionStatus(command: command, submitted: true, completed: $0) }
+        entries[command.id].map { HomeDeletionStatus(command: command, stage: $0 ? .completed : .submitted) }
     }
     func finishCancelledCleanup(_ command: HomeDeletionCommand) throws {
         guard entries[command.id] != true else { throw HomeDeletionError.scopeChanged }

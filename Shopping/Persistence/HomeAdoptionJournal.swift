@@ -204,10 +204,8 @@ final class HomeAdoptionJournal: @unchecked Sendable {
     private func localSourceWasDeleted(_ record: Record) throws -> Bool {
         guard let url = record.sourceURL, let storeID = record.proposal.sourceStoreIdentifier,
               let householdID = record.householdID, let listID = record.listID else { return false }
-        return try LocalHomeDeletionJournal(storeURL: url).statuses().contains {
-            $0.completed && $0.command.graph.storeIdentifier == storeID
-                && $0.command.graph.householdID == householdID && $0.command.graph.listID == listID
-        }
+        return try LocalHomeDeletionJournal(storeURL: url).hasCompletedDeletion(storeIdentifier: storeID,
+            householdID: householdID, listID: listID)
     }
 
     private func load() throws -> Record? {
