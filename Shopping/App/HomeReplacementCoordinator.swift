@@ -119,7 +119,8 @@ actor HomeReplacementCoordinator {
                     try await advance(&records[index], to: .completed)
                 }
             case .sourceKept:
-                if try await effects.cleanupStatus(command) != nil {
+                // Only an uncommitted entry is left by an interrupted Keep.
+                if try await effects.cleanupStatus(command)?.completed == false {
                     try await effects.finishCancelledCleanup(command)
                 }
             case .confirmed, .joining, .activating, .targetActivated, .completed: break
