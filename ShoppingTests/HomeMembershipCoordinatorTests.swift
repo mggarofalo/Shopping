@@ -102,7 +102,7 @@ final class HomeMembershipCoordinatorTests: XCTestCase {
 
     func testJournalPhaseTransitionsFollowDeliveryOrder() {
         let allowed: Set<String> = ["prepared>prepared", "prepared>submitted", "prepared>applied",
-            "submitted>submitted", "submitted>applied", "submitted>prepared", "applied>applied"]
+            "submitted>submitted", "submitted>applied", "applied>applied"]
         let phases: [HomeInviteJournal.Phase] = [.prepared, .submitted, .applied]
         for old in phases {
             for next in phases {
@@ -127,6 +127,32 @@ final class HomeMembershipCoordinatorTests: XCTestCase {
         refreshed.baseChangeTag = "newer"
         XCTAssertNoThrow(try journal.update(refreshed))
         XCTAssertEqual(try journal.load(scope: scope)?.baseChangeTag, "newer")
+    }
+
+    func testSubmittedRollsBackOnlyThroughNotSubmittedProof() throws {
+        let (url, scope, _) = try fixture()
+        let journal = HomeInviteJournal(url: url)
+        let submitted = try saved(url, scope: scope, phase: .submitted)
+        var regressed = submitted
+        regressed.phase = .prepared
+        XCTAssertThrowsError(try journal.update(regressed)) {
+            XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+        }
+        XCTAssertEqual(try journal.load(scope: scope), submitted)
+        let proof = HomeMembershipNotSubmitted(reason: HomeMembershipError.membershipChanged)
+        try journal.rollbackUnsubmitted(submitted, proof: proof)
+        XCTAssertEqual(try journal.load(scope: scope), regressed)
+        XCTAssertThrowsError(try journal.rollbackUnsubmitted(regressed, proof: proof),
+            "Only a submitted intent can be rolled back") {
+            XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+        }
+        var applied = regressed
+        applied.phase = .applied
+        try journal.update(applied)
+        XCTAssertThrowsError(try journal.rollbackUnsubmitted(applied, proof: proof)) {
+            XCTAssertEqual($0 as? HomeMembershipError, .invalidJournal)
+        }
+        XCTAssertEqual(try journal.load(scope: scope)?.phase, .applied)
     }
 
     func testStuckSubmittedInvitationExitsThroughOwnerCancellation() async throws {

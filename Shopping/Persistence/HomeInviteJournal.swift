@@ -3,10 +3,11 @@ import Foundation
 /// Worker-only, account/home/share-bound storage. The coordinator owns effect ordering.
 final class HomeInviteJournal {
     /// Delivery advances `prepared → submitted → applied`; `applied` is final until
-    /// acknowledgement. Two other steps are legal: `prepared → applied` when the participant
-    /// is already observed on the share, and `submitted → prepared` only when the adapter
-    /// proves the native write never ran (`HomeMembershipNotSubmitted`). Rewriting the same
-    /// phase is allowed so a change tag can be refreshed. Every other step is rejected.
+    /// acknowledgement. `prepared → applied` is also legal when the participant is already
+    /// observed on the share, and rewriting the same phase lets a change tag be refreshed.
+    /// `update` rejects every backward step. The one sanctioned backward step,
+    /// `submitted → prepared`, needs proof that the native write never ran, so it is only
+    /// available through `rollbackUnsubmitted(_:proof:)`.
     ///
     /// A `submitted` intent whose participant never appears is deliberately not retried:
     /// the native write may still have granted a capability, so invite and resend keep
@@ -19,10 +20,8 @@ final class HomeInviteJournal {
 
         func permits(_ next: Phase) -> Bool {
             switch (self, next) {
-            case (.prepared, .prepared), (.prepared, .submitted), (.prepared, .applied),
-                 (.submitted, .submitted), (.submitted, .applied), (.submitted, .prepared),
-                 (.applied, .applied): return true
-            case (.submitted, _), (.applied, _): return false
+            case (.prepared, _), (.submitted, .submitted), (.submitted, .applied), (.applied, .applied): return true
+            case (.submitted, .prepared), (.applied, .prepared), (.applied, .submitted): return false
             }
         }
     }
@@ -71,12 +70,25 @@ final class HomeInviteJournal {
     }
 
     func update(_ intent: Intent) throws {
+        try replace(with: intent) { $0.phase.permits(intent.phase) }
+    }
+
+    /// Returns a submitted intent to `prepared` so the same material can be submitted again.
+    /// The proof parameter limits this to the adapter's guarantee that no native write ran;
+    /// any other native failure must stay `submitted` because the write may have succeeded.
+    func rollbackUnsubmitted(_ intent: Intent, proof _: HomeMembershipNotSubmitted) throws {
+        var prepared = intent
+        prepared.phase = .prepared
+        try replace(with: prepared) { $0.phase == .submitted }
+    }
+
+    private func replace(with intent: Intent, permitted: (Intent) -> Bool) throws {
         try Self.lock.withLock {
             var state = try read(scope: intent.scope)
             guard !Self.suppressed(in: state).contains(intent.material.participantID) else { throw HomeMembershipError.invitationCancelled }
             guard let existing = state.intent, existing.id == intent.id,
                   existing.share == intent.share, existing.material == intent.material,
-                  existing.phase.permits(intent.phase) else {
+                  permitted(existing) else {
                 throw HomeMembershipError.invalidJournal
             }
             state.intent = intent

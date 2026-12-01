@@ -180,8 +180,7 @@ actor HomeMembershipCoordinator {
         let result: HomeMembershipSnapshot
         do { result = try await transport.addInvitation(saved.material, expected: observed) }
         catch let notSubmitted as HomeMembershipNotSubmitted {
-            submitted.phase = .prepared
-            try journal.update(submitted)
+            try journal.rollbackUnsubmitted(submitted, proof: notSubmitted)
             throw notSubmitted.reason
         } catch {
             // Any native callback error can follow a successful server write. An absent
