@@ -31,7 +31,7 @@ enum HouseholdDemandProjection {
             capture.entry.needID as CVarArg, capture.entry.listID as CVarArg, capture.entry.householdID as CVarArg)
         let needs = try context.fetch(request)
         guard needs.count == 1 else { return false }
-        return PersonalCartSnapshotBuilder.ruleEvidence(needs[0]) == capture.purchaseRuleEvidence
+        return PersonalCartSnapshotBuilder.rulesMatch(captured: capture.purchaseRuleEvidence, need: needs[0])
     }
 
     static func fulfilledNeedIDs(householdID: UUID, in context: NSManagedObjectContext) throws -> Set<UUID> {

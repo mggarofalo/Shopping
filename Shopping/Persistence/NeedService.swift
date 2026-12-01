@@ -1536,11 +1536,8 @@ final class NeedService: @unchecked Sendable {
                 try self.advanceRevision(of: item)
             }
             for need in source.oneTimeNeeds ?? [] {
+                // Category bookkeeping is not demand: the need revision stays (SHOPPING-295).
                 need.oneTimeCategory = destination
-                if !need.archived {
-                    try self.advanceRevision(of: need)
-                    need.clearOperationID = nil
-                }
             }
             context.delete(source)
             return CategoryMergeResult(
@@ -1642,21 +1639,15 @@ final class NeedService: @unchecked Sendable {
             for reference in needReferences {
                 guard let need = needs[reference.id] else { missing += 1; continue }
                 let wasArchived = token.archivedOneTimeNeedIDs.contains(reference.id)
-                let expectedRevision = wasArchived ? reference.revision : reference.revision + 1
-                guard reference.revision < (wasArchived ? Int64.max : Int64.max - 1),
-                      need.list?.household == household,
+                guard need.list?.household == household,
                       need.objectID.persistentStore == household.objectID.persistentStore,
                       destinationAvailable,
                       need.oneTimeCategory == destination,
                       need.archived == wasArchived,
-                      need.revision == expectedRevision else {
+                      need.revision == reference.revision else {
                     changed += 1; continue
                 }
                 need.oneTimeCategory = source
-                if !wasArchived {
-                    try self.advanceRevision(of: need)
-                    need.clearOperationID = nil
-                }
                 restoredNeeds += 1
             }
             return CategoryMergeUndoResult(
@@ -1786,6 +1777,7 @@ final class NeedService: @unchecked Sendable {
                 throw NeedServiceError.itemNotFound
             }
             try self.validate(item: item, belongsTo: household)
+            guard item.isArchived != archived else { return }
             item.isArchived = archived
             try self.advanceRevision(of: item)
         }
@@ -3334,25 +3326,14 @@ final class NeedService: @unchecked Sendable {
         item.revision = revision
     }
 
-    private func advanceRevision(of need: Need) throws {
-        let (revision, overflow) = need.revision.addingReportingOverflow(1)
-        guard !overflow else { throw NeedServiceError.scopeChanged }
-        need.revision = revision
-    }
-
     private func detachAndDelete(_ category: Category, in context: NSManagedObjectContext) throws {
         for item in category.items ?? [] {
             item.category = nil
             try advanceRevision(of: item)
         }
         for need in category.oneTimeNeeds ?? [] {
+            // Category bookkeeping is not demand: the need revision stays (SHOPPING-295).
             need.oneTimeCategory = nil
-            if !need.archived {
-                let (revision, overflow) = need.revision.addingReportingOverflow(1)
-                guard !overflow else { throw NeedServiceError.scopeChanged }
-                need.revision = revision
-                need.clearOperationID = nil
-            }
         }
         context.delete(category)
     }
