@@ -66,7 +66,9 @@ earlier builds read new ones with the same meaning.
 
 `HomeDeletionService.statuses()` retires the intent for each completed owned deletion,
 beside the creation-request retirement. A deleted Home has no graph left to share, so
-the intent guards nothing. An unfinished or refused deletion keeps it.
+the intent guards nothing. An unfinished or refused deletion keeps it. Retirement is
+best-effort: a failure, such as an unreadable file, is logged and the file is left in
+place, so a permanently completed status never makes `statuses()` fail.
 
 ## Deleting a home after its recorded share disappears
 

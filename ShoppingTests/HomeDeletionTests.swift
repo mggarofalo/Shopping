@@ -411,6 +411,38 @@ final class HomeDeletionTests: XCTestCase {
         XCTAssertTrue(checked.isEmpty, "Without a recorded identity there is no exact share to verify")
     }
 
+    func testCompletedSharedOwnerDeletionRetiresProvisioningIntent() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        let backend = Backend(persistence: f.persistence, failure: nil)
+        let journal = try recordProvisioning(f, identity: HomeShareIdentity(recordName: backend.identity.recordName,
+            zoneName: backend.identity.zoneName, zoneOwnerName: backend.identity.zoneOwnerName))
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        let command = try await service.prepare(graph: f.graph, scope: scope)
+        XCTAssertNotNil(command.share)
+        let status = try await service.execute(command)
+        XCTAssertTrue(status.completed)
+        let statuses = try await service.statuses()
+        XCTAssertEqual(statuses.map(\.completed), [true])
+        XCTAssertNil(try journal.existingIntent(scope: scope), "A completed shared deletion retires the provisioning intent")
+    }
+
+    func testUnreadableProvisioningIntentDoesNotBreakDeletionStatuses() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        let url = HomeShareProvisioningJournal.location(storeURL: try XCTUnwrap(f.persistence.primaryStore?.url), scope: scope)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart,
+            backend: Backend(persistence: f.persistence, failure: nil))
+        let command = try await service.prepare(graph: f.graph, scope: scope)
+        let status = try await service.execute(command)
+        XCTAssertTrue(status.completed)
+        // Shared deletion never reads the intent, so a corrupt file can outlive a completed deletion.
+        try Data("not json".utf8).write(to: url)
+        let statuses = try await service.statuses()
+        XCTAssertEqual(statuses.map(\.completed), [true], "A retirement failure must not hide deletion statuses")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "An unreadable intent is left in place")
+        let repeated = try await service.statuses()
+        XCTAssertEqual(repeated.map(\.completed), [true])
+    }
+
     /// Models an owner whose local share mapping is gone; only the server check varies.
     private actor UnmappedShareBackend: HomeDeletionBackend {
         private var serverAbsent: Bool

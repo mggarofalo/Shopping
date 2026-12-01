@@ -1,8 +1,11 @@
 import CoreData
 import Foundation
+import os
 
 /// Persistence work is confined to the serial writer. Native deletion uses the exact share zone.
 final class HomeDeletionService: @unchecked Sendable {
+    private static let log = Logger(subsystem: "com.mggarofalo.shopping", category: "HomeDeletion")
+
     private let persistence: PersistenceController
     private let cart: PersonalCartService?
     private let backend: (any HomeDeletionBackend)?
@@ -97,7 +100,12 @@ final class HomeDeletionService: @unchecked Sendable {
             }
             for status in statuses where status.completed {
                 try self.retireCreationRequest(status.command)
-                try self.retireShareProvisioning(status.command)
+                // Best-effort: the Home is gone, so a leftover intent guards nothing, and a
+                // permanent completed status must not make every later statuses() call fail.
+                do { try self.retireShareProvisioning(status.command) } catch {
+                    let value = error as NSError
+                    Self.log.error("Retire share provisioning failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
+                }
             }
             return statuses
         }.value
