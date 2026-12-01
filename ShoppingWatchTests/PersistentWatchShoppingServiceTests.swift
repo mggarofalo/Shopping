@@ -829,8 +829,8 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         let phoneEntry = try await Task.detached { try XCTUnwrap(f.cart.entries(householdID: f.householdID, listID: f.listID).first) }.value
         _ = try await Task.detached { try f.cart.setQuantity(4, token: phoneEntry.token) }.value
         XCTAssertTrue(session.remove(rendered))
-        try await settle(session) { session.notice?.message != nil }
-        XCTAssertEqual(session.notice?.message, PersonalCartError.staleEntry.localizedDescription)
+        // The failed call stays uncertain until its reconciling read shows the phone's change.
+        try await settle(session) { session.notice == .failure(PersonalCartError.staleEntry.localizedDescription) }
         try await settle(session) { session.snapshot.item(id: row.occurrenceID)?.quantity == 4 }
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertEqual(entries.map(\.quantity), [4], "The phone's newer membership is kept")

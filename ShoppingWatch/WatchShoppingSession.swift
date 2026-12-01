@@ -417,8 +417,16 @@ final class WatchShoppingSession {
 
     @discardableResult
     private func run(_ operation: () async throws -> Update) async -> Bool {
-        guard canRunCommand else {
-            notice = .busy("Your cart updates are still finishing. Check the cart before trying this action.")
+        switch commandAvailability {
+        case .available: break
+        case .savingEdits:
+            notice = .busy("Your cart updates are still finishing. Try again when they complete.")
+            return false
+        case .unconfirmedEdits:
+            notice = .uncertain("A cart update could not be confirmed. Check the cart before trying this action.")
+            return false
+        case .busy:
+            notice = .busy("Another cart action is still finishing. Try again when it completes.")
             return false
         }
         isBusy = true

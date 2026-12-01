@@ -36,7 +36,7 @@ struct WatchStoreChooser: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .disabled(session.isBusy)
+                .disabled(!session.canRunCommand)
                 .accessibilityLabel(store.name)
                 .accessibilityValue("\(store.id == session.snapshot.selectedStoreID ? "Selected. " : "")\(store.mustBuyCount) only buy here, \(store.canBuyCount) can buy here")
                 .accessibilityIdentifier("watch.store.\(store.id)")
