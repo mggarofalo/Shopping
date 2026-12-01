@@ -827,6 +827,9 @@ extension PersistenceContainerTests {
         defer { window.isHidden = true; window.rootViewController = nil; previousWindow?.makeKeyAndVisible() }
         await fulfillment(of: [appeared], timeout: 5)
         XCTAssertFalse(try context.fetch(Store.fetchRequest()).isEmpty)
+        // The cart's projection read outlives its screen and reads this context, so it must
+        // finish before the store is removed (SHOPPING-275).
+        try await waitForState("cart projection read finished") { CoalescedRefresh.runningCount == 0 }
         presentation.retire()
         // Deliberately keep the old view mounted through reset, as a retained navigation
         // destination can outlive its parent. Its queued receiver must not touch old FRCs.
