@@ -93,9 +93,9 @@ struct LocalHomeSettingsView: View {
                         .accessibilityIdentifier("shopping.home.delete")
                 }
             }
-            if let deletionStatus, !deletionStatus.completed {
+            if let deletionStatus, let text = StagedHomeOperationText.deletion(deletionStatus.stage) {
                 Section {
-                    Text(deletionStatus.submitted ? "Deleting home…" : "Deletion needs attention.")
+                    Text(text)
                         .accessibilityIdentifier("shopping.home.deletionStatus")
                     Button("Check Deletion") { Task { await checkDeletion(deletionStatus.command) } }
                         .disabled(isDeleting)

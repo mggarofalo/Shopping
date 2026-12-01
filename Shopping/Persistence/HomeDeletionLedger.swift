@@ -12,7 +12,7 @@ extension PersonalCartRepository {
             commands[coverage.command.id] = coverage.command
         }
         for (id, checkpoint) in checkpoints {
-            guard id == checkpoint.id else { throw PersonalCartError.corruptRecord }
+            guard id == checkpoint.id, checkpoint.stage.isCheckpoint else { throw PersonalCartError.corruptRecord }
             if let previous = commands[checkpoint.command.id], previous != checkpoint.command {
                 throw PersonalCartError.corruptRecord
             }
@@ -24,9 +24,9 @@ extension PersonalCartRepository {
                   scope.accountBinding == session.accountBinding,
                   scope.containerIdentifier == session.containerIdentifier,
                   scope.environment == session.environment else { throw PersonalCartError.corruptRecord }
-            return HomeDeletionStatus(command: command,
-                submitted: checkpoints[HomeDeletionCheckpoint(command: command, stage: .submitted).id] != nil,
-                completed: checkpoints[HomeDeletionCheckpoint(command: command, stage: .completed).id] != nil)
+            return HomeDeletionStatus(command: command, stage: StagedHomeOperation(checkpoints: StagedHomeOperation.allCases.filter {
+                $0.isCheckpoint && checkpoints[HomeDeletionCheckpoint(command: command, stage: $0).id] != nil
+            }))
         }.sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
@@ -47,10 +47,15 @@ extension PersonalCartRepository {
         try insert(id: command.id, kind: "homeDeletion", command: command, value: command)
     }
 
-    func checkpointHomeDeletion(_ command: HomeDeletionCommand, stage: HomeDeletionCheckpoint.Stage) throws {
-        guard try homeDeletions().contains(where: { $0.command == command }) else { throw HomeDeletionError.scopeChanged }
+    /// Records the next stage of a retained deletion. Replaying the current stage
+    /// is a no-op; skipping a stage or moving backwards throws `OutOfOrder`.
+    @discardableResult
+    func advanceHomeDeletion(_ command: HomeDeletionCommand, to stage: StagedHomeOperation) throws -> HomeDeletionStatus {
+        guard let current = try homeDeletions().first(where: { $0.command == command }) else { throw HomeDeletionError.scopeChanged }
+        guard try current.stage.advance(to: stage) else { return current }
         let checkpoint = HomeDeletionCheckpoint(command: command, stage: stage)
         try insert(id: checkpoint.id, kind: "homeDeletionCheckpoint", command: checkpoint, value: checkpoint)
+        return HomeDeletionStatus(command: command, stage: stage)
     }
 
     func homeDeletionObjectURIs(_ command: HomeDeletionCommand) throws -> Set<String> {

@@ -82,13 +82,13 @@ struct HomeDetailsView: View {
                 }
 
             }
-            if let status = model.leaveStatus, !status.completed {
-                Text("Leaving home is still being confirmed.")
+            if let status = model.leaveStatus, let text = StagedHomeOperationText.leave(status.stage) {
+                Text(text)
                     .accessibilityIdentifier("shopping.home.leaveStatus")
             }
-            if let status = model.deletionStatus, !status.completed {
+            if let status = model.deletionStatus, let text = StagedHomeOperationText.deletion(status.stage) {
                 Section {
-                    Text(status.submitted ? "Deleting home…" : "Deletion needs attention.")
+                    Text(text)
                         .accessibilityIdentifier("shopping.home.deletionStatus")
                     Button("Check Deletion") { Task { await model.retryDeletion() } }
                         .disabled(model.busy)

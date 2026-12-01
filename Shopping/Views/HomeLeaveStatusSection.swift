@@ -10,8 +10,10 @@ struct HomeLeaveStatusSection: View {
             ForEach(bootstrap.homeLeaveStatuses.filter(\.requiresResolution)) { status in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(status.command.homeName).font(.headline)
-                    Text("Leaving this home is not yet confirmed")
-                        .accessibilityIdentifier("shopping.home.leaveStatus." + status.id.uuidString)
+                    if let text = StagedHomeOperationText.leave(status.stage) {
+                        Text(text)
+                            .accessibilityIdentifier("shopping.home.leaveStatus." + status.id.uuidString)
+                    }
                     if bootstrap.canResumeHomeLeave(status) {
                         Button("Finish leaving") {
                             Task {
@@ -21,11 +23,9 @@ struct HomeLeaveStatusSection: View {
                         }
                         .disabled(bootstrap.homeLeaveResumingID != nil)
                         .accessibilityIdentifier("shopping.home.resumeLeave." + status.id.uuidString)
-                    } else if !status.submitted && !status.completed {
-                        Text(bootstrap.homeLeaveIsOnThisDevice(status.command)
-                             ? "Connect to iCloud to finish leaving on this device."
-                             : "Finish the confirmed leave on the device where you started it.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    } else if let hint = StagedHomeOperationText.leaveResumeHint(status.stage,
+                        onThisDevice: bootstrap.homeLeaveIsOnThisDevice(status.command)) {
+                        Text(hint).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityElement(children: .contain)

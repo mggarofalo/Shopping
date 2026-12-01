@@ -49,16 +49,16 @@ struct HomeLeaveEvidence: Codable, Equatable, Sendable {
 /// Embedding the immutable command keeps partial/reordered private imports
 /// conservative even when the original authorization has not arrived yet.
 struct HomeLeaveCheckpoint: Codable, Equatable, Sendable {
-    enum Stage: String, Codable, Sendable { case submitted, completed }
     let command: HomeLeaveCommand
-    let stage: Stage
+    /// Only `submitted` or `completed`; `retained` is the command row itself.
+    let stage: StagedHomeOperation
     var id: UUID { PersonalCartCoding.stableID("home-leave-" + stage.rawValue, command.id.uuidString) }
 }
 
 struct HomeLeaveStatus: Equatable, Identifiable, Sendable {
     let command: HomeLeaveCommand
-    let submitted: Bool
-    let completed: Bool
+    let stage: StagedHomeOperation
     var id: UUID { command.id }
+    var completed: Bool { stage == .completed }
     var requiresResolution: Bool { !completed }
 }

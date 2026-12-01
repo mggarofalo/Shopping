@@ -162,6 +162,6 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
         events.append("remove")
         removals.append(command)
         if failRemoval { throw Failure.interrupted }
-        return HomeDeletionStatus(command: command, submitted: true, completed: true)
+        return HomeDeletionStatus(command: command, stage: .completed)
     }
 }

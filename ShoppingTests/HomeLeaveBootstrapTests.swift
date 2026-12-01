@@ -274,7 +274,7 @@ final class HomeLeaveBootstrapTests: XCTestCase {
         do { _ = try await bootstrap.confirmHomeLeave(command, scope: scope); XCTFail("Native uncertainty must remain visible") }
         catch { XCTAssertTrue(error is Failure) }
         XCTAssertEqual(f.probe.purgeCount, 1)
-        XCTAssertTrue(try XCTUnwrap(cart.retainedHomeLeaves().first).submitted)
+        XCTAssertEqual(try XCTUnwrap(cart.retainedHomeLeaves().first).stage, .submitted)
         try Self.deleteGraph(runtime.persistence, identity: f.identity)
         try await retire(bootstrap)
         f.probe.zoneAbsent()
@@ -325,10 +325,9 @@ final class HomeLeaveBootstrapTests: XCTestCase {
         let submittedStatus = try XCTUnwrap(reopened.homeLeaveStatuses.first { $0.id == submitted.id })
         let unsubmittedStatus = try XCTUnwrap(reopened.homeLeaveStatuses.first { $0.id == unsubmitted.id })
         XCTAssertEqual(submittedStatus.command, submitted)
-        XCTAssertTrue(submittedStatus.submitted)
-        XCTAssertFalse(submittedStatus.completed)
+        XCTAssertEqual(submittedStatus.stage, .submitted)
         XCTAssertEqual(unsubmittedStatus.command, unsubmitted)
-        XCTAssertFalse(unsubmittedStatus.submitted)
+        XCTAssertEqual(unsubmittedStatus.stage, .retained)
         XCTAssertTrue(reopened.homeLeaveIsOnThisDevice(submitted))
         XCTAssertTrue(reopened.homeLeaveIsOnThisDevice(unsubmitted))
         XCTAssertFalse(reopened.canResumeHomeLeave(unsubmittedStatus), "Cached identity permits local status, not destructive resume")
@@ -393,7 +392,7 @@ final class HomeLeaveBootstrapTests: XCTestCase {
         try cart.retainHomeLeave(command)
         await bootstrap.refreshHomeLeaveStatuses(reconcile: false)
         let status = try XCTUnwrap(bootstrap.homeLeaveStatuses.first)
-        XCTAssertFalse(status.submitted)
+        XCTAssertEqual(status.stage, .retained)
         XCTAssertTrue(bootstrap.canResumeHomeLeave(status))
         try await bootstrap.resumeHomeLeave(command)
         XCTAssertEqual(f.probe.purgeCount, 1)
@@ -410,6 +409,6 @@ final class HomeLeaveBootstrapTests: XCTestCase {
         do { try await bootstrap.resumeHomeLeave(foreign); XCTFail("Another device's authorization cannot purge this store") }
         catch { }
         XCTAssertEqual(f.probe.purgeCount, 1)
-        XCTAssertFalse(try XCTUnwrap(cart.retainedHomeLeaves().first { $0.id == foreign.id }).submitted)
+        XCTAssertEqual(try XCTUnwrap(cart.retainedHomeLeaves().first { $0.id == foreign.id }).stage, .retained)
     }
 }
