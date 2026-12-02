@@ -87,14 +87,16 @@ final class GrocerySheetQueueTests: XCTestCase {
         XCTAssertNil(queue.next)
     }
 
-    func testASheetStillClosingIsFollowedRatherThanReplaced() {
+    /// A sheet set and cleared before SwiftUI presented it never reports a dismissal, so later
+    /// requests must not wait for one.
+    func testARequestAfterACloseShowsWithoutWaitingForTheDismissal() {
         var queue = GrocerySheetQueue()
         queue.present(.filters)
         queue.close()
         queue.present(.categoryFill)
 
-        XCTAssertNil(queue.current)
-        guard case .other = queue.sheetDismissed() else { return XCTFail("Filters closed") }
+        XCTAssertEqual(queue.current?.id, "categoryFill")
+        guard case .none = queue.sheetDismissed() else { return XCTFail("Category fill is still showing") }
         XCTAssertEqual(queue.current?.id, "categoryFill")
     }
 

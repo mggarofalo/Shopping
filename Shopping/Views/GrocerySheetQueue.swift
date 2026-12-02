@@ -68,12 +68,11 @@ struct GrocerySheetQueue {
         return target
     }
 
-    /// Shows `sheet`. A sheet of the same kind is replaced in place; a different one on screen,
-    /// or one still closing, finishes first and `sheet` follows it.
+    /// Shows `sheet`. A sheet of the same kind is replaced in place; a different one on screen
+    /// finishes closing first and `sheet` follows it. A sheet already closing doesn't hold the
+    /// request back: SwiftUI never reports the dismissal of a sheet it didn't get to present.
     mutating func present(_ sheet: GrocerySheet) {
-        if let current, current.kind == sheet.kind {
-            show(sheet)
-        } else if current != nil || presented != nil {
+        if let current, current.kind != sheet.kind {
             next = sheet
         } else {
             show(sheet)
