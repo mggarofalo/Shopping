@@ -7,10 +7,10 @@ struct PersonalCartView: View {
     var savedHome: SavedCartHomeDisplay? = nil
     @Environment(\.persistenceSelection) private var selection
     @Environment(\.shoppingToastCenter) private var toastCenter
+    @Environment(\.persistencePresentation) private var presentation
     @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
     @FetchRequest(fetchRequest: NavigationFetchRequests.categories()) private var categories: FetchedResults<Category>
-    @State private var selected: PersonalCartEntrySnapshot?
-    @State private var checkout: PersonalCheckoutSheet?
+    @State private var sheet: PersonalCartSheet?
     @State private var error: String?
     @State private var isPreparingCheckout = false
 
@@ -63,10 +63,16 @@ struct PersonalCartView: View {
                 }
                 .accessibilityIdentifier("shopping.personalCart.otherHomes")
             }
-            if let message = cart.error { Text(message).foregroundStyle(.secondary) }
-            if visibleEntries.isEmpty { Text("Your cart is empty in this view").foregroundStyle(.secondary) }
+            if cart.load == .loading {
+                ProgressView("Loading cart…")
+                    .accessibilityIdentifier("shopping.personalCart.loading")
+            }
+            if let message = cart.load.message { Text(message).foregroundStyle(.secondary) }
+            if cart.load.hasReadCart, visibleEntries.isEmpty {
+                Text("Your cart is empty in this view").foregroundStyle(.secondary)
+            }
             CompactGrocerySections(sections: sections, itemID: \.id) { _, entry in
-                Button { selected = entry } label: {
+                Button { present(.item(entry)) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(entry.title).foregroundStyle(Color.primary)
@@ -113,12 +119,14 @@ struct PersonalCartView: View {
                 }
             }
         }
-        .sheet(item: $selected) { entry in
-            PersonalCartItemView(cart: cart, entry: entry, storeID: navigation.selectedStoreID,
-                storeName: stores.first { $0.id == navigation.selectedStoreID }?.name)
-        }
-        .sheet(item: $checkout) { sheet in
-            PersonalCheckoutView(cart: cart, token: sheet.token, storeName: sheet.storeName)
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .item(let entry):
+                PersonalCartItemView(cart: cart, entry: entry, storeID: navigation.selectedStoreID,
+                    storeName: stores.first { $0.id == navigation.selectedStoreID }?.name)
+            case .checkout(let checkout):
+                PersonalCheckoutView(cart: cart, token: checkout.token, storeName: checkout.storeName)
+            }
         }
         .onAppear { cart.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave).receive(on: RunLoop.main)) { _ in cart.refresh() }
@@ -147,17 +155,29 @@ struct PersonalCartView: View {
         }
     }
 
+    /// One sheet at a time: a request while another is presented, or while a checkout is
+    /// being prepared, is ignored.
+    private func present(_ request: PersonalCartSheet) {
+        guard sheet == nil, !isPreparingCheckout else { return }
+        sheet = request
+    }
+
     private func prepare(_ entries: [PersonalCartEntrySnapshot]) {
-        guard !isPreparingCheckout, !entries.contains(where: isPending) else { return }
+        guard sheet == nil, !isPreparingCheckout, !entries.contains(where: isPending) else { return }
         isPreparingCheckout = true
         let tokens = entries.map(\.token)
         let storeID = navigation.selectedStoreID
         let storeName = stores.first { $0.id == storeID }?.name
+        let cart = self.cart, navigation = self.navigation, presentation = self.presentation
         Task {
             defer { isPreparingCheckout = false }
             do {
-                let token = try await cart.prepareCheckout(tokens: tokens, storeID: storeID)
-                checkout = PersonalCheckoutSheet(token: token, storeName: storeName)
+                // The store can change while the capture is read; that capture is dropped.
+                guard let token = try await cart.prepareCheckout(tokens: tokens, in: cart.checkoutScope(storeID: storeID),
+                    currentScope: { presentation?.isActive == false ? nil : cart.checkoutScope(storeID: navigation.selectedStoreID) })
+                else { return }
+                isPreparingCheckout = false
+                present(.checkout(PersonalCheckoutSheet(token: token, storeName: storeName)))
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -181,6 +201,19 @@ private struct SavedCartHomeHeader: View {
         .accessibilityLabel("Saved cart home")
         .accessibilityValue(home.displayName)
         .accessibilityIdentifier("shopping.personalCart.savedHome")
+    }
+}
+
+/// The cart screen's only sheet.
+enum PersonalCartSheet: Identifiable {
+    case item(PersonalCartEntrySnapshot)
+    case checkout(PersonalCheckoutSheet)
+
+    var id: String {
+        switch self {
+        case .item(let entry): "item.\(entry.id.uuidString)"
+        case .checkout(let checkout): "checkout.\(checkout.id.uuidString)"
+        }
     }
 }
 
