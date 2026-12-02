@@ -97,6 +97,19 @@ final class HomeNativeAccessGateTests: XCTestCase {
             ManagedHomeAccessObserver.operationID(identity: a, observation: writable, boundary: [UUID()]))
     }
 
+    func testDurableLostObservationIsTypedLostAccessForMembersScreenAndRejoin() throws {
+        let lost = ManagedHomeAccessObserver.ObservedShare(
+            observation: .init(access: .lost, changeTag: "version-1"), share: CKShare(recordZoneID: CKRecordZone.ID(
+                zoneName: "zone", ownerName: CKCurrentUserDefaultName)))
+        XCTAssertThrowsError(try ManagedHomeAccessObserver.verifiedShare(from: lost)) {
+            XCTAssertEqual($0 as? ManagedHomeAccessObserver.Failure, .accessLost)
+        }
+        let absent = ManagedHomeAccessObserver.ObservedShare(observation: .init(access: .writable, changeTag: nil), share: nil)
+        XCTAssertThrowsError(try ManagedHomeAccessObserver.verifiedShare(from: absent)) {
+            XCTAssertEqual($0 as? PersonalCartError, .unavailable, "An absent share is unverifiable, not a durable loss")
+        }
+    }
+
     func testOnlyScopedNativeMissingPermissionErrorsClassifyAsKnownShareLoss() {
         for code in [CKError.Code.unknownItem, .permissionFailure, .zoneNotFound] {
             XCTAssertTrue(ManagedHomeAccessObserver.isKnownShareLoss(CKError(code)))

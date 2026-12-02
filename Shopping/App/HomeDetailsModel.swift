@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import SwiftUI
 
@@ -150,9 +151,36 @@ final class HomeDetailsModel: ObservableObject {
     private func recordRefreshFailure(_ failure: Error) {
         isCurrent = false
         refreshError = HomeSharingErrorPresentation.message(failure)
-        if failure as? HomeMembershipError == .scopeChanged {
+        if Self.revokesAuthority(failure) {
             authorityRevoked = true
         }
+    }
+
+    /// Lost access or a changed account retires the old presentation's actions until a
+    /// matching refresh succeeds. Connectivity and service failures do not: offline
+    /// readers keep their cached affordances, and native effects still re-check authority.
+    private static func revokesAuthority(_ failure: Error) -> Bool {
+        if let failure = failure as? HomeMembershipError {
+            switch failure {
+            case .scopeChanged, .ownerRequired, .unsupportedAccess, .membershipChanged: return true
+            default: return false
+            }
+        }
+        if let failure = failure as? ShopperSessionError {
+            switch failure {
+            case .accountChanged, .noAccount, .restricted, .invalidIdentity: return true
+            default: return false
+            }
+        }
+        if let failure = failure as? PersonalCartError {
+            return failure == .accountChanged || failure == .scopeChanged
+        }
+        if failure as? UICommandAuthority.Failure == .retired { return true }
+        if failure as? ManagedHomeAccessObserver.Failure == .accessLost { return true }
+        if let failure = failure as? CKError {
+            return [.permissionFailure, .notAuthenticated, .userDeletedZone].contains(failure.code)
+        }
+        return false
     }
 
     /// Durable recovery is useful even when membership cannot be fetched from iCloud.
@@ -359,7 +387,8 @@ final class HomeDetailsModel: ObservableObject {
                 isCurrent = true
             } catch {
                 guard active, generation == request else { return }
-                isCurrent = false
+                recordRefreshFailure(error)
+                HomeSharingErrorPresentation.record(error, operation: "Refresh members after removal")
             }
         }
     }
