@@ -469,7 +469,7 @@ struct CartedGroceriesView: View {
                 let message = result.skipped == 0
                     ? "Checked out \(result.cleared) items"
                     : "Checked out \(result.cleared); skipped \(result.skipped) changed items"
-                toastCenter?.show(message, duration: .undo,
+                toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice, duration: .undo,
                     action: ShoppingToastAction(title: "Undo",
                         accessibilityIdentifier: "shopping.checkout.undo") { undo(result) })
                 closeCheckout()
@@ -505,17 +505,17 @@ struct CartedGroceriesView: View {
         if restored == 0 {
             toastCenter?.show(
                 "Nothing restored. These groceries were already restored or have newer changes.",
-                duration: .attention
+                severity: .notice
             )
         } else if skipped > 0 {
             toastCenter?.show(
                 "Restored \(restored); skipped \(skipped) with newer changes.",
-                duration: .attention
+                severity: .notice
             )
         } else {
             toastCenter?.show(
                 restored == 1 ? "Restored 1 item" : "Restored \(restored) items",
-                duration: .success
+                severity: .success
             )
         }
     }

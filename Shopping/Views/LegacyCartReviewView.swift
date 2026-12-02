@@ -1,10 +1,17 @@
 import SwiftUI
 
 struct LegacyCartReviewView: View {
+    /// Whether the pending entries have been read; a failed read is not an empty review.
+    private enum Load {
+        case loading
+        case loaded([LegacyCartReviewSnapshot])
+        case failed(String)
+    }
+
     let cart: PersonalCartPresentation
-    @State private var entries: [LegacyCartReviewSnapshot] = []
-    @State private var error: String?
-    @State private var resultMessage: String?
+    @Environment(\.shoppingToastCenter) private var toastCenter
+    @State private var load = Load.loading
+    @State private var decisionError: String?
     @State private var pendingDecisionIDs: Set<UUID> = []
 
     var body: some View {
@@ -12,36 +19,55 @@ struct LegacyCartReviewView: View {
             Section {
                 Text("Claim your old cart entries or discard their cart status.")
             }
-            ForEach(entries) { entry in
+            switch load {
+            case .loading:
+                ProgressView("Loading old cart entries…")
+                    .frame(maxWidth: .infinity)
+            case .failed(let message):
                 Section {
-                    Text(entry.title)
-                    if let quantity = entry.quantity { Text("Quantity: \(quantity)") }
-                    if entry.oneTime { Text("One-time item").foregroundStyle(.secondary) }
-                    Button("Claim as mine") { decide(entry, claim: true) }
-                        .disabled(pendingDecisionIDs.contains(entry.id))
-                    Button("Discard old cart status", role: .destructive) { decide(entry, claim: false) }
-                        .disabled(pendingDecisionIDs.contains(entry.id))
+                    Text("Couldn’t load old cart entries")
+                    Text(message).foregroundStyle(.secondary)
+                    Button("Try again") { Task { await refresh(showingProgress: true) } }
+                }
+            case .loaded(let entries) where entries.isEmpty:
+                Text("No old cart entries to review").foregroundStyle(.secondary)
+            case .loaded(let entries):
+                ForEach(entries) { entry in
+                    Section {
+                        Text(entry.title)
+                        if let quantity = entry.quantity { Text("Quantity: \(quantity)") }
+                        if entry.oneTime { Text("One-time item").foregroundStyle(.secondary) }
+                        Button("Claim as mine") { decide(entry, claim: true) }
+                            .disabled(pendingDecisionIDs.contains(entry.id))
+                        Button("Discard old cart status", role: .destructive) { decide(entry, claim: false) }
+                            .disabled(pendingDecisionIDs.contains(entry.id))
+                    }
                 }
             }
-            if let resultMessage { Text(resultMessage).foregroundStyle(.secondary) }
             EarlierClearedGroceriesLink(cart: cart)
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Old cart entries")
-        .task { await refresh() }
-        .alert("Couldn’t update entry", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .shoppingToastHost()
+        .task { await refresh(showingProgress: true) }
+        .alert("Couldn’t update entry", isPresented: Binding(
+            get: { decisionError != nil }, set: { if !$0 { decisionError = nil } }
+        )) {
             Button("OK", role: .cancel) {}
-        } message: { Text(error ?? "") }
+        } message: { Text(decisionError ?? "") }
     }
 
-    private func refresh() async {
+    /// A reload after a decision keeps the current rows on screen instead of flashing the progress view.
+    private func refresh(showingProgress: Bool = false) async {
+        if showingProgress { load = .loading }
         let service = cart.service
         let householdID = cart.householdID
         let listID = cart.listID
-        do { entries = try await Task.detached(priority: .userInitiated) {
-            try service.pendingLegacyReview(householdID: householdID, listID: listID)
-        }.value }
-        catch { self.error = error.localizedDescription }
+        do {
+            load = .loaded(try await Task.detached(priority: .userInitiated) {
+                try service.pendingLegacyReview(householdID: householdID, listID: listID)
+            }.value)
+        } catch { load = .failed(error.localizedDescription) }
     }
 
     private func decide(_ entry: LegacyCartReviewSnapshot, claim: Bool) {
@@ -53,10 +79,10 @@ struct LegacyCartReviewView: View {
                 try await Task.detached(priority: .userInitiated) {
                     try service.decideLegacyReview(id: entry.id, claim: claim)
                 }.value
-                resultMessage = claim ? "Claimed as mine" : "Old cart status discarded"
+                toastCenter?.show(claim ? "Claimed as mine" : "Old cart status discarded", severity: .success)
                 await refresh()
                 cart.refresh()
-            } catch { self.error = error.localizedDescription }
+            } catch { decisionError = error.localizedDescription }
         }
     }
 }

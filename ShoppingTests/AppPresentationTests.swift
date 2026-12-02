@@ -70,8 +70,8 @@ final class AppPresentationTests: XCTestCase {
 
     @MainActor
     func testToastCenterUsesNormalizedDelayAndDismisses() async {
-        XCTAssertEqual(ShoppingToastDuration.success.rawValue, 3)
-        XCTAssertEqual(ShoppingToastDuration.attention.rawValue, 5)
+        XCTAssertEqual(ShoppingToastDuration.short.rawValue, 3)
+        XCTAssertEqual(ShoppingToastDuration.long.rawValue, 5)
         XCTAssertEqual(ShoppingToastDuration.undo.rawValue, 10)
 
         let scheduled = expectation(description: "Toast dismissal scheduled")
@@ -80,7 +80,7 @@ final class AppPresentationTests: XCTestCase {
             scheduledDelay = delay
             scheduled.fulfill()
         }
-        let toastID = center.show("Review this", duration: .attention)
+        let toastID = center.show("Review this", severity: .notice)
         XCTAssertEqual(center.toasts.map(\.id), [toastID])
 
         await fulfillment(of: [scheduled], timeout: 1)
@@ -104,7 +104,7 @@ final class AppPresentationTests: XCTestCase {
             scheduled.fulfill()
             await release.wait()
         }
-        center.show("Added 1.", duration: .success, action: ShoppingToastAction(
+        center.show("Added 1.", severity: .success, action: ShoppingToastAction(
             title: "View", accessibilityIdentifier: "view"
         ) {
             navigated = true
@@ -128,6 +128,7 @@ final class AppPresentationTests: XCTestCase {
         }
         center.show(
             "Item removed",
+            severity: .success,
             duration: .undo,
             action: ShoppingToastAction(
                 title: "Undo",
@@ -150,16 +151,16 @@ final class AppPresentationTests: XCTestCase {
     func testConsecutiveSameKindToastsCoalesceIntoOneCountedSummary() {
         let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
         let moved = ShoppingToastCoalescing(key: "moved") { "\($0) items moved to In cart." }
-        let first = center.show("Milk moved to In cart.", duration: .success, coalescing: moved)
+        let first = center.show("Milk moved to In cart.", severity: .success, coalescing: moved)
         XCTAssertEqual(center.toasts.map(\.message), ["Milk moved to In cart."])
 
-        XCTAssertEqual(center.show("Eggs moved to In cart.", duration: .success, coalescing: moved), first)
-        XCTAssertEqual(center.show("Bread moved to In cart.", duration: .success, coalescing: moved), first)
+        XCTAssertEqual(center.show("Eggs moved to In cart.", severity: .success, coalescing: moved), first)
+        XCTAssertEqual(center.show("Bread moved to In cart.", severity: .success, coalescing: moved), first)
         XCTAssertEqual(center.toasts.map(\.id), [first])
         XCTAssertEqual(center.toasts.map(\.message), ["3 items moved to In cart."])
 
         center.dismiss(first)
-        center.show("Jam moved to In cart.", duration: .success, coalescing: moved)
+        center.show("Jam moved to In cart.", severity: .success, coalescing: moved)
         XCTAssertEqual(center.toasts.map(\.message), ["Jam moved to In cart."])
     }
 
@@ -169,9 +170,9 @@ final class AppPresentationTests: XCTestCase {
         let center = ShoppingToastCenter(sleeper: { _ in try await Task.sleep(for: .seconds(60)) },
             announce: { announced.append($0) })
         let moved = ShoppingToastCoalescing(key: "moved") { "\($0) items moved to In cart." }
-        center.show("Milk moved to In cart.", duration: .success, coalescing: moved)
-        center.show("Eggs moved to In cart.", duration: .success, coalescing: moved)
-        center.show("Item removed", duration: .undo)
+        center.show("Milk moved to In cart.", severity: .success, coalescing: moved)
+        center.show("Eggs moved to In cart.", severity: .success, coalescing: moved)
+        center.show("Item removed", severity: .success, duration: .undo)
         XCTAssertEqual(announced, ["Milk moved to In cart.", "2 items moved to In cart.", "Item removed"])
     }
 
@@ -180,13 +181,13 @@ final class AppPresentationTests: XCTestCase {
         let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
         let moved = ShoppingToastCoalescing(key: "moved") { "\($0) items moved to In cart." }
         let other = ShoppingToastCoalescing(key: "other") { "\($0) other" }
-        center.show("Milk moved to In cart.", duration: .success, coalescing: moved)
-        center.show("Item removed", duration: .undo, action: ShoppingToastAction(
+        center.show("Milk moved to In cart.", severity: .success, coalescing: moved)
+        center.show("Item removed", severity: .success, duration: .undo, action: ShoppingToastAction(
             title: "Undo", accessibilityIdentifier: "undo"
         ) { true })
-        center.show("Eggs moved to In cart.", duration: .success, coalescing: moved)
-        center.show("Other", duration: .success, coalescing: other)
-        center.show("Bread moved to In cart.", duration: .success, coalescing: moved)
+        center.show("Eggs moved to In cart.", severity: .success, coalescing: moved)
+        center.show("Other", severity: .success, coalescing: other)
+        center.show("Bread moved to In cart.", severity: .success, coalescing: moved)
         XCTAssertEqual(center.toasts.map(\.message), [
             "Milk moved to In cart.", "Item removed", "Eggs moved to In cart.", "Other", "Bread moved to In cart.",
         ])
@@ -200,8 +201,8 @@ final class AppPresentationTests: XCTestCase {
             try await Task.sleep(for: .seconds(60))
         }
         let moved = ShoppingToastCoalescing(key: "moved") { "\($0) items moved to In cart." }
-        let id = center.show("Milk moved to In cart.", duration: .success, coalescing: moved)
-        center.show("Eggs moved to In cart.", duration: .success, coalescing: moved)
+        let id = center.show("Milk moved to In cart.", severity: .success, coalescing: moved)
+        center.show("Eggs moved to In cart.", severity: .success, coalescing: moved)
         try await waitForState("both dismissal windows scheduled") { delays.count == 2 }
         XCTAssertEqual(delays, [3, 3])
         // The superseded window was cancelled, not allowed to dismiss the coalesced toast.
@@ -215,7 +216,7 @@ final class AppPresentationTests: XCTestCase {
         let center = ShoppingToastCenter.forLaunch(environment: [
             "SHOPPING_UI_TEST_STORE_PATH": "/tmp/store.sqlite", "SHOPPING_UI_TEST_HOLD_TOASTS": "1",
         ])
-        let id = center.show("Milk moved to In cart.", duration: .success)
+        let id = center.show("Milk moved to In cart.", severity: .success)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(center.toasts.map(\.id), [id])
         center.dismiss(id)
@@ -225,13 +226,45 @@ final class AppPresentationTests: XCTestCase {
     @MainActor
     func testScreenHostClaimsAreBalanced() {
         let center = ShoppingToastCenter()
-        center.claimScreenHost()
-        center.claimScreenHost()
-        center.releaseScreenHost()
-        XCTAssertEqual(center.screenHostCount, 1)
-        center.releaseScreenHost()
-        center.releaseScreenHost()
-        XCTAssertEqual(center.screenHostCount, 0)
+        let first = UUID(), second = UUID()
+        center.claimScreenHost(first)
+        center.claimScreenHost(second)
+        center.releaseScreenHost(first)
+        XCTAssertTrue(center.hasScreenHost)
+        center.releaseScreenHost(second)
+        center.releaseScreenHost(second)
+        XCTAssertFalse(center.hasScreenHost)
+    }
+
+    /// SHOPPING-318: a host that appears twice without disappearing must not keep the app-wide host hidden.
+    @MainActor
+    func testRepeatedScreenHostClaimIsReleasedOnce() {
+        let center = ShoppingToastCenter()
+        let host = UUID()
+        center.claimScreenHost(host)
+        center.claimScreenHost(host)
+        center.releaseScreenHost(host)
+        XCTAssertFalse(center.hasScreenHost)
+    }
+
+    /// SHOPPING-318: severity is its own field; duration follows it unless overridden.
+    @MainActor
+    func testToastSeverityIsIndependentOfDuration() throws {
+        let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
+        center.show("Checked out 2 items.", severity: .success)
+        center.show("Checked out 1 items. Kept 1 changed items.", severity: .notice)
+        center.show("Couldn’t remove Milk.", severity: .failure)
+        center.show("Item removed", severity: .success, duration: .undo)
+        XCTAssertEqual(center.toasts.map(\.severity), [.success, .notice, .failure, .success])
+        XCTAssertEqual(center.toasts.map(\.duration), [.short, .long, .long, .undo])
+    }
+
+    func testCategoryFillNoticeTitlesMatchOutcome() {
+        XCTAssertEqual(CategoryFillNotice.loadFailed.title, "Couldn’t Load Suggestions")
+        XCTAssertEqual(CategoryFillNotice.addFailed("Nothing was added.").title, "Couldn’t Add Items")
+        let partial = CategoryFillNotice.partiallyAdded(added: 2, skipped: 1)
+        XCTAssertEqual(partial.title, "Some Items Weren’t Added")
+        XCTAssertEqual(partial.message, "Added 2. Skipped 1 because they changed or were already on the list.")
     }
 }
 
