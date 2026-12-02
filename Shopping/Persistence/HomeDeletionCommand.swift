@@ -47,17 +47,17 @@ struct HomeDeletionCommand: Codable, Equatable, Identifiable, Sendable {
 }
 
 struct HomeDeletionCheckpoint: Codable, Equatable, Sendable {
-    enum Stage: String, Codable, Sendable { case submitted, completed }
     let command: HomeDeletionCommand
-    let stage: Stage
+    /// Only `submitted` or `completed`; `retained` is the command row itself.
+    let stage: StagedHomeOperation
     var id: UUID { PersonalCartCoding.stableID("home-delete-" + stage.rawValue, command.id.uuidString) }
 }
 
 struct HomeDeletionStatus: Equatable, Identifiable, Sendable {
     let command: HomeDeletionCommand
-    let submitted: Bool
-    let completed: Bool
+    let stage: StagedHomeOperation
     var id: UUID { command.id }
+    var completed: Bool { stage == .completed }
     var requiresResolution: Bool { !completed }
     var blocksHomeUse: Bool { command.starterRequirement == nil || completed }
 }

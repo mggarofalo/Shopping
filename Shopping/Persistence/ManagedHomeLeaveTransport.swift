@@ -56,7 +56,7 @@ final class ManagedHomeLeaveTransport: @unchecked Sendable {
         try command.validate()
         let session = try environment(command.origin, storeURL: command.storeURL).session
         return try await persistence.homeParticipantOperations.perform(in: HomeParticipantZone(session: session, share: command.origin.share)) {
-            if let status = try await self.status(command), status.submitted || status.completed {
+            if let status = try await self.status(command), status.stage > .retained {
                 return try await self.reconcileInsideTurn(command)
             }
             try authority?.validate()
@@ -70,10 +70,10 @@ final class ManagedHomeLeaveTransport: @unchecked Sendable {
                 try scoped.transact(save: false) { repository in
                     _ = try self.graph(command.origin, repository: repository, store: store, authorizationID: command.id)
                 }
-                try scoped.retainHomeLeave(command)
-                // The durable confirmation now owns the operation. Its own
-                // quarantine may retire the originating screen immediately.
-                return try self.cart.beginHomeLeaveSubmission(command, identity: command.origin, storeURL: command.storeURL)
+                // Retain and submit commit together: a crash cannot strand a new
+                // leave between them. Once saved, the durable confirmation owns the
+                // operation and its own quarantine may retire the originating screen.
+                return try scoped.retainAndBeginHomeLeaveSubmission(command)
             }.value
             guard submitted else { throw Failure.outcomeUncertain }
             // From this checkpoint onward a cancellation/error is uncertain, not
@@ -107,7 +107,9 @@ final class ManagedHomeLeaveTransport: @unchecked Sendable {
 
     private func reconcileInsideTurn(_ command: HomeLeaveCommand) async throws -> HomeLeaveStatus {
         guard let status = try await status(command) else { throw PersonalCartError.incompleteImport }
-        guard status.submitted, !status.completed else { return status }
+        // Only `submitted` is reconciled here. A `retained` leave resumes only
+        // through explicit execute ("Finish leaving"); see ADR 0003 §Leaving.
+        guard status.stage == .submitted else { return status }
         let captured = try environment(command.origin, storeURL: command.storeURL)
         let exists = try await backend.zoneExists(command)
         try requireStore(captured.store, command: command)

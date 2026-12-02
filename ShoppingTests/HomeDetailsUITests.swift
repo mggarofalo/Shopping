@@ -165,7 +165,7 @@ final class HomeDetailsUITests: XCTestCase {
         let retainedStatus = app.staticTexts.matching(NSPredicate(format:
             "identifier BEGINSWITH %@", "shopping.home.leaveStatus.")).element
         reveal(retainedStatus, in: app)
-        XCTAssertEqual(retainedStatus.label, "Leaving this home is not yet confirmed")
+        XCTAssertEqual(retainedStatus.label, "Leaving this home is still being confirmed.")
         XCTAssertTrue(app.staticTexts[homeName].exists)
         let check = app.buttons["shopping.home.checkLeaveStatus"]
         reveal(check, in: app)
@@ -186,7 +186,7 @@ final class HomeDetailsUITests: XCTestCase {
         XCTAssertTrue(check.isEnabled)
         reveal(error, in: app)
         XCTAssertEqual(error.label, "iCloud has not confirmed leaving this home. Your personal cart and history remain saved.")
-        XCTAssertEqual(retainedStatus.label, "Leaving this home is not yet confirmed")
+        XCTAssertEqual(retainedStatus.label, "Leaving this home is still being confirmed.")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format:
             "identifier BEGINSWITH %@", "shopping.home.resumeLeave.")).element.exists,
             "An already submitted uncertain leave must not offer a second submission")
@@ -220,7 +220,7 @@ final class HomeDetailsUITests: XCTestCase {
         confirm.tap()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         reveal(status, in: app)
-        XCTAssertEqual(status.label, "Leaving home is still being confirmed.")
+        XCTAssertEqual(status.label, "Leaving this home is still being confirmed.")
         XCTAssertTrue(leave.exists)
         XCTAssertFalse(leave.isEnabled, "An unresolved leave cannot be submitted again")
         XCTAssertFalse(app.staticTexts["shopping.home.error"].exists)

@@ -66,6 +66,8 @@ final class HomeJoinGateTests: XCTestCase {
         XCTAssertThrowsError(try check(f))
         try f.cart.retainHomeLeave(f.command)
         XCTAssertThrowsError(try check(f))
+        XCTAssertTrue(try f.cart.beginHomeLeaveSubmission(f.command, identity: f.command.origin, storeURL: f.command.storeURL))
+        XCTAssertThrowsError(try check(f))
         try f.cart.completeHomeLeave(f.command)
         try check(f)
     }
@@ -132,6 +134,7 @@ final class HomeJoinGateTests: XCTestCase {
             try f.cart.retainHomeLeave(f.command)
             XCTAssertThrowsError(try check(f), "The now-visible leave still has no native completion")
             try check(f, share: HomeEffectShare(recordName: "other", zoneName: "other", zoneOwnerName: "owner"))
+            XCTAssertTrue(try f.cart.beginHomeLeaveSubmission(f.command, identity: f.command.origin, storeURL: f.command.storeURL))
             try f.cart.completeHomeLeave(f.command)
             try check(f)
         }
@@ -142,7 +145,7 @@ final class HomeJoinGateTests: XCTestCase {
         let restore = PersonalRestoreIntent(checkoutID: UUID(), restoredNeedIDs: [],
             homeEffectAuthority: HomeEffectAuthority(observedBlockIDs: [f.command.quarantineID], grantID: nil))
         try f.cart.transact { try $0.insert(id: id, kind: "restore", command: restore, value: restore) }
-        try f.cart.retainHomeLeave(f.command)
+        XCTAssertTrue(try f.cart.retainAndBeginHomeLeaveSubmission(f.command))
         try f.cart.completeHomeLeave(f.command)
         XCTAssertThrowsError(try check(f), "An unclassified restore must wait for its checkout or declared scope")
     }

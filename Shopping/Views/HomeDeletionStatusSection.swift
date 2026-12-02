@@ -12,8 +12,10 @@ struct HomeDeletionStatusSection: View {
             ForEach(bootstrap.homeDeletionStatuses.filter(\.requiresResolution), id: \.command.id) { status in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(status.command.homeName).font(.headline)
-                    Text(status.submitted ? "Deleting…" : "Deletion needs attention")
-                        .accessibilityIdentifier("shopping.home.deletionStatus." + status.command.id.uuidString)
+                    if let text = StagedHomeOperationText.deletion(status.stage) {
+                        Text(text)
+                            .accessibilityIdentifier("shopping.home.deletionStatus." + status.command.id.uuidString)
+                    }
                     Button("Check Again") { check(status.command) }
                         .disabled(checkingID != nil || isRefreshing)
                         .frame(minHeight: 44, alignment: .leading)

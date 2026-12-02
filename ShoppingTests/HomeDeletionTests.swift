@@ -178,8 +178,7 @@ final class HomeDeletionTests: XCTestCase {
         do { _ = try await service.execute(command); XCTFail("Offline preflight reported complete") } catch { }
         let retained = try await service.statuses()
         XCTAssertEqual(retained.first?.command, command)
-        XCTAssertEqual(retained.first?.submitted, false)
-        XCTAssertEqual(retained.first?.completed, false)
+        XCTAssertEqual(retained.first?.stage, .retained)
         let beforeCalls = await backend.counts()
         XCTAssertEqual(beforeCalls.purges, 0)
         await backend.reconnect()
@@ -187,6 +186,30 @@ final class HomeDeletionTests: XCTestCase {
         XCTAssertTrue(result.completed)
         let afterCalls = await backend.counts()
         XCTAssertEqual(afterCalls.purges, 1)
+    }
+
+    func testDeletionCheckpointsAdvanceOnlyInOrder() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart)
+        let backend = Backend(persistence: f.persistence, failure: nil)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        let command = try await service.prepare(graph: f.graph, scope: f.scope)
+        await backend.disconnectBeforeSubmission()
+        do { _ = try await service.execute(command); XCTFail("Offline preflight reported complete") } catch { }
+        let retained = try await service.statuses().first?.stage
+        XCTAssertEqual(retained, .retained)
+        XCTAssertThrowsError(try cart.transact { try $0.advanceHomeDeletion(command, to: .completed) }) {
+            XCTAssertEqual($0 as? StagedHomeOperation.OutOfOrder, .init(from: .retained, to: .completed))
+        }
+        let afterRejection = try await service.statuses().first?.stage
+        XCTAssertEqual(afterRejection, .retained, "A rejected checkpoint writes nothing")
+        await backend.reconnect()
+        let reconciled = try await service.reconcile(command)
+        XCTAssertEqual(reconciled.stage, .completed)
+        XCTAssertThrowsError(try cart.transact { try $0.advanceHomeDeletion(command, to: .submitted) }) {
+            XCTAssertEqual($0 as? StagedHomeOperation.OutOfOrder, .init(from: .completed, to: .submitted))
+        }
+        XCTAssertEqual(try cart.transact { try $0.advanceHomeDeletion(command, to: .completed) }.stage, .completed,
+            "Replaying the current stage is idempotent")
     }
 
     func testLocallyPurgedButServerZonePresentRecoversWithoutDeletedRoot() async throws {
