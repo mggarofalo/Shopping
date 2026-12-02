@@ -708,7 +708,7 @@ extension PersistenceContainerTests {
         XCTAssertTrue(ready.persistence.container.persistentStoreCoordinator.persistentStores.isEmpty)
         guard case .failed = bootstrap.state else { return XCTFail("Expected isolated provider failure") }
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("HomeAdoption.json").path))
-        XCTAssertFalse(defaults.string(forKey: "shopping.personalCart.pendingImport") == sourceURL.path)
+        XCTAssertFalse(defaults.string(forKey: DeviceHomeModeStore.legacyPendingImportKey) == sourceURL.path)
         let reopened = try PersistenceController(storeURL: sourceURL)
         defer {
             let coordinator = reopened.container.persistentStoreCoordinator
@@ -781,7 +781,7 @@ extension PersistenceContainerTests {
         bootstrap.presentationDidAppear(ready.presentation.id)
         bootstrap.retireAndFail(ShopperSessionError.accountChanged)
         bootstrap.activatePersonalCarts(importLegacy: false)
-        XCTAssertFalse(defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: defaults).load(), .account)
         bootstrap.presentationDidDisappear(ready.presentation.id)
         await bootstrap.runLoadingTransition()
         guard case .failed = bootstrap.state else { return XCTFail("Expected original retirement to complete") }
