@@ -14,6 +14,11 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
         let request: HomeNativeAccessGate.Request
         let restrictionIDs: Set<UUID>
     }
+    /// Durable lost access, distinct from an unverifiable or absent share.
+    enum Failure: Error, Equatable, LocalizedError {
+        case accessLost
+        var errorDescription: String? { "You no longer have access to this shared home." }
+    }
     struct ObservedShare {
         let observation: Observation
         let share: CKShare?
@@ -54,8 +59,13 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
 
     /// The members screen uses the same observation path as background replay.
     func verifiedShare(_ identity: HomeNativeAccessIdentity) async throws -> CKShare {
-        let result = try await observeShare(identity)
-        guard result.observation.access != .lost, let share = result.share else { throw PersonalCartError.unavailable }
+        try Self.verifiedShare(from: try await observeShare(identity))
+    }
+
+    /// A durable loss is lost access, distinct from an unverifiable or absent share.
+    static func verifiedShare(from result: ObservedShare) throws -> CKShare {
+        guard result.observation.access != .lost else { throw Failure.accessLost }
+        guard let share = result.share else { throw PersonalCartError.unavailable }
         return share
     }
 
