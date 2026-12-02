@@ -769,8 +769,7 @@ final class NeedService: @unchecked Sendable {
                 switch entry.disposition {
                 case .add:
                     guard need == nil else { changed += 1; continue }
-                    let created = self.makeNeed(title: item.name, list: list, context: context)
-                    created.kind = NeedKind.remembered.rawValue
+                    let created = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
                     created.item = item
                     created.notes = item.notes
                     created.urgency = (scopeConstraint?.newNeedUrgency ?? .normal).rawValue
@@ -1949,8 +1948,7 @@ final class NeedService: @unchecked Sendable {
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context
             )
-            guard resolved.need.kind == NeedKind.oneTime.rawValue,
-                  resolved.need.item == nil else { throw NeedServiceError.scopeChanged }
+            guard resolved.need.isUnpromotedOneTime else { throw NeedServiceError.scopeChanged }
             let stores = try self.validatedStores(
                 ids: storeIDs,
                 household: resolved.household,
@@ -2011,8 +2009,7 @@ final class NeedService: @unchecked Sendable {
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context
             )
-            guard resolved.need.kind == NeedKind.oneTime.rawValue,
-                  resolved.need.item == nil,
+            guard resolved.need.isUnpromotedOneTime,
                   resolved.need.carted else {
                 throw NeedServiceError.scopeChanged
             }
@@ -2393,8 +2390,7 @@ final class NeedService: @unchecked Sendable {
             guard !item.isArchived else {
                 throw NeedServiceError.itemArchived
             }
-            let need = self.makeNeed(title: item.name, list: list, context: context)
-            need.kind = NeedKind.remembered.rawValue
+            let need = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
             need.item = item
             need.quantity = quantity
             need.notes = notes.map(self.trimmedNotes) ?? ""
@@ -2490,8 +2486,7 @@ final class NeedService: @unchecked Sendable {
             guard expectedNeedID == nil, expectedNeedRevision == nil else {
                 throw NeedServiceError.scopeChanged
             }
-            let need = self.makeNeed(title: item.name, list: list, context: context)
-            need.kind = NeedKind.remembered.rawValue
+            let need = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
             need.item = item
             need.notes = item.notes
             need.urgency = NeedUrgency.normal.rawValue
@@ -2534,8 +2529,7 @@ final class NeedService: @unchecked Sendable {
             )
             let category = try self.validatedCategory(id: categoryID, household: household, in: context)
             let person = try self.validatedPerson(id: personID, household: household, in: context)
-            let need = self.makeNeed(title: title, list: list, context: context)
-            need.kind = NeedKind.oneTime.rawValue
+            let need = self.makeNeed(title: title, kind: .oneTime, list: list, context: context)
             need.notes = self.trimmedNotes(notes)
             need.quantity = quantity
             need.urgency = urgency.rawValue
@@ -2558,8 +2552,7 @@ final class NeedService: @unchecked Sendable {
                   item.objectID.persistentStore == list.objectID.persistentStore else {
                 throw NeedServiceError.scopeChanged
             }
-            let need = self.makeNeed(title: item.name, list: list, context: context)
-            need.kind = NeedKind.oneTime.rawValue
+            let need = self.makeNeed(title: item.name, kind: .oneTime, list: list, context: context)
             need.notes = item.notes
             need.oneTimeAnyStore = item.anyStore
             need.oneTimeCategory = item.category
@@ -2619,7 +2612,7 @@ final class NeedService: @unchecked Sendable {
         let title = try validatedName(title)
         try write { context in
             guard let need = try self.need(id: needID, in: context) else { throw NeedServiceError.needNotFound }
-            guard need.lifecycle.isActive, need.kind == NeedKind.oneTime.rawValue, need.item == nil,
+            guard need.lifecycle.isActive, need.isUnpromotedOneTime,
                   let household = need.list?.household else { throw NeedServiceError.scopeChanged }
             let stores = try self.validatedStores(
                 ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore, in: context
@@ -2684,7 +2677,7 @@ final class NeedService: @unchecked Sendable {
         try validate(needValues: values)
         return try write { context in
             let resolved = try self.validatedActiveNeed(needID: needID, householdID: householdID, listID: listID, in: context)
-            guard resolved.need.kind == NeedKind.oneTime.rawValue, resolved.need.item == nil else { throw NeedServiceError.scopeChanged }
+            guard resolved.need.isUnpromotedOneTime else { throw NeedServiceError.scopeChanged }
             let validated = try self.validatedCatalogValues(catalog, household: resolved.household, in: context)
             let collisions = try self.catalogNameCollisions(name: validated.name, household: resolved.household, excluding: nil, in: context)
             guard allowingCatalogNameCollision || collisions.isEmpty else { throw NeedServiceError.catalogNameCollision(collisions) }
@@ -2709,7 +2702,7 @@ final class NeedService: @unchecked Sendable {
         try validate(needValues: values)
         return try write { context in
             let resolved = try self.validatedActiveNeed(needID: needID, householdID: householdID, listID: listID, in: context)
-            guard resolved.need.kind == NeedKind.oneTime.rawValue, resolved.need.item == nil else { throw NeedServiceError.scopeChanged }
+            guard resolved.need.isUnpromotedOneTime else { throw NeedServiceError.scopeChanged }
             guard let item = try self.item(id: existingItemID, in: context) else { throw NeedServiceError.itemNotFound }
             try self.validate(item: item, belongsTo: resolved.household)
             guard !item.isArchived else { throw NeedServiceError.itemArchived }
@@ -3002,10 +2995,12 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
-    private func makeNeed(title: String, list: GroceryList, context: NSManagedObjectContext) -> Need {
+    private func makeNeed(
+        title: String, kind: NeedKind, list: GroceryList, context: NSManagedObjectContext
+    ) -> Need {
         let need: Need = insert("Need", in: context)
         need.id = UUID()
-        need.kind = ""
+        need.kind = kind.rawValue
         need.title = title
         need.notes = ""
         need.quantity = nil
@@ -3408,8 +3403,7 @@ final class NeedService: @unchecked Sendable {
         values: RememberedNeedValues,
         in context: NSManagedObjectContext
     ) -> Need {
-        let need = makeNeed(title: item.name, list: list, context: context)
-        need.kind = NeedKind.remembered.rawValue
+        let need = makeNeed(title: item.name, kind: .remembered, list: list, context: context)
         need.item = item
         need.quantity = values.quantity
         need.notes = trimmedNotes(values.purchaseNotes)
@@ -3501,8 +3495,7 @@ final class NeedService: @unchecked Sendable {
             throw NeedServiceError.needNotFound
         }
         guard need.lifecycle.isActive,
-              need.kind == NeedKind.oneTime.rawValue,
-              need.item == nil,
+              need.isUnpromotedOneTime,
               let listID = need.list?.id,
               let householdID = need.list?.household?.id else {
             throw NeedServiceError.scopeChanged
