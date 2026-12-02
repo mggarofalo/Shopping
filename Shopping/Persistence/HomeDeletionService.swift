@@ -105,9 +105,13 @@ final class HomeDeletionService: @unchecked Sendable {
                 statuses = try LocalHomeDeletionJournal(storeURL: url).statuses()
             }
             for status in statuses where status.completed {
-                try self.retireCreationRequest(status.command)
                 // Best-effort: the Home is gone, so a leftover intent guards nothing, and a
                 // permanent completed status must not make every later statuses() call fail.
+                // A creation journal error still surfaces to Create through begin().
+                do { try self.retireCreationRequest(status.command) } catch {
+                    let value = error as NSError
+                    Self.log.error("Retire creation request failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
+                }
                 do { try self.retireShareProvisioning(status.command) } catch {
                     let value = error as NSError
                     Self.log.error("Retire share provisioning failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")

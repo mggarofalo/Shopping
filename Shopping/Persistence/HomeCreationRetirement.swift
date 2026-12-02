@@ -22,8 +22,10 @@ enum HomeCreationRetirement {
     /// Store-load recovery for a first local Home whose creation was interrupted
     /// before the UI observed it. Replays the exact journaled IDs (a no-op when the
     /// save already committed), then retires the request. A request that cannot be
-    /// replayed — for example because its Home was deleted — stays pending for the
-    /// deletion trigger. Returns the resumed IDs, or nil when nothing was resumed.
+    /// replayed stays pending for the deletion trigger. That includes any request
+    /// whose Home has a local deletion record at any stage: a starter deletion at
+    /// `submitted` does not fence reinsertion, so replaying it could resurrect a
+    /// Home whose atomic delete already committed. Returns the resumed IDs, or nil.
     @discardableResult
     static func resumeLocal(persistence: PersistenceController, service: NeedService)
         -> (householdID: UUID, listID: UUID)? {
@@ -33,6 +35,8 @@ enum HomeCreationRetirement {
         do {
             guard let pending = try LocalHomeCreationJournal(storeURL: storeURL)
                 .pending(storeIdentifier: storeIdentifier) else { return nil }
+            guard try !LocalHomeDeletionJournal(storeURL: storeURL).contains(storeIdentifier: storeIdentifier,
+                householdID: pending.householdID, listID: pending.listID) else { return nil }
             let created = try service.createLocalHousehold(command: pending)
             try retireLocal(householdID: created.householdID, listID: created.listID,
                             storeURL: storeURL, storeIdentifier: storeIdentifier)
