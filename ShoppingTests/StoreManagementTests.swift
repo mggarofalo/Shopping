@@ -22,7 +22,7 @@ final class StoreManagementTests: XCTestCase {
         try service.renamePerson(name: "Newer name", personID: changed,
             householdID: local.householdID, listID: local.listID)
         let result = try service.applyManagementBatch(preview.token)
-        XCTAssertEqual(result.archivedCount, 1)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
         XCTAssertEqual(result.deletedCount, 1)
         XCTAssertEqual(result.changedCount, 1)
         let context = persistence.container.newBackgroundContext()
@@ -50,7 +50,7 @@ final class StoreManagementTests: XCTestCase {
         _ = try service.addOneTimeNeed(title: "Bread", personID: person, listID: local.listID)
         let result = try service.applyManagementBatch(preview.token)
         XCTAssertEqual(result.deletedCount, 0)
-        XCTAssertEqual(result.archivedCount, 1)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
     }
 
     func testPeopleBatchCannotEscalateArchivePreviewAfterAssignmentDisappears() throws {
@@ -70,7 +70,7 @@ final class StoreManagementTests: XCTestCase {
         }
         let result = try service.applyManagementBatch(preview.token)
         XCTAssertEqual(result.deletedCount, 0)
-        XCTAssertEqual(result.archivedCount, 1)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
     }
 
     func testSettingsScopeRequiresGloballyCanonicalHouseholdListAndStoreIdentities() throws {
@@ -1087,6 +1087,194 @@ final class StoreManagementTests: XCTestCase {
                 activeNeedIDs: Set(needs.filter { !$0.archived }.map(\.id)),
                 storeArchived: store.isArchived
             )
+        }
+    }
+}
+
+// MARK: - Archive command parity (SHOPPING-315)
+
+extension StoreManagementTests {
+    func testSingleAndBatchArchiveAndRestoreLeaveEveryEntityInTheSameState() throws {
+        for entity in [ManagementEntityKind.person, .store, .category, .catalogItem] {
+            let single = try archiveThenRestoreFirstRecord(entity, usingBatch: false)
+            let batch = try archiveThenRestoreFirstRecord(entity, usingBatch: true)
+            XCTAssertEqual(batch.archived, single.archived, "\(entity) archive")
+            XCTAssertEqual(batch.restored, single.restored, "\(entity) restore")
+            XCTAssertFalse(single.restored[0].isArchived, "\(entity)")
+        }
+    }
+
+    func testBatchStoreRestorePlacesStoreAfterActiveStores() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let restored = try service.createStore(name: "Restored", householdID: home.householdID)
+        _ = try service.createStore(name: "Second", householdID: home.householdID)
+        let archive = try service.captureManagementBatch(entity: .store, action: .archive,
+            ids: [restored], householdID: home.householdID, listID: home.listID)
+        _ = try service.applyManagementBatch(archive.token)
+        _ = try service.createStore(name: "Third", householdID: home.householdID)
+        let restore = try service.captureManagementBatch(entity: .store, action: .restore,
+            ids: [restored], householdID: home.householdID, listID: home.listID)
+        XCTAssertEqual(try service.applyManagementBatch(restore.token).restoredCount, 1)
+        let states = try parityStates(entityName: "Store", persistence: persistence)
+        let restoredOrder = try XCTUnwrap(states.first { $0.name == "Restored" }?.displayOrder)
+        let others = states.filter { $0.name != "Restored" }.compactMap(\.displayOrder)
+        XCTAssertTrue(others.allSatisfy { $0 < restoredOrder }, "\(states)")
+    }
+
+    func testBatchDeleteReportsArchiveInsteadOfDeletionSeparately() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let unused = try service.createStore(name: "Unused", householdID: home.householdID)
+        let used = try service.createStore(name: "Used", householdID: home.householdID)
+        let explicit = try service.createStore(name: "Explicit", householdID: home.householdID)
+        _ = try service.createItem(name: "Tea", storeIDs: [used], householdID: home.householdID, anyStore: false)
+        let preview = try service.captureManagementBatch(entity: .store, action: .delete,
+            ids: [unused, used], householdID: home.householdID, listID: home.listID)
+        let result = try service.applyManagementBatch(preview.token)
+        XCTAssertEqual(result.deletedCount, 1)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
+        XCTAssertEqual(result.archivedCount, 0)
+        XCTAssertTrue(ManagementBatchCopy.result(result).contains("instead of deleting"))
+
+        let archive = try service.captureManagementBatch(entity: .store, action: .archive,
+            ids: [explicit], householdID: home.householdID, listID: home.listID)
+        let archived = try service.applyManagementBatch(archive.token)
+        XCTAssertEqual(archived.archivedCount, 1)
+        XCTAssertEqual(archived.archivedInsteadOfDeletionCount, 0)
+    }
+
+    func testStoreBatchCannotEscalateArchivePreviewAfterReferencesDisappear() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let storeID = try service.createStore(name: "Costco", householdID: home.householdID)
+        let itemID = try service.createItem(
+            name: "Strawberries", storeIDs: [storeID], householdID: home.householdID, anyStore: false)
+        let preview = try service.captureManagementBatch(entity: .store, action: .delete,
+            ids: [storeID], householdID: home.householdID, listID: home.listID)
+        XCTAssertEqual(preview.archiveCount, 1)
+        try service.setPurchaseRules(itemID: itemID, anyStore: true, storeIDs: [])
+        let result = try service.applyManagementBatch(preview.token)
+        XCTAssertEqual(result.deletedCount, 0)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
+        XCTAssertTrue(try storeIsArchived(storeID, persistence: persistence))
+    }
+
+    func testCatalogBatchCannotEscalateArchivePreviewAfterNeedsDisappear() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let itemID = try service.createItem(name: "Granola", householdID: home.householdID)
+        let needID = try service.addRememberedNeed(itemID: itemID, listID: home.listID)
+        let preview = try service.captureManagementBatch(entity: .catalogItem, action: .delete,
+            ids: [itemID], householdID: home.householdID, listID: home.listID)
+        XCTAssertEqual(preview.archiveCount, 1)
+        let context = persistence.container.newBackgroundContext()
+        try context.performAndWait {
+            let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == needID })
+            context.delete(need)
+            try context.save()
+        }
+        let result = try service.applyManagementBatch(preview.token)
+        XCTAssertEqual(result.deletedCount, 0)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
+        XCTAssertEqual(try parityStates(entityName: "Item", persistence: persistence).first?.isArchived, true)
+    }
+
+    func testRemovingAnAlreadyArchivedReferencedStoreLeavesItsRevisionUnchanged() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let storeID = try service.createStore(name: "Costco", householdID: home.householdID)
+        _ = try service.createItem(name: "Tea", storeIDs: [storeID], householdID: home.householdID, anyStore: false)
+        try service.setStoreArchived(true, storeID: storeID, householdID: home.householdID)
+        let before = try parityStates(entityName: "Store", persistence: persistence)
+        XCTAssertEqual(
+            try service.removeStore(storeID: storeID, householdID: home.householdID, listID: home.listID),
+            .archive
+        )
+        XCTAssertEqual(try parityStates(entityName: "Store", persistence: persistence), before)
+    }
+
+    struct ParityState: Equatable {
+        let name: String
+        let isArchived: Bool
+        let displayOrder: Int64?
+        let revision: Int64
+    }
+
+    private func archiveThenRestoreFirstRecord(
+        _ entity: ManagementEntityKind, usingBatch: Bool
+    ) throws -> (archived: [ParityState], restored: [ParityState]) {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        var ids: [UUID] = []
+        for name in ["First", "Second", "Third"] {
+            switch entity {
+            case .person:
+                ids.append(try service.createPerson(name: name, householdID: home.householdID))
+            case .store:
+                ids.append(try service.createStore(name: name, householdID: home.householdID))
+            case .category:
+                ids.append(try service.createCategory(name: name, householdID: home.householdID))
+            case .catalogItem:
+                ids.append(try service.createItem(name: name, householdID: home.householdID))
+            }
+        }
+        let entityNameValue: String = {
+            switch entity {
+            case .person: return "Person"
+            case .store: return "Store"
+            case .category: return "Category"
+            case .catalogItem: return "Item"
+            }
+        }()
+        func set(_ archived: Bool) throws {
+            let id = ids[0]
+            if usingBatch {
+                let preview = try service.captureManagementBatch(
+                    entity: entity, action: archived ? .archive : .restore,
+                    ids: [id], householdID: home.householdID, listID: home.listID)
+                let result = try service.applyManagementBatch(preview.token)
+                XCTAssertEqual(archived ? result.archivedCount : result.restoredCount, 1)
+                return
+            }
+            switch entity {
+            case .person:
+                try service.setPersonArchived(archived, personID: id, householdID: home.householdID)
+            case .store:
+                try service.setStoreArchived(archived, storeID: id, householdID: home.householdID)
+            case .category:
+                try service.setCategoryArchived(archived, categoryID: id, householdID: home.householdID)
+            case .catalogItem:
+                try service.setCatalogItemArchived(itemID: id, householdID: home.householdID, archived: archived)
+            }
+        }
+        try set(true)
+        let archived = try parityStates(entityName: entityNameValue, persistence: persistence)
+        try set(false)
+        let restored = try parityStates(entityName: entityNameValue, persistence: persistence)
+        return (archived, restored)
+    }
+
+    private func parityStates(entityName: String, persistence: PersistenceController) throws -> [ParityState] {
+        let context = persistence.container.newBackgroundContext()
+        return try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
+            let hasOrder = NSEntityDescription.entity(forEntityName: entityName, in: context)?
+                .attributesByName["displayOrder"] != nil
+            return try context.fetch(request).map {
+                ParityState(
+                    name: $0.value(forKey: "name") as? String ?? "",
+                    isArchived: $0.value(forKey: "isArchived") as? Bool ?? false,
+                    displayOrder: hasOrder ? $0.value(forKey: "displayOrder") as? Int64 : nil,
+                    revision: $0.value(forKey: "revision") as? Int64 ?? -1
+                )
+            }.sorted { $0.name < $1.name }
         }
     }
 }

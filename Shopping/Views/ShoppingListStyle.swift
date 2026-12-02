@@ -70,11 +70,16 @@ private struct ShoppingSearchPresentation: ViewModifier {
 
 struct ShoppingFeedbackBar<Action: View>: View {
     let message: String
+    private let systemImage: String?
+    private let imageStyle: Color
     private let dismiss: (() -> Void)?
     private let action: Action
 
-    init(message: String, dismiss: (() -> Void)? = nil, @ViewBuilder action: () -> Action) {
+    init(message: String, systemImage: String? = nil, imageStyle: Color = .secondary,
+         dismiss: (() -> Void)? = nil, @ViewBuilder action: () -> Action) {
         self.message = message
+        self.systemImage = systemImage
+        self.imageStyle = imageStyle
         self.dismiss = dismiss
         self.action = action()
     }
@@ -100,6 +105,18 @@ struct ShoppingFeedbackBar<Action: View>: View {
     }
 
     private var messageText: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let systemImage {
+                // The message states the outcome; the symbol only reinforces it visually.
+                Image(systemName: systemImage)
+                    .foregroundStyle(imageStyle)
+                    .accessibilityHidden(true)
+            }
+            messageLabel
+        }
+    }
+
+    private var messageLabel: some View {
         Text(message)
             .font(.subheadline)
             .shoppingMultilineText()
@@ -146,6 +163,9 @@ enum ManagementBatchCopy {
         var parts: [String] = []
         if result.deletedCount > 0 { parts.append("Deleted \(result.deletedCount)") }
         if result.archivedCount > 0 { parts.append("Archived \(result.archivedCount)") }
+        if result.archivedInsteadOfDeletionCount > 0 {
+            parts.append("Archived \(result.archivedInsteadOfDeletionCount) still in use instead of deleting")
+        }
         if result.restoredCount > 0 { parts.append("Restored \(result.restoredCount)") }
         if result.retainedCount > 0 { parts.append("Retained \(result.retainedCount)") }
         if result.changedCount > 0 { parts.append("Skipped \(result.changedCount) changed") }

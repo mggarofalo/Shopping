@@ -474,14 +474,14 @@ final class CatalogManagementTests: XCTestCase {
         XCTAssertEqual(preview.deleteCount, 1)
 
         let result = try service.applyManagementBatch(preview.token)
-        XCTAssertEqual(result.archivedCount, 1)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
         XCTAssertEqual(result.deletedCount, 1)
         XCTAssertTrue(try itemSnapshot(referenced, persistence: persistence).isArchived)
         XCTAssertFalse(try itemExists(disposable, persistence: persistence))
 
         let retry = try service.applyManagementBatch(preview.token)
         XCTAssertEqual(retry.deletedCount, 0)
-        XCTAssertEqual(retry.archivedCount, 0)
+        XCTAssertEqual(retry.archivedInsteadOfDeletionCount, 0)
         XCTAssertEqual(retry.changedCount, 1)
         XCTAssertEqual(retry.missingCount, 1)
     }
@@ -558,7 +558,7 @@ final class CatalogManagementTests: XCTestCase {
         XCTAssertEqual(preview.deleteCount, 1)
 
         let result = try service.applyManagementBatch(preview.token)
-        XCTAssertEqual(result.archivedCount, 1)
+        XCTAssertEqual(result.archivedInsteadOfDeletionCount, 1)
         XCTAssertEqual(result.deletedCount, 1)
         let context = persistence.simulationContext()
         let states = try context.performAndWait { () -> [UUID: Bool] in

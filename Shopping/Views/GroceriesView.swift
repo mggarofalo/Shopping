@@ -234,7 +234,7 @@ struct GroceriesView: View {
                     let count = titles.count
                     toastCenter?.show(
                         "Added \(count) \(count == 1 ? "item" : "items")",
-                        duration: .success
+                        severity: .success
                     )
                     if let householdID = selection.householdID, let listID = selection.listID {
                         ShoppingApplicationRuntime.shared.donations.userAdded(
@@ -650,7 +650,7 @@ struct GroceriesView: View {
             if savedWhileFiltered {
                 toastCenter?.show(
                     message + " Current filters hide this item.",
-                    duration: .attention,
+                    severity: .notice,
                     action: ShoppingToastAction(
                         title: "Show all",
                         accessibilityIdentifier: "shopping.grocery.showAll",
@@ -667,7 +667,7 @@ struct GroceriesView: View {
         } else if savedWhileFiltered {
             toastCenter?.show(
                 "Saved to groceries. Current filters hide this item.",
-                duration: .attention,
+                severity: .notice,
                 action: ShoppingToastAction(
                     title: "Show all",
                     accessibilityIdentifier: "shopping.grocery.showAll",
@@ -732,6 +732,7 @@ struct GroceriesView: View {
         sheets.closeEditor()
         toastCenter?.show(
             "Item removed",
+            severity: .success,
             duration: .undo,
             action: ShoppingToastAction(
                 title: "Undo",
@@ -750,7 +751,7 @@ struct GroceriesView: View {
               canonicalList != nil else {
             toastCenter?.show(
                 "Return to the household where you removed the item to undo it.",
-                duration: .attention
+                severity: .failure
             )
             return false
         }
@@ -918,7 +919,7 @@ struct GroceriesView: View {
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
                 // The toast host announces each change, including the coalesced count.
-                if carted { toastCenter?.show("\(name) moved to In cart.", duration: .success, coalescing: .movedToInCart) }
+                if carted { toastCenter?.show("\(name) moved to In cart.", severity: .success, coalescing: .movedToInCart) }
             } catch { failure = GroceryActionFailure(action: carted ? .addToCart : .removeFromCart, error: error) }
         }
     }
@@ -942,7 +943,7 @@ struct GroceriesView: View {
     }
 
     private func showActionFeedback(_ message: String) {
-        toastCenter?.show(message, duration: .success)
+        toastCenter?.show(message, severity: .success)
         announce(message)
     }
 
