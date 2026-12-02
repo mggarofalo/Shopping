@@ -244,7 +244,7 @@ final class HomeNamedInvitationsModelTests: XCTestCase {
             await model.finishedSharing(stale, completed: true, failure: nil)
             XCTAssertTrue(actions.handedOff.isEmpty)
             // UIKit/SwiftUI may clear the binding before its completion callback arrives.
-            model.delivery = nil
+            model.activity.dismiss { $0.delivery?.0.id == delivery.id }
             await model.finishedSharing(delivery, completed: outcome == "completed",
                 failure: outcome == "failed" ? CKError(.networkUnavailable) : nil)
             await model.finishedSharing(delivery, completed: true, failure: nil)
@@ -309,7 +309,7 @@ final class HomeNamedInvitationsModelTests: XCTestCase {
         try await withGate(gate, operation: { await model.createOrShare(invitation, share: true) }) { creation in
             let delivery = try XCTUnwrap(model.delivery)
             XCTAssertEqual(model.records.first?.participantIDs, [], "The saved binding is still loading")
-            model.delivery = nil
+            model.activity.dismiss { $0.delivery?.0.id == delivery.id }
             let handedOff = expectation(description: "Activity recorded before binding load completes")
             actions.onHandoff = { handedOff.fulfill() }
             let callback = Task { await model.finishedSharing(delivery, completed: true, failure: nil) }
@@ -321,6 +321,35 @@ final class HomeNamedInvitationsModelTests: XCTestCase {
             await model.finishedSharing(delivery, completed: true, failure: nil)
             XCTAssertEqual(actions.handedOff, [invitation.id])
         }
+    }
+
+    func testShareFailureAfterALaterCommandDoesNotReplaceThatCommandsResult() async throws {
+        let actions = Actions(scope: try scope())
+        let invitation = record(actions.scope)
+        actions.records = [invitation]
+        let model = HomeNamedInvitationsModel(scope: actions.scope, actions: actions.actions)
+        await model.refresh()
+        await model.createOrShare(invitation, share: true)
+        let delivery = try XCTUnwrap(model.delivery)
+        model.activity.dismiss { $0.delivery?.0.id == delivery.id }
+        let renamed = await model.rename(invitation, name: "Beka Smith")
+        XCTAssertTrue(renamed)
+        await model.finishedSharing(delivery, completed: false, failure: CKError(.networkUnavailable))
+        XCTAssertNil(model.error, "An older share sheet's failure belongs to the command that opened it")
+        XCTAssertTrue(actions.handedOff.isEmpty)
+    }
+
+    func testShareFailureIsReportedWhenNoLaterCommandStarted() async throws {
+        let actions = Actions(scope: try scope())
+        let invitation = record(actions.scope)
+        actions.records = [invitation]
+        let model = HomeNamedInvitationsModel(scope: actions.scope, actions: actions.actions)
+        await model.refresh()
+        await model.createOrShare(invitation, share: true)
+        let delivery = try XCTUnwrap(model.delivery)
+        await model.finishedSharing(delivery, completed: false, failure: CKError(.networkUnavailable))
+        XCTAssertNotNil(model.error)
+        XCTAssertNil(model.delivery)
     }
 
     func testPresentationDistinguishesDraftReadyHandoffAndActualAcceptance() throws {

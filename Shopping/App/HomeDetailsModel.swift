@@ -1,74 +1,91 @@
 import CloudKit
+import Combine
 import Foundation
 import SwiftUI
 
 /// UI state contains values only. Every action revalidates the captured home before
 /// execution; a retired presentation cannot publish a link into its replacement.
+///
+/// Commands, presentations and visible failures live in the shared `HomeActivity`, so
+/// this model and the named-invitation model cannot run commands or present surfaces
+/// at the same time.
 @MainActor
 final class HomeDetailsModel: ObservableObject {
+    typealias Operation = HomeActivity.Operation
+
+    /// Whether this presentation may act for its home.
+    enum Lifecycle: Equatable {
+        /// Actions follow the verified snapshot.
+        case active
+        /// Lost access or a changed account withholds actions until a matching refresh.
+        case revoked
+        /// Off screen; nothing publishes. Reactivation restores the prior standing.
+        case retired(revoked: Bool)
+    }
+
     let scope: ActiveHomeScope
+    let activity: HomeActivity
     private let actions: HomeDetailsActions
     private let initialAccess: HomeCandidate.Access?
     @Published private(set) var snapshot: HomeMembershipSnapshot?
     @Published private(set) var pending: HomeMembershipCoordinator.Pending?
-    enum Operation: Equatable {
-        case renaming, inviting, resending(participantID: String)
-        case preparingRemoval, removing, preparingLeave, leaving
-        case preparingDeletion, deleting, checkingDeletion
-
-        var label: String {
-            switch self {
-            case .renaming: return "Saving name…"
-            case .inviting: return "Creating invitation…"
-            case .resending: return "Preparing invitation…"
-            case .preparingRemoval: return "Checking membership…"
-            case .removing: return "Updating membership…"
-            case .preparingLeave: return "Preparing to leave…"
-            case .leaving: return "Leaving home…"
-            case .preparingDeletion: return "Preparing to delete…"
-            case .deleting: return "Deleting home…"
-            case .checkingDeletion: return "Checking deletion…"
-            }
-        }
-    }
-
-    @Published private(set) var operation: Operation?
+    @Published private(set) var lifecycle: Lifecycle = .active
     @Published private(set) var isRefreshing = false
     @Published private(set) var refreshError: String?
-    var busy: Bool { operation != nil }
     @Published private(set) var isCurrent = false
-    @Published private(set) var error: String?
     @Published private(set) var needsPreparationRetry = false
-    @Published var delivery: HomeInvitationDelivery?
-    @Published var removalConfirmation: HomeMembershipRemovalConfirmation?
-    @Published var leaveConfirmation: HomeLeaveCommand?
     @Published private(set) var leaveStatus: HomeLeaveStatus?
-    @Published var deletionConfirmation: HomeDeletionCommand?
     @Published private(set) var deletionStatus: HomeDeletionStatus?
     private var generation = 0
-    private var active = true
-    private var authorityRevoked = false
+    private var operationToken: HomeActivity.Token?
     private var refreshTask: Task<Void, Never>?
     private var refreshID: UUID?
     private var refreshGeneration: Int?
     private var refreshRequested = false
+    private var activityChanges: AnyCancellable?
 
-    init(scope: ActiveHomeScope, actions: HomeDetailsActions, initialAccess: HomeCandidate.Access? = nil) {
+    /// Failures this model's commands report.
+    static let failureScopes: Set<HomeActivity.FailureScope> = [.homeName, .invitationLink, .membership, .leave, .deletion]
+
+    init(scope: ActiveHomeScope, actions: HomeDetailsActions, initialAccess: HomeCandidate.Access? = nil,
+         activity: HomeActivity? = nil) {
         self.scope = scope
         self.actions = actions
         self.initialAccess = initialAccess
+        self.activity = activity ?? HomeActivity()
+        activityChanges = self.activity.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
-    var canInvite: Bool { active && !authorityRevoked && !busy && (snapshot?.canInvite ?? (initialAccess == .owner)) }
-    var canRename: Bool { active && !authorityRevoked && !busy && (snapshot?.canEditName ?? (initialAccess == .owner || initialAccess == .contributor)) }
+    /// The command this model holds, if any.
+    var operation: Operation? { ownsOperation ? activity.operation : nil }
+    /// Any Home command, from this model or the named-invitation model, is in flight.
+    var busy: Bool { activity.isBusy }
+    var error: String? { activity.message(in: Self.failureScopes) }
+    var delivery: HomeInvitationDelivery? {
+        guard let (value, source) = activity.presentation?.delivery, source == .membership else { return nil }
+        return value
+    }
+    var removalConfirmation: HomeMembershipRemovalConfirmation? { activity.presentation?.removal }
+    var leaveConfirmation: HomeLeaveCommand? { activity.presentation?.leave }
+    var deletionConfirmation: HomeDeletionCommand? { activity.presentation?.deletion }
+    /// Members are shown only while this presentation still acts for the home. A revoked
+    /// or retired presentation keeps its scoped snapshot but no longer renders it.
+    var showsMembers: Bool { lifecycle == .active }
+
+    private var active: Bool { if case .retired = lifecycle { return false } else { return true } }
+    private var mayAct: Bool { lifecycle == .active }
+    private var ownsOperation: Bool { activity.holds(operationToken) }
+
+    var canInvite: Bool { mayAct && !busy && (snapshot?.canInvite ?? (initialAccess == .owner)) }
+    var canRename: Bool { mayAct && !busy && (snapshot?.canEditName ?? (initialAccess == .owner || initialAccess == .contributor)) }
     var canManageMembers: Bool { canInvite && snapshot?.source == .server && actions.removals != nil }
 
     var canLeave: Bool {
-        active && !authorityRevoked && !busy && actions.leave != nil && leaveStatus == nil && acceptedParticipant != nil
+        mayAct && !busy && actions.leave != nil && leaveStatus == nil && acceptedParticipant != nil
     }
 
     var canDelete: Bool {
-        active && !authorityRevoked && !busy && snapshot?.access == .owner && actions.deletion != nil && deletionStatus == nil
+        mayAct && !busy && snapshot?.access == .owner && actions.deletion != nil && deletionStatus == nil
     }
     var hasDeletionAction: Bool { actions.deletion != nil }
 
@@ -83,25 +100,31 @@ final class HomeDetailsModel: ObservableObject {
         return member
     }
 
-    func activate() { active = true }
+    func activate() {
+        if case .retired(let revoked) = lifecycle { lifecycle = revoked ? .revoked : .active }
+    }
+
     func retire() {
-        active = false
+        if active { lifecycle = .retired(revoked: lifecycle == .revoked) }
         generation += 1
         isCurrent = false
-        operation = nil
+        activity.end(operationToken)
+        operationToken = nil
         isRefreshing = false
         refreshRequested = false
-        delivery = nil
-        removalConfirmation = nil
-        leaveConfirmation = nil
-        deletionConfirmation = nil
+        activity.dismiss { presentation in
+            switch presentation {
+            case .delivery(_, .membership), .removal, .leave, .deletion: return true
+            default: return false
+            }
+        }
     }
 
     /// Concurrent appearance/import requests share one read. A command invalidates
     /// its publication generation without cancelling durable coordinator work.
     func refresh() async {
         guard active else { return }
-        guard !busy else {
+        guard !ownsOperation else {
             refreshRequested = true
             return
         }
@@ -123,7 +146,7 @@ final class HomeDetailsModel: ObservableObject {
             refreshID = nil
             refreshGeneration = nil
             isRefreshing = false
-            if refreshRequested, active, !busy {
+            if refreshRequested, active, !ownsOperation {
                 refreshRequested = false
                 await refresh()
             }
@@ -132,28 +155,34 @@ final class HomeDetailsModel: ObservableObject {
         await task.value
     }
 
-    private func begin(_ operation: Operation) -> Int {
+    /// Takes the shared command lock; nil while any Home command is in flight.
+    private func begin(_ operation: Operation) -> Int? {
+        guard let token = activity.begin(operation) else { return nil }
         generation += 1
-        self.operation = operation
-        error = nil
+        operationToken = token
         return generation
     }
 
+    private func current(_ request: Int) -> Bool { active && generation == request }
+
     private func finish(_ request: Int) {
-        guard active, generation == request else { return }
-        operation = nil
+        guard current(request) else { return }
+        activity.end(operationToken)
+        operationToken = nil
         if refreshRequested, refreshTask == nil {
             refreshRequested = false
             Task { await refresh() }
         }
     }
 
+    private func fail(_ scope: HomeActivity.FailureScope, _ failure: Error) {
+        activity.fail(scope, HomeSharingErrorPresentation.message(failure))
+    }
+
     private func recordRefreshFailure(_ failure: Error) {
         isCurrent = false
         refreshError = HomeSharingErrorPresentation.message(failure)
-        if Self.revokesAuthority(failure) {
-            authorityRevoked = true
-        }
+        if Self.revokesAuthority(failure), active { lifecycle = .revoked }
     }
 
     /// Lost access or a changed account retires the old presentation's actions until a
@@ -188,11 +217,11 @@ final class HomeDetailsModel: ObservableObject {
         do {
             let pending = try await actions.pending()
             let preparation = try await actions.preparationNeedsRetry?()
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             self.pending = pending
             if let preparation { needsPreparationRetry = preparation }
         } catch {
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             recordRefreshFailure(error)
             HomeSharingErrorPresentation.record(error, operation: "Read invitation recovery")
             return
@@ -201,15 +230,15 @@ final class HomeDetailsModel: ObservableObject {
             let result = try await actions.refresh()
             // Membership reconciliation may retire an already accepted invitation.
             let pending = try await actions.pending()
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             guard result.scope == scope else { throw HomeMembershipError.scopeChanged }
             snapshot = result
             self.pending = pending
             isCurrent = true
-            authorityRevoked = false
+            lifecycle = .active
             refreshError = nil
         } catch {
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             recordRefreshFailure(error)
             HomeSharingErrorPresentation.record(error, operation: "Refresh members")
         }
@@ -226,70 +255,62 @@ final class HomeDetailsModel: ObservableObject {
     }
 
     func prepareLeave() async {
-        guard canLeave, let actions = actions.leave else { return }
-        let request = begin(.preparingLeave)
-        leaveConfirmation = nil
+        guard canLeave, let actions = actions.leave, let request = begin(.preparingLeave) else { return }
+        activity.dismiss { $0.leave != nil }
         defer { finish(request) }
         do {
             let command = try await actions.prepare()
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             try command.validate()
             guard matchesLeave(command) else { throw HomeMembershipError.scopeChanged }
-            leaveConfirmation = command
-            error = nil
+            activity.present(.leave(command))
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.leave, error)
         }
     }
 
+    func cancelLeave() { activity.dismiss { $0.leave != nil } }
+
     func prepareDeletion() async {
-        guard canDelete, let deletion = actions.deletion else { return }
-        let request = begin(.preparingDeletion)
+        guard canDelete, let deletion = actions.deletion, let request = begin(.preparingDeletion) else { return }
         defer { finish(request) }
         do {
             let command = try await deletion.prepare()
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             guard command.scope == scope else { throw HomeDeletionError.scopeChanged }
-            deletionConfirmation = command
-            error = nil
+            activity.present(.deletion(command))
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.deletion, error)
         }
     }
+
+    func cancelDeletion() { activity.dismiss { $0.deletion != nil } }
 
     func confirmDeletion(_ command: HomeDeletionCommand) async {
         guard canDelete, deletionConfirmation == command, command.scope == scope, let deletion = actions.deletion else { return }
-        deletionConfirmation = nil
-        let request = begin(.deleting)
+        // Consume this exact confirmation before the first suspension.
+        activity.dismiss(.deletion(command))
+        guard let request = begin(.deleting) else { return }
         defer { finish(request) }
-        do {
-            let status = try await deletion.confirm(command)
-            guard active, generation == request else { return }
-            deletionStatus = status
-            error = nil
-        } catch {
-            let operationError = error
-            let status = try? await deletion.reconcile(command)
-            guard active, generation == request else { return }
-            deletionStatus = status ?? HomeDeletionStatus(command: command, stage: .retained)
-            self.error = HomeSharingErrorPresentation.message(operationError)
-        }
+        let outcome = await HomeDeletionFlow.confirm(command, using: deletion)
+        guard current(request) else { return }
+        deletionStatus = outcome.status
+        if let failure = outcome.failure { fail(.deletion, failure) }
     }
 
     func retryDeletion() async {
-        guard active, !busy, let status = deletionStatus, let deletion = actions.deletion else { return }
-        let request = begin(.checkingDeletion)
+        guard active, let status = deletionStatus, let deletion = actions.deletion,
+              let request = begin(.checkingDeletion) else { return }
         defer { finish(request) }
         do {
             let refreshed = try await deletion.reconcile(status.command)
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             deletionStatus = refreshed
-            error = nil
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.deletion, error)
         }
     }
 
@@ -298,18 +319,17 @@ final class HomeDetailsModel: ObservableObject {
               let actions = actions.leave else { return }
         // Consume this exact confirmation before the first suspension. A repeated
         // tap cannot submit it again, even if its native outcome is uncertain.
-        leaveConfirmation = nil
-        let request = begin(.leaving)
+        activity.dismiss(.leave(command))
+        guard let request = begin(.leaving) else { return }
         defer { finish(request) }
         do {
             let status = try await actions.confirm(command)
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             guard status.command == command, matchesLeave(command) else { throw HomeMembershipError.scopeChanged }
             leaveStatus = status
-            error = nil
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.leave, error)
         }
     }
 
@@ -330,26 +350,25 @@ final class HomeDetailsModel: ObservableObject {
     }
 
     func prepareRemoval(_ purpose: HomeMembershipRemoval.Purpose, participantID: String? = nil) async {
-        guard canManageMembers, let actions = actions.removals else { return }
-        let request = begin(.preparingRemoval)
+        guard canManageMembers, let actions = actions.removals, let request = begin(.preparingRemoval) else { return }
         defer { finish(request) }
         do {
             let confirmation = try await actions.prepare(purpose, participantID)
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             guard confirmation.removal.origin == scope else { throw HomeMembershipError.scopeChanged }
-            removalConfirmation = confirmation
-            error = nil
+            activity.present(.removal(confirmation))
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.membership, error)
         }
     }
+
+    func cancelRemoval() { activity.dismiss { $0.removal != nil } }
 
     func confirmRemoval(_ confirmation: HomeMembershipRemovalConfirmation) async {
         guard canManageMembers, removalConfirmation?.id == confirmation.id,
               confirmation.removal.origin == scope, let actions = actions.removals else { return }
-        removalConfirmation = nil
-        delivery = nil
+        activity.dismiss(.removal(confirmation))
         await updateRemoval { try await actions.confirm(confirmation) }
     }
 
@@ -359,34 +378,33 @@ final class HomeDetailsModel: ObservableObject {
     }
 
     private func updateRemoval(_ operation: () async throws -> HomeMembershipSnapshot) async {
-        let request = begin(.removing)
+        guard let request = begin(.removing) else { return }
         defer { finish(request) }
         do {
             let result = try await operation()
             let pending = try await actions.pending()
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             guard result.scope == scope else { throw HomeMembershipError.scopeChanged }
             snapshot = result
             self.pending = pending
             isCurrent = true
-            error = nil
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.membership, error)
             // The durable intent may already exist even if iCloud did not finish.
             // Refresh exposes that retained state without repeating its mutation.
             do {
                 await refreshTask?.value
-                guard active, generation == request else { return }
+                guard current(request) else { return }
                 let result = try await actions.refresh()
                 let pending = try await actions.pending()
-                guard active, generation == request else { return }
+                guard current(request) else { return }
                 guard result.scope == scope else { throw HomeMembershipError.scopeChanged }
                 snapshot = result
                 self.pending = pending
                 isCurrent = true
             } catch {
-                guard active, generation == request else { return }
+                guard current(request) else { return }
                 recordRefreshFailure(error)
                 HomeSharingErrorPresentation.record(error, operation: "Refresh members after removal")
             }
@@ -394,25 +412,25 @@ final class HomeDetailsModel: ObservableObject {
     }
 
     private func deliver(operation: Operation, action: () async throws -> HomeInvitationDelivery) async {
-        let request = begin(operation)
+        guard let request = begin(operation) else { return }
         defer { finish(request) }
         needsPreparationRetry = false
         do {
             let result = try await action()
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             guard result.scope == scope else { throw HomeMembershipError.scopeChanged }
-            delivery = result
+            activity.present(.delivery(result, .membership))
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.invitationLink, error)
             HomeSharingErrorPresentation.record(error, operation: "Deliver invitation")
             if case HomeSharingError.retryRequired = error { needsPreparationRetry = true }
         }
-        guard active, generation == request else { return }
+        guard current(request) else { return }
         // Drain an older passive read before reconciling the command result.
         // Its generation cannot overwrite the command's presentation.
         await refreshTask?.value
-        guard active, generation == request else { return }
+        guard current(request) else { return }
         await refreshState(request: request)
     }
 
@@ -421,22 +439,26 @@ final class HomeDetailsModel: ObservableObject {
         let request = generation
         do {
             try await actions.acknowledge(delivery)
-            guard active, generation == request else { return }
+            guard current(request) else { return }
             if pending?.id == delivery.id { pending = nil }
         } catch {
-            guard active, generation == request else { return }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return }
+            fail(.invitationLink, error)
         }
+    }
+
+    /// The share sheet closed; a later delivery is not dismissed by an older sheet.
+    func dismissDelivery(_ delivery: HomeInvitationDelivery) {
+        activity.dismiss(.delivery(delivery, .membership))
     }
 
     /// A failure leaves the editor and draft intact.
     func rename(_ name: String) async -> Bool {
-        guard canRename else { return false }
-        let request = begin(.renaming)
+        guard canRename, let request = begin(.renaming) else { return false }
         defer { finish(request) }
         do {
             try await actions.rename(name)
-            guard active, generation == request else { return false }
+            guard current(request) else { return false }
             if let old = snapshot {
                 snapshot = HomeMembershipSnapshot(scope: old.scope, share: old.share,
                     homeName: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -446,8 +468,8 @@ final class HomeDetailsModel: ObservableObject {
             }
             return true
         } catch {
-            guard active, generation == request else { return false }
-            self.error = HomeSharingErrorPresentation.message(error)
+            guard current(request) else { return false }
+            fail(.homeName, error)
             return false
         }
     }

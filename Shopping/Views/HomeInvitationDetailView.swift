@@ -4,7 +4,6 @@ struct HomeInvitationDetailView: View {
     let route: HomeInvitationRoute
     @ObservedObject var invitations: HomeNamedInvitationsModel
     @ObservedObject var details: HomeDetailsModel
-    @State private var editingName = false
     @Environment(\.dismiss) private var dismiss
 
     private var record: HomeInvitationRecord? {
@@ -14,7 +13,10 @@ struct HomeInvitationDetailView: View {
         }
     }
     private var legacyID: String? { if case .legacy(let id) = route { return id }; return nil }
-    private var busy: Bool { invitations.busy || details.busy }
+    /// One lock covers both models' commands.
+    private var busy: Bool { details.busy }
+    private var activity: HomeActivity { details.activity }
+    private var nameEditor: HomeActivity.Presentation { .invitationName(route) }
     private var supportsLinks: Bool { if #available(iOS 18.0, *) { return true }; return false }
 
     var body: some View {
@@ -24,25 +26,25 @@ struct HomeInvitationDetailView: View {
             } else if let legacyID {
                 Section {
                     Text("This invitation hasn’t been named.")
-                    Button("Name invitation") { editingName = true }
+                    Button("Name invitation") { activity.request(nameEditor) }
                         .accessibilityIdentifier("shopping.home.invitation.nameLegacy")
                     if supportsLinks {
                         Button("Share invitation again") { Task { await details.resend(legacyID) } }
-                            .disabled(!details.canInvite || invitations.busy)
+                            .disabled(!details.canInvite)
                     }
                     Button("Cancel invitation", role: .destructive) {
                         Task { await details.prepareRemoval(.removeMember, participantID: legacyID) }
                     }
-                    .disabled(!details.canManageMembers || invitations.busy)
+                    .disabled(!details.canManageMembers)
                 }
             } else {
                 Text("This invitation is no longer available.")
             }
             if details.isRefreshing { ProgressView("Checking members…") }
-            if let operation = invitations.operation ?? details.operation?.label {
-                ProgressView(operation).accessibilityIdentifier("shopping.home.invitation.progress")
+            if let operation = activity.operation {
+                ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
             }
-            if let error = invitations.error ?? details.error {
+            if let error = activity.message(in: HomeActivity.FailureScope.outsideHomeName) {
                 Text(error).foregroundStyle(.red)
                     .accessibilityIdentifier("shopping.home.invitation.error.\(record?.id.uuidString ?? route.id)")
             }
@@ -54,20 +56,24 @@ struct HomeInvitationDetailView: View {
             }
         }
         .navigationTitle(record?.name ?? "Invitation")
-        .sheet(isPresented: $editingName) {
+        .sheet(isPresented: activity.isPresenting(nameEditor)) {
             HomeInvitationNameView(invitations: invitations, details: details, record: record, participantID: legacyID) { _ in
-                editingName = false
+                activity.dismiss(nameEditor)
             }
         }
         .homeRemovalConfirmation(model: details, invitedName: record?.name)
-        .sheet(item: $invitations.delivery) { value in
-            HomeInvitationActivityView(delivery: value, onPresented: {}, onFinished: { completed, error in
-                Task { await invitations.finishedSharing(value, completed: completed, failure: error) }
-            })
-        }
-        .sheet(item: $details.delivery) { value in
-            HomeInvitationActivityView(delivery: value, onPresented: { Task { await details.presented(value) } },
-                onFinished: { _, _ in details.delivery = nil })
+        // One share sheet, whichever model opened it.
+        .sheet(item: activity.delivery { _ in true }) { item in
+            switch item.source {
+            case .namedInvitation:
+                HomeInvitationActivityView(delivery: item.delivery, onPresented: {}, onFinished: { completed, error in
+                    Task { await invitations.finishedSharing(item.delivery, completed: completed, failure: error) }
+                })
+            case .membership:
+                HomeInvitationActivityView(delivery: item.delivery,
+                    onPresented: { Task { await details.presented(item.delivery) } },
+                    onFinished: { _, _ in details.dismissDelivery(item.delivery) })
+            }
         }
         .task { await invitations.refresh() }
         .onChange(of: details.snapshot) { _, _ in Task { await invitations.refresh() } }
@@ -89,7 +95,7 @@ struct HomeInvitationDetailView: View {
                 Text("More than one invitation was prepared with this name. Review each link and use distinct names.")
                     .foregroundStyle(.secondary)
             }
-            Button("Edit invitation name") { editingName = true }
+            Button("Edit invitation name") { activity.request(nameEditor) }
         }
         if presentation.acceptedMember == nil && !record.isTerminal {
             Section {
@@ -116,9 +122,7 @@ struct HomeInvitationDetailView: View {
             } else if !record.participantIDs.isEmpty && !presentation.cancelling {
                 Section {
                     Button("Cancel invitation", role: .destructive) {
-                        Task {
-                            if let value = await invitations.prepareCancellation(record) { details.removalConfirmation = value }
-                        }
+                        Task { await invitations.prepareCancellation(record) }
                     }
                     .disabled(busy || !details.canManageMembers)
                     .accessibilityIdentifier("shopping.home.invitation.cancel.\(record.id)")
@@ -148,11 +152,7 @@ struct HomeInvitationDetailView: View {
                             .disabled(busy)
                     }
                     Button("Cancel this link", role: .destructive) {
-                        Task {
-                            if let value = await invitations.prepareCancellation(record, participantID: participantID) {
-                                details.removalConfirmation = value
-                            }
-                        }
+                        Task { await invitations.prepareCancellation(record, participantID: participantID) }
                     }
                     .disabled(busy || !details.canManageMembers)
                 }

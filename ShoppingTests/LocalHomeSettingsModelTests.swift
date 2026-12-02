@@ -1,0 +1,115 @@
+import XCTest
+@testable import Shopping
+
+@MainActor
+final class LocalHomeSettingsModelTests: XCTestCase {
+    private enum Failure: Error { case expected }
+
+    @MainActor
+    private final class Deletion {
+        var prepared: HomeDeletionCommand
+        var confirmFailure: Error?
+        var reconcileFailure: Error?
+        var confirmed: [UUID] = []
+        var reconciled: [UUID] = []
+
+        init(_ command: HomeDeletionCommand) { prepared = command }
+
+        var actions: HomeDetailsDeletionActions {
+            HomeDetailsDeletionActions(prepare: { self.prepared }, confirm: { command in
+                self.confirmed.append(command.id)
+                if let failure = self.confirmFailure { throw failure }
+                return HomeDeletionStatus(command: command, stage: .completed)
+            }, reconcile: { command in
+                self.reconciled.append(command.id)
+                if let failure = self.reconcileFailure { throw failure }
+                return HomeDeletionStatus(command: command, stage: .submitted)
+            })
+        }
+    }
+
+    private func command(householdID: UUID = UUID(), listID: UUID = UUID()) -> HomeDeletionCommand {
+        let graph = HomeGraphIdentity(storeIdentifier: UUID().uuidString,
+            rootURI: "x-coredata://local/Household/" + UUID().uuidString, householdID: householdID, listID: listID)
+        return HomeDeletionCommand(id: UUID(), target: .local(graph: graph,
+            storeURL: URL(fileURLWithPath: "/tmp/" + UUID().uuidString + ".sqlite")),
+            homeName: "Home", preparedAt: Date(), objectURIs: [graph.rootURI])
+    }
+
+    func testUncertainConfirmationOffersACheckInsteadOfAnotherDeletion() async {
+        let deletion = Deletion(command())
+        deletion.confirmFailure = Failure.expected
+        deletion.reconcileFailure = Failure.expected
+        let model = LocalHomeSettingsModel(deletionActions: deletion.actions)
+        await model.prepareDeletion()
+        let prepared = model.confirmation
+        XCTAssertEqual(prepared, deletion.prepared)
+        await model.confirmDeletion(deletion.prepared)
+        XCTAssertNil(model.confirmation)
+        XCTAssertEqual(model.deletionStatus, HomeDeletionStatus(command: deletion.prepared, stage: .retained))
+        XCTAssertFalse(model.canDelete, "An uncertain deletion is checked, never resubmitted from Delete")
+        XCTAssertEqual(model.message(.deletion), "Couldn’t confirm deletion. Check status.")
+        deletion.reconcileFailure = nil
+        await model.checkDeletion()
+        XCTAssertEqual(deletion.reconciled.last, deletion.prepared.id)
+        XCTAssertEqual(model.deletionStatus?.stage, .submitted)
+        XCTAssertNil(model.message(.deletion))
+    }
+
+    func testRecordedDeletionCheckSurvivesNavigation() async {
+        let householdID = UUID(), listID = UUID()
+        let recorded = HomeDeletionStatus(command: command(householdID: householdID, listID: listID), stage: .submitted)
+        let other = HomeDeletionStatus(command: command(), stage: .submitted)
+        let deletion = Deletion(recorded.command)
+        // A new screen instance after navigating away and back.
+        let reopened = LocalHomeSettingsModel()
+        reopened.attach(deletion.actions, unfinished: HomeDeletionFlow.unfinished(in: [other, recorded],
+            householdID: householdID, listID: listID))
+        XCTAssertEqual(reopened.deletionStatus, recorded)
+        XCTAssertFalse(reopened.canDelete)
+        await reopened.checkDeletion()
+        XCTAssertEqual(deletion.reconciled, [recorded.command.id])
+        XCTAssertTrue(deletion.confirmed.isEmpty)
+        let completed = HomeDeletionStatus(command: recorded.command, stage: .completed)
+        XCTAssertNil(HomeDeletionFlow.unfinished(in: [completed], householdID: householdID, listID: listID))
+    }
+
+    func testOneCommandAtATimeAcrossConnectRenameAndDelete() async throws {
+        let deletion = Deletion(command())
+        let model = LocalHomeSettingsModel(deletionActions: deletion.actions)
+        let started = expectation(description: "Connect started")
+        var release: CheckedContinuation<Void, Never>?
+        let connecting = Task {
+            await model.connect {
+                await withCheckedContinuation { continuation in
+                    release = continuation
+                    started.fulfill()
+                }
+            }
+        }
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(model.operation, .connecting)
+        XCTAssertFalse(model.canDelete)
+        await model.prepareDeletion()
+        XCTAssertNil(model.confirmation, "Deletion cannot start while connecting")
+        var renamed = false
+        let saved = await model.rename { renamed = true }
+        XCTAssertFalse(saved)
+        XCTAssertFalse(renamed, "Rename cannot start while connecting")
+        release?.resume()
+        await connecting.value
+        XCTAssertNil(model.operation)
+        XCTAssertTrue(model.canDelete)
+    }
+
+    func testFailuresAreScopedToTheirCommand() async {
+        let model = LocalHomeSettingsModel()
+        await model.connect { throw Failure.expected }
+        XCTAssertNotNil(model.message(.connection))
+        XCTAssertNil(model.message(.homeName), "A connection failure is not shown in the rename sheet")
+        let saved = await model.rename { throw Failure.expected }
+        XCTAssertFalse(saved)
+        XCTAssertEqual(model.message(.homeName), "Couldn’t rename home. Try again.")
+        XCTAssertNil(model.message(.connection))
+    }
+}
