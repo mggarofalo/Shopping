@@ -1686,6 +1686,11 @@ after a completed destination deletion. The Bootstrap owners are:
 - `ActiveHomeBootstrapTests.testDismissingInviteDuringHeldAccountLookupAllowsFirstLocalHome`
 - `ActiveHomeBootstrapTests.testDeferredUnboundInvitationAllowsExplicitOfflineFirstHome`
 
+`DeviceHomeModeTests` (SHOPPING-307) owns the single saved device mode
+(`local`, `retainedLocal` or `account`), its one-time migration from the two
+legacy Bool flags, and the one mapping from a journaled copy's progress to the
+retained Settings copy state.
+
 ### SHOPPING-173 local validation record — October 2, 2026
 
 These runs used the issue worktree before integration. Their names identify

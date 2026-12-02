@@ -166,7 +166,7 @@ final class RetainedHomeConversionTests: XCTestCase {
 
         try journal.noteCompletedDeletion(session: fixture.session, storeIdentifier: storeID,
             householdID: UUID(), listID: bound.graph.listID)
-        XCTAssertFalse(try journal.wasDestinationDeleted(bound))
+        XCTAssertEqual(try journal.progress(of: bound), .copied)
         XCTAssertEqual(try journal.begin(source.capture(record: fixture.retained,
             session: fixture.session)).id, first.id)
 
@@ -174,7 +174,8 @@ final class RetainedHomeConversionTests: XCTestCase {
         // old command remains in history and a new explicit copy gets fresh IDs.
         try journal.noteCompletedDeletion(session: fixture.session, storeIdentifier: storeID,
             householdID: bound.graph.householdID, listID: bound.graph.listID)
-        XCTAssertTrue(try journal.wasDestinationDeleted(bound))
+        // Copied and then deleted reads as one position: the deletion supersedes.
+        XCTAssertEqual(try journal.progress(of: bound), .destinationDeleted)
         let next = try journal.begin(source.capture(record: fixture.retained, session: fixture.session))
         XCTAssertNotEqual(next.id, first.id)
         XCTAssertNotEqual(next.graph.householdID, first.graph.householdID)
@@ -192,6 +193,7 @@ final class RetainedHomeConversionTests: XCTestCase {
         let bound = try journal.bind(first, to: storeID)
         try RetainedHomeConversionService(persistence: fixture.target).apply(bound)
         XCTAssertFalse(try XCTUnwrap(journal.read(session: fixture.session, id: bound.id)).copied)
+        XCTAssertEqual(try journal.progress(of: bound), .pending)
 
         let copied = try XCTUnwrap(HomeDiscoveryService(persistence: fixture.target).discover().homes.first {
             $0.graph.householdID == bound.graph.householdID
@@ -206,7 +208,7 @@ final class RetainedHomeConversionTests: XCTestCase {
         try journal.noteCompletedDeletion(session: fixture.session,
             storeIdentifier: command.graph.storeIdentifier,
             householdID: command.graph.householdID, listID: command.graph.listID)
-        XCTAssertTrue(try journal.wasDestinationDeleted(bound))
+        XCTAssertEqual(try journal.progress(of: bound), .destinationDeleted)
         XCTAssertThrowsError(try journal.markCopied(bound))
 
         let next = try journal.begin(source.capture(record: fixture.retained, session: fixture.session))

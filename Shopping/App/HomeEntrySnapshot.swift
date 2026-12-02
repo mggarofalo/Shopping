@@ -178,3 +178,17 @@ private extension ActiveHomeCoordinator.Readiness {
         return nil
     }
 }
+
+extension HomeEntrySnapshot.RetainedLocalCopyState {
+    /// The one mapping from a retained home's saved copy command to Settings.
+    /// A pending copy shows progress only where account mode resumes it; in the
+    /// local route, or after a failed attempt, Copy stays available and asking
+    /// again resumes the same journaled command.
+    init(_ progress: RetainedHomeConversionJournal.Progress?, copyResumes: Bool) {
+        switch progress {
+        case nil, .destinationDeleted: self = .available
+        case .copied: self = .copied
+        case .pending: self = copyResumes ? .copying : .available
+        }
+    }
+}

@@ -147,7 +147,7 @@ struct GroceryEditorView: View {
         if remembered {
             return need.kind == NeedKind.remembered.rawValue && scopedItems.contains { $0 == need.item }
         }
-        return need.kind == NeedKind.oneTime.rawValue && need.item == nil
+        return need.isUnpromotedOneTime
     }
     private var quantity: Int? {
         get { validQuantity ? Int(quantityText) : lastValidQuantity }
