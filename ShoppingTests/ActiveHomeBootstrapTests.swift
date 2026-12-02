@@ -592,7 +592,7 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let suite = "CachedHomeNavigation." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defaults.set(true, forKey: "shopping.personalCart.enabled")
+        DeviceHomeModeStore(defaults: defaults).save(.account)
         addTeardownBlock {
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: root)
