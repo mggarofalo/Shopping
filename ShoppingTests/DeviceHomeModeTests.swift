@@ -63,19 +63,65 @@ final class DeviceHomeModeTests: XCTestCase {
         XCTAssertEqual(DeviceHomeModeStore(defaults: try defaults()).load(), .local)
     }
 
-    func testSavedModeWinsOverReappearingLegacyFlags() throws {
+    /// Simulates an older build changing the home: it writes only the Bools
+    /// and never touches the saved mode.
+    private func olderBuildWrites(_ defaults: UserDefaults, account: Bool, retained: Bool) {
+        defaults.set(account, forKey: DeviceHomeModeStore.legacyAccountKey)
+        defaults.set(retained, forKey: DeviceHomeModeStore.legacyRetainedLocalKey)
+    }
+
+    func testUpgradeAfterOlderBuildConnectedAccountOpensAccount() throws {
+        let defaults = try defaults()
+        let store = DeviceHomeModeStore(defaults: defaults)
+        store.save(.local)
+        olderBuildWrites(defaults, account: true, retained: false)
+        XCTAssertEqual(store.load(), .account)
+        XCTAssertEqual(defaults.string(forKey: DeviceHomeModeStore.key), DeviceHomeMode.account.rawValue)
+        XCTAssertEqual(store.load(), .account, "Re-migration is stable on the next launch")
+    }
+
+    func testUpgradeAfterOlderBuildLeftAccountOpensRetainedLocal() throws {
+        let defaults = try defaults()
+        let store = DeviceHomeModeStore(defaults: defaults)
+        store.save(.account)
+        olderBuildWrites(defaults, account: false, retained: true)
+        XCTAssertEqual(store.load(), .retainedLocal)
+        XCTAssertEqual(defaults.string(forKey: DeviceHomeModeStore.key), DeviceHomeMode.retainedLocal.rawValue)
+        XCTAssertEqual(preMigrationReaderMode(defaults), .retainedLocal)
+    }
+
+    func testOlderBuildSettingBothFlagsUsesItsAccountPrecedence() throws {
         let defaults = try defaults()
         let store = DeviceHomeModeStore(defaults: defaults)
         store.save(.retainedLocal)
+        // An older build may connect an account without clearing the route.
         defaults.set(true, forKey: DeviceHomeModeStore.legacyAccountKey)
-        XCTAssertEqual(store.load(), .retainedLocal)
+        XCTAssertEqual(store.load(), .account)
+        XCTAssertFalse(defaults.bool(forKey: DeviceHomeModeStore.legacyRetainedLocalKey),
+            "Re-migration restores the exclusive projection")
+    }
+
+    func testUpgradeWithoutOlderBuildChangeKeepsSavedMode() throws {
+        for mode in [DeviceHomeMode.local, .retainedLocal, .account] {
+            let defaults = try defaults()
+            let store = DeviceHomeModeStore(defaults: defaults)
+            store.save(mode)
+            // An older build that opened the same home rewrites the same Bools.
+            olderBuildWrites(defaults,
+                account: defaults.bool(forKey: DeviceHomeModeStore.legacyAccountKey),
+                retained: defaults.bool(forKey: DeviceHomeModeStore.legacyRetainedLocalKey))
+            XCTAssertEqual(store.load(), mode)
+            XCTAssertEqual(defaults.string(forKey: DeviceHomeModeStore.key), mode.rawValue)
+        }
     }
 
     func testUnknownSavedModeOpensLocalWithoutOverwriting() throws {
         let defaults = try defaults()
         defaults.set("future", forKey: DeviceHomeModeStore.key)
+        defaults.set(true, forKey: DeviceHomeModeStore.legacyAccountKey)
         XCTAssertEqual(DeviceHomeModeStore(defaults: defaults).load(), .local)
-        XCTAssertEqual(defaults.string(forKey: DeviceHomeModeStore.key), "future")
+        XCTAssertEqual(defaults.string(forKey: DeviceHomeModeStore.key), "future",
+            "A newer build's mode is never re-migrated from the Bools")
     }
 
     func testLeavingRetainedRouteKeepsAccountMode() throws {
