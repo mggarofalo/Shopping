@@ -361,6 +361,12 @@ final class PersistenceBootstrap: ObservableObject {
 #endif
     private var homeModeStore: DeviceHomeModeStore { DeviceHomeModeStore(defaults: defaults) }
 
+    /// Restores a saved account mode before start(). A saved retained route is
+    /// mounted by start() only after its device-local record validates.
+    func restoreSavedHomeMode() {
+        if homeModeStore.load() == .account { deviceHomeMode = .account }
+    }
+
     /// Mounts and saves one mode, so the restart preference always matches.
     private func enterHomeMode(_ mode: DeviceHomeMode) {
         deviceHomeMode = mode
@@ -891,9 +897,8 @@ final class PersistenceBootstrap: ObservableObject {
                         invitationShareIdentity: shareLookup, makeHomeLeaveTransport: leaveTransportFactory,
                         activateAccountStore: activate)
                 if unavailableSetup || activeHomesFixture || homeAdoptionFixture {
-                    if activeHomesFixture || DeviceHomeModeStore(defaults: fixtureDefaults).load() == .account {
-                        bootstrap.deviceHomeMode = .account
-                    }
+                    if activeHomesFixture { bootstrap.deviceHomeMode = .account }
+                    else { bootstrap.restoreSavedHomeMode() }
                 }
 #if DEBUG
                 bootstrap.personalFixture = !activeHomesFixture && !homeAdoptionFixture && processInfo.environment["SHOPPING_UI_TEST_PERSONAL_CART"] == "1"
@@ -904,7 +909,7 @@ final class PersistenceBootstrap: ObservableObject {
             }
         }
         let bootstrap = PersistenceBootstrap(invitations: .shared)
-        if DeviceHomeModeStore(defaults: .standard).load() == .account { bootstrap.deviceHomeMode = .account }
+        bootstrap.restoreSavedHomeMode()
         return bootstrap
     }
 
@@ -1647,7 +1652,9 @@ final class PersistenceBootstrap: ObservableObject {
                 }
                 return try Self.conversionProgress(for: retained, base: base)
             }.value
-            if let progress {
+            // Recording deletions can only retire a command. A still-pending one
+            // keeps the state its resume lifecycle set, including after a failure.
+            if let progress, progress != .pending {
                 retainedLocalCopyState = .init(progress, copyResumes: personalMode)
             }
         } catch { homeSetupError = error }

@@ -13,6 +13,11 @@ enum DeviceHomeMode: String, Equatable, Sendable {
 
 /// The single persisted owner of the device's launch mode. Older builds wrote
 /// two independent Bools; the first read migrates them into one value.
+///
+/// For one release, every save also projects the mode onto those legacy Bools
+/// so a downgraded build opens the same home. They are never both true, and
+/// this build reads them only when the new key is absent. Remove the legacy
+/// writes in a later phase (SHOPPING-330).
 struct DeviceHomeModeStore {
     static let key = "shopping.deviceHomeMode"
     static let legacyAccountKey = "shopping.personalCart.enabled"
@@ -40,8 +45,10 @@ struct DeviceHomeModeStore {
 
     func save(_ mode: DeviceHomeMode) {
         defaults.set(mode.rawValue, forKey: Self.key)
-        defaults.removeObject(forKey: Self.legacyAccountKey)
-        defaults.removeObject(forKey: Self.legacyRetainedLocalKey)
+        // Downgrade projection: an older build checks account first, then the
+        // retained route, so exactly one (or neither) flag is ever set.
+        defaults.set(mode == .account, forKey: Self.legacyAccountKey)
+        defaults.set(mode == .retainedLocal, forKey: Self.legacyRetainedLocalKey)
     }
 
     /// Leaves the retained route without changing an account or local choice.
