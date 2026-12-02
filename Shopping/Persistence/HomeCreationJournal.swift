@@ -10,7 +10,8 @@ struct HomeCreationCommand: Codable, Equatable, Sendable {
 }
 
 /// Local intent survives termination before or after the atomic household/list save.
-/// It is acknowledged only once its result reaches the initiating UI.
+/// It is retired, through `HomeCreationRetirement`, once its result reaches the
+/// initiating UI or its Home is deleted.
 final class HomeCreationJournal: @unchecked Sendable {
     enum Failure: LocalizedError {
         case staleResume
@@ -51,9 +52,12 @@ final class HomeCreationJournal: @unchecked Sendable {
         return command
     }
 
-    func acknowledge(_ command: HomeCreationCommand) throws {
+    /// Removes the pending request only when it created exactly these IDs, so a late
+    /// retirement can never erase a newer intent. Call through `HomeCreationRetirement`.
+    func retire(householdID: UUID, listID: UUID, session: ShopperSession, storeIdentifier: String) throws {
         Self.lock.lock(); defer { Self.lock.unlock() }
-        guard try load(session: command.session, storeIdentifier: command.storeIdentifier) == command else { return }
+        guard let pending = try load(session: session, storeIdentifier: storeIdentifier),
+              pending.householdID == householdID, pending.listID == listID else { return }
         try FileManager.default.removeItem(at: url)
     }
 

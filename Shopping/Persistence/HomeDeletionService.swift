@@ -105,9 +105,13 @@ final class HomeDeletionService: @unchecked Sendable {
                 statuses = try LocalHomeDeletionJournal(storeURL: url).statuses()
             }
             for status in statuses where status.completed {
-                try self.retireCreationRequest(status.command)
                 // Best-effort: the Home is gone, so a leftover intent guards nothing, and a
                 // permanent completed status must not make every later statuses() call fail.
+                // A creation journal error still surfaces to Create through begin().
+                do { try self.retireCreationRequest(status.command) } catch {
+                    let value = error as NSError
+                    Self.log.error("Retire creation request failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
+                }
                 do { try self.retireShareProvisioning(status.command) } catch {
                     let value = error as NSError
                     Self.log.error("Retire share provisioning failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
@@ -124,18 +128,13 @@ final class HomeDeletionService: @unchecked Sendable {
               persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL else { return }
         if let cart, let scope = command.scope {
             try validateAccount(scope)
-            let session = try cart.sessionProvider.currentSession()
-            let journal = HomeCreationJournal(url: HomeCreationJournal.location(storeURL: command.storeURL, session: session))
-            if let pending = try journal.pending(session: session, storeIdentifier: command.graph.storeIdentifier),
-               pending.householdID == command.graph.householdID, pending.listID == command.graph.listID {
-                try journal.acknowledge(pending)
-            }
+            try HomeCreationRetirement.retireAccount(householdID: command.graph.householdID,
+                listID: command.graph.listID, session: cart.sessionProvider.currentSession(),
+                storeURL: command.storeURL, storeIdentifier: command.graph.storeIdentifier)
         } else if command.isLocal {
-            let journal = LocalHomeCreationJournal(storeURL: command.storeURL)
-            if let pending = try journal.pending(storeIdentifier: command.graph.storeIdentifier),
-               pending.householdID == command.graph.householdID, pending.listID == command.graph.listID {
-                try journal.acknowledge(pending)
-            }
+            try HomeCreationRetirement.retireLocal(householdID: command.graph.householdID,
+                listID: command.graph.listID, storeURL: command.storeURL,
+                storeIdentifier: command.graph.storeIdentifier)
         }
     }
 

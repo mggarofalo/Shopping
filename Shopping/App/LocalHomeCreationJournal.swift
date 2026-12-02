@@ -9,6 +9,7 @@ struct LocalHomeCreationCommand: Codable, Equatable, Sendable {
 }
 
 /// Exact first-home IDs survive a save that completes before the UI can observe it.
+/// An interrupted request finishes on the next store load (`HomeCreationRetirement.resumeLocal`).
 final class LocalHomeCreationJournal: @unchecked Sendable {
     enum Failure: Error { case storeChanged }
 
@@ -37,9 +38,12 @@ final class LocalHomeCreationJournal: @unchecked Sendable {
         return command
     }
 
-    func acknowledge(_ command: LocalHomeCreationCommand) throws {
+    /// Removes the pending request only when it created exactly these IDs, so a late
+    /// retirement can never erase a newer intent. Call through `HomeCreationRetirement`.
+    func retire(householdID: UUID, listID: UUID, storeIdentifier: String) throws {
         Self.lock.lock(); defer { Self.lock.unlock() }
-        guard try load(storeIdentifier: command.storeIdentifier) == command else { return }
+        guard let pending = try load(storeIdentifier: storeIdentifier),
+              pending.householdID == householdID, pending.listID == listID else { return }
         try FileManager.default.removeItem(at: url)
     }
 
