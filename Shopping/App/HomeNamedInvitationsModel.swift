@@ -180,9 +180,10 @@ final class HomeNamedInvitationsModel: ObservableObject {
         self.sharing = nil
         activity.dismiss(.delivery(value, .namedInvitation(sharing.recordID)))
         if let failure {
-            // Only the command that opened the sheet may report its failure; a
-            // later command from either model owns the visible failure instead.
-            if current(sharing.generation), !activity.isBusy { activity.fail(.namedInvitation, HomeSharingErrorPresentation.message(failure)) }
+            // Only the command that opened the sheet may report its failure (it may
+            // still hold the lock while draining its load); a later command from
+            // either model owns the visible failure instead.
+            if current(sharing.generation), !activity.isBusy || ownsOperation { activity.fail(.namedInvitation, HomeSharingErrorPresentation.message(failure)) }
             return
         }
         guard completed, let actions else { return }

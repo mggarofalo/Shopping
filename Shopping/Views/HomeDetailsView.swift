@@ -66,9 +66,10 @@ struct HomeDetailsView: View {
             } header: {
                 Text("Members").accessibilityIdentifier("shopping.home.membersHeading")
             }
-            if model.snapshot == nil && initialAccess == .owner { invitationSection }
+            // Invitations name the home's invitees; a revoked or retired presentation hides them with its members.
+            if model.snapshot == nil && initialAccess == .owner && model.showsMembers { invitationSection }
             if let snapshot = model.snapshot {
-                if snapshot.canInvite {
+                if snapshot.canInvite && model.showsMembers {
                     invitationSection
                 }
                 if snapshot.access == .owner && snapshot.source == .server {
@@ -168,7 +169,8 @@ struct HomeDetailsView: View {
         }
         .navigationDestination(isPresented: $showingSharingStatus) { HomeSharingStatusView(scope: model.scope) }
         .sheet(isPresented: activity.isPresenting(.invitationName(nil)), onDismiss: {
-            if let id = preparedInvitation { selectedInvitation = .named(id); preparedInvitation = nil }
+            if let id = preparedInvitation, model.showsMembers { selectedInvitation = .named(id) }
+            preparedInvitation = nil
         }) {
             HomeInvitationNameView(invitations: invitations, details: model) { record in
                 preparedInvitation = record.id

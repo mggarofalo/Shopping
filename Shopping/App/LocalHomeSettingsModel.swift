@@ -56,7 +56,8 @@ final class LocalHomeSettingsModel: ObservableObject {
     /// confirmed but unfinished deletion still offers its check after navigation.
     func attach(_ deletionActions: HomeDetailsDeletionActions?, unfinished: HomeDeletionStatus?) {
         if actions == nil { actions = deletionActions }
-        if let unfinished, deletionStatus == nil { deletion = .recorded(unfinished) }
+        // Without actions the check could not run, so the record is not offered.
+        if let unfinished, deletionStatus == nil, actions != nil { deletion = .recorded(unfinished) }
     }
 
     func clearFailure(_ scope: FailureScope) {

@@ -148,8 +148,9 @@ struct LocalHomeSettingsView: View {
     /// The durable record outlives this screen, so a pending check survives navigation.
     private var unfinishedDeletion: HomeDeletionStatus? {
         guard case .ready(let ready) = bootstrap.state, let householdID = ready.householdID,
-              let listID = ready.listID else { return nil }
-        return HomeDeletionFlow.unfinished(in: bootstrap.homeDeletionStatuses, householdID: householdID, listID: listID)
+              let listID = ready.listID, let store = ready.persistence.primaryStore?.identifier else { return nil }
+        return HomeDeletionFlow.unfinished(in: bootstrap.homeDeletionStatuses, storeIdentifier: store,
+            householdID: householdID, listID: listID)
     }
 
     private func openICloudHomes() {

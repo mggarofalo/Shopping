@@ -22,9 +22,10 @@ enum HomeDeletionFlow {
 
     /// The durable, unfinished deletion of the given home, if one is recorded. A
     /// screen that reappears resumes from this instead of from its own memory.
-    static func unfinished(in statuses: [HomeDeletionStatus], householdID: UUID, listID: UUID) -> HomeDeletionStatus? {
+    static func unfinished(in statuses: [HomeDeletionStatus], storeIdentifier: String,
+                           householdID: UUID, listID: UUID) -> HomeDeletionStatus? {
         statuses.first {
-            !$0.completed && $0.command.isLocal
+            !$0.completed && $0.command.isLocal && $0.command.graph.storeIdentifier == storeIdentifier
                 && $0.command.graph.householdID == householdID && $0.command.graph.listID == listID
         }
     }

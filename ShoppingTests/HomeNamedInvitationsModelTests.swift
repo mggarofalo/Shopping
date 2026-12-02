@@ -339,6 +339,30 @@ final class HomeNamedInvitationsModelTests: XCTestCase {
         XCTAssertTrue(actions.handedOff.isEmpty)
     }
 
+    func testShareFailureIsReportedWhileTheOpeningCommandStillDrainsItsLoad() async throws {
+        let actions = Actions(scope: try scope())
+        let invitation = record(actions.scope)
+        actions.records = [invitation]
+        let model = HomeNamedInvitationsModel(scope: actions.scope, actions: actions.actions)
+        await model.refresh()
+        let gate = Gate<[HomeInvitationRecord]>()
+        actions.loadOperation = { try await gate.wait() }
+        // A passive read is in flight, so the share command keeps the lock while it drains that read.
+        try await withGate(gate, operation: { await model.refresh() }) { load in
+            actions.loadOperation = nil
+            let creation = Task { await model.createOrShare(invitation, share: true) }
+            var attempts = 0
+            while model.delivery == nil && attempts < 1_000 { await Task.yield(); attempts += 1 }
+            let delivery = try XCTUnwrap(model.delivery)
+            XCTAssertNotNil(model.operation, "The opening command still holds the lock")
+            await model.finishedSharing(delivery, completed: false, failure: CKError(.networkUnavailable))
+            XCTAssertNotNil(model.error, "A fast share failure from the opening command is not swallowed")
+            gate.finish(actions.records)
+            await load.value
+            await creation.value
+        }
+    }
+
     func testShareFailureIsReportedWhenNoLaterCommandStarted() async throws {
         let actions = Actions(scope: try scope())
         let invitation = record(actions.scope)

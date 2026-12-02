@@ -21,7 +21,10 @@ struct HomeInvitationDetailView: View {
 
     var body: some View {
         List {
-            if let record {
+            if !details.showsMembers {
+                // Lost access or a changed account: the old home's invitees are not shown.
+                Text("This invitation is no longer available.")
+            } else if let record {
                 namedContent(record)
             } else if let legacyID {
                 Section {
@@ -55,7 +58,7 @@ struct HomeInvitationDetailView: View {
                 }
             }
         }
-        .navigationTitle(record?.name ?? "Invitation")
+        .navigationTitle(details.showsMembers ? record?.name ?? "Invitation" : "Invitation")
         .sheet(isPresented: activity.isPresenting(nameEditor)) {
             HomeInvitationNameView(invitations: invitations, details: details, record: record, participantID: legacyID) { _ in
                 activity.dismiss(nameEditor)

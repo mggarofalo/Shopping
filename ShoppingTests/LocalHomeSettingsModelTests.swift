@@ -83,19 +83,31 @@ final class LocalHomeSettingsModelTests: XCTestCase {
     func testRecordedDeletionCheckSurvivesNavigation() async {
         let householdID = UUID(), listID = UUID()
         let recorded = HomeDeletionStatus(command: command(householdID: householdID, listID: listID), stage: .submitted)
+        let store = recorded.command.graph.storeIdentifier
         let other = HomeDeletionStatus(command: command(), stage: .submitted)
         let deletion = Deletion(recorded.command)
         // A new screen instance after navigating away and back.
         let reopened = LocalHomeSettingsModel()
         reopened.attach(deletion.actions, unfinished: HomeDeletionFlow.unfinished(in: [other, recorded],
-            householdID: householdID, listID: listID))
+            storeIdentifier: store, householdID: householdID, listID: listID))
         XCTAssertEqual(reopened.deletionStatus, recorded)
         XCTAssertFalse(reopened.canDelete)
         await reopened.checkDeletion()
         XCTAssertEqual(deletion.reconciled, [recorded.command.id])
         XCTAssertTrue(deletion.confirmed.isEmpty)
         let completed = HomeDeletionStatus(command: recorded.command, stage: .completed)
-        XCTAssertNil(HomeDeletionFlow.unfinished(in: [completed], householdID: householdID, listID: listID))
+        XCTAssertNil(HomeDeletionFlow.unfinished(in: [completed], storeIdentifier: store,
+            householdID: householdID, listID: listID))
+        XCTAssertNil(HomeDeletionFlow.unfinished(in: [recorded], storeIdentifier: UUID().uuidString,
+            householdID: householdID, listID: listID), "A deletion recorded in another store is not this home's")
+    }
+
+    func testRecordedDeletionIsNotOfferedWithoutDeletionActions() {
+        let recorded = HomeDeletionStatus(command: command(), stage: .submitted)
+        let model = LocalHomeSettingsModel()
+        model.attach(nil, unfinished: recorded)
+        XCTAssertNil(model.deletionStatus, "A Check Deletion button that cannot run is not shown")
+        XCTAssertFalse(model.hasDeletionAction)
     }
 
     func testOneCommandAtATimeAcrossConnectRenameAndDelete() async throws {
