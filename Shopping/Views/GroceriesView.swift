@@ -102,8 +102,10 @@ struct GroceriesView: View {
 
     private var contentState: ContentState {
         if case .failed = visibleRows { return .failed }
-        if let personalCart, !personalCart.hasLoadedSnapshot {
-            return personalCart.error == nil ? .loading : .failed
+        if let load = personalCart?.load {
+            if load == .loading { return .loading }
+            // Without a complete household read, outstanding needs are unknown, so rows would read as empty.
+            if !load.hasHouseholdProjection { return .failed }
         }
         guard visibleNeedObjectIDs != nil else { return .loading }
         return visibleNeeds.isEmpty ? .empty : .rows
@@ -360,6 +362,9 @@ struct GroceriesView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
+            if case .stale(let message)? = personalCart?.load, contentState != .failed, contentState != .loading {
+                staleCartNotice(message)
+            }
             switch contentState {
             case .loading:
                 statusSection {
@@ -403,6 +408,25 @@ struct GroceriesView: View {
         .contentMargins(
             .bottom, dynamicTypeSize.isAccessibilitySize ? 96 : nil, for: .scrollContent
         )
+    }
+
+    /// The last complete list stays visible when a later read fails; this says so and retries.
+    private func staleCartNotice(_ message: String) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Showing the last list that loaded", systemImage: "exclamationmark.triangle")
+                    .font(.subheadline.weight(.semibold))
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Try Again", action: configureAndRefresh)
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("shopping.groceries.staleNotice.retry")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("shopping.groceries.staleNotice")
+        }
     }
 
     private func statusSection(@ViewBuilder _ status: () -> some View) -> some View {
