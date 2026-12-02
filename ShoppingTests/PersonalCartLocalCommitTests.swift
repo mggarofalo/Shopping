@@ -120,7 +120,7 @@ final class PersonalCartLocalCommitTests: XCTestCase {
         let milk = ids[0], bread = ids[1]
         let presentation = PersonalCartPresentation(service: f.cart, householdID: f.householdID, listID: f.listID,
                                                     presenceDelay: .seconds(3600))
-        let loaded = await waitUntil { presentation.hasLoadedSnapshot }
+        let loaded = await waitUntil { presentation.load == .loaded }
         XCTAssertTrue(loaded)
         let hold = WriterHold(f.persistence.writer)
         defer { hold.release() }
@@ -146,7 +146,9 @@ final class PersonalCartLocalCommitTests: XCTestCase {
                       "The returned commit alone enables Remove and Checkout")
         // The receipt's token is the one Checkout captures.
         let receipt = try XCTUnwrap(presentation.entries.first { $0.needID == bread }).token
-        let token = try await presentation.prepareCheckout(tokens: [receipt], storeID: nil)
+        let scope = presentation.checkoutScope(storeID: nil)
+        let prepared = try await presentation.prepareCheckout(tokens: [receipt], in: scope, currentScope: { scope })
+        let token = try XCTUnwrap(prepared)
         let outcome = try await presentation.checkout(token, buyAnywayReceiptIDs: [])
         XCTAssertEqual(outcome.purchasedNeedIDs, [bread])
         XCTAssertFalse(presentation.entries.contains { $0.needID == bread }, "Checkout's outcome patches the cart")

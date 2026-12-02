@@ -57,6 +57,7 @@ struct PersonalCheckoutView: View {
     private func confirm() {
         guard !isConfirming, presentation?.isActive != false else { return }
         isConfirming = true
+        error = nil
         let capture = token
         let acknowledged = self.acknowledged
         Task {
