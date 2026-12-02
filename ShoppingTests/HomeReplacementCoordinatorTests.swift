@@ -115,6 +115,108 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
         XCTAssertEqual(events.filter { $0 == "join" }.count, 1)
     }
 
+    func testKeepAfterPreparedCleanupIsDurableBeforeDeletionEntryIsRemoved() async throws {
+        let (proposal, journal, effects) = try fixture()
+        await effects.setFailRemoval(true)
+        let first = HomeReplacementCoordinator(journal: journal, effects: effects)
+        _ = try await first.confirm(proposal)
+        do { _ = try await first.resume(proposal.id); XCTFail("Injected interruption") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        let command = try XCTUnwrap(journal.records().first?.deletion)
+        await effects.setCrashAfterRecordingKeep(true)
+        do { _ = try await first.keepSource(proposal.id); XCTFail("Injected crash") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        let crashed = try XCTUnwrap(journal.records().first)
+        XCTAssertEqual(crashed.stage, .sourceKept, "Keep is durable before the deletion entry is removed")
+        XCTAssertEqual(crashed.deletion, command)
+        let lingering = await effects.entries[command.id]
+        XCTAssertEqual(lingering, false)
+
+        let relaunched = HomeReplacementCoordinator(journal: HomeReplacementJournal(url: journal.url, session: proposal.session), effects: effects)
+        let recovered = try await relaunched.recover()
+        XCTAssertEqual(recovered?.stage, .sourceKept)
+        XCTAssertEqual(recovered?.deletion, command)
+        let remaining = await effects.entries
+        XCTAssertTrue(remaining.isEmpty)
+        let removals = await effects.removals
+        XCTAssertEqual(removals, [command], "Recovery never starts a source deletion")
+    }
+
+    func testKeepWithoutPreparedCleanupNeverTouchesSource() async throws {
+        let (proposal, journal, effects) = try fixture()
+        await effects.setTargetAvailable(false)
+        let coordinator = HomeReplacementCoordinator(journal: journal, effects: effects)
+        _ = try await coordinator.confirm(proposal)
+        _ = try await coordinator.resume(proposal.id)
+        let kept = try await coordinator.keepSource(proposal.id)
+        XCTAssertEqual(kept.stage, .sourceKept)
+        XCTAssertNil(kept.deletion)
+        let events = await effects.events
+        XCTAssertEqual(events, ["join"])
+    }
+
+    func testRecoveryCompletesCleanupWhoseLocalDeletionFinished() async throws {
+        let (proposal, journal, effects) = try fixture()
+        await effects.setCompleteThenFailRemoval(true)
+        let first = HomeReplacementCoordinator(journal: journal, effects: effects)
+        _ = try await first.confirm(proposal)
+        do { _ = try await first.resume(proposal.id); XCTFail("Injected interruption") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        XCTAssertEqual(try journal.records().first?.stage, .cleanupPending)
+        let recovered = try await HomeReplacementCoordinator(journal: journal, effects: effects).recover()
+        XCTAssertEqual(recovered?.stage, .completed)
+        XCTAssertEqual(try journal.records().first?.stage, .completed)
+        let removals = await effects.removals
+        XCTAssertEqual(removals.count, 1)
+    }
+
+    func testUnreadableStaleKeepDoesNotBlockCurrentRecovery() async throws {
+        let (proposal, journal, effects) = try fixture()
+        await effects.setFailRemoval(true)
+        let coordinator = HomeReplacementCoordinator(journal: journal, effects: effects)
+        _ = try await coordinator.confirm(proposal)
+        do { _ = try await coordinator.resume(proposal.id); XCTFail("Injected interruption") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        await effects.setCrashAfterRecordingKeep(true)
+        do { _ = try await coordinator.keepSource(proposal.id); XCTFail("Injected crash") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        let stale = try XCTUnwrap(journal.records().first?.deletion)
+
+        let current = HomeReplacementProposal(id: UUID(), source: proposal.source, sourceURL: proposal.sourceURL,
+            invitationID: proposal.invitationID, invitation: proposal.invitation, session: proposal.session, navigationIntent: UUID())
+        await effects.setProposal(current)
+        await effects.setFailRemoval(false)
+        await effects.setCompleteThenFailRemoval(true)
+        _ = try await coordinator.confirm(current)
+        do { _ = try await coordinator.resume(current.id); XCTFail("Injected interruption") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        XCTAssertEqual(try journal.records().last?.stage, .cleanupPending)
+
+        await effects.setUnreadable(try XCTUnwrap(journal.records().last?.deletion))
+        do { _ = try await HomeReplacementCoordinator(journal: journal, effects: effects).recover(); XCTFail("The shown record's failure surfaces") }
+        catch ReplacementEffectsFixture.Failure.unreadable {}
+
+        await effects.setUnreadable(stale)
+        let recovered = try await HomeReplacementCoordinator(journal: journal, effects: effects).recover()
+        XCTAssertEqual(recovered?.id, current.id)
+        XCTAssertEqual(recovered?.stage, .completed)
+        XCTAssertEqual(try journal.records().map(\.stage), [.sourceKept, .completed])
+    }
+
+    func testOperationClaimSpansCoordinatorInstances() async throws {
+        let (proposal, journal, effects) = try fixture()
+        _ = try journal.confirm(proposal)
+        let claim = try HomeReplacementJournal(url: journal.url, session: proposal.session).claimOperation()
+        let retry = HomeReplacementCoordinator(journal: journal, effects: effects)
+        do { _ = try await retry.resume(proposal.id); XCTFail("A second coordinator must not overlap") }
+        catch HomeReplacementError.operationInProgress {}
+        do { _ = try await retry.keepSource(proposal.id); XCTFail("Keep must not overlap") }
+        catch HomeReplacementError.operationInProgress {}
+        claim.release()
+        let result = try await retry.resume(proposal.id)
+        XCTAssertEqual(result.stage, .completed)
+    }
+
     func testOtherAccountCannotReadOrConfirmThisOperation() throws {
         let (proposal, journal, _) = try fixture()
         _ = try journal.confirm(proposal)
@@ -126,12 +228,17 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
 }
 
 private actor ReplacementEffectsFixture: HomeReplacementEffects {
-    enum Failure: Error { case interrupted }
-    let proposal: HomeReplacementProposal
+    enum Failure: Error { case interrupted, unreadable }
+    var proposal: HomeReplacementProposal
     let scope: ActiveHomeScope
     var events: [String] = []
     var removals: [HomeDeletionCommand] = []
+    /// Local deletion entries by command id; the value is `completed`.
+    var entries: [UUID: Bool] = [:]
     var failRemoval = false
+    var completeThenFailRemoval = false
+    var crashAfterRecordingKeep = false
+    var unreadable: Set<UUID> = []
     var failActivation = false
     var targetAvailable = true
     var invalidateOnActivation = false
@@ -142,6 +249,10 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
     }
     func setFailActivation(_ value: Bool) { failActivation = value }
     func setFailRemoval(_ value: Bool) { failRemoval = value }
+    func setCompleteThenFailRemoval(_ value: Bool) { completeThenFailRemoval = value }
+    func setCrashAfterRecordingKeep(_ value: Bool) { crashAfterRecordingKeep = value }
+    func setProposal(_ value: HomeReplacementProposal) { proposal = value }
+    func setUnreadable(_ command: HomeDeletionCommand) { unreadable = [command.id] }
     func setTargetAvailable(_ value: Bool) { targetAvailable = value }
     func invalidateAfterActivation() { invalidateOnActivation = true }
     func validateIntent(_ proposal: HomeReplacementProposal, target: ActiveHomeScope?) throws {
@@ -161,7 +272,24 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
     func removeSource(_ command: HomeDeletionCommand, proposal: HomeReplacementProposal, target: ActiveHomeScope) throws -> HomeDeletionStatus {
         events.append("remove")
         removals.append(command)
+        entries[command.id] = false
         if failRemoval { throw Failure.interrupted }
+        entries[command.id] = true
+        if completeThenFailRemoval { throw Failure.interrupted }
         return HomeDeletionStatus(command: command, stage: .completed)
+    }
+    func cancelCleanup(_ command: HomeDeletionCommand, recordKept: @escaping @Sendable () throws -> Void) throws {
+        guard entries[command.id] != true else { throw HomeDeletionError.scopeChanged }
+        try recordKept()
+        if crashAfterRecordingKeep { throw Failure.interrupted }
+        entries[command.id] = nil
+    }
+    func cleanupStatus(_ command: HomeDeletionCommand) throws -> HomeDeletionStatus? {
+        if unreadable.contains(command.id) { throw Failure.unreadable }
+        return entries[command.id].map { HomeDeletionStatus(command: command, stage: $0 ? .completed : .submitted) }
+    }
+    func finishCancelledCleanup(_ command: HomeDeletionCommand) throws {
+        guard entries[command.id] != true else { throw HomeDeletionError.scopeChanged }
+        entries[command.id] = nil
     }
 }

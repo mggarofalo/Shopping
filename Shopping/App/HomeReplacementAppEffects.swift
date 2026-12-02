@@ -29,4 +29,18 @@ final class HomeReplacementAppEffects: HomeReplacementEffects {
                       target: ActiveHomeScope) async throws -> HomeDeletionStatus {
         try await owner().removeReplacementSource(command, proposal: proposal, target: target)
     }
+    func cancelCleanup(_ command: HomeDeletionCommand,
+                       recordKept: @escaping @Sendable () throws -> Void) async throws {
+        try await owner().cancelReplacementCleanup(command, recordKept: recordKept)
+    }
+    nonisolated func cleanupStatus(_ command: HomeDeletionCommand) async throws -> HomeDeletionStatus? {
+        try await Task.detached(priority: .utility) {
+            try LocalHomeDeletionJournal(storeURL: command.storeURL).statuses().first { $0.command == command }
+        }.value
+    }
+    nonisolated func finishCancelledCleanup(_ command: HomeDeletionCommand) async throws {
+        try await Task.detached(priority: .utility) {
+            try LocalHomeDeletionJournal(storeURL: command.storeURL).cancelUncommittedStarter(command)
+        }.value
+    }
 }
