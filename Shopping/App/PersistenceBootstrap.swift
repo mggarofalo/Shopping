@@ -65,7 +65,8 @@ extension EnvironmentValues {
 
 @MainActor
 final class PersistenceBootstrap: ObservableObject {
-    private let retainedLocalStoreAccess = RetainedLocalStoreAccess()
+    /// Internal so tests can hold a retained-store reservation.
+    let retainedLocalStoreAccess = RetainedLocalStoreAccess()
     @Published private(set) var replacementOffer: HomeReplacementProposal?
     @Published private(set) var replacementRecord: HomeReplacementRecord?
     @Published private(set) var replacementError: String?
@@ -3799,7 +3800,13 @@ extension PersistenceBootstrap {
         }
         let base = try await resolvedAccountDirectory()
         // A launch status read may still own the source when Keep is tapped.
-        try await retainedLocalStoreAccess.performAfterCurrent {
+        // A store switch may have mounted the starter during that wait.
+        try await retainedLocalStoreAccess.performAfterCurrent(admit: {
+            guard case .ready(let current) = state, transition == nil, deviceLocalHome == retained,
+                  current.persistence.primaryStore?.url?.standardizedFileURL != command.storeURL.standardizedFileURL else {
+                throw HomeReplacementError.intentChanged
+            }
+        }) {
             try Self.validateDeviceLocalHome(retained, base: base)
             let persistence = try PersistenceController(storeURL: command.storeURL)
             defer { Self.closeReplacementSource(persistence) }

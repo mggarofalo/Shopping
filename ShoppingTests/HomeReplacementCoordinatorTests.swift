@@ -48,9 +48,9 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
             }
         }
         await fulfillment(of: [entered], timeout: 2)
-        let keep = Task { try await access.performAfterCurrent { await order.append("keep"); return 2 } }
-        let second = Task { try await access.performAfterCurrent { await order.append("second"); return 3 } }
-        await Task.yield()
+        let keep = Task { try await access.performAfterCurrent(admit: {}) { await order.append("keep"); return 2 } }
+        let second = Task { try await access.performAfterCurrent(admit: {}) { await order.append("second"); return 3 } }
+        while access.waitingOperations < 2 { await Task.yield() }
         release.continuation.yield(())
         release.continuation.finish()
         let values = try await [owner.value, keep.value, second.value]
@@ -58,6 +58,41 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
         let recorded = await order.values
         XCTAssertEqual(recorded.first, "status", "Waiting operations start only after the owner finishes")
         XCTAssertEqual(Set(recorded), ["status", "keep", "second"])
+    }
+
+    /// A wait may outlive the state that admitted it; a failed recheck never
+    /// reserves or opens the source.
+    @MainActor
+    func testWaitingSourceOperationRechecksAdmissionAfterOwnerFinishes() async throws {
+        let access = RetainedLocalStoreAccess()
+        let entered = expectation(description: "Status read owns the source")
+        let release = AsyncStream<Void>.makeStream()
+        let owner = Task {
+            try await access.perform {
+                entered.fulfill()
+                for await _ in release.stream { break }
+                return 1
+            }
+        }
+        await fulfillment(of: [entered], timeout: 2)
+        let mounted = MountedSource()
+        let opened = OrderRecorder()
+        let keep = Task {
+            try await access.performAfterCurrent(admit: {
+                guard !mounted.value else { throw HomeReplacementError.intentChanged }
+            }) { await opened.append("opened"); return 2 }
+        }
+        while access.waitingOperations < 1 { await Task.yield() }
+        mounted.value = true // A store switch mounted the source during the wait.
+        release.continuation.yield(())
+        release.continuation.finish()
+        _ = try await owner.value
+        do { _ = try await keep.value; XCTFail("A changed source must not be opened") }
+        catch HomeReplacementError.intentChanged {}
+        let events = await opened.values
+        XCTAssertEqual(events, [])
+        let next = try await access.perform { 3 }
+        XCTAssertEqual(next, 3, "A rejected waiter leaves no reservation")
     }
 
     private func fixture() throws -> (HomeReplacementProposal, HomeReplacementJournal, ReplacementEffectsFixture) {
@@ -323,6 +358,10 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
         XCTAssertThrowsError(try wrong.records())
         XCTAssertThrowsError(try wrong.confirm(proposal))
     }
+}
+
+@MainActor private final class MountedSource {
+    var value = false
 }
 
 private actor OrderRecorder {

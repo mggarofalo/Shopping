@@ -20,11 +20,19 @@ final class RetainedLocalStoreAccess {
         return try await task.value
     }
 
+    /// Operations waiting in `performAfterCurrent` for the current reservation.
+    private(set) var waitingOperations = 0
+
     /// Waits for the current reservation, such as a startup status read, to
-    /// finish, then reserves the source. The source is never shared: if
-    /// another operation reserves it first, this still fails fast.
-    func performAfterCurrent<Value: Sendable>(_ operation: @escaping @Sendable () async throws -> Value) async throws -> Value {
+    /// finish, rechecks `admit` against the state the wait may have changed,
+    /// then reserves the source. The wait, `admit` and the reservation run with
+    /// no suspension in between, so nothing can take the source after `admit`.
+    func performAfterCurrent<Value: Sendable>(admit: () throws -> Void,
+        _ operation: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        waitingOperations += 1
         await drain()
+        waitingOperations -= 1
+        try admit()
         return try await perform(operation)
     }
 
