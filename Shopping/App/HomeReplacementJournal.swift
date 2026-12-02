@@ -4,6 +4,7 @@ import Foundation
 /// deletion command is persisted before its first execution and never widened.
 final class HomeReplacementJournal: @unchecked Sendable {
     private static let lock = NSLock()
+    private static var claimedFiles: Set<String> = []
     let url: URL
     let session: ShopperSession
 
@@ -11,6 +12,20 @@ final class HomeReplacementJournal: @unchecked Sendable {
 
     func records() throws -> [HomeReplacementRecord] {
         try Self.lock.withLock { try load() }
+    }
+
+    /// One replacement operation per journal file in this process, whichever
+    /// coordinator instance runs it. Callers release the claim when they finish.
+    func claimOperation() throws -> OperationClaim {
+        let key = url.standardizedFileURL.path
+        try Self.lock.withLock {
+            guard Self.claimedFiles.insert(key).inserted else { throw HomeReplacementError.operationInProgress }
+        }
+        return OperationClaim { _ = Self.lock.withLock { Self.claimedFiles.remove(key) } }
+    }
+
+    struct OperationClaim {
+        let release: () -> Void
     }
 
     func confirm(_ proposal: HomeReplacementProposal) throws -> HomeReplacementRecord {

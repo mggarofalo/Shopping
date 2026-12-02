@@ -3592,11 +3592,7 @@ extension PersistenceBootstrap {
         try validateReplacementIntent(proposal, target: nil)
         let base = try await resolvedAccountDirectory()
         try validateReplacementIntent(proposal, target: nil)
-        let journal = HomeReplacementJournal(url: try proposal.session.storeDirectory(in: base)
-            .appendingPathComponent("home-replacement.json"), session: proposal.session)
-        let coordinator = HomeReplacementCoordinator(journal: journal, effects: HomeReplacementAppEffects(bootstrap: self)) { [weak self] record in
-            await self?.publishReplacementProgress(record)
-        }
+        let (journal, coordinator) = try replacementCoordinator(session: proposal.session, base: base)
         replacementOperation = coordinator
         defer { replacementOperation = nil; replacementConfirmedProposal = nil }
         replacementConfirmedProposal = proposal
@@ -3719,18 +3715,7 @@ extension PersistenceBootstrap {
               let session = try? verifiedSession(provider), replacementRecoveryAccount != session else { return }
         do {
             let base = try await resolvedAccountDirectory()
-            let journal = HomeReplacementJournal(url: try session.storeDirectory(in: base)
-                .appendingPathComponent("home-replacement.json"), session: session)
-            let record = try await Task.detached(priority: .utility) {
-                guard var record = try journal.records().last else { return nil as HomeReplacementRecord? }
-                if record.stage == .cleanupPending, let command = record.deletion,
-                   try LocalHomeDeletionJournal(storeURL: command.storeURL).hasCompleted(command) {
-                    let previous = record
-                    record.stage = .completed
-                    try journal.update(record, replacing: previous)
-                }
-                return record
-            }.value
+            let record = try await replacementCoordinator(session: session, base: base).coordinator.recover()
             guard try verifiedSession(provider) == session, replacementOperation == nil else { return }
             replacementRecoveryAccount = session
             replacementError = nil
@@ -3760,11 +3745,7 @@ extension PersistenceBootstrap {
         try validateReplacementIntent(proposal, target: record.target)
         let base = try await resolvedAccountDirectory()
         try validateReplacementIntent(proposal, target: record.target)
-        let journal = HomeReplacementJournal(url: try proposal.session.storeDirectory(in: base)
-            .appendingPathComponent("home-replacement.json"), session: proposal.session)
-        let coordinator = HomeReplacementCoordinator(journal: journal, effects: HomeReplacementAppEffects(bootstrap: self)) { [weak self] record in
-            await self?.publishReplacementProgress(record)
-        }
+        let (journal, coordinator) = try replacementCoordinator(session: proposal.session, base: base)
         replacementOperation = coordinator
         do {
             replacementRecord = try await coordinator.resume(proposal.id)
@@ -3789,31 +3770,44 @@ extension PersistenceBootstrap {
         let base = try await resolvedAccountDirectory()
         guard ready.presentation.isActive, transition == nil,
               try verifiedSession(provider) == record.proposal.session else { throw HomeReplacementError.intentChanged }
-        if let command = record.deletion {
-            if ready.persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL {
-                try await HomeDeletionService(persistence: ready.persistence).cancelUncommittedStarter(command)
-            } else {
-                guard let retained = deviceLocalHome, retained.sourceURL?.standardizedFileURL == command.storeURL.standardizedFileURL else {
-                    throw HomeReplacementError.intentChanged
-                }
-                try await retainedLocalStoreAccess.perform {
-                    try Self.validateDeviceLocalHome(retained, base: base)
-                    let persistence = try PersistenceController(storeURL: command.storeURL)
-                    defer { Self.closeReplacementSource(persistence) }
-                    try await HomeDeletionService(persistence: persistence).cancelUncommittedStarter(command)
-                }
-            }
-        }
-        let journal = HomeReplacementJournal(url: try record.proposal.session.storeDirectory(in: base)
-            .appendingPathComponent("home-replacement.json"), session: record.proposal.session)
-        var kept = record
-        kept.stage = .sourceKept
-        let saved = kept
-        try await Task.detached(priority: .utility) { try journal.update(saved, replacing: record) }.value
+        let coordinator = try replacementCoordinator(session: record.proposal.session, base: base).coordinator
+        replacementOperation = coordinator
+        defer { replacementOperation = nil }
+        let kept = try await coordinator.keepSource(record.id)
         guard try verifiedSession(provider) == record.proposal.session else { return }
         replacementRecord = kept
         replacementError = nil
         await refreshHomeDeletionStatuses(reconcile: false)
     }
 
+    /// Proves the exact starter root survives on whichever store holds it,
+    /// then lets the coordinator record Keep before the deletion entry is removed.
+    func cancelReplacementCleanup(_ command: HomeDeletionCommand,
+                                  recordKept: @escaping @Sendable () throws -> Void) async throws {
+        guard case .ready(let ready) = state else { throw HomeReplacementError.intentChanged }
+        if ready.persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL {
+            return try await HomeDeletionService(persistence: ready.persistence)
+                .cancelUncommittedStarter(command, recordKept: recordKept)
+        }
+        guard let retained = deviceLocalHome, retained.sourceURL?.standardizedFileURL == command.storeURL.standardizedFileURL else {
+            throw HomeReplacementError.intentChanged
+        }
+        let base = try await resolvedAccountDirectory()
+        try await retainedLocalStoreAccess.perform {
+            try Self.validateDeviceLocalHome(retained, base: base)
+            let persistence = try PersistenceController(storeURL: command.storeURL)
+            defer { Self.closeReplacementSource(persistence) }
+            try await HomeDeletionService(persistence: persistence).cancelUncommittedStarter(command, recordKept: recordKept)
+        }
+    }
+
+    private func replacementCoordinator(session: ShopperSession, base: URL) throws
+        -> (journal: HomeReplacementJournal, coordinator: HomeReplacementCoordinator) {
+        let journal = HomeReplacementJournal(url: try session.storeDirectory(in: base)
+            .appendingPathComponent("home-replacement.json"), session: session)
+        let coordinator = HomeReplacementCoordinator(journal: journal, effects: HomeReplacementAppEffects(bootstrap: self)) { [weak self] record in
+            await self?.publishReplacementProgress(record)
+        }
+        return (journal, coordinator)
+    }
 }
