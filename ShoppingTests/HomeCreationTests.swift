@@ -43,7 +43,8 @@ final class HomeCreationTests: XCTestCase {
             XCTAssertEqual(try reader.fetch(Household.fetchRequest()).map(\.name), ["My Home"])
             XCTAssertEqual(try reader.fetch(GroceryList.fetchRequest()).map(\.id), [command.listID])
         }
-        try journal.acknowledge(command)
+        try HomeCreationRetirement.retireLocal(householdID: command.householdID, listID: command.listID,
+            storeURL: storeURL, storeIdentifier: identifier)
         XCTAssertNil(try journal.pending(storeIdentifier: identifier))
     }
 
@@ -90,9 +91,9 @@ final class HomeCreationTests: XCTestCase {
         let store = try XCTUnwrap(persistence.primaryStore)
         let first = try journal.begin(name: "First", session: session, storeIdentifier: store.identifier)
         _ = try NeedService(persistence: persistence).createHousehold(command: first)
-        try journal.acknowledge(first)
+        try journal.retire(householdID: first.householdID, listID: first.listID, session: session, storeIdentifier: store.identifier)
         let second = try journal.begin(name: "Second", session: session, storeIdentifier: store.identifier)
-        try journal.acknowledge(first)
+        try journal.retire(householdID: first.householdID, listID: first.listID, session: session, storeIdentifier: store.identifier)
         XCTAssertEqual(try journal.pending(session: session, storeIdentifier: store.identifier), second)
         _ = try NeedService(persistence: persistence).createHousehold(command: second)
         XCTAssertNotEqual(first.householdID, second.householdID)
@@ -104,7 +105,7 @@ final class HomeCreationTests: XCTestCase {
         let (persistence, journal, _, session) = try fixture()
         let store = try XCTUnwrap(persistence.primaryStore)
         let first = try journal.begin(name: "First", session: session, storeIdentifier: store.identifier)
-        try journal.acknowledge(first)
+        try journal.retire(householdID: first.householdID, listID: first.listID, session: session, storeIdentifier: store.identifier)
         XCTAssertThrowsError(try journal.begin(name: first.name, session: session,
             storeIdentifier: store.identifier, resuming: first))
         XCTAssertNil(try journal.pending(session: session, storeIdentifier: store.identifier))

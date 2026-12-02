@@ -2149,6 +2149,9 @@ final class PersistenceBootstrap: ObservableObject {
                     let resolved = try personalConfiguration ?? configuration()
                     let persistence = try PersistenceController(configuration: resolved)
                     let service = NeedService(persistence: persistence)
+                    if !personalMode {
+                        HomeCreationRetirement.resumeLocal(persistence: persistence, service: service)
+                    }
                     var discovery = try HomeDiscoveryService(persistence: persistence).discover()
                     var selection = discovery.homes.count == 1 && !discovery.hasIncompleteRoots
                         ? discovery.homes.first.map { (householdID: $0.graph.householdID, listID: $0.graph.listID) } : nil
@@ -2758,7 +2761,7 @@ final class PersistenceBootstrap: ObservableObject {
 
     struct CreatedHome {
         let command: HomeCreationCommand
-        let journalURL: URL
+        let storeURL: URL
         let householdID: UUID
         let listID: UUID
         let selected: Bool
@@ -2822,7 +2825,10 @@ final class PersistenceBootstrap: ObservableObject {
             householdID: command.householdID, listID: command.listID,
             personalCartService: personalService))
         do {
-            try await Task.detached(priority: .utility) { try journal.acknowledge(command) }.value
+            try await Task.detached(priority: .utility) {
+                try HomeCreationRetirement.retireLocal(householdID: command.householdID, listID: command.listID,
+                    storeURL: storeURL, storeIdentifier: storeIdentifier)
+            }.value
         } catch { homeSetupError = error }
     }
 
@@ -2879,7 +2885,8 @@ final class PersistenceBootstrap: ObservableObject {
         isCreatingHome = true
         defer { isCreatingHome = false }
         let service = ready.service
-        let (journalURL, storeIdentifier) = try creationJournalLocation(ready: ready, session: session)
+        let (storeURL, storeIdentifier) = try creationStore(ready: ready, session: session)
+        let journalURL = HomeCreationJournal.location(storeURL: storeURL, session: session)
         guard let cart = personalService, cart.persistence === ready.persistence else { throw ShopperSessionError.setupRequired }
         _ = try await HomeDeletionService(persistence: ready.persistence, cart: cart).statuses()
         guard ready.presentation.isActive, homeCoordinator.generation == capturedGeneration,
@@ -2893,7 +2900,7 @@ final class PersistenceBootstrap: ObservableObject {
         // Creation has committed. A refresh, account transition or metadata read failure
         // cannot turn that durable success into a retryable creation error.
         func result() -> CreatedHome {
-            CreatedHome(command: command, journalURL: journalURL,
+            CreatedHome(command: command, storeURL: storeURL,
                 householdID: created.householdID, listID: created.listID,
                 selected: homeCoordinator.activeScope?.accountBinding == session.accountBinding
                     && homeCoordinator.activeScope?.graph.householdID == created.householdID
@@ -3400,7 +3407,8 @@ final class PersistenceBootstrap: ObservableObject {
     func pendingHomeCreation() async throws -> HomeCreationCommand? {
         guard case .ready(let ready) = state, let provider = accountProvider else { return nil }
         let session = try provider.currentSession()
-        let (url, storeIdentifier) = try creationJournalLocation(ready: ready, session: session)
+        let (storeURL, storeIdentifier) = try creationStore(ready: ready, session: session)
+        let url = HomeCreationJournal.location(storeURL: storeURL, session: session)
         let pending = try await Task.detached(priority: .utility) {
             try HomeCreationJournal(url: url).pending(session: session, storeIdentifier: storeIdentifier)
         }.value
@@ -3410,18 +3418,20 @@ final class PersistenceBootstrap: ObservableObject {
 
     func acknowledgeHomeCreation(_ created: CreatedHome) async throws {
         try await Task.detached(priority: .utility) {
-            try HomeCreationJournal(url: created.journalURL).acknowledge(created.command)
+            try HomeCreationRetirement.retireAccount(householdID: created.command.householdID,
+                listID: created.command.listID, session: created.command.session,
+                storeURL: created.storeURL, storeIdentifier: created.command.storeIdentifier)
         }.value
     }
 
-    private func creationJournalLocation(ready: ReadyState, session: ShopperSession) throws -> (URL, String) {
+    private func creationStore(ready: ReadyState, session: ShopperSession) throws -> (URL, String) {
         guard ready.persistence.personalCartInitialBinding == session.accountBinding else {
             throw ShopperSessionError.accountChanged
         }
         guard let store = ready.persistence.primaryStore, let url = store.url else {
             throw PersistenceSetupError.missingPrimaryStoreURL
         }
-        return (HomeCreationJournal.location(storeURL: url, session: session), store.identifier)
+        return (url, store.identifier)
     }
 
     private func applyHomeSelection(to ready: ReadyState) {

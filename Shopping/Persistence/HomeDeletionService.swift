@@ -124,18 +124,13 @@ final class HomeDeletionService: @unchecked Sendable {
               persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL else { return }
         if let cart, let scope = command.scope {
             try validateAccount(scope)
-            let session = try cart.sessionProvider.currentSession()
-            let journal = HomeCreationJournal(url: HomeCreationJournal.location(storeURL: command.storeURL, session: session))
-            if let pending = try journal.pending(session: session, storeIdentifier: command.graph.storeIdentifier),
-               pending.householdID == command.graph.householdID, pending.listID == command.graph.listID {
-                try journal.acknowledge(pending)
-            }
+            try HomeCreationRetirement.retireAccount(householdID: command.graph.householdID,
+                listID: command.graph.listID, session: cart.sessionProvider.currentSession(),
+                storeURL: command.storeURL, storeIdentifier: command.graph.storeIdentifier)
         } else if command.isLocal {
-            let journal = LocalHomeCreationJournal(storeURL: command.storeURL)
-            if let pending = try journal.pending(storeIdentifier: command.graph.storeIdentifier),
-               pending.householdID == command.graph.householdID, pending.listID == command.graph.listID {
-                try journal.acknowledge(pending)
-            }
+            try HomeCreationRetirement.retireLocal(householdID: command.graph.householdID,
+                listID: command.graph.listID, storeURL: command.storeURL,
+                storeIdentifier: command.graph.storeIdentifier)
         }
     }
 
