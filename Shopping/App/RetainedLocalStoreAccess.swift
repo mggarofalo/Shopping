@@ -20,6 +20,14 @@ final class RetainedLocalStoreAccess {
         return try await task.value
     }
 
+    /// Waits for the current reservation, such as a startup status read, to
+    /// finish, then reserves the source. The source is never shared: if
+    /// another operation reserves it first, this still fails fast.
+    func performAfterCurrent<Value: Sendable>(_ operation: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        await drain()
+        return try await perform(operation)
+    }
+
     func drain() async {
         while let reservation = pending {
             await reservation.completion.value

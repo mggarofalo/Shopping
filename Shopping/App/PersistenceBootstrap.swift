@@ -3793,7 +3793,8 @@ extension PersistenceBootstrap {
             throw HomeReplacementError.intentChanged
         }
         let base = try await resolvedAccountDirectory()
-        try await retainedLocalStoreAccess.perform {
+        // A launch status read may still own the source when Keep is tapped.
+        try await retainedLocalStoreAccess.performAfterCurrent {
             try Self.validateDeviceLocalHome(retained, base: base)
             let persistence = try PersistenceController(storeURL: command.storeURL)
             defer { Self.closeReplacementSource(persistence) }
