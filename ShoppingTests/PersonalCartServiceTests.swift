@@ -45,6 +45,21 @@ final class PersonalCartServiceTests: XCTestCase {
                        listID: selection.listID, needID: needID, itemID: itemID, directory: directory)
     }
 
+    /// Legacy cart flags and Clear carted are pre-activation data; seed them as the legacy build
+    /// wrote them, since NeedService refuses legacy cart commands once personal carts are on.
+    private func beforeActivation<T>(_ fixture: Fixture, _ body: () throws -> T) rethrows -> T {
+        fixture.persistence.personalCartsEnabled = false
+        defer { fixture.persistence.personalCartsEnabled = true }
+        return try body()
+    }
+
+    private func seedLegacyCart(_ fixture: Fixture, needID: UUID) throws {
+        try beforeActivation(fixture) {
+            try fixture.service.setNeedCarted(needID: needID, householdID: fixture.householdID,
+                listID: fixture.listID, carted: true)
+        }
+    }
+
     private func add(_ fixture: Fixture, cart: PersonalCartService? = nil) throws -> PersonalCartEntrySnapshot {
         let cart = cart ?? fixture.cart
         try cart.cart(needID: fixture.needID, householdID: fixture.householdID, listID: fixture.listID)
@@ -483,14 +498,16 @@ final class PersonalCartServiceTests: XCTestCase {
         var current = f.needID
         var firstOperation: UUID?
         for _ in 0..<12 {
-            try f.service.setNeedCarted(needID: current, householdID: f.householdID, listID: f.listID, carted: true)
-            let preview = try f.service.prepareClearCarted(householdID: f.householdID, listID: f.listID, filter: GroceryNeedFilter(carted: true))
-            _ = try f.service.clearCarted(using: preview.token)
+            try seedLegacyCart(f, needID: current)
+            let preview = try beforeActivation(f) {
+                try f.service.prepareClearCarted(householdID: f.householdID, listID: f.listID, filter: GroceryNeedFilter(carted: true))
+            }
+            _ = try beforeActivation(f) { try f.service.clearCarted(using: preview.token) }
             firstOperation = firstOperation ?? preview.token.id
             current = try f.service.addRememberedNeed(itemID: f.itemID, listID: f.listID,
                 householdID: f.householdID, quantity: nil)
         }
-        try f.service.setNeedCarted(needID: current, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: current)
         let context = fixtureLifetime.own(f.persistence.simulationContext())
         let originalPayloads = try context.performAndWait { () -> [UUID: Data] in
             let operations = try context.fetch(ClearOperation.fetchRequest())
@@ -500,7 +517,7 @@ final class PersonalCartServiceTests: XCTestCase {
             older.payload = try PersonalCartCoding.encode(LegacyCartReviewSnapshot(id: older.id,
                 householdID: f.householdID, listID: f.listID, needID: f.needID, title: "Milk", quantity: nil,
                 oneTime: false, archived: true, oldCartedAt: nil,
-                oldRecoveryPayload: payloads[firstOperation!], decision: "keep"))
+                oldRecoveryPayload: payloads[firstOperation!], decision: .keep))
             try context.save()
             return payloads
         }
@@ -520,7 +537,7 @@ final class PersonalCartServiceTests: XCTestCase {
 
     func testLegacyDiscardStaysDismissedAcrossRelaunchAndDelayedDuplicateImport() throws {
         let f = try makeFixture()
-        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: f.needID)
         try f.cart.captureLegacyReview()
         let review = try XCTUnwrap(f.cart.legacyReview().first)
         try f.cart.decideLegacyReview(id: review.id, claim: false)
@@ -538,7 +555,7 @@ final class PersonalCartServiceTests: XCTestCase {
         let cart = PersonalCartService(persistence: reopened, sessionProvider: try session())
         try cart.captureLegacyReview()
         XCTAssertTrue(try cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).isEmpty)
-        XCTAssertEqual(try cart.legacyReview().map(\.decision), ["discarded"])
+        XCTAssertEqual(try cart.legacyReview().map(\.decision), [.discarded])
         XCTAssertNoThrow(try cart.decideLegacyReview(id: review.id, claim: false))
         try reopened.writer.performAndWait {
             let need = try XCTUnwrap(reopened.writer.fetch(Need.fetchRequest()).first)
@@ -549,7 +566,7 @@ final class PersonalCartServiceTests: XCTestCase {
 
     func testExistingBuild13DiscardIsUpgradedWithoutReturningToPendingReview() throws {
         let f = try makeFixture()
-        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: f.needID)
         try f.cart.captureLegacyReview()
         let context = fixtureLifetime.own(f.persistence.simulationContext())
         try context.performAndWait {
@@ -565,7 +582,7 @@ final class PersonalCartServiceTests: XCTestCase {
             try context.save()
         }
         XCTAssertTrue(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).isEmpty)
-        XCTAssertEqual(try f.cart.legacyReview().first?.decision, "discarded")
+        XCTAssertEqual(try f.cart.legacyReview().first?.decision, .discarded)
         XCTAssertTrue(try f.cart.retainedScopes().isEmpty)
     }
 
@@ -573,7 +590,7 @@ final class PersonalCartServiceTests: XCTestCase {
         enum Path: CaseIterable { case catalogNeedAgain, catalogSuggestion, rememberedReAdd }
         for path in Path.allCases {
             let f = try makeFixture()
-            try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+            try seedLegacyCart(f, needID: f.needID)
             try f.cart.captureLegacyReview()
             XCTAssertEqual(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).map(\.needID), [f.needID])
             let preview = try f.service.captureCatalogAdd(itemIDs: [f.itemID], householdID: f.householdID,
@@ -599,7 +616,7 @@ final class PersonalCartServiceTests: XCTestCase {
     func testCatalogAddFocusesLegacyCartedNeedAfterActivationWithoutRenewing() throws {
         let f = try makeFixture()
         let personID = try f.service.createPerson(name: "Sam", householdID: f.householdID)
-        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: f.needID)
         try f.service.setUrgency(.urgent, needID: f.needID)
         try f.persistence.writer.performAndWait {
             let need = try XCTUnwrap(f.persistence.writer.fetch(Need.fetchRequest()).first { $0.id == f.needID })
@@ -625,9 +642,115 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).map(\.needID), [f.needID])
     }
 
+    // SHOPPING-302: after activation no NeedService path reads or writes the legacy cart flag.
+    func testLegacyCartCommandsAreRetiredAfterActivation() throws {
+        let f = try makeFixture()
+        let ice = try f.service.addOneTimeNeed(title: "Ice", householdID: f.householdID, listID: f.listID)
+        try seedLegacyCart(f, needID: f.needID)
+        try seedLegacyCart(f, needID: ice)
+        let preActivationToken = try beforeActivation(f) {
+            try f.service.captureCarted(householdID: f.householdID, listID: f.listID)
+        }
+        let catalogAdd = try f.service.captureCatalogAdd(itemIDs: [f.itemID], householdID: f.householdID,
+            listID: f.listID, selectedStoreID: nil)
+        let commands: [(String, () throws -> Void)] = [
+            ("setCarted", { try f.service.setCarted(false, needID: f.needID) }),
+            ("setNeedCarted", { try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID,
+                listID: f.listID, carted: false) }),
+            ("uncartNeed", { try f.service.uncartNeed(needID: ice, householdID: f.householdID, listID: f.listID) }),
+            ("captureCarted", { _ = try f.service.captureCarted(householdID: f.householdID, listID: f.listID) }),
+            ("prepareCheckout", { _ = try f.service.prepareCheckout(householdID: f.householdID, listID: f.listID) }),
+            ("clearCarted", { _ = try f.service.clearCarted(using: preActivationToken) }),
+            ("cartedProjection", { _ = try f.service.groceryNeedProjection(householdID: f.householdID,
+                listID: f.listID, filter: GroceryNeedFilter(carted: true)) }),
+            ("catalogAddToCart", { _ = try f.service.applyCatalogAdd(catalogAdd.token, renewCarted: false,
+                destination: .cart) }),
+        ]
+        for (name, command) in commands {
+            XCTAssertThrowsError(try command(), name) {
+                XCTAssertEqual($0 as? NeedServiceError, .legacyCartRetired, name)
+            }
+        }
+        try f.persistence.writer.performAndWait {
+            let needs = try f.persistence.writer.fetch(Need.fetchRequest())
+            for id in [f.needID, ice] {
+                let need = try XCTUnwrap(needs.first { $0.id == id })
+                XCTAssertTrue(need.carted, "The legacy flag stays as review evidence")
+                XCTAssertNotNil(need.cartedAt)
+                XCTAssertFalse(need.archived)
+            }
+        }
+        XCTAssertEqual(Set(try f.service.groceryNeedProjection(householdID: f.householdID, listID: f.listID,
+            filter: GroceryNeedFilter()).matchingNeedIDs), [f.needID, ice])
+    }
+
+    func testCatalogSuggestionFocusesLegacyCartedNeedAfterActivationWithoutRenewing() throws {
+        let f = try makeFixture()
+        try seedLegacyCart(f, needID: f.needID)
+        try f.service.setUrgency(.urgent, needID: f.needID)
+        let preview = try f.service.captureCatalogAdd(itemIDs: [f.itemID], householdID: f.householdID,
+            listID: f.listID, selectedStoreID: nil)
+        let entry = try XCTUnwrap(preview.token.entries.first)
+        let result = try f.service.applyCatalogSuggestion(itemID: f.itemID, itemRevision: entry.itemRevision,
+            expectedNeedID: entry.needID, expectedNeedRevision: entry.needRevision,
+            listID: f.listID, householdID: f.householdID, purchaseFilter: PurchaseFilter(),
+            categoryID: nil, textFilter: "", urgentOnly: false, renewCarted: true)
+        XCTAssertEqual(result, .focusExisting(f.needID))
+        try f.persistence.writer.performAndWait {
+            let need = try XCTUnwrap(f.persistence.writer.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            XCTAssertEqual(need.urgency, NeedUrgency.urgent.rawValue)
+            XCTAssertEqual(need.revision, entry.needRevision)
+            XCTAssertTrue(need.carted)
+        }
+    }
+
+    func testLegacyReviewDecisionResolvesWithOneDocumentedPrecedence() throws {
+        XCTAssertEqual(LegacyReviewDecision.resolve(claimed: false, discarded: false), .keep)
+        XCTAssertEqual(LegacyReviewDecision.resolve(claimed: false, discarded: true), .discarded)
+        XCTAssertEqual(LegacyReviewDecision.resolve(claimed: true, discarded: false), .claimed)
+        XCTAssertEqual(LegacyReviewDecision.resolve(claimed: true, discarded: true), .claimed)
+        for next in [LegacyReviewDecision.claimed, .discarded] {
+            XCTAssertTrue(LegacyReviewDecision.keep.canBecome(next))
+            XCTAssertTrue(next.canBecome(next), "Repeating a decision is an idempotent retry")
+        }
+        XCTAssertFalse(LegacyReviewDecision.discarded.canBecome(.claimed))
+        XCTAssertFalse(LegacyReviewDecision.claimed.canBecome(.discarded))
+        for decision in [LegacyReviewDecision.keep, .claimed, .discarded] {
+            XCTAssertFalse(decision.canBecome(.keep))
+        }
+        // Stored scalars and snapshot JSON keep their pre-enum spellings.
+        XCTAssertEqual([LegacyReviewDecision.keep, .claimed, .discarded].map(\.rawValue), ["keep", "claimed", "discarded"])
+        let snapshot = LegacyCartReviewSnapshot(id: UUID(), householdID: UUID(), listID: UUID(), needID: UUID(),
+            title: "Milk", quantity: nil, oneTime: false, archived: false, oldCartedAt: nil,
+            oldRecoveryPayload: nil, decision: .keep)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot)) as? [String: Any])
+        XCTAssertEqual(json["decision"] as? String, "keep")
+    }
+
+    func testConcurrentClaimAndDiscardFromTwoReplicasResolveToTheClaim() throws {
+        let f = try makeFixture()
+        try seedLegacyCart(f, needID: f.needID)
+        try f.cart.captureLegacyReview()
+        let review = try XCTUnwrap(f.cart.legacyReview().first)
+        try f.cart.decideLegacyReview(id: review.id, claim: false)
+        XCTAssertEqual(try f.cart.legacyReview().first?.decision, .discarded)
+        XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: true),
+            "A discard is final for later local decisions")
+        // Another device claimed before it saw this discard; its decision record syncs in afterwards.
+        try f.cart.transact { repository in
+            try repository.insert(id: PersonalCartCoding.stableID("legacy-claim", review.id.uuidString),
+                kind: "legacyClaim", command: review.id, value: review.id)
+        }
+        XCTAssertEqual(try f.cart.legacyReview().first?.decision, .claimed)
+        XCTAssertTrue(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).isEmpty)
+        XCTAssertNoThrow(try f.cart.decideLegacyReview(id: review.id, claim: true))
+        XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: false))
+        XCTAssertEqual(try f.cart.legacyReview().first?.decision, .claimed)
+    }
+
     func testEquivalentLegacyReviewCopiesClaimOnceWithoutDuplicateOwnership() throws {
         let f = try makeFixture()
-        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: f.needID)
         try f.cart.captureLegacyReview()
         let review = try XCTUnwrap(f.cart.legacyReview().first)
         let context = fixtureLifetime.own(f.persistence.simulationContext())
@@ -647,9 +770,11 @@ final class PersonalCartServiceTests: XCTestCase {
     func testEarlierClearRecoveryRestoresDemandWithoutPersonalOwnershipAndPreservesReplacement() throws {
         for readded in [false, true] {
             let f = try makeFixture()
-            try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
-            let preview = try f.service.prepareClearCarted(householdID: f.householdID, listID: f.listID, filter: GroceryNeedFilter(carted: true))
-            _ = try f.service.clearCarted(using: preview.token)
+            try seedLegacyCart(f, needID: f.needID)
+            let preview = try beforeActivation(f) {
+                try f.service.prepareClearCarted(householdID: f.householdID, listID: f.listID, filter: GroceryNeedFilter(carted: true))
+            }
+            _ = try beforeActivation(f) { try f.service.clearCarted(using: preview.token) }
             let replacement = readded ? try f.service.addRememberedNeed(itemID: f.itemID, listID: f.listID,
                 householdID: f.householdID, quantity: 5) : nil
             // Activation/import can remap local store identities; recovery is qualified by captured logical IDs.
@@ -678,7 +803,7 @@ final class PersonalCartServiceTests: XCTestCase {
 
     func testUnknownLegacyOwnershipRequiresExplicitClaimAndIsRestartSafe() throws {
         let f = try makeFixture()
-        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: f.needID)
         try f.cart.captureLegacyReview()
         try f.cart.captureLegacyReview()
         let reviews = try f.cart.legacyReview()
@@ -1130,7 +1255,7 @@ final class PersonalCartServiceTests: XCTestCase {
     func testBuild13ScalarClaimRetryCannotResurrectLaterRemovedMembership() throws {
         for upgradeBeforeRetry in [false, true] {
             let f = try makeFixture()
-            try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+            try seedLegacyCart(f, needID: f.needID)
             try f.cart.captureLegacyReview()
             let review = try XCTUnwrap(f.cart.legacyReview().first)
             let entry = try add(f)
@@ -1150,14 +1275,14 @@ final class PersonalCartServiceTests: XCTestCase {
             let reopened = try replica(of: f)
             try reopened.decideLegacyReview(id: review.id, claim: true)
             XCTAssertTrue(try reopened.entries(householdID: f.householdID, listID: f.listID).isEmpty)
-            XCTAssertEqual(try reopened.legacyReview().first?.decision, "claimed")
+            XCTAssertEqual(try reopened.legacyReview().first?.decision, .claimed)
         }
     }
 
     func testOfflineLegacyClaimsWithDifferentPriorCartStatesMergeWithoutConflictingReceipts() throws {
         for manuallyCarted in [false, true] {
             let f = try makeFixture()
-            try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+            try seedLegacyCart(f, needID: f.needID)
             try f.cart.captureLegacyReview()
             let review = try XCTUnwrap(f.cart.legacyReview().first)
             let offline = try replica(of: f)
@@ -1187,20 +1312,20 @@ final class PersonalCartServiceTests: XCTestCase {
             XCTAssertEqual(first.count, 1)
             XCTAssertEqual(first.map(\.id), second.map(\.id))
             for cart in [f.cart, offline] {
-                XCTAssertEqual(try cart.legacyReview().first?.decision, "claimed")
+                XCTAssertEqual(try cart.legacyReview().first?.decision, .claimed)
                 XCTAssertTrue(try cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).isEmpty)
                 XCTAssertNoThrow(try cart.decideLegacyReview(id: review.id, claim: true))
                 XCTAssertEqual(try cart.entries(householdID: f.householdID, listID: f.listID).count, 1)
             }
             let reopened = try replica(of: f)
             XCTAssertEqual(try reopened.entries(householdID: f.householdID, listID: f.listID).map(\.id), first.map(\.id))
-            XCTAssertEqual(try reopened.legacyReview().first?.decision, "claimed")
+            XCTAssertEqual(try reopened.legacyReview().first?.decision, .claimed)
         }
     }
 
     func testImportedLegacyDiscardCannotHideImmutableSuccessfulClaim() throws {
         let f = try makeFixture()
-        try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID, listID: f.listID, carted: true)
+        try seedLegacyCart(f, needID: f.needID)
         try f.cart.captureLegacyReview()
         let review = try XCTUnwrap(f.cart.legacyReview().first)
         try f.cart.decideLegacyReview(id: review.id, claim: true)
@@ -1211,7 +1336,7 @@ final class PersonalCartServiceTests: XCTestCase {
             record.decision = "discarded" // Simulate a delayed same-account legacy decision merge.
             try context.save()
         }
-        XCTAssertEqual(try f.cart.legacyReview().first?.decision, "claimed")
+        XCTAssertEqual(try f.cart.legacyReview().first?.decision, .claimed)
         XCTAssertEqual(try f.cart.entries(householdID: f.householdID, listID: f.listID).count, 1)
         XCTAssertNoThrow(try f.cart.decideLegacyReview(id: review.id, claim: true))
         XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: false))
