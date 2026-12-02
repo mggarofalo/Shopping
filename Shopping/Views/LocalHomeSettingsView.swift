@@ -84,7 +84,8 @@ struct LocalHomeSettingsView: View {
                         .accessibilityIdentifier("shopping.home.delete")
                 }
             }
-            if let deletionStatus = model.deletionStatus {
+            if let deletionStatus = model.deletionStatus,
+               !deletionStatus.completed || StagedHomeOperationText.deletion(deletionStatus.stage) != nil {
                 Section {
                     if let text = StagedHomeOperationText.deletion(deletionStatus.stage) {
                         Text(text)

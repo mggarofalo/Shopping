@@ -25,6 +25,23 @@ private struct HomeRemovalConfirmation: ViewModifier {
 }
 
 extension View {
+    /// The one Home share sheet. Each source reports its outcome to the model that opened it.
+    func homeDeliverySheet(_ item: Binding<HomeActivity.DeliveryItem?>, details: HomeDetailsModel,
+                           invitations: HomeNamedInvitationsModel, onDismiss: (() -> Void)? = nil) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { item in
+            switch item.source {
+            case .namedInvitation:
+                HomeInvitationActivityView(delivery: item.delivery, onPresented: {}, onFinished: { completed, error in
+                    Task { await invitations.finishedSharing(item.delivery, completed: completed, failure: error) }
+                })
+            case .membership:
+                HomeInvitationActivityView(delivery: item.delivery,
+                    onPresented: { Task { await details.presented(item.delivery) } },
+                    onFinished: { _, _ in details.dismissDelivery(item.delivery) })
+            }
+        }
+    }
+
     func homeRemovalConfirmation(model: HomeDetailsModel, invitedName: String? = nil, enabled: Bool = true) -> some View {
         modifier(HomeRemovalConfirmation(model: model, invitedName: invitedName, enabled: enabled))
     }

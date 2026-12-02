@@ -63,18 +63,7 @@ struct HomeInvitationDetailView: View {
         }
         .homeRemovalConfirmation(model: details, invitedName: record?.name)
         // One share sheet, whichever model opened it.
-        .sheet(item: activity.delivery { _ in true }) { item in
-            switch item.source {
-            case .namedInvitation:
-                HomeInvitationActivityView(delivery: item.delivery, onPresented: {}, onFinished: { completed, error in
-                    Task { await invitations.finishedSharing(item.delivery, completed: completed, failure: error) }
-                })
-            case .membership:
-                HomeInvitationActivityView(delivery: item.delivery,
-                    onPresented: { Task { await details.presented(item.delivery) } },
-                    onFinished: { _, _ in details.dismissDelivery(item.delivery) })
-            }
-        }
+        .homeDeliverySheet(activity.delivery { _ in true }, details: details, invitations: invitations)
         .task { await invitations.refresh() }
         .onChange(of: details.snapshot) { _, _ in Task { await invitations.refresh() } }
     }

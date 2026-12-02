@@ -21,6 +21,8 @@ final class LocalHomeSettingsModel: ObservableObject {
         case none
         /// A prepared command awaits explicit confirmation.
         case confirming(HomeDeletionCommand)
+        /// The confirmed command is being submitted; neither Delete nor Check applies yet.
+        case submitting(HomeDeletionCommand)
         /// A confirmed command, possibly uncertain; the next step is a check, not a resubmission.
         case recorded(HomeDeletionStatus)
     }
@@ -28,7 +30,7 @@ final class LocalHomeSettingsModel: ObservableObject {
     @Published private(set) var operation: Operation?
     @Published private(set) var deletion: Deletion = .none
     @Published private(set) var failure: Failure?
-    private var actions: HomeDetailsDeletionActions?
+    @Published private var actions: HomeDetailsDeletionActions?
 
     init(deletionActions: HomeDetailsDeletionActions? = nil) {
         actions = deletionActions
@@ -98,7 +100,7 @@ final class LocalHomeSettingsModel: ObservableObject {
     func confirmDeletion(_ command: HomeDeletionCommand) async {
         // Consume this exact confirmation before the first suspension.
         guard !busy, confirmation == command, let actions, begin(.deleting) else { return }
-        deletion = .recorded(HomeDeletionStatus(command: command, stage: .retained))
+        deletion = .submitting(command)
         defer { operation = nil }
         let outcome = await HomeDeletionFlow.confirm(command, using: actions)
         deletion = .recorded(outcome.status)

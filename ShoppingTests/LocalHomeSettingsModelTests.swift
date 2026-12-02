@@ -56,6 +56,30 @@ final class LocalHomeSettingsModelTests: XCTestCase {
         XCTAssertNil(model.message(.deletion))
     }
 
+    func testInFlightConfirmationIsNeitherDeletableNorReportedAsRetained() async {
+        let command = command()
+        let started = expectation(description: "Confirm started")
+        var release: CheckedContinuation<Void, Never>?
+        let actions = HomeDetailsDeletionActions(prepare: { command }, confirm: { command in
+            await withCheckedContinuation { continuation in
+                release = continuation
+                started.fulfill()
+            }
+            return HomeDeletionStatus(command: command, stage: .submitted)
+        }, reconcile: { HomeDeletionStatus(command: $0, stage: .submitted) })
+        let model = LocalHomeSettingsModel(deletionActions: actions)
+        await model.prepareDeletion()
+        let confirming = Task { await model.confirmDeletion(command) }
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(model.deletion, .submitting(command))
+        XCTAssertNil(model.deletionStatus, "No status is shown until the submission reports one")
+        XCTAssertNil(model.confirmation)
+        XCTAssertFalse(model.canDelete)
+        release?.resume()
+        await confirming.value
+        XCTAssertEqual(model.deletionStatus?.stage, .submitted)
+    }
+
     func testRecordedDeletionCheckSurvivesNavigation() async {
         let householdID = UUID(), listID = UUID()
         let recorded = HomeDeletionStatus(command: command(householdID: householdID, listID: listID), stage: .submitted)

@@ -182,12 +182,10 @@ struct HomeDetailsView: View {
         .alert("Inviting requires iOS 18 or later.", isPresented: $showingInviteRequirement) {
             Button("OK", role: .cancel) {}
         }
-        .sheet(item: selectedInvitation == nil ? activity.delivery { $0 == .membership } : .constant(nil),
-               onDismiss: { Task { await model.refresh() } }) { item in
-            HomeInvitationActivityView(delivery: item.delivery,
-                onPresented: { Task { await model.presented(item.delivery) } },
-                onFinished: { _, _ in model.dismissDelivery(item.delivery) })
-        }
+        // Any source: a named share that finishes after its detail view was popped
+        // still presents here instead of being left with no sheet bound to it.
+        .homeDeliverySheet(selectedInvitation == nil ? activity.delivery { _ in true } : .constant(nil),
+            details: model, invitations: invitations, onDismiss: { Task { await model.refresh() } })
         .homeRemovalConfirmation(model: model, enabled: selectedInvitation == nil)
         .alert("Leave “\(model.leaveConfirmation?.homeName ?? homeName)”?", isPresented: Binding(
             get: { model.leaveConfirmation != nil },
