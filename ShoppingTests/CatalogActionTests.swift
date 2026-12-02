@@ -320,3 +320,128 @@ struct CatalogActionTests {
         CatalogActionItem(id: UUID(), revision: 1, name: name, category: "Dairy", purchaseRules: "Any Store")
     }
 }
+
+@Suite("Catalog editor mode", .tags(.unit, .critical))
+struct CatalogEditorModeTests {
+    private func confirming() -> CatalogEditorMode {
+        let token = CatalogAddToken(id: UUID(), householdID: UUID(), listID: UUID(),
+            selectedStoreID: nil, entries: [])
+        let preview = CatalogAddPreview(token: token, addCount: 0, existingCount: 0,
+            needAgainCount: 1, archivedCount: 0, ineligibleCount: 0)
+        return .confirming(CatalogAddConfirmation(preview: preview, itemName: "Blueberries"))
+    }
+
+    @Test("Need again keeps the editor open when SwiftUI dismisses after the action")
+    func confirmingBeforeDismissalKeepsEditor() throws {
+        var phase = confirming()
+        let expected = try #require(phase.confirmation?.preview.token)
+        let token = phase.confirm()
+        #expect(token == expected)
+        phase.dialogDismissed()
+        let finishedOnDismissal = phase.dismissalSettled()
+        #expect(!finishedOnDismissal)
+        #expect(phase.isAdding)
+        #expect(phase.confirmation == nil)
+    }
+
+    @Test("Need again still adds and keeps the editor when SwiftUI dismisses before the action")
+    func dismissalBeforeConfirmingStillAdds() throws {
+        var phase = confirming()
+        let expected = try #require(phase.confirmation?.preview.token)
+        phase.dialogDismissed()
+        #expect(phase.confirmation == nil, "The dialog stops presenting")
+        let token = phase.confirm()
+        #expect(token == expected)
+        #expect(phase.isAdding)
+        let finishedOnDismissal = phase.dismissalSettled()
+        #expect(!finishedOnDismissal)
+        #expect(phase.isAdding)
+    }
+
+    @Test("A failed confirmed add leaves the editor open; a successful one finishes it")
+    func addCompletionDecidesFinishing() {
+        var failed = confirming()
+        _ = failed.confirm()
+        failed.dialogDismissed()
+        _ = failed.dismissalSettled()
+        let failedFinishes = failed.addFinished(added: false)
+        #expect(!failedFinishes)
+        #expect(!failed.isAdding)
+        #expect(failed.confirmation == nil)
+
+        var succeeded = confirming()
+        _ = succeeded.confirm()
+        succeeded.dialogDismissed()
+        _ = succeeded.dismissalSettled()
+        let succeededFinishes = succeeded.addFinished(added: true)
+        #expect(succeededFinishes)
+    }
+
+    @Test("Dismissing the review without a choice finishes; Cancel leaves nothing pending")
+    func dismissalWithoutChoiceFinishes() {
+        var dismissed = confirming()
+        dismissed.dialogDismissed()
+        #expect(dismissed.confirmation == nil)
+        let dismissalFinishes = dismissed.dismissalSettled()
+        #expect(dismissalFinishes)
+        let settledAgain = dismissed.dismissalSettled()
+        #expect(!settledAgain, "A dismissal finishes the editor once")
+
+        for setterFirst in [false, true] {
+            var cancelled = confirming()
+            if setterFirst { cancelled.dialogDismissed() }
+            cancelled.cancel()
+            if !setterFirst { cancelled.dialogDismissed() }
+            #expect(cancelled.confirmation == nil)
+            let dismissalAfterCancelFinishes = cancelled.dismissalSettled()
+            #expect(!dismissalAfterCancelFinishes, "Cancel already finished the editor")
+        }
+        var idle = CatalogEditorMode.editing
+        let idleToken = idle.confirm()
+        #expect(idleToken == nil)
+    }
+
+    @Test("Saving and archiving lock the editor and refuse a second write")
+    func writesLockTheEditor() {
+        for begin in [{ (mode: inout CatalogEditorMode) in mode.beginSave() },
+                      { (mode: inout CatalogEditorMode) in mode.beginArchive() }] {
+            var mode = CatalogEditorMode.editing
+            let started = begin(&mode)
+            #expect(started)
+            #expect(mode.isInFlight)
+            #expect(!mode.acceptsEdits)
+            let started1 = mode.beginSave()
+            #expect(!started1)
+            let started2 = mode.beginArchive()
+            #expect(!started2)
+            let token3 = mode.confirm()
+            #expect(token3 == nil)
+            mode.writeFinished()
+            #expect(mode.acceptsEdits)
+            #expect(!mode.isInFlight)
+        }
+    }
+
+    @Test("A save that needs review presents it; a confirmed add stays in flight")
+    func saveThenReviewThenAdd() throws {
+        let review = try #require(confirming().confirmation)
+        var mode = CatalogEditorMode.editing
+        let started4 = mode.beginSave()
+        #expect(started4)
+        mode.review(review)
+        mode.writeFinished()
+        #expect(mode.confirmation?.id == review.id, "The save's exit does not drop the review")
+        #expect(!mode.isInFlight, "The review can be cancelled")
+        let started5 = mode.beginSave()
+        #expect(!started5, "No save while the review is pending")
+        let token6 = mode.confirm()
+        #expect(token6 == review.preview.token)
+        #expect(mode.isInFlight)
+        let started7 = mode.beginSave()
+        #expect(!started7)
+
+        var idle = CatalogEditorMode.editing
+        idle.review(review)
+        #expect(idle.confirmation == nil, "Only a running save can ask for review")
+    }
+}

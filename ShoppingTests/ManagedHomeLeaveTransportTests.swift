@@ -175,8 +175,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         f.backend.purgeAction = { command in
             let (statuses, access) = try Self.committed(f)
             XCTAssertEqual(statuses.first?.command, command)
-            XCTAssertEqual(statuses.first?.submitted, true)
-            XCTAssertEqual(statuses.first?.completed, false)
+            XCTAssertEqual(statuses.first?.stage, .submitted)
             XCTAssertEqual(access[command.quarantineID], command.quarantine)
             await held.hold { started.fulfill() }
             try Self.deleteGraph(f)
@@ -218,6 +217,25 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         XCTAssertEqual(try Self.committed(f).1[command.quarantineID], command.quarantine)
     }
 
+    func testCrashBetweenRetainAndSubmitLeavesNothingToStrandAndConfirmationCanRunAgain() async throws {
+        let f = try fixture()
+        let command = try await f.transport.prepare(identity: f.identity)
+        f.backend.purgeAction = { command in
+            try Self.deleteGraph(f)
+            return HomeLeaveZone(share: command.origin.share)
+        }
+        f.cart.failurePoint = { if $0 == "afterHomeLeaveRetain" { throw Failure.native } }
+        do { _ = try await f.transport.execute(command); XCTFail("Interrupted confirmation must not report success") }
+        catch { XCTAssertTrue(error is Failure) }
+        f.cart.failurePoint = nil
+        XCTAssertTrue(try Self.committed(f).0.isEmpty, "No retained-but-unsubmitted leave survives the interruption")
+        XCTAssertNil(try Self.committed(f).1[command.quarantineID])
+        XCTAssertEqual(f.backend.purgeCount, 0)
+        let result = try await f.transport.execute(command)
+        XCTAssertEqual(result.stage, .completed)
+        XCTAssertEqual(f.backend.purgeCount, 1)
+    }
+
     func testReadOnlyAcceptedContributorCanLeave() async throws {
         let f = try fixture()
         f.backend.membershipValue = Backend.membership(f.identity, permission: .readOnly)
@@ -227,8 +245,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
             return HomeLeaveZone(share: command.origin.share)
         }
         let result = try await f.transport.execute(command)
-        XCTAssertTrue(result.submitted)
-        XCTAssertTrue(result.completed)
+        XCTAssertEqual(result.stage, .completed)
         XCTAssertEqual(f.backend.purgeCount, 1)
         XCTAssertEqual(try Self.committed(f).1[command.quarantineID], command.quarantine)
     }
@@ -263,8 +280,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         }
         let retained = try XCTUnwrap(Self.committed(reopened).0.first)
         XCTAssertEqual(retained.command, command)
-        XCTAssertTrue(retained.submitted)
-        XCTAssertFalse(retained.completed)
+        XCTAssertEqual(retained.stage, .submitted)
         XCTAssertEqual(try Self.committed(reopened).1[command.quarantineID], command.quarantine)
 
         let retry = try await reopened.transport.execute(command)
@@ -335,8 +351,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         do { _ = try await operation.value; XCTFail("Late account callback must be rejected") }
         catch { XCTAssertEqual(error as? PersonalCartError, .accountChanged) }
         let retained = try XCTUnwrap(Self.committed(f).0.first)
-        XCTAssertTrue(retained.submitted)
-        XCTAssertFalse(retained.completed)
+        XCTAssertEqual(retained.stage, .submitted)
         XCTAssertEqual(f.backend.purgeCount, 1)
     }
 
@@ -359,7 +374,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         let f = try fixture(), authority = UICommandAuthority()
         let command = try await f.transport.prepare(identity: f.identity, authority: authority)
         f.backend.mappingAction = { repository in
-            if try repository.homeLeaves().contains(where: { $0.id == command.id && $0.submitted }) {
+            if try repository.homeLeaves().contains(where: { $0.id == command.id && $0.stage == .submitted }) {
                 // Discovery may retire this screen as soon as its own durable
                 // quarantine arrives. Authorization already belongs to the ledger.
                 authority.retire()
@@ -382,7 +397,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         let grant = HomeAccessRecord(id: UUID(), scope: command.origin.scope, share: command.origin.share,
             action: .joined(observedBlockIDs: [command.quarantineID]))
         f.backend.mappingAction = { repository in
-            if try repository.homeLeaves().contains(where: { $0.id == command.id && $0.submitted }) {
+            if try repository.homeLeaves().contains(where: { $0.id == command.id && $0.stage == .submitted }) {
                 try repository.insert(id: grant.id, kind: "homeAccess", command: grant, value: grant)
                 // Simulate a remote import becoming durable during final graph
                 // validation. The following production ledger check must see it.
@@ -393,8 +408,7 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         catch { XCTAssertEqual(error as? PersonalCartError, .scopeChanged) }
         let (statuses, records) = try Self.committed(f)
         let retained = try XCTUnwrap(statuses.first)
-        XCTAssertTrue(retained.submitted)
-        XCTAssertFalse(retained.completed)
+        XCTAssertEqual(retained.stage, .submitted)
         XCTAssertEqual(records[command.quarantineID], command.quarantine)
         XCTAssertEqual(records[grant.id], grant)
         XCTAssertEqual(f.backend.purgeCount, 0)

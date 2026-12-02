@@ -2,7 +2,29 @@ import Foundation
 
 /// Worker-only, account/home/share-bound storage. The coordinator owns effect ordering.
 final class HomeInviteJournal {
-    enum Phase: String, Codable, Sendable { case prepared, submitted, applied }
+    /// Delivery advances `prepared → submitted → applied`; `applied` is final until
+    /// acknowledgement. `prepared → applied` is also legal when the participant is already
+    /// observed on the share, and rewriting the same phase lets a change tag be refreshed.
+    /// `update` rejects every backward step. The one sanctioned backward step,
+    /// `submitted → prepared`, needs proof that the native write never ran, so it is only
+    /// available through `rollbackUnsubmitted(_:proof:)`.
+    ///
+    /// A `submitted` intent whose participant never appears is deliberately not retried:
+    /// the native write may still have granted a capability, so invite and resend keep
+    /// reporting `outcomeUncertain`. The owner's exit is Cancel invitation
+    /// (`prepareRemoval(.cancelInvitation)` or `prepareInvitationCancellation`). The retained
+    /// removal suppresses that participant, archives the intent and frees the journal for a
+    /// separate new invitation; if the participant appears later, it is removed.
+    enum Phase: String, Codable, Sendable {
+        case prepared, submitted, applied
+
+        func permits(_ next: Phase) -> Bool {
+            switch (self, next) {
+            case (.prepared, _), (.submitted, .submitted), (.submitted, .applied), (.applied, .applied): return true
+            case (.submitted, .prepared), (.applied, .prepared), (.applied, .submitted): return false
+            }
+        }
+    }
 
     struct Intent: Codable, Equatable, Sendable {
         let id: UUID
@@ -48,11 +70,25 @@ final class HomeInviteJournal {
     }
 
     func update(_ intent: Intent) throws {
+        try replace(with: intent) { $0.phase.permits(intent.phase) }
+    }
+
+    /// Returns a submitted intent to `prepared` so the same material can be submitted again.
+    /// The proof parameter limits this to the adapter's guarantee that no native write ran;
+    /// any other native failure must stay `submitted` because the write may have succeeded.
+    func rollbackUnsubmitted(_ intent: Intent, proof _: HomeMembershipNotSubmitted) throws {
+        var prepared = intent
+        prepared.phase = .prepared
+        try replace(with: prepared) { $0.phase == .submitted }
+    }
+
+    private func replace(with intent: Intent, permitted: (Intent) -> Bool) throws {
         try Self.lock.withLock {
             var state = try read(scope: intent.scope)
             guard !Self.suppressed(in: state).contains(intent.material.participantID) else { throw HomeMembershipError.invitationCancelled }
             guard let existing = state.intent, existing.id == intent.id,
-                  existing.share == intent.share, existing.material == intent.material else {
+                  existing.share == intent.share, existing.material == intent.material,
+                  permitted(existing) else {
                 throw HomeMembershipError.invalidJournal
             }
             state.intent = intent
@@ -110,8 +146,7 @@ final class HomeInviteJournal {
                     throw HomeMembershipError.membershipChanged
                 }
                 var updated = status
-                updated.absentObservedAt = status.removal.participantIDs.isDisjoint(with: present) ? snapshot.observedAt : nil
-                if updated.absentObservedAt != nil { updated.requiresRetry = false }
+                updated.observe(absentAt: status.removal.participantIDs.isDisjoint(with: present) ? snapshot.observedAt : nil)
                 return updated
             }
             try write(state)
@@ -123,7 +158,7 @@ final class HomeInviteJournal {
             var state = try read(scope: scope)
             state.removals = (state.removals ?? []).map { status in
                 var updated = status
-                if !status.removal.participantIDs.isDisjoint(with: participantIDs) { updated.requiresRetry = true }
+                if !status.removal.participantIDs.isDisjoint(with: participantIDs) { updated.markAttempted() }
                 return updated
             }
             try write(state)

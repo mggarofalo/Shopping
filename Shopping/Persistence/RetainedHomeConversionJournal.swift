@@ -115,11 +115,23 @@ final class RetainedHomeConversionJournal: @unchecked Sendable {
         }
     }
 
-    func wasDestinationDeleted(_ command: RetainedHomeConversion) throws -> Bool {
+    /// Where a saved copy command stands. Storage keeps the copy flag and the
+    /// deletion tombstone as separate history; this is their one reading, and a
+    /// deleted destination supersedes the copy so both are never reported.
+    enum Progress: Equatable, Sendable {
+        case pending
+        case copied
+        case destinationDeleted
+    }
+
+    func progress(of command: RetainedHomeConversion) throws -> Progress {
         try Self.lock.withLock {
             let history = try load(session: command.session)
-            guard history.commands.contains(where: { $0.id == command.id }) else { throw Failure.accountChanged }
-            return history.deletedCommandIDs.contains(command.id)
+            guard let saved = history.commands.first(where: { $0.id == command.id }) else {
+                throw Failure.accountChanged
+            }
+            if history.deletedCommandIDs.contains(saved.id) { return .destinationDeleted }
+            return saved.copied ? .copied : .pending
         }
     }
 

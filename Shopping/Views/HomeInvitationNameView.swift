@@ -46,8 +46,8 @@ struct HomeInvitationNameView: View {
                         }
                     }
                 }
-                if let operation = invitations.operation ?? details.operation?.label {
-                    ProgressView(operation).accessibilityIdentifier("shopping.home.invitation.progress")
+                if let operation = details.activity.operation {
+                    ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
                 }
                 if let error = invitations.error {
                     Text(error).foregroundStyle(.red).accessibilityIdentifier("shopping.home.invitation.nameError")
@@ -71,7 +71,8 @@ struct HomeInvitationNameView: View {
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !invitations.busy && !details.busy
+        // One lock covers both models' commands.
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !invitations.busy
     }
 
     private func save() {

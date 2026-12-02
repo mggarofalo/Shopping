@@ -32,7 +32,7 @@ final class HomeMembershipRemovalTests: XCTestCase {
             scope: scope, journalURL: url, transport: transport)
         XCTAssertEqual(confirmation.removal.cancelledInvitationID, old.id)
         let cancelled = try await coordinator.confirmRemoval(confirmation, scope: scope, journalURL: url, transport: transport)
-        XCTAssertNotNil(cancelled.removals.first?.absentObservedAt)
+        XCTAssertTrue(cancelled.removals.first?.isComplete ?? false)
         XCTAssertNil(try HomeInviteJournal(url: url).load(scope: scope))
         let before = await transport.counts()
         XCTAssertEqual(before.created, 0, "Cancellation must not create another invitation.")
@@ -45,6 +45,31 @@ final class HomeMembershipRemovalTests: XCTestCase {
         let removed = await transport.removedParticipants
         XCTAssertEqual(removed, [[old.material.participantID]])
         XCTAssertEqual(try HomeInviteJournal(url: url).load(scope: scope)?.id, fresh.id)
+    }
+
+    func testRemovalStatusKeepsStoredFormatAcrossEveryProgress() throws {
+        struct Stored: Codable, Equatable {
+            let removal: HomeMembershipRemoval
+            var absentObservedAt: Date?
+            var requiresRetry: Bool
+        }
+        let (_, scope, _) = try fixture()
+        let removal = HomeMembershipRemoval(id: UUID(), origin: scope, share: MembershipTransportDouble.share,
+            ownerParticipantID: "owner", participantIDs: ["member"], cancelledInvitationID: nil,
+            purpose: .removeMember, confirmedAt: Date(timeIntervalSinceReferenceDate: 10))
+        let observed = Date(timeIntervalSinceReferenceDate: 20)
+        let cases: [(Stored, HomeMembershipRemovalStatus.Progress)] = [
+            (Stored(removal: removal, absentObservedAt: nil, requiresRetry: false), .pending),
+            (Stored(removal: removal, absentObservedAt: nil, requiresRetry: true), .needsRetry),
+            (Stored(removal: removal, absentObservedAt: observed, requiresRetry: false), .completed(absentObservedAt: observed)),
+        ]
+        for (stored, progress) in cases {
+            let decoded = try JSONDecoder().decode(HomeMembershipRemovalStatus.self, from: JSONEncoder().encode(stored))
+            XCTAssertEqual(decoded.progress, progress)
+            let reencoded = try JSONDecoder().decode(Stored.self,
+                from: JSONEncoder().encode(HomeMembershipRemovalStatus(removal: removal, progress: progress)))
+            XCTAssertEqual(reencoded, stored)
+        }
     }
 
     func testStopSharingOnlyRemovesConfirmedParticipantsAndKeepsOwner() async throws {
@@ -70,8 +95,8 @@ final class HomeMembershipRemovalTests: XCTestCase {
         let confirmation = try await coordinator.prepareRemoval(purpose: .removeMember, participantID: "friend",
             scope: scope, journalURL: url, transport: transport)
         let snapshot = try await coordinator.confirmRemoval(confirmation, scope: scope, journalURL: url, transport: transport)
-        XCTAssertNotNil(snapshot.removals.first?.absentObservedAt)
-        XCTAssertFalse(snapshot.removals.first?.requiresRetry ?? true)
+        XCTAssertTrue(snapshot.removals.first?.isComplete ?? false)
+        XCTAssertFalse(snapshot.removals.first?.needsRetry ?? true)
     }
 
     func testFailedRemovalRequiresExplicitRetryAndNeverBroadensCapturedSet() async throws {
@@ -88,7 +113,7 @@ final class HomeMembershipRemovalTests: XCTestCase {
         await transport.setRemovalMode(.succeed)
         await transport.include("later", acceptance: .pending)
         let unchanged = try await HomeMembershipCoordinator().refresh(scope: scope, journalURL: url, transport: transport)
-        XCTAssertTrue(unchanged.removals.first?.requiresRetry ?? false)
+        XCTAssertTrue(unchanged.removals.first?.needsRetry ?? false)
         XCTAssertTrue(unchanged.members.contains { $0.id == "friend" })
         let before = await transport.removedParticipants
         XCTAssertEqual(before.count, 1)

@@ -223,3 +223,60 @@ enum WatchShoppingSheet: Identifiable {
         }
     }
 }
+
+/// Feedback from the Watch session. `WatchShoppingSession` owns when each kind clears:
+/// - every kind clears on explicit dismissal, when a new edit or command is accepted,
+///   and when the cart authority changes;
+/// - `info`, `busy` and `uncertain` belong to the scope that produced them, so a
+///   store change or an unavailable snapshot clears them;
+/// - `uncertain` is replaced once a read resolves the uncertainty;
+/// - `failure` survives unrelated snapshots and background reads until dismissed.
+enum WatchNotice: Equatable {
+    /// An outcome worth reporting that is not a failure.
+    case info(String)
+    /// A command was refused because another one is still finishing.
+    case busy(String)
+    /// An edit may or may not have been saved, or later edits were canceled. The cart needs checking.
+    case uncertain(String)
+    /// An operation failed.
+    case failure(String)
+
+    var message: String {
+        switch self {
+        case .info(let message), .busy(let message), .uncertain(let message), .failure(let message): message
+        }
+    }
+    var title: String {
+        switch self {
+        case .info: "Cart changed"
+        case .busy: "Still finishing"
+        case .uncertain: "Check your cart"
+        case .failure: "Couldn’t update Shopping"
+        }
+    }
+
+    /// Informational or busy feedback that a real failure may replace.
+    var isTransient: Bool {
+        switch self {
+        case .info, .busy: true
+        case .uncertain, .failure: false
+        }
+    }
+
+    /// Whether this notice belongs to the store and availability that produced it.
+    var isScoped: Bool {
+        guard case .failure = self else { return true }
+        return false
+    }
+}
+
+/// Whether checkout and restore can run, derived from the session's in-flight work.
+enum WatchCommandAvailability: Equatable {
+    case available
+    /// Cart edits are still saving.
+    case savingEdits
+    /// A cart edit could not be confirmed. A read must resolve it first.
+    case unconfirmedEdits
+    /// A scope change, checkout or recovery reserves the session.
+    case busy
+}

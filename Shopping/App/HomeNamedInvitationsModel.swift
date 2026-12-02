@@ -1,46 +1,70 @@
+import Combine
 import Foundation
 
+/// Named invitations for one Home. Commands, the share sheet and visible failures
+/// live in the `HomeActivity` shared with `HomeDetailsModel`.
 @MainActor
 final class HomeNamedInvitationsModel: ObservableObject {
+    /// A share sheet this model opened and whose outcome it still awaits.
+    private struct Sharing {
+        let deliveryID: UUID
+        let recordID: UUID
+        /// The command generation that opened it. A later command owns any failure.
+        let generation: Int
+    }
+
     let scope: ActiveHomeScope
+    let activity: HomeActivity
     private let actions: HomeNamedInvitationActions?
     @Published private(set) var records: [HomeInvitationRecord] = []
-    @Published private(set) var operation: String?
-    @Published private(set) var operatingID: UUID?
-    @Published private(set) var error: String?
     @Published private(set) var refreshError: String?
     @Published private(set) var needsPreparationRetry = false
-    @Published var delivery: HomeInvitationDelivery?
     private var generation = 0
     private var active = true
+    private var operationToken: HomeActivity.Token?
     private var loadTask: Task<Void, Never>?
     private var loadID: UUID?
     private var loadGeneration: Int?
     private var refreshRequested = false
-    private var sharingID: UUID?
-    private var sharingRecordID: UUID?
-    var busy: Bool { operation != nil }
-    var available: Bool { actions != nil }
+    private var sharing: Sharing?
+    private var activityChanges: AnyCancellable?
 
-    init(scope: ActiveHomeScope, actions: HomeNamedInvitationActions?) {
+    init(scope: ActiveHomeScope, actions: HomeNamedInvitationActions?, activity: HomeActivity? = nil) {
         self.scope = scope
         self.actions = actions
+        self.activity = activity ?? HomeActivity()
+        activityChanges = self.activity.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
+
+    /// The command this model holds, if any.
+    var operation: HomeActivity.Operation? { ownsOperation ? activity.operation : nil }
+    var operatingID: UUID? { operation?.invitationID }
+    /// Any Home command, from this model or the membership model, is in flight.
+    var busy: Bool { activity.isBusy }
+    var available: Bool { actions != nil }
+    var error: String? { activity.message(in: [.namedInvitation]) }
+    var delivery: HomeInvitationDelivery? {
+        guard let (value, source) = activity.presentation?.delivery, case .namedInvitation = source else { return nil }
+        return value
+    }
+    private var ownsOperation: Bool { activity.holds(operationToken) }
 
     func activate() { active = true }
     func retire() {
         active = false
         generation += 1
-        delivery = nil
-        sharingID = nil
-        sharingRecordID = nil
-        operation = nil
-        operatingID = nil
+        sharing = nil
+        activity.end(operationToken)
+        operationToken = nil
+        activity.dismiss { presentation in
+            if case .delivery(_, .namedInvitation) = presentation { return true }
+            return false
+        }
     }
 
     func refresh() async {
         guard active, let actions else { return }
-        guard !busy else { refreshRequested = true; return }
+        guard !ownsOperation else { refreshRequested = true; return }
         if let loadTask {
             if loadGeneration != generation { refreshRequested = true }
             await loadTask.value
@@ -63,7 +87,7 @@ final class HomeNamedInvitationsModel: ObservableObject {
                 if active, generation == request { refreshError = HomeSharingErrorPresentation.message(error) }
             }
             completeLoad(id)
-            if refreshRequested, active, !busy { await refresh() }
+            if refreshRequested, active, !ownsOperation { await refresh() }
         }
         loadTask = task
         await task.value
@@ -77,8 +101,7 @@ final class HomeNamedInvitationsModel: ObservableObject {
     }
 
     func prepare(name: String) async -> HomeInvitationRecord? {
-        guard active, !busy, let actions else { return nil }
-        let request = begin("Saving invitation…")
+        guard active, let actions, let request = begin(.savingInvitation) else { return nil }
         var prepared: HomeInvitationRecord?
         do {
             let record = try await actions.prepare(name)
@@ -88,8 +111,7 @@ final class HomeNamedInvitationsModel: ObservableObject {
             upsert(record)
             // Selecting an existing invitation is navigation, not another submission.
             if record.participantIDs.isEmpty && !alreadyKnown {
-                operatingID = record.id
-                operation = "Creating invitation…"
+                if let operationToken { activity.advance(operationToken, to: .creatingInvitation(record.id)) }
                 let result = try await actions.create(record.id, false)
                 guard current(request), result.scope == scope else { throw HomeMembershipError.scopeChanged }
             }
@@ -100,20 +122,22 @@ final class HomeNamedInvitationsModel: ObservableObject {
     }
 
     func createOrShare(_ record: HomeInvitationRecord, share: Bool) async {
-        guard active, !busy, let actions else { return }
-        let request = begin(share ? "Preparing invitation…" : "Creating invitation…", id: record.id)
+        guard active, let actions,
+              let request = begin(share ? .preparingInvitation(record.id) : .creatingInvitation(record.id)) else { return }
         do {
             let result = try await actions.create(record.id, needsPreparationRetry)
             guard current(request), result.scope == scope else { throw HomeMembershipError.scopeChanged }
             needsPreparationRetry = false
-            if share { sharingID = result.id; sharingRecordID = record.id; delivery = result }
+            if share {
+                sharing = Sharing(deliveryID: result.id, recordID: record.id, generation: request)
+                activity.present(.delivery(result, .namedInvitation(record.id)))
+            }
         } catch { recordFailure(error, request: request) }
         await finish(request)
     }
 
     func rename(_ record: HomeInvitationRecord, name: String) async -> Bool {
-        guard active, !busy, let actions else { return false }
-        let request = begin("Saving invitation name…", id: record.id)
+        guard active, let actions, let request = begin(.renamingInvitation(record.id)) else { return false }
         var saved = false
         do { try await actions.rename(record.id, name); saved = current(request) }
         catch { recordFailure(error, request: request) }
@@ -122,8 +146,7 @@ final class HomeNamedInvitationsModel: ObservableObject {
     }
 
     func label(participantID: String, name: String) async -> HomeInvitationRecord? {
-        guard active, !busy, let actions else { return nil }
-        let request = begin("Saving invitation name…")
+        guard active, let actions, let request = begin(.renamingInvitation(nil)) else { return nil }
         var saved: HomeInvitationRecord?
         do {
             let record = try await actions.label(participantID, name)
@@ -135,9 +158,9 @@ final class HomeNamedInvitationsModel: ObservableObject {
         return saved
     }
 
+    @discardableResult
     func prepareCancellation(_ record: HomeInvitationRecord, participantID: String? = nil) async -> HomeMembershipRemovalConfirmation? {
-        guard active, !busy, let actions else { return nil }
-        let request = begin("Checking invitation…", id: record.id)
+        guard active, let actions, let request = begin(.checkingInvitation(record.id)) else { return nil }
         var result: HomeMembershipRemovalConfirmation?
         do {
             let confirmation: HomeMembershipRemovalConfirmation
@@ -145,19 +168,26 @@ final class HomeNamedInvitationsModel: ObservableObject {
             else { confirmation = try await actions.cancel(record.id) }
             guard current(request), confirmation.removal.origin == scope else { throw HomeMembershipError.scopeChanged }
             result = confirmation
+            // The membership model confirms or cancels this shared presentation.
+            activity.present(.removal(confirmation))
         } catch { recordFailure(error, request: request) }
         await finish(request)
         return result
     }
 
     func finishedSharing(_ value: HomeInvitationDelivery, completed: Bool, failure: Error?) async {
-        guard active, value.scope == scope, sharingID == value.id else { return }
-        let recordID = sharingRecordID
-        sharingID = nil
-        sharingRecordID = nil
-        delivery = nil
-        if let failure { error = HomeSharingErrorPresentation.message(failure); return }
-        guard completed, let actions, let recordID else { return }
+        guard active, value.scope == scope, let sharing, sharing.deliveryID == value.id else { return }
+        self.sharing = nil
+        activity.dismiss(.delivery(value, .namedInvitation(sharing.recordID)))
+        if let failure {
+            // Only the command that opened the sheet may report its failure (it may
+            // still hold the lock while draining its load); a later command from
+            // either model owns the visible failure instead.
+            if current(sharing.generation), !activity.isBusy || ownsOperation { activity.fail(.namedInvitation, HomeSharingErrorPresentation.message(failure)) }
+            return
+        }
+        guard completed, let actions else { return }
+        let recordID = sharing.recordID
         // A system-sheet callback is an observation, not a competing user command.
         // It must not invalidate a rename/create already awaiting its durable result.
         let request = generation
@@ -166,11 +196,10 @@ final class HomeNamedInvitationsModel: ObservableObject {
         if current(request) { await refresh() }
     }
 
-    func clearError() { error = nil }
+    func clearError() { activity.clearFailure(in: [.namedInvitation]) }
 
     func discard(_ record: HomeInvitationRecord) async -> Bool {
-        guard active, !busy, let actions else { return false }
-        let request = begin("Removing draft…", id: record.id)
+        guard active, let actions, let request = begin(.removingDraft(record.id)) else { return false }
         var saved = false
         do { try await actions.discard(record.id); saved = current(request) }
         catch { recordFailure(error, request: request) }
@@ -189,11 +218,11 @@ final class HomeNamedInvitationsModel: ObservableObject {
         records.append(record)
     }
 
-    private func begin(_ label: String, id: UUID? = nil) -> Int {
+    /// Takes the shared command lock; nil while any Home command is in flight.
+    private func begin(_ operation: HomeActivity.Operation) -> Int? {
+        guard let token = activity.begin(operation) else { return nil }
         generation += 1
-        operation = label
-        operatingID = id
-        error = nil
+        operationToken = token
         return generation
     }
 
@@ -201,7 +230,7 @@ final class HomeNamedInvitationsModel: ObservableObject {
 
     private func recordFailure(_ failure: Error, request: Int) {
         guard current(request) else { return }
-        error = HomeSharingErrorPresentation.message(failure)
+        activity.fail(.namedInvitation, HomeSharingErrorPresentation.message(failure))
         if case HomeSharingError.retryRequired = failure { needsPreparationRetry = true }
     }
 
@@ -210,8 +239,8 @@ final class HomeNamedInvitationsModel: ObservableObject {
         // Drain a read captured before this command, then publish its private result.
         await loadTask?.value
         guard current(request) else { return }
-        operation = nil
-        operatingID = nil
+        activity.end(operationToken)
+        operationToken = nil
         await refresh()
     }
 }

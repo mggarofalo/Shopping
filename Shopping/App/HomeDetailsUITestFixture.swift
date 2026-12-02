@@ -138,7 +138,7 @@ final class HomeDetailsUITestFixture {
         preparedLeave = nil
         // Presentation-only simulation: no ledger write, membership mutation, or
         // native purge occurs, and this fixture never claims leave completion.
-        return HomeLeaveStatus(command: command, submitted: true, completed: false)
+        return HomeLeaveStatus(command: command, stage: .submitted)
     }
 
     private func prepareRemoval(_ purpose: HomeMembershipRemoval.Purpose,
@@ -171,7 +171,7 @@ final class HomeDetailsUITestFixture {
         try save()
         members.removeAll { confirmation.removal.participantIDs.contains($0.id) }
         if let pending, confirmation.removal.participantIDs.contains(pending.participantID) { self.pending = nil }
-        removals.append(HomeMembershipRemovalStatus(removal: confirmation.removal, absentObservedAt: Date()))
+        removals.append(HomeMembershipRemovalStatus(removal: confirmation.removal, progress: .completed(absentObservedAt: Date())))
         return snapshot
     }
 

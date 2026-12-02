@@ -170,7 +170,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertTrue(original.presentation.isActive)
         XCTAssertTrue(bootstrap.isPresentationMounted(original.presentation.id))
         XCTAssertEqual(original.persistence.container.persistentStoreCoordinator.persistentStores.count, 1)
-        XCTAssertFalse(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("HomeAdoption.json").path))
         _ = try original.service.createCategory(name: "Still editable", householdID: fixture.homeID)
     }
@@ -190,7 +190,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTFail("Old presentation must not authorize a new retirement")
         } catch { }
         XCTAssertTrue(replacement.presentation.isActive)
-        XCTAssertFalse(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("HomeAdoption.json").path))
     }
 
@@ -214,7 +214,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTFail("Account B must not reuse account A’s adoption choice")
         } catch { XCTAssertEqual(error as? ShopperSessionError, .accountChanged) }
         XCTAssertTrue(original.presentation.isActive)
-        XCTAssertFalse(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("HomeAdoption.json").path))
     }
 
@@ -258,6 +258,75 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         } catch { XCTAssertEqual(error as? ShopperSessionError, .temporarilyUnavailable) }
         XCTAssertTrue(restored.presentation.isActive)
         XCTAssertEqual(restored.persistence.container.persistentStoreCoordinator.persistentStores.count, 1)
+    }
+
+    /// Rewrites the saved mode as a pre-SHOPPING-307 build left it: only the two
+    /// legacy Bools, with no single-mode key.
+    private func seedPreMigrationDefaults(_ defaults: UserDefaults, account: Bool, retained: Bool) {
+        defaults.removeObject(forKey: DeviceHomeModeStore.key)
+        defaults.set(account, forKey: DeviceHomeModeStore.legacyAccountKey)
+        defaults.set(retained, forKey: DeviceHomeModeStore.legacyRetainedLocalKey)
+    }
+
+    /// Keeps the original local home, then retires that bootstrap, so the
+    /// journals and device-local record exist exactly as on a real device.
+    private func keepLocalAndRetire(_ fixture: Fixture, openRetained: Bool) async throws {
+        let bootstrap = bootstrap(fixture)
+        bootstrap.start()
+        _ = try await waitForReady(bootstrap)
+        let choice = try await bootstrap.prepareInvitationSetup()
+        try await bootstrap.confirmInvitationSetup(choice, copyLocal: false)
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        if openRetained {
+            try await bootstrap.openRetainedLocalHome()
+            await bootstrap.runLoadingTransition()
+            _ = try await waitForReady(bootstrap)
+            XCTAssertTrue(bootstrap.isShowingRetainedLocalHome)
+        }
+        bootstrap.retireAndFail(ShopperSessionError.temporarilyUnavailable)
+        await bootstrap.runLoadingTransition()
+    }
+
+    func testPreMigrationRetainedRouteFlagRelaunchesIntoRetainedHome() async throws {
+        let fixture = try fixture()
+        try await keepLocalAndRetire(fixture, openRetained: true)
+        seedPreMigrationDefaults(fixture.defaults, account: false, retained: true)
+
+        let relaunched = bootstrap(fixture, offline: true)
+        relaunched.restoreSavedHomeMode()
+        relaunched.start()
+        let restored = try await waitForReady(relaunched)
+        XCTAssertTrue(relaunched.isShowingRetainedLocalHome)
+        XCTAssertEqual(restored.householdID, fixture.homeID)
+        XCTAssertNil(restored.personalCart)
+        XCTAssertEqual(fixture.defaults.string(forKey: DeviceHomeModeStore.key), "retainedLocal")
+        XCTAssertFalse(fixture.defaults.bool(forKey: DeviceHomeModeStore.legacyAccountKey))
+        XCTAssertTrue(fixture.defaults.bool(forKey: DeviceHomeModeStore.legacyRetainedLocalKey),
+            "The legacy projection still opens the retained home after a downgrade")
+    }
+
+    func testPreMigrationAccountFlagRelaunchesIntoAccountEvenWithStaleRetainedFlag() async throws {
+        let fixture = try fixture()
+        try await keepLocalAndRetire(fixture, openRetained: false)
+        // Older builds could leave both set; account mode won at launch.
+        seedPreMigrationDefaults(fixture.defaults, account: true, retained: true)
+
+        let relaunched = bootstrap(fixture)
+        relaunched.restoreSavedHomeMode()
+        relaunched.start()
+        // Account mode opens its store through the loading transition.
+        await relaunched.runLoadingTransition()
+        let account = try await waitForReady(relaunched)
+        XCTAssertFalse(relaunched.homeEntry.isLocalStore)
+        XCTAssertFalse(relaunched.requiresHomeAccountSetup, "The account store is mounted")
+        XCTAssertFalse(relaunched.isShowingRetainedLocalHome)
+        XCTAssertNotEqual(account.householdID, fixture.homeID)
+        XCTAssertEqual(relaunched.retainedLocalHomeName, "Original home")
+        XCTAssertEqual(fixture.defaults.string(forKey: DeviceHomeModeStore.key), "account")
+        XCTAssertTrue(fixture.defaults.bool(forKey: DeviceHomeModeStore.legacyAccountKey))
+        XCTAssertFalse(fixture.defaults.bool(forKey: DeviceHomeModeStore.legacyRetainedLocalKey),
+            "Migration clears the stale retained flag instead of preserving both")
     }
 
     func testRetainedDeviceHomeStaysReachableAcrossAccountChangeWithoutCopyingToNewAccount() async throws {
@@ -1000,7 +1069,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         retireBeforeCleanup(relaunched)
         // The application factory restores this saved account-mode preference
         // before start(); direct test bootstraps use the same activation entry.
-        XCTAssertTrue(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         relaunched.activatePersonalCarts(importLegacy: false)
         await relaunched.runLoadingTransition()
         let account = try await waitForReady(relaunched)
@@ -1265,7 +1334,18 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         try await assertReplacementRecovery(stage: .cleanupPending, keepMounted: true)
     }
 
-    private func assertReplacementRecovery(stage: HomeReplacementRecord.Stage, keepMounted: Bool = false) async throws {
+    func testRelaunchFinishesKeepInterruptedBeforeDeletionEntryWasRemoved() async throws {
+        try await assertReplacementRecovery(stage: .sourceKept)
+    }
+
+    func testInterruptedReplacementCanKeepRetainedStarterWithoutMountingIt() async throws {
+        try await assertReplacementRecovery(stage: .cleanupPending, keepRetained: true)
+    }
+
+    /// `.sourceKept` models a crash after Keep was recorded with the prepared
+    /// deletion retained but before its local deletion entry was removed.
+    private func assertReplacementRecovery(stage: HomeReplacementRecord.Stage, keepMounted: Bool = false,
+                                           keepRetained: Bool = false) async throws {
         let fixture = try await importedInvitation()
         let (url, evidence) = try retainedStarter(fixture)
         let session = try fixture.provider.currentSession()
@@ -1290,7 +1370,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         next.stage = .activating
         next.target = ActiveHomeScope(session: session, graph: fixture.invited)
         try journal.update(next, replacing: record); record = next
-        if stage == .cleanupPending {
+        if stage == .cleanupPending || stage == .sourceKept {
             next.stage = .targetActivated
             try journal.update(next, replacing: record); record = next
             next.stage = .cleanupPending
@@ -1298,6 +1378,11 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             try journal.update(next, replacing: record)
             // Crash after retaining exact deletion, before its SQLite save.
             try LocalHomeDeletionJournal(storeURL: url).retain(command)
+            if stage == .sourceKept {
+                record = next
+                next.stage = .sourceKept
+                try journal.update(next, replacing: record)
+            }
         }
         let bootstrap = try await openImportedFixture(fixture, autoJoinInvitations: true)
         try await FixtureReadiness.wait(changes: [
@@ -1312,6 +1397,21 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(bootstrap.replacementRecord?.stage, stage)
         XCTAssertFalse(try LocalHomeDeletionJournal(storeURL: url).statuses().contains { $0.completed },
                        "Generic recovery must not execute replacement cleanup")
+        if stage == .sourceKept {
+            XCTAssertEqual(bootstrap.replacementRecord?.deletion, command)
+            XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().isEmpty,
+                          "Recovery finishes the interrupted Keep")
+            try assertStarterSurvives(url, householdID: evidence.graph.householdID)
+            return
+        }
+        if keepRetained {
+            try await bootstrap.keepStarterAfterInterruptedReplacement()
+            XCTAssertEqual(bootstrap.replacementRecord?.stage, .sourceKept)
+            XCTAssertEqual(bootstrap.replacementRecord?.deletion, command)
+            XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().isEmpty)
+            try assertStarterSurvives(url, householdID: evidence.graph.householdID)
+            return
+        }
         if keepMounted {
             try await bootstrap.openRetainedLocalHome()
             await bootstrap.runLoadingTransition()
@@ -1332,6 +1432,19 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTAssertEqual(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.command, command)
         }
         XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.completed == true)
+    }
+
+    private func assertStarterSurvives(_ url: URL, householdID: UUID) throws {
+        let starter = try PersistenceController(storeURL: url)
+        defer {
+            for store in starter.container.persistentStoreCoordinator.persistentStores {
+                try? starter.container.persistentStoreCoordinator.remove(store)
+            }
+        }
+        let householdIDs = try starter.writer.performAndWait {
+            try starter.writer.fetch(Household.fetchRequest()).map(\.id)
+        }
+        XCTAssertTrue(householdIDs.contains(householdID), "The kept starter Home survives")
     }
 
     private func replacementRecoveryPrerequisites(

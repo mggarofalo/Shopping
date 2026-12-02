@@ -47,15 +47,38 @@ Core Data's documented refusal to share an already-shared graph; an empty local
 lookup is not proof that the earlier operation did nothing. There is no automatic
 retry loop, arbitrary known-share selection, zone purge or replacement household.
 
+## Intent states and retirement
+
+`HomeShareProvisioningJournal.Intent.State` names the lifecycle; the journal owns
+every transition (SHOPPING-305):
+
+| State | Meaning | Reached by |
+| --- | --- | --- |
+| `begun` | Preparation started; native creation not yet requested. | `begin` |
+| `attempted` | Creation requested, no share recorded: the outcome is unknown. | `markAttempted` from `begun` |
+| `associated(identity)` | The exact share identity is recorded. | `associate` from `begun` or `attempted`; a different identity fails with `conflictingShare` |
+| *(retired)* | The file is removed. | `retire`, only after the Home's deletion completes |
+
+`hasUnresolvedAttempt` (`attempted`) is the single "pending share" predicate. It drives
+**Retry preparing sharing** and blocks an unshared deletion. The file keeps its original
+`attempted` + optional `identity` JSON shape, so earlier journals decode unchanged and
+earlier builds read new ones with the same meaning.
+
+`HomeDeletionService.statuses()` retires the intent for each completed owned deletion,
+beside the creation-request retirement. A deleted Home has no graph left to share, so
+the intent guards nothing. An unfinished or refused deletion keeps it. Retirement is
+best-effort: a failure, such as an unreadable file, is logged and the file is left in
+place, so a permanently completed status never makes `statuses()` fail.
+
 ## Deleting a home after its recorded share disappears
 
-The journal has no terminal or cleared state, and deletion never edits it. An unshared
-deletion (no locally mapped share) is gated by the intent, in `HomeDeletionService`:
+Until the Home is deleted, deletion never edits the intent. An unshared deletion (no
+locally mapped share) is gated by it, in `HomeDeletionService`:
 
-- No intent, or an intent that was never attempted: deletion may proceed.
-- Attempted with no recorded identity: fails closed (`sharingPending`). There is no
-  exact share to verify, and an empty local lookup is not proof.
-- A recorded identity: the owner's private database must report that exact share
+- No intent, or `begun`: deletion may proceed.
+- `attempted`: fails closed (`sharingPending`). There is no exact share to verify, and
+  an empty local lookup is not proof.
+- `associated`: the owner's private database must report that exact share
   record absent, with `unknownItem` (record), or `zoneNotFound`/`userDeletedZone` (its
   zone). Any other result fails closed: a returned record, network or account errors,
   or a local-only configuration that cannot ask the server. A returned share that has
@@ -64,7 +87,8 @@ deletion (no locally mapped share) is gated by the intent, in `HomeDeletionServi
 The server check runs when confirmation is prepared, and again immediately before the
 local delete. The delete is allowed only if the journal still names the same identity
 that was just verified. Absence authorizes deleting the home. It never authorizes a
-replacement share: the recorded identity stays in the journal.
+replacement share: the recorded identity stays in the journal until the deletion
+completes and retires it.
 
 `PreparedHomeShare` means a locally identified private owner share. Its existing-share
 recovery path does not prove export completion. Invitation delivery must separately

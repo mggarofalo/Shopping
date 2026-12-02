@@ -11,7 +11,7 @@ struct LegacyCartReviewSnapshot: Identifiable, Codable, Equatable, Sendable {
     let archived: Bool
     let oldCartedAt: Date?
     let oldRecoveryPayload: Data?
-    let decision: String
+    let decision: LegacyReviewDecision
 }
 
 extension PersonalCartService {
@@ -21,9 +21,10 @@ extension PersonalCartService {
             // Preserve old decisions without decoding unrelated, possibly still importing payloads.
             let resolved = NSFetchRequest<LegacyCartReview>(entityName: "LegacyCartReview")
             resolved.affectedStores = repository.persistence.primaryStore.map { [$0] }
-            resolved.predicate = NSPredicate(format: "decision IN %@", ["discarded", "claimed"])
+            resolved.predicate = NSPredicate(format: "decision IN %@",
+                [LegacyReviewDecision.discarded.rawValue, LegacyReviewDecision.claimed.rawValue])
             for record in try repository.context.fetch(resolved) where record.id != PersistenceModel.unsetID {
-                if record.decision == "discarded" {
+                if record.recordedDecision == .discarded {
                     try repository.insert(id: PersonalCartCoding.stableID("legacy-discard", record.id.uuidString),
                         kind: "legacyDiscard", command: record.id, value: record.id)
                 } else if record.claimedAccount == repository.session.accountBinding {
@@ -44,13 +45,13 @@ extension PersonalCartService {
                 let snapshot = LegacyCartReviewSnapshot(id: id, householdID: household.id, listID: list.id,
                     needID: need.id, title: need.item?.name ?? need.title, quantity: need.quantity,
                     oneTime: need.kind == NeedKind.oneTime.rawValue, archived: need.archived,
-                    oldCartedAt: need.cartedAt, oldRecoveryPayload: oldOperation?.snapshot, decision: "keep")
+                    oldCartedAt: need.cartedAt, oldRecoveryPayload: oldOperation?.snapshot, decision: .keep)
                 guard let store = repository.persistence.primaryStore else { throw PersonalCartError.unavailable }
                 let review = LegacyCartReview(context: repository.context)
                 repository.context.assign(review, to: store)
                 review.id = id
                 review.payload = try PersonalCartCoding.encode(snapshot)
-                review.decision = "keep"
+                review.decision = LegacyReviewDecision.keep.rawValue
                 review.claimedAccount = ""
             }
         }
@@ -65,7 +66,7 @@ extension PersonalCartService {
         try transact(save: false) { repository in
             try self.legacyReview(repository: repository).filter { review in
                 guard review.householdID == householdID, review.listID == listID,
-                      review.decision == "keep", !review.archived,
+                      review.decision == .keep, !review.archived,
                       let need = try repository.need(review.needID, householdID: householdID, listID: listID)
                 else { return false }
                 return need.carted && !need.archived
@@ -93,12 +94,11 @@ extension PersonalCartService {
         let discardedIDs = Set(try repository.values(UUID.self, kind: "legacyDiscard").values)
         return try legacyRecordGroups(repository: repository).map { id, records in
             let value = try PersonalCartCoding.decode(LegacyCartReviewSnapshot.self, records[0].payload)
-            let decision: String
-            if claimedReviews.contains(id) || claimedIDs.contains(PersonalCartCoding.stableID("claim", id.uuidString)) || records.contains(where: { $0.decision == "claimed" }) {
-                decision = "claimed"
-            } else if discardedIDs.contains(id) || records.contains(where: { $0.decision == "discarded" }) {
-                decision = "discarded"
-            } else { decision = "keep" }
+            let decision = LegacyReviewDecision.resolve(
+                claimed: claimedReviews.contains(id)
+                    || claimedIDs.contains(PersonalCartCoding.stableID("claim", id.uuidString))
+                    || records.contains { $0.recordedDecision == .claimed },
+                discarded: discardedIDs.contains(id) || records.contains { $0.recordedDecision == .discarded })
             return LegacyCartReviewSnapshot(id: id, householdID: value.householdID, listID: value.listID,
                 needID: value.needID, title: value.title, quantity: value.quantity, oneTime: value.oneTime,
                 archived: value.archived, oldCartedAt: value.oldCartedAt, oldRecoveryPayload: value.oldRecoveryPayload,
@@ -125,13 +125,13 @@ extension PersonalCartService {
                 guard claim else { throw PersonalCartError.reusedOperationID }
                 return nil
             }
-            let decision = claim ? "claimed" : "discarded"
+            let decision: LegacyReviewDecision = claim ? .claimed : .discarded
             let existing = try self.legacyReview(repository: repository).first { $0.id == id }?.decision
-            guard existing == "keep" || existing == decision else { throw PersonalCartError.reusedOperationID }
-            if claim && existing == "claimed" {
+            guard let existing, existing.canBecome(decision) else { throw PersonalCartError.reusedOperationID }
+            if decision == .claimed && existing == .claimed {
                 // Build 13 could record a successful claim without adding a cart command.
                 // Retrying that decision must not resurrect a membership removed later.
-                guard matches.contains(where: { $0.decision == "claimed" && $0.claimedAccount == repository.session.accountBinding })
+                guard matches.contains(where: { $0.recordedDecision == .claimed && $0.claimedAccount == repository.session.accountBinding })
                 else { throw PersonalCartError.accountChanged }
                 try repository.insert(id: PersonalCartCoding.stableID("legacy-claim", id.uuidString),
                     kind: "legacyClaim", command: id, value: id)
@@ -141,7 +141,7 @@ extension PersonalCartService {
             if claim {
                 guard !review.archived,
                       let need = try repository.need(review.needID, householdID: review.householdID, listID: review.listID),
-                      !need.archived else { throw PersonalCartError.unavailable }
+                      need.lifecycle.isActive else { throw PersonalCartError.unavailable }
                 let current = try self.entries(householdID: review.householdID, listID: review.listID, repository: repository)
                 if !current.contains(where: { $0.needID == review.needID }) {
                     let operationID = UUID()
@@ -162,7 +162,7 @@ extension PersonalCartService {
                 try repository.insert(id: PersonalCartCoding.stableID("legacy-discard", id.uuidString),
                     kind: "legacyDiscard", command: id, value: id)
             }
-            for record in matches { record.decision = decision }
+            for record in matches { record.decision = decision.rawValue }
             return claim ? review.needID : nil
         }
         if let claimed { republishPresence(each: [claimed]) }

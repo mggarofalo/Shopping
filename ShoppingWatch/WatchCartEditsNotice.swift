@@ -5,18 +5,21 @@ struct WatchCartEditsNotice: View {
     let session: WatchShoppingSession
 
     var body: some View {
-        if session.isSavingCartEdits {
+        switch session.commandAvailability {
+        case .savingEdits:
             HStack(spacing: 6) {
                 ProgressView()
                 Text("Cart updates still finishing…").font(.footnote)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("watch.cartEdits.saving")
-        } else if session.hasUnconfirmedAdd {
+        case .unconfirmedEdits:
             Text("A cart update could not be confirmed.").font(.footnote)
             Button("Check cart") { Task { await session.reload() } }
                 .disabled(session.isBusy)
                 .accessibilityIdentifier("watch.cartEdits.check")
+        case .available, .busy:
+            EmptyView()
         }
     }
 }

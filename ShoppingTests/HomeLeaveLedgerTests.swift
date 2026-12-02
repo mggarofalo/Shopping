@@ -90,6 +90,39 @@ final class HomeLeaveLedgerTests: XCTestCase {
         XCTAssertTrue(try access(f).requiresExplicitRejoin)
     }
 
+    func testCompletingAnUnsubmittedLeaveIsRejected() throws {
+        let f = try fixture(), command = f.command
+        try f.cart.retainHomeLeave(command)
+        XCTAssertThrowsError(try f.cart.completeHomeLeave(command)) {
+            XCTAssertEqual($0 as? StagedHomeOperation.OutOfOrder, .init(from: .retained, to: .completed))
+        }
+        XCTAssertEqual(try XCTUnwrap(f.cart.retainedHomeLeaves().first).stage, .retained)
+    }
+
+    func testInterruptedConfirmationRetainsNeitherLeaveNorQuarantine() throws {
+        let f = try fixture(), command = f.command
+        f.cart.failurePoint = { if $0 == "afterHomeLeaveRetain" { throw Interruption.afterIntent } }
+        XCTAssertThrowsError(try f.cart.retainAndBeginHomeLeaveSubmission(command))
+        f.cart.failurePoint = nil
+        XCTAssertTrue(try f.cart.retainedHomeLeaves().isEmpty, "Retain and submit commit together or not at all")
+        XCTAssertTrue(try f.cart.homeEffectBoundary(householdID: command.origin.scope.householdID,
+            listID: command.origin.scope.listID).isEmpty)
+        XCTAssertTrue(try f.cart.retainAndBeginHomeLeaveSubmission(command))
+        XCTAssertEqual(try XCTUnwrap(f.cart.retainedHomeLeaves().first).stage, .submitted)
+        XCTAssertFalse(try f.cart.retainAndBeginHomeLeaveSubmission(command), "Submission is at most once")
+    }
+
+    func testRetainedOnlyLeaveFromAnEarlierCrashAdvancesOnExplicitResubmission() throws {
+        let f = try fixture(), command = f.command
+        // The pre-SHOPPING-304 crash window: retained committed, submission did not.
+        try f.cart.retainHomeLeave(command)
+        XCTAssertEqual(try XCTUnwrap(f.cart.retainedHomeLeaves().first).stage, .retained)
+        XCTAssertTrue(try f.cart.retainAndBeginHomeLeaveSubmission(command))
+        XCTAssertEqual(try XCTUnwrap(f.cart.retainedHomeLeaves().first).stage, .submitted)
+        XCTAssertEqual(try f.cart.retainedHomeLeaves().count, 1)
+        XCTAssertTrue(try access(f).requiresExplicitRejoin)
+    }
+
     func testFinalPurgeAuthorizationRequiresSubmittedAndIncompleteLeave() throws {
         let f = try fixture(), command = f.command
         try f.cart.retainHomeLeave(command)
@@ -107,8 +140,7 @@ final class HomeLeaveLedgerTests: XCTestCase {
             try $0.requireCurrentHomeLeaveSubmission(command)
         }) { XCTAssertEqual($0 as? PersonalCartError, .scopeChanged) }
         let status = try XCTUnwrap(f.cart.retainedHomeLeaves().first)
-        XCTAssertTrue(status.submitted)
-        XCTAssertTrue(status.completed)
+        XCTAssertEqual(status.stage, .completed)
         XCTAssertTrue(try access(f).requiresExplicitRejoin)
     }
 
@@ -131,8 +163,7 @@ final class HomeLeaveLedgerTests: XCTestCase {
 
         let status = try XCTUnwrap(f.cart.retainedHomeLeaves().first)
         XCTAssertEqual(status.command, command)
-        XCTAssertTrue(status.submitted)
-        XCTAssertFalse(status.completed)
+        XCTAssertEqual(status.stage, .submitted)
         XCTAssertTrue(status.requiresResolution)
         let retained = try f.cart.transact(save: false) { try $0.values(HomeAccessRecord.self, kind: "homeAccess") }
         XCTAssertEqual(retained[command.quarantineID], command.quarantine)
