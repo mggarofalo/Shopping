@@ -733,7 +733,7 @@ final class HomeDetailsModelTests: XCTestCase {
             let actions = Actions(value: leaveSnapshot(scope: scope))
             let command = try leaveCommand(scope: scope)
             actions.leaveActions = HomeDetailsLeaveActions(prepare: { command }, confirm: {
-                HomeLeaveStatus(command: $0, submitted: true, completed: false)
+                HomeLeaveStatus(command: $0, stage: .submitted)
             })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
