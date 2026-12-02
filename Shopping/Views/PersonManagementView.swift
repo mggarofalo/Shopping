@@ -354,15 +354,18 @@ struct PersonManagementView: View {
 
     private func remove(_ session: PersonRemovalSession) {
         guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
-        let personID = session.person.id, action = session.action
+        let personID = session.person.id, personName = session.person.name, action = session.action
         Task {
             do {
-                _ = try await Task.detached(priority: .userInitiated) {
+                let appliedAction = try await Task.detached(priority: .userInitiated) {
                     try service.removePerson(personID: personID, householdID: householdID,
                         listID: listID, confirmedAction: action)
                 }.value
                 hapticFeedback.play(.warning)
                 removal = nil
+                if action == .delete, appliedAction == .archive {
+                    batchNotice = "A grocery was assigned to \(personName), so they were archived instead of permanently deleted."
+                }
             } catch { removal = nil; self.error = error }
         }
     }

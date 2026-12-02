@@ -40,7 +40,7 @@ actor HomeReplacementCoordinator {
     }
 
     func resume(_ id: UUID) async throws -> HomeReplacementRecord {
-        let claim = try journal.claimOperation()
+        let claim = try await journal.claimOperation()
         defer { claim.release() }
         var record = try stored(id)
         guard !record.isTerminal else { return record }
@@ -98,7 +98,7 @@ actor HomeReplacementCoordinator {
 
     /// The explicit Keep choice for an interrupted replacement.
     func keepSource(_ id: UUID) async throws -> HomeReplacementRecord {
-        let claim = try journal.claimOperation()
+        let claim = try await journal.claimOperation()
         defer { claim.release() }
         var record = try stored(id)
         guard !record.isTerminal else { return record }
@@ -111,7 +111,7 @@ actor HomeReplacementCoordinator {
     /// after its stage was written. Starts no source deletion. Work on an older
     /// record is best-effort; only a failure on the record shown is surfaced.
     func recover() async throws -> HomeReplacementRecord? {
-        let claim = try journal.claimOperation()
+        let claim = try await journal.claimOperation()
         defer { claim.release() }
         var records = try journal.records()
         let current = records.lastIndex(where: { !$0.isTerminal }) ?? records.indices.last

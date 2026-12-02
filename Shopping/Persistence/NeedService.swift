@@ -155,17 +155,23 @@ struct ManagementBatchEntry: Codable, Equatable, Hashable, Sendable {
     let id: UUID
     let revision: Int64
     let references: [ManagementBatchReference]
+    /// The reviewed delete archives this record because it was in use. Applying the batch
+    /// never escalates that archive to a deletion, even if the references disappear.
+    let removalArchives: Bool
 
-    init(id: UUID, revision: Int64, references: [ManagementBatchReference] = []) {
+    init(
+        id: UUID, revision: Int64,
+        references: [ManagementBatchReference] = [], removalArchives: Bool = false
+    ) {
         self.id = id
         self.revision = revision
         self.references = references
+        self.removalArchives = removalArchives
     }
 }
 
 struct ManagementBatchReference: Codable, Equatable, Hashable, Sendable {
     enum Kind: String, Codable, Sendable {
-        case assignedNeed
         case catalogItem
         case oneTimeNeed
     }
@@ -194,11 +200,25 @@ struct ManagementBatchPreview: Equatable, Sendable {
 
 struct ManagementBatchResult: Equatable, Sendable {
     let archivedCount: Int
+    /// Records a delete archived instead because they were, or were reviewed as, still in use.
+    let archivedInsteadOfDeletionCount: Int
     let restoredCount: Int
     let deletedCount: Int
     let retainedCount: Int
     let changedCount: Int
     let missingCount: Int
+}
+
+/// What one archive, restore or removal command actually did to a managed record.
+/// Single-record and batch commands share the helpers that produce it.
+enum ManagementOutcome: Equatable, Sendable {
+    case archived
+    case restored
+    case deleted
+    /// A removal kept the record, archived, because it was (or was reviewed as) still in use.
+    case archivedInsteadOfDeletion
+    /// The record was already in the requested state.
+    case unchanged
 }
 
 enum CatalogAddDisposition: String, Codable, Equatable, Sendable {
@@ -321,6 +341,18 @@ final class NeedService: @unchecked Sendable {
             var restoreCount = 0
             var deleteCount = 0
             var retainedCount = 0
+            // Mirrors the outcome the shared archive and removal helpers will produce.
+            func countPreview(isArchived: Bool, removalArchives: Bool) {
+                switch action {
+                case .archive:
+                    if isArchived { retainedCount += 1 } else { archiveCount += 1 }
+                case .restore:
+                    if isArchived { restoreCount += 1 } else { retainedCount += 1 }
+                case .delete:
+                    if !removalArchives { deleteCount += 1 }
+                    else if isArchived { retainedCount += 1 } else { archiveCount += 1 }
+                }
+            }
             let sortedIDs = ids.sorted(by: { $0.uuidString < $1.uuidString })
             let storeRequest = Store.fetchRequest()
             let categoryRequest = Category.fetchRequest()
@@ -348,32 +380,19 @@ final class NeedService: @unchecked Sendable {
                 switch entity {
                 case .person:
                     guard let person = peopleByID[id], self.belongs(person, to: household) else { continue }
-                    entries.append(ManagementBatchEntry(id: id, revision: person.revision,
-                        references: action == .delete ? (person.needs ?? []).map {
-                            ManagementBatchReference(kind: .assignedNeed, id: $0.id, revision: $0.revision)
-                        } : []))
-                    switch action {
-                    case .archive:
-                        if person.isArchived { retainedCount += 1 } else { archiveCount += 1 }
-                    case .restore:
-                        if person.isArchived { restoreCount += 1 } else { retainedCount += 1 }
-                    case .delete:
-                        if person.needs?.isEmpty == false {
-                            if person.isArchived { retainedCount += 1 } else { archiveCount += 1 }
-                        } else { deleteCount += 1 }
-                    }
+                    let removalArchives = action == .delete && self.personIsReferenced(person)
+                    entries.append(ManagementBatchEntry(
+                        id: id, revision: person.revision, removalArchives: removalArchives
+                    ))
+                    countPreview(isArchived: person.isArchived, removalArchives: removalArchives)
                 case .store:
                     guard let store = storesByID[id],
                           self.belongs(store, to: household) else { continue }
-                    entries.append(ManagementBatchEntry(id: id, revision: store.revision))
-                    switch action {
-                    case .archive:
-                        if store.isArchived { retainedCount += 1 } else { archiveCount += 1 }
-                    case .restore:
-                        if store.isArchived { restoreCount += 1 } else { retainedCount += 1 }
-                    case .delete:
-                        if self.storeHasReferences(store) { archiveCount += 1 } else { deleteCount += 1 }
-                    }
+                    let removalArchives = action == .delete && self.storeHasReferences(store)
+                    entries.append(ManagementBatchEntry(
+                        id: id, revision: store.revision, removalArchives: removalArchives
+                    ))
+                    countPreview(isArchived: store.isArchived, removalArchives: removalArchives)
                 case .category:
                     guard let category = categoriesByID[id],
                           self.belongs(category, to: household) else { continue }
@@ -382,30 +401,15 @@ final class NeedService: @unchecked Sendable {
                         revision: category.revision,
                         references: action == .delete ? self.categoryReferences(category) : []
                     ))
-                    switch action {
-                    case .archive:
-                        if category.isArchived { retainedCount += 1 } else { archiveCount += 1 }
-                    case .restore:
-                        if category.isArchived { restoreCount += 1 } else { retainedCount += 1 }
-                    case .delete:
-                        deleteCount += 1
-                    }
+                    countPreview(isArchived: category.isArchived, removalArchives: false)
                 case .catalogItem:
                     guard let item = itemsByID[id] else { continue }
                     do { try self.validate(item: item, belongsTo: household) } catch { continue }
-                    entries.append(ManagementBatchEntry(id: id, revision: item.revision))
-                    switch action {
-                    case .archive:
-                        if item.isArchived { retainedCount += 1 } else { archiveCount += 1 }
-                    case .restore:
-                        if item.isArchived { restoreCount += 1 } else { retainedCount += 1 }
-                    case .delete:
-                        if self.catalogItemHasReferences(item) {
-                            if item.isArchived { retainedCount += 1 } else { archiveCount += 1 }
-                        } else {
-                            deleteCount += 1
-                        }
-                    }
+                    let removalArchives = action == .delete && self.catalogItemHasReferences(item)
+                    entries.append(ManagementBatchEntry(
+                        id: id, revision: item.revision, removalArchives: removalArchives
+                    ))
+                    countPreview(isArchived: item.isArchived, removalArchives: removalArchives)
                 }
             }
             return ManagementBatchPreview(
@@ -425,6 +429,7 @@ final class NeedService: @unchecked Sendable {
                 householdID: token.householdID, listID: token.listID, in: context
             )
             var archived = 0
+            var archivedInstead = 0
             var restored = 0
             var deleted = 0
             var retained = 0
@@ -456,137 +461,61 @@ final class NeedService: @unchecked Sendable {
                 ids: ids, request: itemRequest, id: \.id, in: context, identityError: .invalidCatalogIdentity
             ) : [:]
             for entry in token.entries {
+                let archive = token.action == .archive
+                let outcome: ManagementOutcome
                 switch token.entity {
                 case .person:
                     guard let person = peopleByID[entry.id] else { missing += 1; continue }
                     guard self.belongs(person, to: household), person.revision == entry.revision else {
                         changed += 1; continue
                     }
-                    switch token.action {
-                    case .archive:
-                        if person.isArchived { retained += 1 } else {
-                            person.isArchived = true
-                            try self.advanceRevision(of: person)
-                            archived += 1
-                        }
-                    case .restore:
-                        if !person.isArchived { retained += 1 } else {
-                            person.isArchived = false
-                            person.displayOrder = self.nextActivePersonOrder(in: household, excluding: person)
-                            try self.advanceRevision(of: person)
-                            restored += 1
-                        }
-                    case .delete:
-                        // Never escalate an archive preview to deletion if an assignment disappears.
-                        // New assignments also retain the person instead of losing the reference.
-                        if !entry.references.isEmpty || person.needs?.isEmpty == false {
-                            if person.isArchived { retained += 1 } else {
-                                person.isArchived = true
-                                try self.advanceRevision(of: person)
-                                archived += 1
-                            }
-                        } else { context.delete(person); deleted += 1 }
-                    }
+                    outcome = token.action == .delete
+                        ? try self.remove(person, reviewedAsArchive: entry.removalArchives, in: context)
+                        : try self.setArchived(archive, person: person, household: household)
                 case .store:
-                    guard let store = storesByID[entry.id] else {
-                        missing += 1; continue
-                    }
+                    guard let store = storesByID[entry.id] else { missing += 1; continue }
                     guard self.belongs(store, to: household), store.revision == entry.revision else {
                         changed += 1; continue
                     }
-                    switch token.action {
-                    case .archive:
-                        if store.isArchived { retained += 1 } else {
-                            store.isArchived = true
-                            try self.advanceRevision(of: store)
-                            archived += 1
-                        }
-                    case .restore:
-                        if !store.isArchived { retained += 1 } else {
-                            store.isArchived = false
-                            try self.advanceRevision(of: store)
-                            restored += 1
-                        }
-                    case .delete:
-                        if self.storeHasReferences(store) {
-                            if store.isArchived { retained += 1 } else {
-                                store.isArchived = true
-                                try self.advanceRevision(of: store)
-                                archived += 1
-                            }
-                        } else {
-                            context.delete(store)
-                            deleted += 1
-                        }
-                    }
+                    outcome = token.action == .delete
+                        ? try self.remove(store, reviewedAsArchive: entry.removalArchives, in: context)
+                        : try self.setArchived(archive, store: store, household: household)
                 case .category:
-                    guard let category = categoriesByID[entry.id] else {
-                        missing += 1; continue
-                    }
+                    guard let category = categoriesByID[entry.id] else { missing += 1; continue }
                     guard self.belongs(category, to: household),
                           category.revision == entry.revision else {
                         changed += 1; continue
                     }
-                    switch token.action {
-                    case .archive:
-                        if category.isArchived { retained += 1 } else {
-                            category.isArchived = true
-                            try self.advanceRevision(of: category)
-                            archived += 1
-                        }
-                    case .restore:
-                        if !category.isArchived { retained += 1 } else {
-                            category.isArchived = false
-                            category.displayOrder = self.nextActiveCategoryOrder(
-                                in: household, excluding: category
-                            )
-                            try self.advanceRevision(of: category)
-                            restored += 1
-                        }
-                    case .delete:
+                    if token.action == .delete {
                         guard self.categoryReferences(category) == entry.references else {
                             changed += 1; continue
                         }
                         try self.detachAndDelete(category, in: context)
-                        deleted += 1
+                        outcome = .deleted
+                    } else {
+                        outcome = try self.setArchived(archive, category: category, household: household)
                     }
                 case .catalogItem:
-                    guard let item = itemsByID[entry.id] else {
-                        missing += 1; continue
-                    }
+                    guard let item = itemsByID[entry.id] else { missing += 1; continue }
                     do { try self.validate(item: item, belongsTo: household) } catch {
                         changed += 1; continue
                     }
                     guard item.revision == entry.revision else { changed += 1; continue }
-                    switch token.action {
-                    case .archive:
-                        if item.isArchived { retained += 1 } else {
-                            item.isArchived = true
-                            try self.advanceRevision(of: item)
-                            archived += 1
-                        }
-                    case .restore:
-                        if !item.isArchived { retained += 1 } else {
-                            item.isArchived = false
-                            try self.advanceRevision(of: item)
-                            restored += 1
-                        }
-                    case .delete:
-                        if self.catalogItemHasReferences(item) {
-                            if item.isArchived { retained += 1 } else {
-                                item.isArchived = true
-                                try self.advanceRevision(of: item)
-                                archived += 1
-                            }
-                        } else {
-                            context.delete(item)
-                            deleted += 1
-                        }
-                    }
+                    outcome = token.action == .delete
+                        ? try self.remove(item, reviewedAsArchive: entry.removalArchives, in: context)
+                        : try self.setArchived(archive, item: item)
+                }
+                switch outcome {
+                case .archived: archived += 1
+                case .archivedInsteadOfDeletion: archivedInstead += 1
+                case .restored: restored += 1
+                case .deleted: deleted += 1
+                case .unchanged: retained += 1
                 }
             }
             return ManagementBatchResult(
-                archivedCount: archived, restoredCount: restored, deletedCount: deleted,
+                archivedCount: archived, archivedInsteadOfDeletionCount: archivedInstead,
+                restoredCount: restored, deletedCount: deleted,
                 retainedCount: retained, changedCount: changed, missingCount: missing
             )
         }
@@ -1102,9 +1031,10 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
+    @discardableResult
     func setPersonArchived(
         _ archived: Bool, personID: UUID, householdID: UUID, listID: UUID? = nil
-    ) throws {
+    ) throws -> ManagementOutcome {
         try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: householdID, listID: listID, in: context
@@ -1112,10 +1042,7 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
-            guard person.isArchived != archived else { return }
-            person.isArchived = archived
-            if !archived { person.displayOrder = self.nextActivePersonOrder(in: household, excluding: person) }
-            try self.advanceRevision(of: person)
+            return try self.setArchived(archived, person: person, household: household)
         }
     }
 
@@ -1158,7 +1085,7 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
-            return (person.needs?.isEmpty == false) ? .archive : .delete
+            return self.personIsReferenced(person) ? .archive : .delete
         }
     }
 
@@ -1174,15 +1101,10 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
-            if confirmedAction == .archive || person.needs?.isEmpty == false {
-                if !person.isArchived {
-                    person.isArchived = true
-                    try self.advanceRevision(of: person)
-                }
-                return .archive
-            }
-            context.delete(person)
-            return .delete
+            let outcome = try self.remove(
+                person, reviewedAsArchive: confirmedAction == .archive, in: context
+            )
+            return outcome == .deleted ? .delete : .archive
         }
     }
 
@@ -1209,12 +1131,13 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
+    @discardableResult
     func setCategoryArchived(
         _ archived: Bool,
         categoryID: UUID,
         householdID: UUID,
         listID: UUID? = nil
-    ) throws {
+    ) throws -> ManagementOutcome {
         try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: householdID, listID: listID, in: context
@@ -1225,14 +1148,7 @@ final class NeedService: @unchecked Sendable {
             guard self.belongs(category, to: household) else {
                 throw NeedServiceError.scopeChanged
             }
-            guard category.isArchived != archived else { return }
-            category.isArchived = archived
-            if !archived {
-                category.displayOrder = self.nextActiveCategoryOrder(
-                    in: household, excluding: category
-                )
-            }
-            try self.advanceRevision(of: category)
+            return try self.setArchived(archived, category: category, household: household)
         }
     }
 
@@ -1275,12 +1191,13 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
+    @discardableResult
     func setStoreArchived(
         _ archived: Bool,
         storeID: UUID,
         householdID: UUID,
         listID: UUID? = nil
-    ) throws {
+    ) throws -> ManagementOutcome {
         try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: householdID, listID: listID, in: context
@@ -1292,12 +1209,7 @@ final class NeedService: @unchecked Sendable {
                   store.objectID.persistentStore == household.objectID.persistentStore else {
                 throw NeedServiceError.scopeChanged
             }
-            guard store.isArchived != archived else { return }
-            store.isArchived = archived
-            if !archived {
-                store.displayOrder = self.nextActiveStoreOrder(in: household, excluding: store)
-            }
-            try self.advanceRevision(of: store)
+            return try self.setArchived(archived, store: store, household: household)
         }
     }
 
@@ -1386,13 +1298,10 @@ final class NeedService: @unchecked Sendable {
             let store = try self.validatedStoreForManagement(
                 storeID: storeID, household: household, in: context
             )
-            if confirmedAction == .archive || self.storeHasReferences(store) {
-                store.isArchived = true
-                try self.advanceRevision(of: store)
-                return .archive
-            }
-            context.delete(store)
-            return .delete
+            let outcome = try self.remove(
+                store, reviewedAsArchive: confirmedAction == .archive, in: context
+            )
+            return outcome == .deleted ? .delete : .archive
         }
     }
 
@@ -1759,12 +1668,13 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
+    @discardableResult
     func setCatalogItemArchived(
         itemID: UUID,
         householdID: UUID,
         listID: UUID? = nil,
         archived: Bool
-    ) throws {
+    ) throws -> ManagementOutcome {
         try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: householdID, listID: listID, in: context
@@ -1773,9 +1683,7 @@ final class NeedService: @unchecked Sendable {
                 throw NeedServiceError.itemNotFound
             }
             try self.validate(item: item, belongsTo: household)
-            guard item.isArchived != archived else { return }
-            item.isArchived = archived
-            try self.advanceRevision(of: item)
+            return try self.setArchived(archived, item: item)
         }
     }
 
@@ -1825,14 +1733,11 @@ final class NeedService: @unchecked Sendable {
                   item.revision == preview.revision else {
                 throw NeedServiceError.scopeChanged
             }
-            if preview.action == .archive || self.catalogItemHasReferences(item) {
-                item.isArchived = true
-                try self.advanceRevision(of: item)
-                return .archive
+            switch try self.remove(item, reviewedAsArchive: preview.action != .delete, in: context) {
+            case .deleted: return .delete
+            case .unchanged: return .keepArchived
+            case .archived, .archivedInsteadOfDeletion, .restored: return .archive
             }
-            guard preview.action == .delete else { return .keepArchived }
-            context.delete(item)
-            return .delete
         }
     }
 
@@ -3453,6 +3358,94 @@ final class NeedService: @unchecked Sendable {
             throw NeedServiceError.scopeChanged
         }
         return store
+    }
+
+    // MARK: Archive commands
+    // One helper per entity, shared by the single-record and batch commands so both
+    // archive, restore and remove identically and report what actually happened.
+
+    private func setArchived(
+        _ archived: Bool, person: Person, household: Household
+    ) throws -> ManagementOutcome {
+        guard person.isArchived != archived else { return .unchanged }
+        person.isArchived = archived
+        if !archived { person.displayOrder = nextActivePersonOrder(in: household, excluding: person) }
+        try advanceRevision(of: person)
+        return archived ? .archived : .restored
+    }
+
+    private func setArchived(
+        _ archived: Bool, store: Store, household: Household
+    ) throws -> ManagementOutcome {
+        guard store.isArchived != archived else { return .unchanged }
+        store.isArchived = archived
+        if !archived { store.displayOrder = nextActiveStoreOrder(in: household, excluding: store) }
+        try advanceRevision(of: store)
+        return archived ? .archived : .restored
+    }
+
+    private func setArchived(
+        _ archived: Bool, category: Category, household: Household
+    ) throws -> ManagementOutcome {
+        guard category.isArchived != archived else { return .unchanged }
+        category.isArchived = archived
+        if !archived { category.displayOrder = nextActiveCategoryOrder(in: household, excluding: category) }
+        try advanceRevision(of: category)
+        return archived ? .archived : .restored
+    }
+
+    private func setArchived(_ archived: Bool, item: Item) throws -> ManagementOutcome {
+        guard item.isArchived != archived else { return .unchanged }
+        item.isArchived = archived
+        try advanceRevision(of: item)
+        return archived ? .archived : .restored
+    }
+
+    /// Deletes an unreferenced person; a referenced one, or one reviewed as an archive, is archived.
+    private func remove(
+        _ person: Person, reviewedAsArchive: Bool, in context: NSManagedObjectContext
+    ) throws -> ManagementOutcome {
+        guard reviewedAsArchive || personIsReferenced(person) else {
+            context.delete(person)
+            return .deleted
+        }
+        guard !person.isArchived else { return .unchanged }
+        person.isArchived = true
+        try advanceRevision(of: person)
+        return .archivedInsteadOfDeletion
+    }
+
+    /// Deletes an unreferenced store; a referenced one, or one reviewed as an archive, is archived
+    /// so its purchase rules never silently become unrestricted.
+    private func remove(
+        _ store: Store, reviewedAsArchive: Bool, in context: NSManagedObjectContext
+    ) throws -> ManagementOutcome {
+        guard reviewedAsArchive || storeHasReferences(store) else {
+            context.delete(store)
+            return .deleted
+        }
+        guard !store.isArchived else { return .unchanged }
+        store.isArchived = true
+        try advanceRevision(of: store)
+        return .archivedInsteadOfDeletion
+    }
+
+    /// Deletes an unreferenced catalog item; one with needs, or reviewed as an archive, is archived.
+    private func remove(
+        _ item: Item, reviewedAsArchive: Bool, in context: NSManagedObjectContext
+    ) throws -> ManagementOutcome {
+        guard reviewedAsArchive || catalogItemHasReferences(item) else {
+            context.delete(item)
+            return .deleted
+        }
+        guard !item.isArchived else { return .unchanged }
+        item.isArchived = true
+        try advanceRevision(of: item)
+        return .archivedInsteadOfDeletion
+    }
+
+    private func personIsReferenced(_ person: Person) -> Bool {
+        !(person.needs?.isEmpty ?? true)
     }
 
     private func storeHasReferences(_ store: Store) -> Bool {
