@@ -1344,8 +1344,14 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
 
     /// `.sourceKept` models a crash after Keep was recorded with the prepared
     /// deletion retained but before its local deletion entry was removed.
+    /// SHOPPING-329: Keep tapped while a retained-store status read still owns
+    /// the starter waits for that read, then keeps the starter.
+    func testKeepWaitsForRetainedStatusReadInsteadOfFailing() async throws {
+        try await assertReplacementRecovery(stage: .cleanupPending, keepRetained: true, holdStatusRead: true)
+    }
+
     private func assertReplacementRecovery(stage: HomeReplacementRecord.Stage, keepMounted: Bool = false,
-                                           keepRetained: Bool = false) async throws {
+                                           keepRetained: Bool = false, holdStatusRead: Bool = false) async throws {
         let fixture = try await importedInvitation()
         let (url, evidence) = try retainedStarter(fixture)
         let session = try fixture.provider.currentSession()
@@ -1405,7 +1411,11 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             return
         }
         if keepRetained {
-            try await bootstrap.keepStarterAfterInterruptedReplacement()
+            if holdStatusRead {
+                try await keepWhileStatusReadHoldsStarter(bootstrap, journal: journal, command: command, url: url)
+            } else {
+                try await bootstrap.keepStarterAfterInterruptedReplacement()
+            }
             XCTAssertEqual(bootstrap.replacementRecord?.stage, .sourceKept)
             XCTAssertEqual(bootstrap.replacementRecord?.deletion, command)
             XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().isEmpty)
@@ -1432,6 +1442,32 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTAssertEqual(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.command, command)
         }
         XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.completed == true)
+    }
+
+    private func keepWhileStatusReadHoldsStarter(_ bootstrap: PersistenceBootstrap, journal: HomeReplacementJournal,
+                                                 command: HomeDeletionCommand, url: URL) async throws {
+        let access = bootstrap.retainedLocalStoreAccess
+        let entered = expectation(description: "Status read owns the starter")
+        let release = AsyncStream<Void>.makeStream()
+        let statusRead = Task {
+            try await access.performAfterCurrent(admit: {}) {
+                entered.fulfill()
+                for await _ in release.stream { break }
+            }
+        }
+        await fulfillment(of: [entered], timeout: 5)
+        let keep = Task { try await bootstrap.keepStarterAfterInterruptedReplacement() }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while access.waitingOperations < 1, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(access.waitingOperations, 1, "Keep waits for the status read")
+        XCTAssertEqual(try journal.records().last?.stage, .cleanupPending, "Keep has not run while the read owns the starter")
+        XCTAssertEqual(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.command, command)
+        release.continuation.yield(())
+        release.continuation.finish()
+        try await statusRead.value
+        try await keep.value
     }
 
     private func assertStarterSurvives(_ url: URL, householdID: UUID) throws {
