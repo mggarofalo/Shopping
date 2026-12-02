@@ -20,7 +20,7 @@ struct CategoryFillSuggestionsView: View {
     @State private var isLoading = true
     @State private var isAdding = false
     @State private var loadRevision = 0
-    @State private var errorMessage: String?
+    @State private var notice: CategoryFillNotice?
 
     var body: some View {
         NavigationStack {
@@ -59,13 +59,13 @@ struct CategoryFillSuggestionsView: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .alert("Couldn’t Add Items", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
+            .alert(notice?.title ?? "", isPresented: Binding(
+                get: { notice != nil },
+                set: { if !$0 { notice = nil } }
+            ), presenting: notice) { _ in
                 Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "The selected items could not be added.")
+            } message: { notice in
+                Text(notice.message)
             }
             .task { loadCandidates() }
         }
@@ -110,7 +110,7 @@ struct CategoryFillSuggestionsView: View {
         }
         guard let coordinator = viewContext.persistentStoreCoordinator else {
             isLoading = false
-            errorMessage = "The current category and saved items could not be read."
+            notice = .loadFailed
             return
         }
         loadRevision += 1
@@ -130,7 +130,7 @@ struct CategoryFillSuggestionsView: View {
             } catch {
                 guard revision == loadRevision else { return }
                 isLoading = false
-                errorMessage = "The current category and saved items could not be read."
+                notice = .loadFailed
             }
         }
     }
@@ -144,7 +144,7 @@ struct CategoryFillSuggestionsView: View {
               let householdID = persistenceSelection.householdID,
               let listID = persistenceSelection.listID,
               let categoryRevision else {
-            errorMessage = "The household changed. Open the suggestions again."
+            notice = .addFailed("The household changed. Open the suggestions again.")
             return
         }
         guard !isAdding else { return }
@@ -175,7 +175,7 @@ struct CategoryFillSuggestionsView: View {
             let (added, skippedCount) = counts
             let addedCount = added.count
             guard addedCount > 0 else {
-                errorMessage = "Those items changed or are already on the list. Nothing was added."
+                notice = .addFailed("Those items changed or are already on the list. Nothing was added.")
                 loadCandidates()
                 return
             }
@@ -184,10 +184,28 @@ struct CategoryFillSuggestionsView: View {
             if skippedCount == 0 {
                 dismiss()
             } else {
-                errorMessage = "Added \(addedCount). Skipped \(skippedCount) because they changed or were already on the list."
+                notice = .partiallyAdded(added: addedCount, skipped: skippedCount)
                 loadCandidates()
             }
         }
+    }
+}
+
+/// An alert whose title states what actually happened: nothing loaded, nothing added, or only some added.
+struct CategoryFillNotice: Equatable {
+    let title: String
+    let message: String
+
+    static let loadFailed = CategoryFillNotice(title: "Couldn’t Load Suggestions",
+        message: "The current category and saved items could not be read.")
+
+    static func addFailed(_ message: String) -> CategoryFillNotice {
+        CategoryFillNotice(title: "Couldn’t Add Items", message: message)
+    }
+
+    static func partiallyAdded(added: Int, skipped: Int) -> CategoryFillNotice {
+        CategoryFillNotice(title: "Some Items Weren’t Added",
+            message: "Added \(added). Skipped \(skipped) because they changed or were already on the list.")
     }
 }
 

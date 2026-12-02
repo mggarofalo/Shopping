@@ -428,7 +428,7 @@ struct CategoryManagementView: View {
                 }
                 clearSelection()
                 hapticFeedback.play(.warning)
-                toastCenter?.show(message, duration: .undo, action: ShoppingToastAction(
+                toastCenter?.show(message, severity: .success, duration: .undo, action: ShoppingToastAction(
                     title: "Undo", accessibilityIdentifier: "shopping.categories.undoDelete"
                 ) { undoMerge(preview.token) })
             } catch { self.error = error }
@@ -448,7 +448,7 @@ struct CategoryManagementView: View {
                 guard preview.referenceCount == 0 else {
                     toastCenter?.show(
                         "\(preview.token.sourceName) now has items. Delete again to choose where to move them.",
-                        duration: .attention
+                        severity: .notice
                     )
                     return
                 }
@@ -458,14 +458,14 @@ struct CategoryManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 clearSelection()
                 hapticFeedback.play(.warning)
-                toastCenter?.show("\(preview.token.sourceName) deleted", duration: .undo,
+                toastCenter?.show("\(preview.token.sourceName) deleted", severity: .success, duration: .undo,
                     action: ShoppingToastAction(title: "Undo",
                         accessibilityIdentifier: "shopping.categories.undoDelete"
                     ) { undoMerge(preview.token) })
             } catch NeedServiceError.scopeChanged {
                 toastCenter?.show(
                     "Category changed. Delete again to choose what happens to its items.",
-                    duration: .attention
+                    severity: .notice
                 )
             } catch { self.error = error }
         }
@@ -482,11 +482,11 @@ struct CategoryManagementView: View {
                     try service.undoCategoryMerge(token)
                 }.value
                 if result.changedCount > 0 || result.missingCount > 0 {
-                    toastCenter?.show("Category restored. Some newer item changes were kept.", duration: .attention)
+                    toastCenter?.show("Category restored. Some newer item changes were kept.", severity: .notice)
                 }
                 hapticFeedback.play(.success)
             } catch NeedServiceError.scopeChanged {
-                toastCenter?.show("Couldn’t undo. A newer category change was kept.", duration: .attention)
+                toastCenter?.show("Couldn’t undo. A newer category change was kept.", severity: .failure)
                 hapticFeedback.play(.warning)
             } catch { self.error = error }
         }

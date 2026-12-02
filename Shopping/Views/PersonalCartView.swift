@@ -151,7 +151,7 @@ struct PersonalCartView: View {
         let commit = cart.uncart(entry)
         Task {
             do { try await commit.value }
-            catch { toastCenter?.show("Couldn’t remove \(entry.title) from your cart. \(error.localizedDescription)", duration: .attention) }
+            catch { toastCenter?.show("Couldn’t remove \(entry.title) from your cart. \(error.localizedDescription)", severity: .failure) }
         }
     }
 
