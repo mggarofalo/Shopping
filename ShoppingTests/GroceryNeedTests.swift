@@ -355,6 +355,54 @@ final class GroceryNeedTests: XCTestCase {
         XCTAssertEqual(try verify.performAndWait { try verify.count(for: Item.fetchRequest()) }, 0)
     }
 
+    func testEveryCreationPathStoresItsKindAtInsert() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let ids = try service.createHousehold()
+        let milkID = try service.createItem(name: "Milk", householdID: ids.householdID)
+        let eggsID = try service.createItem(name: "Eggs", householdID: ids.householdID)
+        let soapID = try service.createItem(name: "Soap", householdID: ids.householdID)
+
+        // Record the kind of every Need each creation path inserts, as it reaches the store.
+        // makeNeed requiring a NeedKind is the compile-time guarantee; this pins the stored values.
+        let savedKinds = SavedNeedKinds()
+        let observer = NotificationCenter.default.addObserver(
+            forName: .NSManagedObjectContextWillSave, object: nil, queue: nil
+        ) { notification in
+            guard let context = notification.object as? NSManagedObjectContext else { return }
+            for case let need as Need in context.insertedObjects {
+                savedKinds.record(need.kind, for: need.id)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let rememberedID = try service.addRememberedNeed(itemID: milkID, listID: ids.listID)
+        let oneTimeID = try service.addOneTimeNeed(title: "Party ice", listID: ids.listID)
+        let copiedID = try service.copyCatalogItemAsOneTimeNeed(itemID: soapID, listID: ids.listID)
+        let preview = try service.captureCatalogAdd(
+            itemIDs: [eggsID], householdID: ids.householdID, listID: ids.listID, selectedStoreID: nil
+        )
+        let catalogAddID = try XCTUnwrap(
+            service.applyCatalogAdd(preview.token, renewCarted: false).addedNeedIDs.first
+        )
+
+        XCTAssertEqual(savedKinds.snapshot, [
+            rememberedID: NeedKind.remembered.rawValue,
+            oneTimeID: NeedKind.oneTime.rawValue,
+            copiedID: NeedKind.oneTime.rawValue,
+            catalogAddID: NeedKind.remembered.rawValue,
+        ])
+        let context = persistence.simulationContext()
+        try context.performAndWait {
+            XCTAssertFalse(try fetchNeed(rememberedID, context: context).isUnpromotedOneTime)
+            XCTAssertTrue(try fetchNeed(oneTimeID, context: context).isUnpromotedOneTime)
+            XCTAssertTrue(try fetchNeed(copiedID, context: context).isUnpromotedOneTime)
+            let blank = Need.fetchRequest()
+            blank.predicate = NSPredicate(format: "kind == %@", "")
+            XCTAssertEqual(try context.count(for: blank), 0)
+        }
+    }
+
     private typealias State = (quantity: Int64?, carted: Bool, urgency: String, archived: Bool, notes: String, itemID: UUID?)
 
     private func state(_ id: UUID, persistence: PersistenceController) throws -> State {
@@ -378,5 +426,16 @@ final class GroceryNeedTests: XCTestCase {
     private func temporaryStoreURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("ShoppingNeedTests-\(UUID().uuidString).sqlite")
+    }
+}
+
+private final class SavedNeedKinds: @unchecked Sendable {
+    private let lock = NSLock()
+    private var kinds: [UUID: String] = [:]
+
+    var snapshot: [UUID: String] { lock.withLock { kinds } }
+
+    func record(_ kind: String, for id: UUID) {
+        lock.withLock { kinds[id] = kind }
     }
 }
