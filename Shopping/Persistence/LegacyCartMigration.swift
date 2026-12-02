@@ -141,7 +141,7 @@ extension PersonalCartService {
             if claim {
                 guard !review.archived,
                       let need = try repository.need(review.needID, householdID: review.householdID, listID: review.listID),
-                      !need.archived else { throw PersonalCartError.unavailable }
+                      need.lifecycle.isActive else { throw PersonalCartError.unavailable }
                 let current = try self.entries(householdID: review.householdID, listID: review.listID, repository: repository)
                 if !current.contains(where: { $0.needID == review.needID }) {
                     let operationID = UUID()

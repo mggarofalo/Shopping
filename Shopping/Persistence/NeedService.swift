@@ -780,11 +780,8 @@ final class NeedService: @unchecked Sendable {
                 case .focusExisting:
                     guard let need, !self.legacyCartFlagIsLive(need) else { changed += 1; continue }
                     if destination == .cart {
-                        let (revision, overflow) = need.revision.addingReportingOverflow(1)
-                        guard !overflow else { throw NeedServiceError.scopeChanged }
+                        try self.recordEdit(of: need)
                         self.setCartedState(true, for: need)
-                        need.clearOperationID = nil
-                        need.revision = revision
                     }
                     existing.append(need.id)
                 case .needAgain:
@@ -792,13 +789,10 @@ final class NeedService: @unchecked Sendable {
                     if destination == .cart {
                         existing.append(need.id)
                     } else if renewCarted {
-                        let (revision, overflow) = need.revision.addingReportingOverflow(1)
-                        guard !overflow else { throw NeedServiceError.scopeChanged }
+                        try self.recordEdit(of: need)
                         self.renewLegacyCartFlag(for: need)
                         need.urgency = NeedUrgency.normal.rawValue
                         need.person = selectedPerson
-                        need.clearOperationID = nil
-                        need.revision = revision
                         renewed.append(need.id)
                     } else {
                         existing.append(need.id)
@@ -1990,11 +1984,10 @@ final class NeedService: @unchecked Sendable {
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context
             )
-            guard resolved.need.revision == expectedRevision else { throw NeedServiceError.scopeChanged }
-            let (archivedRevision, archiveOverflow) = expectedRevision.addingReportingOverflow(1)
-            let (_, restoreOverflow) = archivedRevision.addingReportingOverflow(1)
-            guard !archiveOverflow, !restoreOverflow else { throw NeedServiceError.scopeChanged }
             let operationID = UUID()
+            try self.transition(resolved.need) {
+                try $0.cleared(by: operationID, expectedRevision: expectedRevision)
+            }
             let token = ClearCartedToken(
                 id: operationID,
                 householdID: householdID,
@@ -2008,9 +2001,6 @@ final class NeedService: @unchecked Sendable {
             self.route(operation, with: resolved.household, in: context)
             operation.household = resolved.household
             operation.list = resolved.list
-            resolved.need.archived = true
-            resolved.need.clearOperationID = operationID
-            resolved.need.revision = archivedRevision
             return operationID
         }
     }
@@ -2026,11 +2016,8 @@ final class NeedService: @unchecked Sendable {
                   resolved.need.carted else {
                 throw NeedServiceError.scopeChanged
             }
-            let (nextRevision, overflow) = resolved.need.revision.addingReportingOverflow(1)
-            guard !overflow else { throw NeedServiceError.scopeChanged }
+            try self.recordEdit(of: resolved.need)
             self.setCartedState(false, for: resolved.need)
-            resolved.need.clearOperationID = nil
-            resolved.need.revision = nextRevision
         }
     }
 
@@ -2090,16 +2077,18 @@ final class NeedService: @unchecked Sendable {
     func groceryActionNeeds(ids: Set<UUID>, householdID: UUID, listID: UUID) throws -> [GroceryActionNeed] {
         guard !ids.isEmpty else { return [] }
         return try groceryActionNeeds(householdID: householdID, listID: listID) { household in
-            NSPredicate(format: "id IN %@ AND list.id == %@ AND list.household == %@ AND archived == NO",
-                        Array(ids) as NSArray, listID as CVarArg, household)
+            NeedLifecycle.activeNeeds(matching: NSPredicate(
+                format: "id IN %@ AND list.id == %@ AND list.household == %@",
+                Array(ids) as NSArray, listID as CVarArg, household))
         }
     }
 
     /// Outstanding one-time needs, so a spoken add can report one that is already on the list.
     func oneTimeGroceryActionNeeds(householdID: UUID, listID: UUID) throws -> [GroceryActionNeed] {
         try groceryActionNeeds(householdID: householdID, listID: listID) { household in
-            NSPredicate(format: "kind == %@ AND list.id == %@ AND list.household == %@ AND archived == NO",
-                        NeedKind.oneTime.rawValue, listID as CVarArg, household)
+            NeedLifecycle.activeNeeds(matching: NSPredicate(
+                format: "kind == %@ AND list.id == %@ AND list.household == %@",
+                NeedKind.oneTime.rawValue, listID as CVarArg, household))
         }
     }
 
@@ -2189,10 +2178,10 @@ final class NeedService: @unchecked Sendable {
     func allActiveNeedIDs(householdID: UUID) throws -> Set<UUID> {
         try readOnWriter { context in
             let request = Need.fetchRequest()
-            request.predicate = NSPredicate(
-                format: "list.household.id == %@ AND archived == NO",
+            request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(
+                format: "list.household.id == %@",
                 householdID as CVarArg
-            )
+            ))
             let needs = try context.fetch(request)
             try self.validateOccurrenceIdentities(needs)
             return Set(needs.map(\.id))
@@ -2249,10 +2238,10 @@ final class NeedService: @unchecked Sendable {
         return try readCommitted { context in
             let activeStores = try self.activeStoreIDs(householdID: householdID, in: context)
             let request = Need.fetchRequest()
-            request.predicate = NSPredicate(
-                format: "list.household.id == %@ AND archived == NO",
+            request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(
+                format: "list.household.id == %@",
                 householdID as CVarArg
-            )
+            ))
             if let listID {
                 request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
                     request.predicate!, NSPredicate(format: "list.id == %@", listID as CVarArg)
@@ -2394,14 +2383,11 @@ final class NeedService: @unchecked Sendable {
                 guard active.count == 1 else {
                     throw NeedServiceError.activeRememberedNeedDuplicates(try self.duplicateGroup(itemID: itemID, needs: active))
                 }
-                let (nextRevision, overflow) = existing.revision.addingReportingOverflow(1)
-                guard !overflow else { throw NeedServiceError.scopeChanged }
+                try self.recordEdit(of: existing)
                 if let quantity { existing.quantity = quantity }
                 if let notes { existing.notes = self.trimmedNotes(notes) }
                 self.renewLegacyCartFlag(for: existing)
                 existing.urgency = urgency.rawValue
-                existing.clearOperationID = nil
-                existing.revision = nextRevision
                 return existing.id
             }
             guard !item.isArchived else {
@@ -2489,20 +2475,15 @@ final class NeedService: @unchecked Sendable {
                     need.revision == expectedNeedRevision
                 guard renewCarted, displayedNeedIsCurrent, self.legacyCartFlagIsLive(need) else {
                     if applyPersonToFocusedNeed, displayedNeedIsCurrent {
-                        let (revision, overflow) = need.revision.addingReportingOverflow(1)
-                        guard !overflow else { throw NeedServiceError.scopeChanged }
+                        try self.recordEdit(of: need)
                         need.person = selectedPerson
-                        need.revision = revision
                     }
                     return .focusExisting(need.id)
                 }
-                let (revision, overflow) = need.revision.addingReportingOverflow(1)
-                guard !overflow else { throw NeedServiceError.scopeChanged }
+                try self.recordEdit(of: need)
                 self.renewLegacyCartFlag(for: need)
                 need.urgency = NeedUrgency.normal.rawValue
                 need.person = selectedPerson
-                need.clearOperationID = nil
-                need.revision = revision
                 return .renewed(need.id)
             }
 
@@ -2604,11 +2585,8 @@ final class NeedService: @unchecked Sendable {
         try write { context in
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context)
-            let (revision, overflow) = resolved.need.revision.addingReportingOverflow(1)
-            guard !overflow else { throw NeedServiceError.scopeChanged }
+            try self.recordEdit(of: resolved.need)
             self.setCartedState(carted, for: resolved.need)
-            resolved.need.clearOperationID = nil
-            resolved.need.revision = revision
         }
     }
 
@@ -2617,11 +2595,8 @@ final class NeedService: @unchecked Sendable {
         try write { context in
             let resolved = try self.validatedActiveNeed(
                 needID: needID, householdID: householdID, listID: listID, in: context)
-            let (revision, overflow) = resolved.need.revision.addingReportingOverflow(1)
-            guard !overflow else { throw NeedServiceError.scopeChanged }
+            try self.recordEdit(of: resolved.need)
             resolved.need.quantity = quantity
-            resolved.need.clearOperationID = nil
-            resolved.need.revision = revision
         }
     }
 
@@ -2644,7 +2619,7 @@ final class NeedService: @unchecked Sendable {
         let title = try validatedName(title)
         try write { context in
             guard let need = try self.need(id: needID, in: context) else { throw NeedServiceError.needNotFound }
-            guard !need.archived, need.kind == NeedKind.oneTime.rawValue, need.item == nil,
+            guard need.lifecycle.isActive, need.kind == NeedKind.oneTime.rawValue, need.item == nil,
                   let household = need.list?.household else { throw NeedServiceError.scopeChanged }
             let stores = try self.validatedStores(
                 ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore, in: context
@@ -2654,12 +2629,12 @@ final class NeedService: @unchecked Sendable {
                 allowingArchivedID: need.oneTimeCategory?.id,
                 in: context
             )
+            try self.recordEdit(of: need)
             need.title = title
             need.notes = self.trimmedNotes(notes)
             need.oneTimeCategory = category
             need.oneTimeStores = stores
             need.oneTimeAnyStore = anyStore
-            need.revision += 1
         }
     }
 
@@ -2803,7 +2778,8 @@ final class NeedService: @unchecked Sendable {
                 throw NeedServiceError.scopeChanged
             }
             let request = Need.fetchRequest()
-            request.predicate = NSPredicate(format: "list.id == %@ AND archived == NO AND item != nil", listID as CVarArg)
+            request.predicate = NeedLifecycle.activeNeeds(
+                matching: NSPredicate(format: "list.id == %@ AND item != nil", listID as CVarArg))
             let needs = try context.fetch(request)
             try self.validateOccurrenceIdentities(needs)
             let grouped = Dictionary(grouping: needs, by: { $0.item!.id })
@@ -2848,7 +2824,8 @@ final class NeedService: @unchecked Sendable {
             try self.validate(list: list, belongsTo: household)
             let activeStores = try self.activeStoreIDs(household: household, in: context)
             let request = Need.fetchRequest()
-            request.predicate = NSPredicate(format: "list == %@ AND carted == YES AND archived == NO", list)
+            request.predicate = NeedLifecycle.activeNeeds(
+                matching: NSPredicate(format: "list == %@ AND carted == YES", list))
             let candidates = try context.fetch(request)
             try self.validateOccurrenceIdentities(candidates)
             let captured = try candidates.filter { need in
@@ -2960,15 +2937,10 @@ final class NeedService: @unchecked Sendable {
                 guard let need = try self.need(id: needID, in: context),
                       need.list == list,
                       need.carted,
-                      !need.archived,
-                      need.revision == capturedRevision else {
+                      let cleared = try? need.lifecycle.cleared(by: token.id, expectedRevision: capturedRevision) else {
                     continue
                 }
-                let (archivedRevision, overflow) = need.revision.addingReportingOverflow(1)
-                guard !overflow, archivedRevision < Int64.max else { continue }
-                need.archived = true
-                need.clearOperationID = token.id
-                need.revision = archivedRevision
+                need.lifecycle = cleared
                 count += 1
             }
             return count
@@ -3003,13 +2975,8 @@ final class NeedService: @unchecked Sendable {
 
             var count = 0
             for (needID, capturedRevision) in token.revisionsByNeedID {
-                let (archivedRevision, archiveOverflow) = capturedRevision.addingReportingOverflow(1)
-                let (restoredRevision, restoreOverflow) = archivedRevision.addingReportingOverflow(1)
-                guard !archiveOverflow, !restoreOverflow else { continue }
                 guard let need = try self.need(id: needID, in: context),
-                      need.archived,
-                      need.clearOperationID == operationID,
-                      need.revision == archivedRevision,
+                      let restored = try? need.lifecycle.restored(from: operationID, capturedRevision: capturedRevision),
                       need.list?.id == token.listID,
                       need.list?.household?.id == token.householdID else {
                     continue
@@ -3018,9 +2985,7 @@ final class NeedService: @unchecked Sendable {
                    try self.hasActiveRememberedNeed(itemID: itemID, listID: token.listID, excluding: need.id, in: context) {
                     continue
                 }
-                need.archived = false
-                need.clearOperationID = nil
-                need.revision = restoredRevision
+                need.lifecycle = restored
                 count += 1
             }
             return count
@@ -3032,12 +2997,8 @@ final class NeedService: @unchecked Sendable {
             guard let need = try self.need(id: id, in: context) else {
                 throw NeedServiceError.needNotFound
             }
-            guard !need.archived else {
-                throw NeedServiceError.scopeChanged
-            }
+            try self.recordEdit(of: need)
             change(need)
-            need.revision += 1
-            need.clearOperationID = nil
         }
     }
 
@@ -3051,8 +3012,7 @@ final class NeedService: @unchecked Sendable {
         need.carted = false
         need.cartedAt = nil
         need.urgency = "normal"
-        need.revision = 0
-        need.archived = false
+        need.lifecycle = .new
         need.oneTimeAnyStore = false
         if let store = list.objectID.persistentStore {
             context.assign(need, to: store)
@@ -3329,6 +3289,20 @@ final class NeedService: @unchecked Sendable {
         return references
     }
 
+    /// Records an edit of an active need, refusing one that is no longer active.
+    private func recordEdit(of need: Need) throws {
+        try transition(need) { try $0.edited() }
+    }
+
+    /// Applies a lifecycle transition; a refused one means the caller's scope changed.
+    private func transition(_ need: Need, _ change: (NeedLifecycle) throws -> NeedLifecycle) throws {
+        do {
+            need.lifecycle = try change(need.lifecycle)
+        } catch is NeedLifecycle.Rejection {
+            throw NeedServiceError.scopeChanged
+        }
+    }
+
     private func advanceRevision(of store: Store) throws {
         let (revision, overflow) = store.revision.addingReportingOverflow(1)
         guard !overflow else { throw NeedServiceError.scopeChanged }
@@ -3511,7 +3485,7 @@ final class NeedService: @unchecked Sendable {
         guard let need = try self.need(id: needID, in: context) else {
             throw NeedServiceError.needNotFound
         }
-        guard !need.archived,
+        guard need.lifecycle.isActive,
               need.list == list,
               need.objectID.persistentStore == list.objectID.persistentStore else {
             throw NeedServiceError.scopeChanged
@@ -3526,7 +3500,7 @@ final class NeedService: @unchecked Sendable {
         guard let need = try self.need(id: needID, in: context) else {
             throw NeedServiceError.needNotFound
         }
-        guard !need.archived,
+        guard need.lifecycle.isActive,
               need.kind == NeedKind.oneTime.rawValue,
               need.item == nil,
               let listID = need.list?.id,
@@ -3544,18 +3518,14 @@ final class NeedService: @unchecked Sendable {
     }
 
     private func apply(_ values: RememberedNeedValues, to need: Need) throws {
-        let (nextRevision, overflow) = need.revision.addingReportingOverflow(1)
-        guard !overflow else { throw NeedServiceError.scopeChanged }
+        try recordEdit(of: need)
         need.quantity = values.quantity
         need.notes = trimmedNotes(values.purchaseNotes)
         need.urgency = values.urgency.rawValue
-        need.clearOperationID = nil
-        need.revision = nextRevision
     }
 
     private func promote(_ need: Need, to item: Item, values: RememberedNeedValues) throws {
-        let (revision, overflow) = need.revision.addingReportingOverflow(1)
-        guard !overflow else { throw NeedServiceError.scopeChanged }
+        try recordEdit(of: need)
         need.item = item
         need.kind = NeedKind.remembered.rawValue
         need.title = item.name
@@ -3565,8 +3535,6 @@ final class NeedService: @unchecked Sendable {
         need.quantity = values.quantity
         need.notes = trimmedNotes(values.purchaseNotes)
         need.urgency = values.urgency.rawValue
-        need.clearOperationID = nil
-        need.revision = revision
     }
 
     private func catalogNameCollisions(
@@ -3715,12 +3683,12 @@ final class NeedService: @unchecked Sendable {
         in context: NSManagedObjectContext
     ) throws -> Bool {
         let request = Need.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "item.id == %@ AND list.id == %@ AND id != %@ AND archived == NO",
+        request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(
+            format: "item.id == %@ AND list.id == %@ AND id != %@",
             itemID as CVarArg,
             listID as CVarArg,
             needID as CVarArg
-        )
+        ))
         return try !self.outstanding(context.fetch(request), in: context).isEmpty
     }
 
@@ -3730,11 +3698,11 @@ final class NeedService: @unchecked Sendable {
         in context: NSManagedObjectContext
     ) throws -> [Need] {
         let request = Need.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "item.id == %@ AND list.id == %@ AND archived == NO",
+        request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(
+            format: "item.id == %@ AND list.id == %@",
             itemID as CVarArg,
             listID as CVarArg
-        )
+        ))
         let needs = try context.fetch(request)
         try validateOccurrenceIdentities(needs)
         return try outstanding(needs, in: context).sorted { $0.id.uuidString < $1.id.uuidString }
@@ -3751,10 +3719,10 @@ final class NeedService: @unchecked Sendable {
         guard !itemIDs.isEmpty else { return [:] }
         let request = Need.fetchRequest()
         request.relationshipKeyPathsForPrefetching = ["item"]
-        request.predicate = NSPredicate(
-            format: "item.id IN %@ AND list.id == %@ AND archived == NO",
+        request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(
+            format: "item.id IN %@ AND list.id == %@",
             Array(itemIDs), listID as CVarArg
-        )
+        ))
         let needs = try context.fetch(request)
         try validateOccurrenceIdentities(needs)
         var grouped: [UUID: [Need]] = [:]
