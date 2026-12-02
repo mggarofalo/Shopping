@@ -146,6 +146,9 @@ enum ManagementBatchCopy {
         var parts: [String] = []
         if result.deletedCount > 0 { parts.append("Deleted \(result.deletedCount)") }
         if result.archivedCount > 0 { parts.append("Archived \(result.archivedCount)") }
+        if result.archivedInsteadOfDeletionCount > 0 {
+            parts.append("Archived \(result.archivedInsteadOfDeletionCount) still in use instead of deleting")
+        }
         if result.restoredCount > 0 { parts.append("Restored \(result.restoredCount)") }
         if result.retainedCount > 0 { parts.append("Retained \(result.retainedCount)") }
         if result.changedCount > 0 { parts.append("Skipped \(result.changedCount) changed") }
