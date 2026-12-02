@@ -87,17 +87,78 @@ final class GrocerySheetQueueTests: XCTestCase {
         XCTAssertNil(queue.next)
     }
 
-    /// A sheet set and cleared before SwiftUI presented it never reports a dismissal, so later
-    /// requests must not wait for one.
-    func testARequestAfterACloseShowsWithoutWaitingForTheDismissal() {
+    /// A sheet set and cleared before SwiftUI presented it never reports a dismissal, so a later
+    /// request settles it and shows without waiting for one.
+    func testARequestAfterACloseSettlesItAndShowsWithoutWaitingForTheDismissal() {
         var queue = GrocerySheetQueue()
         queue.present(.filters)
         queue.close()
-        queue.present(.categoryFill)
 
+        guard case .other = queue.present(.categoryFill) else { return XCTFail("Filters were settled") }
         XCTAssertEqual(queue.current?.id, "categoryFill")
         guard case .none = queue.sheetDismissed() else { return XCTFail("Category fill is still showing") }
         XCTAssertEqual(queue.current?.id, "categoryFill")
+    }
+
+    /// Review round 1: a request arriving while the Add sheet closed after a one-time choice
+    /// dropped the one-time editor, and skipped the Add sheet's follow-up.
+    func testARequestWhileTheAddSheetClosesKeepsTheOneTimeEditorFirst() throws {
+        var queue = GrocerySheetQueue()
+        queue.present(catalogAdd())
+        queue.catalogAddChoseOneTime(editor("Candles"))
+        queue.close()
+
+        guard case .catalogAdd(let completion) = queue.present(.filters) else {
+            return XCTFail("The closing Add sheet's follow-up runs")
+        }
+        XCTAssertNil(completion)
+        XCTAssertEqual(try XCTUnwrap(queue.editorTarget).prefilledName, "Candles", "The chosen editor opens first")
+        XCTAssertEqual(queue.next?.id, "filters", "The request follows it")
+
+        guard case .none = queue.sheetDismissed() else {
+            return XCTFail("SwiftUI's late dismissal of the Add sheet is already settled")
+        }
+        XCTAssertNotNil(queue.editorTarget)
+
+        queue.closeEditor()
+        guard case .editor = queue.sheetDismissed() else { return XCTFail("Editor closed") }
+        XCTAssertEqual(queue.current?.id, "filters")
+    }
+
+    func testARequestWhileTheAddSheetClosesStillReportsItsCompletion() throws {
+        let needID = UUID()
+        var queue = GrocerySheetQueue()
+        queue.present(catalogAdd())
+        queue.catalogAddCompleted(.added(needID), scope: scope)
+        queue.close()
+
+        guard case .catalogAdd(let completion) = queue.present(.editor(editor())),
+              case .added(let id) = try XCTUnwrap(completion).0 else { return XCTFail("Completion reported") }
+        XCTAssertEqual(id, needID)
+        XCTAssertNotNil(queue.editorTarget, "With nothing handed off, the request shows at once")
+        guard case .none = queue.sheetDismissed() else { return XCTFail("Already settled") }
+    }
+
+    func testReplacingAQueuedAddSheetReportsItClosed() {
+        var queue = GrocerySheetQueue()
+        queue.present(.filters)
+        queue.present(catalogAdd())
+
+        guard case .catalogAdd(let completion) = queue.present(.categoryFill) else {
+            return XCTFail("The dropped Add sheet releases its creation")
+        }
+        XCTAssertNil(completion)
+        XCTAssertEqual(queue.next?.id, "categoryFill")
+    }
+
+    func testReplacingAQueuedAddSheetWithAnotherKeepsTheCreationOpen() {
+        var queue = GrocerySheetQueue()
+        queue.present(.filters)
+        queue.present(catalogAdd())
+
+        guard case .none = queue.present(catalogAdd()) else {
+            return XCTFail("The new Add sheet's own close releases the creation")
+        }
     }
 
     func testTheSameKindReplacesInPlaceAndIgnoresTheReplacedSheetsDismissal() {

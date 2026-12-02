@@ -50,7 +50,8 @@ struct GrocerySheetQueue {
         /// Nothing finished closing: a sheet was replaced in place, or none was shown.
         case none
         case editor
-        /// The Add sheet closed; `completion` is the catalog add it made, if any.
+        /// The Add sheet closed, or a queued one was dropped before it opened; `completion` is
+        /// the catalog add it made, if any.
         case catalogAdd(completion: (GroceryCatalogAddCompletion, scope: GroceryAddScope)?)
         case other
     }
@@ -69,14 +70,35 @@ struct GrocerySheetQueue {
     }
 
     /// Shows `sheet`. A sheet of the same kind is replaced in place; a different one on screen
-    /// finishes closing first and `sheet` follows it. A sheet already closing doesn't hold the
-    /// request back: SwiftUI never reports the dismissal of a sheet it didn't get to present.
-    mutating func present(_ sheet: GrocerySheet) {
-        if let current, current.kind != sheet.kind {
-            next = sheet
-        } else {
-            show(sheet)
+    /// finishes closing first and `sheet` follows it.
+    ///
+    /// Returns the follow-up the caller owes for a sheet this request settles, as `sheetDismissed`
+    /// would. A sheet still closing is settled now: once another sheet is presented over it,
+    /// SwiftUI's later dismissal no longer reports it, and a sheet cleared before SwiftUI showed
+    /// it never reports one at all. Its handed-off sheet, such as a one-time editor the user
+    /// chose, opens first and `sheet` follows it. A queued Add sheet that `sheet` replaces is
+    /// reported as closed, so the creation it held is released.
+    @discardableResult
+    mutating func present(_ sheet: GrocerySheet) -> Dismissal {
+        if current == nil, presented != nil {
+            let settled = sheetDismissed()
+            if current != nil {
+                next = sheet
+            } else {
+                show(sheet)
+            }
+            return settled
         }
+        guard let current, current.kind != sheet.kind else {
+            show(sheet)
+            return .none
+        }
+        let replaced = next
+        next = sheet
+        if let replaced, replaced.kind == .catalogAdd, sheet.kind != .catalogAdd {
+            return .catalogAdd(completion: nil)
+        }
+        return .none
     }
 
     /// The sheet started closing, from a swipe, its own dismiss, or the screen.

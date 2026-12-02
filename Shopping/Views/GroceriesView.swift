@@ -290,7 +290,7 @@ struct GroceriesView: View {
             }
             if categoryFillAvailable {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { sheets.present(.categoryFill) } label: {
+                    Button { present(.categoryFill) } label: {
                         Label("Suggest saved items for \(selectedCategoryName)", systemImage: "sparkles")
                             .labelStyle(.iconOnly)
                     }
@@ -308,7 +308,7 @@ struct GroceriesView: View {
                         }
                         let currentText = storeShareText(requiringLatestRead: true)
                         guard !currentText.isEmpty else { return }
-                        sheets.present(.storeShare(GroceryStoreShare(text: currentText)))
+                        present(.storeShare(GroceryStoreShare(text: currentText)))
                     } label: {
                         Label("Share store list", systemImage: "square.and.arrow.up")
                             .labelStyle(.iconOnly)
@@ -478,7 +478,7 @@ struct GroceriesView: View {
             stores: activeStores,
             categories: activeCategories,
             storeCounts: storeCounts,
-            showFilters: { sheets.present(.filters) }
+            showFilters: { present(.filters) }
         )
     }
 
@@ -545,7 +545,7 @@ struct GroceriesView: View {
     private func presentSystemAdd() {
         guard navigation.systemAddRequestID != nil else { return }
         navigation.systemAddRequestID = nil
-        sheets.present(.catalogAdd(GroceryCatalogAddRequest(
+        present(.catalogAdd(GroceryCatalogAddRequest(
             scope: navigation.systemAddScope(householdID: selection.householdID, listID: selection.listID),
             initialCreationName: navigation.systemNewItemName
         )))
@@ -565,11 +565,20 @@ struct GroceriesView: View {
             textFilter: navigation.searchText,
             urgentOnly: navigation.urgentOnly
         )
-        sheets.present(.catalogAdd(GroceryCatalogAddRequest(scope: scope, initialCreationName: nil)))
+        present(.catalogAdd(GroceryCatalogAddRequest(scope: scope, initialCreationName: nil)))
+    }
+
+    private func present(_ sheet: GrocerySheet) {
+        finish(sheets.present(sheet))
     }
 
     private func sheetDismissed() {
-        switch sheets.sheetDismissed() {
+        finish(sheets.sheetDismissed())
+    }
+
+    /// Runs the follow-up for a sheet that finished closing.
+    private func finish(_ dismissal: GrocerySheetQueue.Dismissal) {
+        switch dismissal {
         case .editor:
             completeSaveFeedback()
         case .catalogAdd(let completion):
@@ -596,7 +605,7 @@ struct GroceriesView: View {
         guard let canonicalList,
               GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).contains(need),
               !need.archived else { return }
-        sheets.present(.editor(GroceryEditorTarget(scope: GroceryAddScope(
+        present(.editor(GroceryEditorTarget(scope: GroceryAddScope(
             householdID: canonicalList.household?.id, listID: canonicalList.id,
             selectedStoreID: navigation.selectedStoreID, selectedStoreName: selectedStoreName
         ), need: need)))
@@ -828,7 +837,7 @@ struct GroceriesView: View {
                 if projectionRevision.shareWhenPublished, revision == projectionRevision.requested {
                     projectionRevision.shareWhenPublished = false
                     let text = storeShareText(requiringLatestRead: true)
-                    if !text.isEmpty { sheets.present(.storeShare(GroceryStoreShare(text: text))) }
+                    if !text.isEmpty { present(.storeShare(GroceryStoreShare(text: text))) }
                 }
                 let matchingIDs = projected.ids
                 let rows = ProjectionLoad.loaded(VisibleNeedRows(
