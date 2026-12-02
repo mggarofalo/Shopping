@@ -31,7 +31,7 @@ final class PersonalCartCommitTimingTests: XCTestCase {
         let target = ids[historyCount]
 
         let presentation = PersonalCartPresentation(service: cart, householdID: scope.householdID, listID: scope.listID)
-        let loaded = await waitUntil(timeout: .seconds(120)) { presentation.hasLoadedSnapshot }
+        let loaded = await waitUntil(timeout: .seconds(120)) { presentation.load == .loaded }
         XCTAssertTrue(loaded)
         let contention = ContentionLoop(coordinator: persistence.container.persistentStoreCoordinator)
         contention.start()

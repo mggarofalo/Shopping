@@ -221,4 +221,81 @@ final class HomePermissionTests: XCTestCase {
         XCTAssertTrue(reopened.reconcile(try discovery.discover(), request: try XCTUnwrap(reopened.beginDiscovery())))
         XCTAssertEqual(reopened.readiness, .selectedHomeUnavailable, "Do not automatically select the other home after relaunch")
     }
+
+    // MARK: Ledger transitions (SHOPPING-308)
+
+    private func accessRows(_ f: Fixture) throws -> [UUID: HomeAccessRecord] {
+        try f.cart.transact(save: false) { try $0.values(HomeAccessRecord.self, kind: "homeAccess") }
+    }
+    private func row(_ f: Fixture, _ action: HomeAccessRecord.Action, id: UUID = UUID(),
+                     share: HomeEffectShare? = nil) -> HomeAccessRecord {
+        HomeAccessRecord(id: id, scope: HomeEffectScope(session: f.session, householdID: f.homeID, listID: f.listID),
+            share: share ?? self.share, action: action)
+    }
+    private func append(_ f: Fixture, _ record: HomeAccessRecord) throws {
+        try f.cart.transact { try $0.appendHomeAccess(record) }
+    }
+    private let invalidShare = HomeEffectShare(recordName: "", zoneName: "zone", zoneOwnerName: "owner")
+
+    func testLedgerBlockAppendsUnconditionallyAndRejectsInvalidRecord() throws {
+        let f = try fixture()
+        // An imported grant over a block not yet imported leaves the boundary incomplete;
+        // a new loss must still record.
+        let imported = row(f, .joined(observedBlockIDs: [UUID()]))
+        try f.cart.transact { try $0.insert(id: imported.id, kind: "homeAccess", command: imported, value: imported) }
+        XCTAssertFalse(try f.cart.transact(save: false) {
+            try $0.homeEffectAccess(householdID: f.homeID, listID: f.listID).hasCompleteBoundary
+        })
+        let block = row(f, .blocked(.revoked))
+        try append(f, block)
+        XCTAssertEqual(try accessRows(f)[block.id], block)
+        XCTAssertThrowsError(try append(f, row(f, .blocked(.left), share: invalidShare))) {
+            XCTAssertEqual($0 as? PersonalCartError, .corruptRecord)
+        }
+        XCTAssertEqual(try accessRows(f).count, 2)
+    }
+
+    func testLedgerGrantRequiresCurrentBoundaryAndConsistentShare() throws {
+        let f = try fixture()
+        let block = row(f, .blocked(.left))
+        try append(f, block)
+        XCTAssertThrowsError(try append(f, row(f, .joined(observedBlockIDs: [])))) {
+            XCTAssertEqual($0 as? PersonalCartError, .scopeChanged, "A stale capture must not cover an intervening loss")
+        }
+        let grant = row(f, .joined(observedBlockIDs: [block.id]))
+        try append(f, grant)
+        XCTAssertEqual(try accessRows(f)[grant.id], grant)
+        let other = HomeEffectShare(recordName: "other", zoneName: "zone", zoneOwnerName: "owner")
+        XCTAssertThrowsError(try append(f, row(f, .joined(observedBlockIDs: [block.id]), share: other))) {
+            XCTAssertEqual($0 as? PersonalCartError, .scopeChanged, "A grant for a different share conflicts")
+        }
+        XCTAssertEqual(try accessRows(f).count, 2)
+    }
+
+    func testLedgerReadOnlyAppendsIdempotentlyAndRejectsInvalidRecord() throws {
+        let f = try fixture()
+        let restriction = row(f, .readOnly)
+        try append(f, restriction)
+        try append(f, restriction)
+        XCTAssertEqual(Array(try accessRows(f).keys), [restriction.id])
+        XCTAssertThrowsError(try append(f, row(f, .readOnly, share: invalidShare))) {
+            XCTAssertEqual($0 as? PersonalCartError, .corruptRecord)
+        }
+    }
+
+    func testLedgerWritableResolvesOnlyTheCapturedRestrictionBoundary() throws {
+        let f = try fixture()
+        try append(f, row(f, .writable(observedRestrictionIDs: [])))
+        XCTAssertTrue(try accessRows(f).isEmpty, "Nothing unresolved: a writable observation appends no row")
+        let restriction = row(f, .readOnly)
+        try append(f, restriction)
+        XCTAssertThrowsError(try append(f, row(f, .writable(observedRestrictionIDs: [])))) {
+            XCTAssertEqual($0 as? PersonalCartError, .scopeChanged, "A pre-restriction capture cannot clear it")
+        }
+        let resolution = row(f, .writable(observedRestrictionIDs: [restriction.id]))
+        try append(f, resolution)
+        XCTAssertEqual(try accessRows(f)[resolution.id], resolution)
+        try append(f, row(f, .writable(observedRestrictionIDs: [restriction.id])))
+        XCTAssertEqual(try accessRows(f).count, 2, "An already resolved boundary appends nothing")
+    }
 }

@@ -8,7 +8,7 @@ struct ShoppingToastHost: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if !yieldsToScreenHost || center.screenHostCount == 0 {
+            if !yieldsToScreenHost || !center.hasScreenHost {
                 ForEach(center.toasts) { toast in
                     // A dismissed toast fades where it is; sliding down would carry its tap target over the
                     // tab bar or toolbar and swallow the next tap there.
@@ -33,7 +33,8 @@ private struct ShoppingToastView: View {
     @GestureState private var dragOffset: CGSize = .zero
 
     var body: some View {
-        ShoppingFeedbackBar(message: toast.message, dismiss: dismiss) {
+        ShoppingFeedbackBar(message: toast.message, systemImage: toast.severity.systemImage,
+            imageStyle: toast.severity.tint, dismiss: dismiss) {
             if let action = toast.action {
                 Button(action.title) {
                     center.performAction(for: toast)
@@ -64,6 +65,7 @@ extension View {
 
 private struct ShoppingScreenToastHost: ViewModifier {
     @Environment(\.shoppingToastCenter) private var center
+    @State private var hostID = UUID()
 
     func body(content: Content) -> some View {
         content
@@ -74,15 +76,34 @@ private struct ShoppingScreenToastHost: ViewModifier {
                         .padding(.bottom, 8)
                 }
             }
-            .onAppear { center?.claimScreenHost() }
-            .onDisappear { center?.releaseScreenHost() }
+            .onAppear { center?.claimScreenHost(hostID) }
+            .onDisappear { center?.releaseScreenHost(hostID) }
+    }
+}
+
+private extension ShoppingToastSeverity {
+    var systemImage: String {
+        switch self {
+        case .success: "checkmark.circle.fill"
+        case .notice: "info.circle.fill"
+        case .failure: "exclamationmark.triangle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .success: .green
+        case .notice: .accentColor
+        case .failure: .orange
+        }
     }
 }
 
 #Preview("Toasts") {
     let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(3600)) }
-    center.show("3 items moved to In cart.", duration: .success)
-    center.show("Item removed", duration: .undo, action: ShoppingToastAction(
+    center.show("3 items moved to In cart.", severity: .success)
+    center.show("Couldn’t remove Milk from your cart.", severity: .failure)
+    center.show("Item removed", severity: .notice, duration: .undo, action: ShoppingToastAction(
         title: "Undo", accessibilityIdentifier: "preview.undo"
     ) { true })
     return ShoppingToastHost(center: center).padding()

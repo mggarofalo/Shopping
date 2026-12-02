@@ -1,9 +1,24 @@
 import SwiftUI
 import UIKit
 
+/// What a toast reports. Severity is independent of how long the toast stays on screen.
+enum ShoppingToastSeverity: Equatable {
+    /// The requested change completed as asked.
+    case success
+    /// The change completed only in part, or needs the shopper's attention.
+    case notice
+    /// The requested change did not happen.
+    case failure
+
+    /// Success reads at a glance; anything else needs time to read.
+    var defaultDuration: ShoppingToastDuration {
+        self == .success ? .short : .long
+    }
+}
+
 enum ShoppingToastDuration: TimeInterval {
-    case success = 3
-    case attention = 5
+    case short = 3
+    case long = 5
     case undo = 10
 }
 
@@ -22,6 +37,7 @@ struct ShoppingToastCoalescing {
 struct ShoppingToast: Identifiable {
     let id: UUID
     let message: String
+    let severity: ShoppingToastSeverity
     let duration: ShoppingToastDuration
     let action: ShoppingToastAction?
     var coalescing: ShoppingToastCoalescing? = nil
@@ -35,7 +51,7 @@ final class ShoppingToastCenter: ObservableObject {
 
     @Published private(set) var toasts: [ShoppingToast] = []
     /// Screens with a bottom bar host toasts inside their safe area; the app-wide host yields to them.
-    @Published private(set) var screenHostCount = 0
+    @Published private(set) var screenHostIDs: Set<UUID> = []
     private var dismissalTasks: [UUID: Task<Void, Never>] = [:]
     private let sleeper: Sleeper
     private let announce: Announcer
@@ -49,16 +65,19 @@ final class ShoppingToastCenter: ObservableObject {
         self.announce = announce
     }
 
+    /// `duration` defaults to the severity's; pass it only to override, as Undo does.
     @discardableResult
     func show(
         _ message: String,
-        duration: ShoppingToastDuration,
+        severity: ShoppingToastSeverity,
+        duration: ShoppingToastDuration? = nil,
         action: ShoppingToastAction? = nil
     ) -> UUID {
         let toast = ShoppingToast(
             id: UUID(),
             message: message,
-            duration: duration,
+            severity: severity,
+            duration: duration ?? severity.defaultDuration,
             action: action
         )
         toasts.append(toast)
@@ -71,19 +90,20 @@ final class ShoppingToastCenter: ObservableObject {
     @discardableResult
     func show(
         _ message: String,
-        duration: ShoppingToastDuration,
+        severity: ShoppingToastSeverity,
         coalescing: ShoppingToastCoalescing
     ) -> UUID {
+        let duration = severity.defaultDuration
         guard let last = toasts.last, last.coalescing?.key == coalescing.key else {
-            let toast = ShoppingToast(id: UUID(), message: message, duration: duration, action: nil,
-                coalescing: coalescing)
+            let toast = ShoppingToast(id: UUID(), message: message, severity: severity, duration: duration,
+                action: nil, coalescing: coalescing)
             toasts.append(toast)
             present(toast)
             return toast.id
         }
         let count = last.count + 1
-        let toast = ShoppingToast(id: last.id, message: coalescing.summary(count), duration: duration, action: nil,
-            coalescing: coalescing, count: count)
+        let toast = ShoppingToast(id: last.id, message: coalescing.summary(count), severity: severity,
+            duration: duration, action: nil, coalescing: coalescing, count: count)
         toasts[toasts.count - 1] = toast
         present(toast)
         return toast.id
@@ -119,9 +139,14 @@ final class ShoppingToastCenter: ObservableObject {
         dismiss(toast.id)
     }
 
-    func claimScreenHost() { screenHostCount += 1 }
+    /// True while any screen hosts toasts above its own bottom bar.
+    var hasScreenHost: Bool { !screenHostIDs.isEmpty }
 
-    func releaseScreenHost() { screenHostCount = max(0, screenHostCount - 1) }
+    /// Each screen host claims under its own identity, so a repeated appear or a
+    /// missed disappear cannot leave the count unbalanced.
+    func claimScreenHost(_ id: UUID) { screenHostIDs.insert(id) }
+
+    func releaseScreenHost(_ id: UUID) { screenHostIDs.remove(id) }
 }
 
 extension ShoppingToastCenter {

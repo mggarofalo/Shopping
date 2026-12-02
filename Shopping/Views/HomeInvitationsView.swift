@@ -104,7 +104,7 @@ struct HomeInvitationsView: View {
                 stateTitle(progressTitle("Loading", invitation: invitation))
                 ProgressView().padding(.top, 20)
             case .ready(let graph):
-                if invitation.openRequested {
+                if invitation.mayAutoOpen {
                     stateTitle(progressTitle("Opening", invitation: invitation))
                     ProgressView().padding(.top, 20)
                 } else {

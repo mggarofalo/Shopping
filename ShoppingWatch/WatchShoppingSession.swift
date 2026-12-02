@@ -19,12 +19,12 @@ final class WatchShoppingSession {
     // A canceled accepted edit is distinct from uncertainty about its predecessor.
     // Successful reads can resolve uncertainty without having saved that edit.
     private var canceledEditNotice: CanceledEditNotice?
-    private var cancellationMessage: String? {
+    private var cancellationNotice: WatchNotice? {
         guard let notice = canceledEditNotice,
               notice.generation == authorityGeneration,
               notice.authorityID == savedSnapshot.authorityID,
               notice.storeID == savedSnapshot.selectedStoreID else { return nil }
-        return "Later changes to this item were not applied. Check your cart before trying again."
+        return .uncertain("Later changes to this item were not applied. Check your cart before trying again.")
     }
     var hasUnconfirmedAdd: Bool { !uncertain.isEmpty }
     var snapshot: WatchShoppingSnapshot {
@@ -36,7 +36,16 @@ final class WatchShoppingSession {
     }
     // Only scope changes, checkout and recovery reserve the whole session.
     private(set) var isBusy = false
-    var errorMessage: String?
+    /// Checkout and restore wait for every cart edit to finish saving or be resolved.
+    var commandAvailability: WatchCommandAvailability {
+        if !pending.isEmpty || isDraining { return .savingEdits }
+        if !uncertain.isEmpty { return .unconfirmedEdits }
+        return isBusy ? .busy : .available
+    }
+    var canRunCommand: Bool { commandAvailability == .available }
+    /// Cart edits are still saving. Unconfirmed edits instead wait for a read (`hasUnconfirmedAdd`).
+    var isSavingCartEdits: Bool { commandAvailability == .savingEdits }
+    private(set) var notice: WatchNotice?
     var sheet: WatchShoppingSheet?
     var checkoutPreview: WatchCheckoutPreview? {
         guard case .checkout(let preview) = sheet else { return nil }
@@ -72,7 +81,7 @@ final class WatchShoppingSession {
                 self.discardIntents()
                 self.savedSnapshot = WatchShoppingSnapshot()
                 self.sheet = nil
-                self.errorMessage = nil
+                self.notice = nil
                 self.requestReload()
             case .dataChanged:
                 self.requestReload()
@@ -103,12 +112,15 @@ final class WatchShoppingSession {
 
     func refreshHomeAccess() { service.refreshHomeAccess() }
 
-    // Explicit OK acknowledges the canceled edits. The alert binding also resets
-    // for Check cart, which must preserve this notice until recovery completes.
-    func acknowledgeError() {
+    // Explicit OK acknowledges the canceled edits.
+    func acknowledgeNotice() {
         canceledEditNotice = nil
-        errorMessage = nil
+        notice = nil
     }
+
+    // The alert binding also resets for Check cart, which must preserve the
+    // canceled-edit record until recovery completes.
+    func dismissNotice() { notice = nil }
 
     func quantityDraft(for item: WatchShoppingItem) -> Int? {
         if let draft = failedAddDrafts[item.occurrenceID] { return draft.quantity }
@@ -143,10 +155,14 @@ final class WatchShoppingSession {
                 let hadUncertainty = !uncertain.isEmpty
                 uncertain.removeAll()
                 applySnapshot(value)
-                if hadUncertainty { errorMessage = cancellationMessage }
+                // Resolved uncertainty replaces its own notice, never an unrelated failure.
+                if hadUncertainty, notice?.isScoped ?? true { notice = cancellationNotice }
             }
         } catch {
-            if generation == authorityGeneration, errorMessage == nil { errorMessage = error.localizedDescription }
+            // A read error never hides an uncertain edit or an earlier failure.
+            if generation == authorityGeneration, notice == nil || notice?.isTransient == true {
+                notice = .failure(error.localizedDescription)
+            }
         }
         lastSnapshotRead = ContinuousClock().now
         isRefreshing = false
@@ -202,7 +218,7 @@ final class WatchShoppingSession {
 
     private func enqueue(_ command: WatchShoppingCommand, row: WatchShoppingItem? = nil) -> UUID? {
         guard !isBusy else {
-            errorMessage = "Another cart action is still finishing. Try again when it completes."
+            notice = .busy("Another cart action is still finishing. Try again when it completes.")
             return nil
         }
         // An Add token names no membership, so only membership edits follow receipts.
@@ -218,12 +234,12 @@ final class WatchShoppingSession {
         }
         guard !duplicate else { return nil }
         guard !uncertain.contains(where: { $0.occurrenceID == intent.occurrenceID }) else {
-            errorMessage = "This item’s update could not be confirmed. Check the cart before changing it again."
+            notice = .uncertain("This item’s update could not be confirmed. Check the cart before changing it again.")
             return nil
         }
         if uncertain.isEmpty {
             canceledEditNotice = nil
-            errorMessage = nil
+            notice = nil
         }
         pending.append(intent)
         if !isDraining {
@@ -247,7 +263,7 @@ final class WatchShoppingSession {
                   intent.authorityID == savedSnapshot.authorityID,
                   intent.storeID == savedSnapshot.selectedStoreID else {
                 pending.removeFirst()
-                errorMessage = PersonalCartError.scopeChanged.localizedDescription
+                notice = .failure(PersonalCartError.scopeChanged.localizedDescription)
                 complete(intent.id, success: false)
                 continue
             }
@@ -294,7 +310,9 @@ final class WatchShoppingSession {
                 }
                 if intent.item != nil { uncertain.append(intent) }
                 failed.append((intent, error.localizedDescription))
-                errorMessage = error.localizedDescription
+                // The call may nevertheless have committed. The read below decides
+                // whether this becomes a failure, stays uncertain, or clears.
+                notice = .uncertain(error.localizedDescription)
             }
         }
         // Independent local commits precede reconciliation of uncertain writes.
@@ -307,10 +325,10 @@ final class WatchShoppingSession {
                 let applied = !unresolved && intent.matches(savedSnapshot)
                 if unresolved {
                     let uncertaintyMessage = "Your cart update could not be confirmed. It may already be saved. Check the cart before trying again."
-                    errorMessage = [uncertaintyMessage, cancellationMessage].compactMap { $0 }.joined(separator: " ")
-                } else if let cancellationMessage {
-                    errorMessage = cancellationMessage
-                } else if !applied { errorMessage = message }
+                    notice = .uncertain([uncertaintyMessage, cancellationNotice?.message].compactMap { $0 }.joined(separator: " "))
+                } else if let cancellationNotice {
+                    notice = cancellationNotice
+                } else if !applied { notice = .failure(message) }
                 complete(intent.id, success: applied)
             }
         }
@@ -351,7 +369,7 @@ final class WatchShoppingSession {
     private func recordCanceledEdits(following intent: WatchCartIntent) {
         canceledEditNotice = CanceledEditNotice(authorityID: intent.authorityID,
             storeID: intent.storeID, generation: intent.generation)
-        errorMessage = cancellationMessage
+        notice = cancellationNotice
     }
 
     private func complete(_ id: UUID, success: Bool) { completions.removeValue(forKey: id)?.resume(returning: success) }
@@ -399,13 +417,21 @@ final class WatchShoppingSession {
 
     @discardableResult
     private func run(_ operation: () async throws -> Update) async -> Bool {
-        guard !isBusy, pending.isEmpty, uncertain.isEmpty, !isDraining else {
-            errorMessage = "Your cart updates are still finishing. Check the cart before trying this action."
+        switch commandAvailability {
+        case .available: break
+        case .savingEdits:
+            notice = .busy("Your cart updates are still finishing. Try again when they complete.")
+            return false
+        case .unconfirmedEdits:
+            notice = .uncertain("A cart update could not be confirmed. Check the cart before trying this action.")
+            return false
+        case .busy:
+            notice = .busy("Another cart action is still finishing. Try again when it completes.")
             return false
         }
         isBusy = true
         canceledEditNotice = nil
-        errorMessage = nil
+        notice = nil
         let generation = authorityGeneration
         // Never waits for an in-flight read: the operation reads only local durable
         // state. That read is discarded below, because it may predate this result.
@@ -419,7 +445,7 @@ final class WatchShoppingSession {
                 applied = true
             }
         } catch {
-            if generation == authorityGeneration { errorMessage = error.localizedDescription }
+            if generation == authorityGeneration { notice = .failure(error.localizedDescription) }
         }
         isBusy = false
         if reloadRequested { await reload() }
@@ -434,7 +460,7 @@ final class WatchShoppingSession {
             reloadRequested = true
         case .emptyCapture(let value):
             applySnapshot(value)
-            errorMessage = "Your cart changed. There are no eligible items to check out."
+            notice = .info("Your cart changed. There are no eligible items to check out.")
         case .checkout(let preview): sheet = .checkout(preview)
         case .result(let result):
             let sameAuthority = snapshot.authorityID == result.snapshot.authorityID
@@ -445,16 +471,20 @@ final class WatchShoppingSession {
     }
 
     private func applySnapshot(_ value: WatchShoppingSnapshot) {
-        if value.authorityID != savedSnapshot.authorityID || value.selectedStoreID != savedSnapshot.selectedStoreID {
-            if let cancellationMessage, errorMessage?.contains(cancellationMessage) == true {
-                errorMessage = nil
-            }
+        let authorityChanged = value.authorityID != savedSnapshot.authorityID
+        let scopeChanged = authorityChanged || value.selectedStoreID != savedSnapshot.selectedStoreID
+        if scopeChanged {
             canceledEditNotice = nil
             acknowledgedSuccessors.removeAll()
         }
-        if value.availability != .ready || value.authorityID != savedSnapshot.authorityID {
+        // Feedback from another account never carries over. Within one account, a
+        // store change or unavailable snapshot clears only scoped feedback; a failure
+        // stays until the shopper dismisses it.
+        if authorityChanged || ((scopeChanged || value.availability != .ready) && notice?.isScoped == true) {
+            notice = nil
+        }
+        if value.availability != .ready || authorityChanged {
             sheet = nil
-            errorMessage = nil
             failedAddDrafts.removeAll()
         }
         // A refresh never rebases queued tokens onto a remote membership. Only

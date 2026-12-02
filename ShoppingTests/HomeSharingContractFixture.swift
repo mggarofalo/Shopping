@@ -98,7 +98,7 @@ final class HomeSharingContractFixture {
         }, rename: { _ in throw HomeMembershipError.unsupportedAccess })
         actions.preparationNeedsRetry = {
             let intent = try HomeShareProvisioningJournal(url: provisionURL).existingIntent(scope: scope)
-            return intent?.attempted == true && intent?.identity == nil
+            return intent?.hasUnresolvedAttempt == true
         }
         return HomeDetailsModel(scope: scope, actions: actions)
     }

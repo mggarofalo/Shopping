@@ -4,6 +4,10 @@ import Foundation
 /// deletion command is persisted before its first execution and never widened.
 final class HomeReplacementJournal: @unchecked Sendable {
     private static let lock = NSLock()
+    /// The current owner of each journal file's operation claim, and the
+    /// operations waiting for it in arrival order.
+    private static var owners: [String: UUID] = [:]
+    private static var waiters: [String: [(id: UUID, resume: CheckedContinuation<Void, Error>)]] = [:]
     let url: URL
     let session: ShopperSession
 
@@ -11,6 +15,65 @@ final class HomeReplacementJournal: @unchecked Sendable {
 
     func records() throws -> [HomeReplacementRecord] {
         try Self.lock.withLock { try load() }
+    }
+
+    /// One replacement operation per journal file in this process, whichever
+    /// coordinator instance runs it. A later operation waits for the current
+    /// one to release the claim instead of failing, so a user Keep or Retry
+    /// during launch recovery runs after it; operations never overlap.
+    /// Cancelling a waiting task removes it from the queue.
+    func claimOperation() async throws -> OperationClaim {
+        let key = claimKey
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let admitted: Result<Bool, Error> = Self.lock.withLock {
+                    if Self.owners[key] == nil { Self.owners[key] = id; return .success(true) }
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    Self.waiters[key, default: []].append((id, continuation))
+                    return .success(false)
+                }
+                switch admitted {
+                case .success(true): continuation.resume()
+                case .success(false): break
+                case .failure(let error): continuation.resume(throwing: error)
+                }
+            }
+        } onCancel: {
+            let cancelled = Self.lock.withLock { () -> CheckedContinuation<Void, Error>? in
+                guard let index = Self.waiters[key]?.firstIndex(where: { $0.id == id }) else { return nil }
+                return Self.waiters[key]?.remove(at: index).resume
+            }
+            cancelled?.resume(throwing: CancellationError())
+        }
+        return OperationClaim { Self.release(key, owner: id) }
+    }
+
+    /// Operations waiting for this journal's claim.
+    var queuedOperations: Int { Self.lock.withLock { Self.waiters[claimKey]?.count ?? 0 } }
+
+    private var claimKey: String { url.standardizedFileURL.path }
+
+    /// Hands the claim to the next waiter. Only the current owner may release,
+    /// so a repeated release never frees a later operation's claim.
+    private static func release(_ key: String, owner: UUID) {
+        let next = lock.withLock { () -> CheckedContinuation<Void, Error>? in
+            guard owners[key] == owner else { return nil }
+            guard var queue = waiters[key], !queue.isEmpty else {
+                owners[key] = nil
+                waiters[key] = nil
+                return nil
+            }
+            let waiter = queue.removeFirst()
+            waiters[key] = queue.isEmpty ? nil : queue
+            owners[key] = waiter.id
+            return waiter.resume
+        }
+        next?.resume()
+    }
+
+    struct OperationClaim {
+        let release: () -> Void
     }
 
     func confirm(_ proposal: HomeReplacementProposal) throws -> HomeReplacementRecord {

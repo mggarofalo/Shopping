@@ -29,7 +29,7 @@ struct WatchItemCard: View {
                             Button("Buy anyway") {
                                 Task { await session.perform(.buyAnyway(token: item.commandToken)) }
                             }
-                            .disabled(session.isBusy)
+                            .disabled(!session.canRunCommand)
                             .accessibilityIdentifier("watch.item.buyAnyway")
                         }
                     }

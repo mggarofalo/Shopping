@@ -55,17 +55,9 @@ struct GroceriesView: View {
     @State private var pendingCartActionNeedIDs: Set<UUID> = []
     @State private var pendingNeedQuantityIDs: Set<UUID> = []
     @State private var pendingNeedAgainIDs: Set<UUID> = []
-    @State private var showingFilters = false
-    @State private var storeShare: GroceryStoreShare?
-    @State private var showingCategoryFill = false
-    @State private var addPickerScope: GroceryAddScope?
-    @State private var systemCreationName: String?
-    @State private var pendingCatalogCompletion: GroceryCatalogAddCompletion?
-    @State private var pendingCatalogScope: GroceryAddScope?
-    @State private var pendingOneTimeTarget: GroceryEditorTarget?
-    @State private var editor: GroceryEditorTarget?
+    @State private var sheets = GrocerySheetQueue()
     @State private var pendingSavedNeed: PendingSavedNeed?
-    @State private var error: Error?
+    @State private var failure: GroceryActionFailure?
 
     private var activeStores: [Store] {
         guard presentation?.isActive != false else { return [] }
@@ -102,8 +94,10 @@ struct GroceriesView: View {
 
     private var contentState: ContentState {
         if case .failed = visibleRows { return .failed }
-        if let personalCart, !personalCart.hasLoadedSnapshot {
-            return personalCart.error == nil ? .loading : .failed
+        if let load = personalCart?.load {
+            if load == .loading { return .loading }
+            // Without a complete household read, outstanding needs are unknown, so rows would read as empty.
+            if !load.hasHouseholdProjection { return .failed }
         }
         guard visibleNeedObjectIDs != nil else { return .loading }
         return visibleNeeds.isEmpty ? .empty : .rows
@@ -163,69 +157,10 @@ struct GroceriesView: View {
     private var activeBody: some View {
         NavigationStack(path: $navigation.groceryPath) {
             navigationContent
-            .sheet(item: $storeShare) { share in
-                GroceryStoreActivityView(share: share)
-            }
-            .sheet(isPresented: $showingFilters) {
-                GroceryFiltersView(
-                    navigation: navigation,
-                    stores: activeStores,
-                    categories: activeCategories,
-                    onReset: resetView
-                )
-            }
-            .sheet(isPresented: $showingCategoryFill) {
-                if let categoryID = navigation.categoryID,
-                   let category = activeCategories.first(where: { $0.id == categoryID }) {
-                    CategoryFillSuggestionsView(
-                        categoryID: category.id,
-                        categoryName: category.name,
-                        purchaseFilter: currentPurchaseFilter
-                    ) { titles in
-                        let count = titles.count
-                        toastCenter?.show(
-                            "Added \(count) \(count == 1 ? "item" : "items")",
-                            duration: .success
-                        )
-                        if let householdID = selection.householdID, let listID = selection.listID {
-                            ShoppingApplicationRuntime.shared.donations.userAdded(
-                                titles, householdID: householdID, listID: listID)
-                        }
-                        refreshProjection()
-                    }
-                }
-            }
-            .sheet(item: $editor, onDismiss: completeSaveFeedback) { target in
-                GroceryEditorView(
-                    target: target,
-                    onSaved: saved,
-                    onFocusNeed: requestFocus,
-                    onRemoved: removed
-                )
-                    .id(target.id)
-            }
-            .sheet(item: $addPickerScope, onDismiss: completeCatalogAdd) { scope in
-                GroceryCatalogAddView(
-                    scope: scope,
-                    initialCreationName: systemCreationName,
-                    onCompleted: {
-                        pendingCatalogCompletion = $0
-                        pendingCatalogScope = scope
-                    },
-                    onOneTime: { name, personID in
-                        pendingOneTimeTarget = GroceryEditorTarget(
-                            scope: scope,
-                            need: nil,
-                            prefilledName: name,
-                            initiallyRemembered: false,
-                            prefilledPersonID: personID
-                        )
-                    }
-                )
-            }
-            .alert("Couldn’t load groceries", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            .sheet(item: presentedSheet, onDismiss: sheetDismissed, content: sheetContent)
+            .alert(failureTitle, isPresented: showingFailure) {
                 Button("OK", role: .cancel) {}
-            } message: { Text(error?.localizedDescription ?? "Unknown error") }
+            } message: { Text(failureMessage) }
 
             .onAppear {
                 completeSaveFeedback()
@@ -265,6 +200,75 @@ struct GroceriesView: View {
         }
     }
 
+    private var presentedSheet: Binding<GrocerySheet?> {
+        Binding(get: { sheets.current }, set: { if $0 == nil { sheets.close() } })
+    }
+
+    private var failureTitle: String { failure?.title ?? "" }
+    private var failureMessage: String { failure?.message ?? "Unknown error" }
+
+    private var showingFailure: Binding<Bool> {
+        Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: GrocerySheet) -> some View {
+        switch sheet {
+        case .storeShare(let share):
+            GroceryStoreActivityView(share: share)
+        case .filters:
+            GroceryFiltersView(
+                navigation: navigation,
+                stores: activeStores,
+                categories: activeCategories,
+                onReset: resetView
+            )
+        case .categoryFill:
+            if let categoryID = navigation.categoryID,
+               let category = activeCategories.first(where: { $0.id == categoryID }) {
+                CategoryFillSuggestionsView(
+                    categoryID: category.id,
+                    categoryName: category.name,
+                    purchaseFilter: currentPurchaseFilter
+                ) { titles in
+                    let count = titles.count
+                    toastCenter?.show(
+                        "Added \(count) \(count == 1 ? "item" : "items")",
+                        severity: .success
+                    )
+                    if let householdID = selection.householdID, let listID = selection.listID {
+                        ShoppingApplicationRuntime.shared.donations.userAdded(
+                            titles, householdID: householdID, listID: listID)
+                    }
+                    refreshProjection()
+                }
+            }
+        case .editor(let target):
+            GroceryEditorView(
+                target: target,
+                onSaved: saved,
+                onFocusNeed: requestFocus,
+                onRemoved: removed
+            )
+                .id(target.id)
+        case .catalogAdd(let request):
+            GroceryCatalogAddView(
+                scope: request.scope,
+                initialCreationName: request.initialCreationName,
+                onCompleted: { sheets.catalogAddCompleted($0, scope: request.scope) },
+                onOneTime: { name, personID in
+                    sheets.catalogAddChoseOneTime(GroceryEditorTarget(
+                        scope: request.scope,
+                        need: nil,
+                        prefilledName: name,
+                        initiallyRemembered: false,
+                        prefilledPersonID: personID
+                    ))
+                }
+            )
+        }
+    }
+
     private var navigationContent: some View {
         groceryContent
         .navigationTitle("Groceries")
@@ -286,7 +290,7 @@ struct GroceriesView: View {
             }
             if categoryFillAvailable {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingCategoryFill = true } label: {
+                    Button { present(.categoryFill) } label: {
                         Label("Suggest saved items for \(selectedCategoryName)", systemImage: "sparkles")
                             .labelStyle(.iconOnly)
                     }
@@ -304,7 +308,7 @@ struct GroceriesView: View {
                         }
                         let currentText = storeShareText(requiringLatestRead: true)
                         guard !currentText.isEmpty else { return }
-                        storeShare = GroceryStoreShare(text: currentText)
+                        present(.storeShare(GroceryStoreShare(text: currentText)))
                     } label: {
                         Label("Share store list", systemImage: "square.and.arrow.up")
                             .labelStyle(.iconOnly)
@@ -360,6 +364,9 @@ struct GroceriesView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
+            if case .stale(let message)? = personalCart?.load, contentState != .failed, contentState != .loading {
+                staleCartNotice(message)
+            }
             switch contentState {
             case .loading:
                 statusSection {
@@ -403,6 +410,25 @@ struct GroceriesView: View {
         .contentMargins(
             .bottom, dynamicTypeSize.isAccessibilitySize ? 96 : nil, for: .scrollContent
         )
+    }
+
+    /// The last complete list stays visible when a later read fails; this says so and retries.
+    private func staleCartNotice(_ message: String) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Showing the last list that loaded", systemImage: "exclamationmark.triangle")
+                    .font(.subheadline.weight(.semibold))
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Try Again", action: configureAndRefresh)
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("shopping.groceries.staleNotice.retry")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("shopping.groceries.staleNotice")
+        }
     }
 
     private func statusSection(@ViewBuilder _ status: () -> some View) -> some View {
@@ -452,7 +478,7 @@ struct GroceriesView: View {
             stores: activeStores,
             categories: activeCategories,
             storeCounts: storeCounts,
-            showFilters: { showingFilters = true }
+            showFilters: { present(.filters) }
         )
     }
 
@@ -519,15 +545,16 @@ struct GroceriesView: View {
     private func presentSystemAdd() {
         guard navigation.systemAddRequestID != nil else { return }
         navigation.systemAddRequestID = nil
-        systemCreationName = navigation.systemNewItemName
-        addPickerScope = navigation.systemAddScope(householdID: selection.householdID, listID: selection.listID)
+        present(.catalogAdd(GroceryCatalogAddRequest(
+            scope: navigation.systemAddScope(householdID: selection.householdID, listID: selection.listID),
+            initialCreationName: navigation.systemNewItemName
+        )))
     }
 
     private func presentAdd() {
-        systemCreationName = nil
         guard let canonicalList, let householdID = canonicalList.household?.id else { return }
         let selectedStore = activeStores.first { $0.id == navigation.selectedStoreID }
-        addPickerScope = GroceryAddScope(
+        let scope = GroceryAddScope(
             householdID: householdID,
             listID: canonicalList.id,
             selectedStoreID: selectedStore?.id,
@@ -538,18 +565,32 @@ struct GroceriesView: View {
             textFilter: navigation.searchText,
             urgentOnly: navigation.urgentOnly
         )
+        present(.catalogAdd(GroceryCatalogAddRequest(scope: scope, initialCreationName: nil)))
     }
 
-    private func completeCatalogAdd() {
-        // Ends any editor a system creation opened, so asking again is a new request.
-        ShoppingApplicationRuntime.shared.actions.creationClosed()
-        if let target = pendingOneTimeTarget {
-            pendingOneTimeTarget = nil
-            editor = target
-            return }
-        guard let completion = pendingCatalogCompletion, let scope = pendingCatalogScope else { return }
-        pendingCatalogCompletion = nil
-        pendingCatalogScope = nil
+    private func present(_ sheet: GrocerySheet) {
+        finish(sheets.present(sheet))
+    }
+
+    private func sheetDismissed() {
+        finish(sheets.sheetDismissed())
+    }
+
+    /// Runs the follow-up for a sheet that finished closing.
+    private func finish(_ dismissal: GrocerySheetQueue.Dismissal) {
+        switch dismissal {
+        case .editor:
+            completeSaveFeedback()
+        case .catalogAdd(let completion):
+            // Ends any editor a system creation opened, so asking again is a new request.
+            ShoppingApplicationRuntime.shared.actions.creationClosed()
+            if let completion { completeCatalogAdd(completion.0, scope: completion.scope) }
+        case .none, .other:
+            break
+        }
+    }
+
+    private func completeCatalogAdd(_ completion: GroceryCatalogAddCompletion, scope: GroceryAddScope) {
         switch completion {
         case .added(let id):
             pendingSavedNeed = .catalogAdd(id, scope: scope)
@@ -564,10 +605,10 @@ struct GroceriesView: View {
         guard let canonicalList,
               GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).contains(need),
               !need.archived else { return }
-        editor = GroceryEditorTarget(scope: GroceryAddScope(
+        present(.editor(GroceryEditorTarget(scope: GroceryAddScope(
             householdID: canonicalList.household?.id, listID: canonicalList.id,
             selectedStoreID: navigation.selectedStoreID, selectedStoreName: selectedStoreName
-        ), need: need)
+        ), need: need)))
     }
 
     private func requestFocus(_ needID: UUID) {
@@ -584,17 +625,17 @@ struct GroceriesView: View {
     }
 
     private func saved(_ id: UUID, categoryID: UUID?) {
-        if let editor {
+        if let editor = sheets.editorTarget {
             pendingSavedNeed = .editorSave(id, target: editor, savedCategoryID: categoryID,
                                            expectsUncarted: editor.need.map(isInMyCart) != true)
         }
-        editor = nil
+        sheets.closeEditor()
         refreshProjection()
     }
 
     private func completeSaveFeedback() {
         guard let pending = pendingSavedNeed else { return }
-        guard editor == nil else { return }
+        guard sheets.editorTarget == nil else { return }
         guard selection.householdID == pending.scope.householdID,
               selection.listID == pending.scope.listID, canonicalList != nil else {
             pendingSavedNeed = nil
@@ -618,7 +659,7 @@ struct GroceriesView: View {
             if savedWhileFiltered {
                 toastCenter?.show(
                     message + " Current filters hide this item.",
-                    duration: .attention,
+                    severity: .notice,
                     action: ShoppingToastAction(
                         title: "Show all",
                         accessibilityIdentifier: "shopping.grocery.showAll",
@@ -635,7 +676,7 @@ struct GroceriesView: View {
         } else if savedWhileFiltered {
             toastCenter?.show(
                 "Saved to groceries. Current filters hide this item.",
-                duration: .attention,
+                severity: .notice,
                 action: ShoppingToastAction(
                     title: "Show all",
                     accessibilityIdentifier: "shopping.grocery.showAll",
@@ -684,7 +725,7 @@ struct GroceriesView: View {
                                               addedToList: addedToList)
                 refreshProjection()
                 completeSaveFeedback()
-            } catch { self.error = error }
+            } catch { failure = GroceryActionFailure(action: .needAgain, error: error) }
         }
     }
 
@@ -697,9 +738,10 @@ struct GroceriesView: View {
     }
 
     private func removed(_ operationID: UUID, scope: GroceryAddScope) {
-        editor = nil
+        sheets.closeEditor()
         toastCenter?.show(
             "Item removed",
+            severity: .success,
             duration: .undo,
             action: ShoppingToastAction(
                 title: "Undo",
@@ -718,7 +760,7 @@ struct GroceriesView: View {
               canonicalList != nil else {
             toastCenter?.show(
                 "Return to the household where you removed the item to undo it.",
-                duration: .attention
+                severity: .failure
             )
             return false
         }
@@ -728,7 +770,7 @@ struct GroceriesView: View {
             refreshProjection()
             return true
         } catch {
-            self.error = error
+            failure = GroceryActionFailure(action: .undoRemove, error: error)
             return false
         }
     }
@@ -795,7 +837,7 @@ struct GroceriesView: View {
                 if projectionRevision.shareWhenPublished, revision == projectionRevision.requested {
                     projectionRevision.shareWhenPublished = false
                     let text = storeShareText(requiringLatestRead: true)
-                    if !text.isEmpty { storeShare = GroceryStoreShare(text: text) }
+                    if !text.isEmpty { present(.storeShare(GroceryStoreShare(text: text))) }
                 }
                 let matchingIDs = projected.ids
                 let rows = ProjectionLoad.loaded(VisibleNeedRows(
@@ -808,7 +850,7 @@ struct GroceriesView: View {
             } catch {
                 guard isCurrent() else { return }
                 projectionRevision.shareWhenPublished = false
-                self.error = error
+                failure = GroceryActionFailure(action: .load, error: error)
                 visibleRows = .failed
                 storeCountSnapshot = nil
             }
@@ -886,8 +928,8 @@ struct GroceriesView: View {
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
                 // The toast host announces each change, including the coalesced count.
-                if carted { toastCenter?.show("\(name) moved to In cart.", duration: .success, coalescing: .movedToInCart) }
-            } catch { self.error = error }
+                if carted { toastCenter?.show("\(name) moved to In cart.", severity: .success, coalescing: .movedToInCart) }
+            } catch { failure = GroceryActionFailure(action: carted ? .addToCart : .removeFromCart, error: error) }
         }
     }
 
@@ -910,7 +952,7 @@ struct GroceriesView: View {
     }
 
     private func showActionFeedback(_ message: String) {
-        toastCenter?.show(message, duration: .success)
+        toastCenter?.show(message, severity: .success)
         announce(message)
     }
 
@@ -932,7 +974,7 @@ struct GroceriesView: View {
                     try service.setNeedQuantity(
                         needID: needID, householdID: householdID, listID: listID, quantity: quantity)
                 }.value
-            } catch { self.error = error }
+            } catch { failure = GroceryActionFailure(action: .changeQuantity, error: error) }
         }
     }
 }

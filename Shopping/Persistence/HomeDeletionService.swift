@@ -1,8 +1,11 @@
 import CoreData
 import Foundation
+import os
 
 /// Persistence work is confined to the serial writer. Native deletion uses the exact share zone.
 final class HomeDeletionService: @unchecked Sendable {
+    private static let log = Logger(subsystem: "com.mggarofalo.shopping", category: "HomeDeletion")
+
     private let persistence: PersistenceController
     private let cart: PersonalCartService?
     private let backend: (any HomeDeletionBackend)?
@@ -18,7 +21,7 @@ final class HomeDeletionService: @unchecked Sendable {
         if let scope { try validateAccount(scope) }
         let share: HomeEffectShare?
         if let scope { share = try await backend?.share(for: scope) } else { share = nil }
-        return try await Task.detached(priority: .userInitiated) {
+        let command = try await Task.detached(priority: .userInitiated) {
             try self.persistence.writer.performAndWait {
                 let context = self.persistence.writer
                 context.reset()
@@ -35,6 +38,8 @@ final class HomeDeletionService: @unchecked Sendable {
                 return command
             }
         }.value
+        if command.share == nil, let scope { _ = try await verifiedAbsentRecordedShare(scope, storeURL: command.storeURL) }
+        return command
     }
 
     func execute(_ command: HomeDeletionCommand, authority: UICommandAuthority? = nil) async throws -> HomeDeletionStatus {
@@ -46,12 +51,21 @@ final class HomeDeletionService: @unchecked Sendable {
                 try await self.executeShared(command, authority: authority)
             }
         }
+        // Fresh server evidence, not the evidence seen when confirmation was prepared.
+        // A completed deletion needs none; deleteGraph returns its retained status.
+        let verifiedAbsent: HomeShareIdentity?
+        if let scope = command.scope, try await status(command)?.completed != true {
+            verifiedAbsent = try await verifiedAbsentRecordedShare(scope, storeURL: command.storeURL)
+        } else { verifiedAbsent = nil }
         return try await Task.detached(priority: .userInitiated) {
-            try self.deleteGraph(command, authority: authority)
+            try self.deleteGraph(command, authority: authority, verifiedAbsentShare: verifiedAbsent)
         }.value
     }
 
-    func cancelUncommittedStarter(_ command: HomeDeletionCommand) async throws {
+    /// `recordKept` runs on the writer queue after the root proof and before
+    /// the entry is removed, so a caller's durable Keep never follows a delete.
+    func cancelUncommittedStarter(_ command: HomeDeletionCommand,
+                                  recordKept: @escaping @Sendable () throws -> Void = {}) async throws {
         guard command.isLocal, command.starterRequirement != nil else { throw HomeDeletionError.scopeChanged }
         try await Task.detached(priority: .userInitiated) {
             try self.persistence.writer.performAndWait {
@@ -62,7 +76,10 @@ final class HomeDeletionService: @unchecked Sendable {
                     throw HomeDeletionError.scopeChanged
                 }
                 _ = try Self.root(command.graph, store: store, context: context)
-                try LocalHomeDeletionJournal(storeURL: command.storeURL).cancelUncommittedStarter(command)
+                let journal = LocalHomeDeletionJournal(storeURL: command.storeURL)
+                guard try !journal.hasCompleted(command) else { throw HomeDeletionError.scopeChanged }
+                try recordKept()
+                try journal.cancelUncommittedStarter(command)
             }
         }.value
     }
@@ -87,7 +104,19 @@ final class HomeDeletionService: @unchecked Sendable {
                 guard let url = self.persistence.primaryStore?.url else { return [] }
                 statuses = try LocalHomeDeletionJournal(storeURL: url).statuses()
             }
-            for status in statuses where status.completed { try self.retireCreationRequest(status.command) }
+            for status in statuses where status.completed {
+                // Best-effort: the Home is gone, so a leftover intent guards nothing, and a
+                // permanent completed status must not make every later statuses() call fail.
+                // A creation journal error still surfaces to Create through begin().
+                do { try self.retireCreationRequest(status.command) } catch {
+                    let value = error as NSError
+                    Self.log.error("Retire creation request failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
+                }
+                do { try self.retireShareProvisioning(status.command) } catch {
+                    let value = error as NSError
+                    Self.log.error("Retire share provisioning failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
+                }
+            }
             return statuses
         }.value
     }
@@ -99,25 +128,29 @@ final class HomeDeletionService: @unchecked Sendable {
               persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL else { return }
         if let cart, let scope = command.scope {
             try validateAccount(scope)
-            let session = try cart.sessionProvider.currentSession()
-            let journal = HomeCreationJournal(url: HomeCreationJournal.location(storeURL: command.storeURL, session: session))
-            if let pending = try journal.pending(session: session, storeIdentifier: command.graph.storeIdentifier),
-               pending.householdID == command.graph.householdID, pending.listID == command.graph.listID {
-                try journal.acknowledge(pending)
-            }
+            try HomeCreationRetirement.retireAccount(householdID: command.graph.householdID,
+                listID: command.graph.listID, session: cart.sessionProvider.currentSession(),
+                storeURL: command.storeURL, storeIdentifier: command.graph.storeIdentifier)
         } else if command.isLocal {
-            let journal = LocalHomeCreationJournal(storeURL: command.storeURL)
-            if let pending = try journal.pending(storeIdentifier: command.graph.storeIdentifier),
-               pending.householdID == command.graph.householdID, pending.listID == command.graph.listID {
-                try journal.acknowledge(pending)
-            }
+            try HomeCreationRetirement.retireLocal(householdID: command.graph.householdID,
+                listID: command.graph.listID, storeURL: command.storeURL,
+                storeIdentifier: command.graph.storeIdentifier)
         }
+    }
+
+    /// A deleted Home has no graph left to share, so its provisioning intent guards nothing.
+    /// Retiring only after completion keeps an unfinished deletion gated by the intent.
+    private func retireShareProvisioning(_ command: HomeDeletionCommand) throws {
+        guard let scope = command.scope, persistence.primaryStore?.identifier == command.graph.storeIdentifier,
+              persistence.primaryStore?.url?.standardizedFileURL == command.storeURL.standardizedFileURL else { return }
+        try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: command.storeURL, scope: scope))
+            .retire(scope: scope)
     }
 
     private func executeShared(_ command: HomeDeletionCommand, authority: UICommandAuthority?) async throws -> HomeDeletionStatus {
         guard let cart, let backend, let scope = command.scope else { throw HomeDeletionError.scopeChanged }
         let saved = try await status(command)
-        if let saved, saved.submitted || saved.completed { return try await reconcileShared(command) }
+        if let saved, saved.stage > .retained { return try await reconcileShared(command) }
         try authority?.validate()
         if saved == nil {
             try await Task.detached(priority: .userInitiated) {
@@ -130,7 +163,7 @@ final class HomeDeletionService: @unchecked Sendable {
         // Intent precedes connectivity; fresh owner/zone validation still precedes submission.
         let coverage = try await captureSharedCoverage(command)
         try await Task.detached(priority: .userInitiated) {
-            try cart.transact { try $0.checkpointHomeDeletion(command, stage: .submitted) }
+            try cart.transact { try $0.advanceHomeDeletion(command, to: .submitted) }
         }.value
         try validateAccount(scope)
         try await backend.purge(command, coveredObjectURIs: coverage)
@@ -153,8 +186,13 @@ final class HomeDeletionService: @unchecked Sendable {
 
     private func reconcileShared(_ command: HomeDeletionCommand) async throws -> HomeDeletionStatus {
         guard let saved = try await status(command) else { throw HomeDeletionError.scopeChanged }
-        guard !saved.completed else { return saved }
-        guard saved.submitted else { return try await executeShared(command, authority: nil) }
+        switch saved.stage {
+        case .completed: return saved
+        // The owner's retained confirmation authorizes submission; executeShared
+        // still revalidates owner, zone and coverage before the purge.
+        case .retained: return try await executeShared(command, authority: nil)
+        case .submitted: break
+        }
         guard let backend else { throw HomeDeletionError.scopeChanged }
         if try await backend.zoneExists(command) {
             let coverage = try await captureSharedCoverage(command)
@@ -170,7 +208,7 @@ final class HomeDeletionService: @unchecked Sendable {
         guard let cart else { throw HomeDeletionError.scopeChanged }
         return try await Task.detached(priority: .userInitiated) {
             try cart.transact { repository in
-                guard try repository.homeDeletions().contains(where: { $0.command == command && $0.submitted && !$0.completed }) else {
+                guard try repository.homeDeletions().contains(where: { $0.command == command && $0.stage == .submitted }) else {
                     throw HomeDeletionError.scopeChanged
                 }
                 let context = repository.context
@@ -205,8 +243,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 guard try self.isAbsent(command, coveredObjectURIs: coverage, store: store, context: context) else {
                     throw HomeDeletionError.outcomeUncertain
                 }
-                try repository.checkpointHomeDeletion(command, stage: .completed)
-                return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                return try repository.advanceHomeDeletion(command, to: .completed)
             }
         }.value
     }
@@ -217,8 +254,7 @@ final class HomeDeletionService: @unchecked Sendable {
             try cart.transact { repository in
                 let store = try self.store(command.graph, scope: command.scope)
                 guard try self.isAbsent(command, coveredObjectURIs: repository.homeDeletionObjectURIs(command), store: store, context: repository.context) else { throw HomeDeletionError.outcomeUncertain }
-                try repository.checkpointHomeDeletion(command, stage: .completed)
-                return try repository.homeDeletions().first { $0.command == command }!
+                return try repository.advanceHomeDeletion(command, to: .completed)
             }
         }.value
     }
@@ -227,7 +263,8 @@ final class HomeDeletionService: @unchecked Sendable {
         try await statuses().first { $0.command == command }
     }
 
-    private func deleteGraph(_ command: HomeDeletionCommand, authority: UICommandAuthority?) throws -> HomeDeletionStatus {
+    private func deleteGraph(_ command: HomeDeletionCommand, authority: UICommandAuthority?,
+                             verifiedAbsentShare: HomeShareIdentity?) throws -> HomeDeletionStatus {
         if let cart, command.scope != nil {
             return try cart.transact(additionalAuthority: authority) { repository in
                 let store = try self.store(command.graph, scope: command.scope)
@@ -237,13 +274,13 @@ final class HomeDeletionService: @unchecked Sendable {
                 if let cloud = self.persistence.container as? NSPersistentCloudKitContainer {
                     guard try cloud.fetchShares(matching: objects.map(\.objectID)).isEmpty else { throw HomeDeletionError.sharingPending }
                 }
-                try self.requireNoPendingShare(command)
+                try self.requireNoPendingShare(command, verifiedAbsent: verifiedAbsentShare)
                 try repository.retainHomeDeletion(command)
-                try repository.checkpointHomeDeletion(command, stage: .submitted)
+                try repository.advanceHomeDeletion(command, to: .submitted)
                 try self.remove(objects, command: command, context: repository.context)
-                try repository.checkpointHomeDeletion(command, stage: .completed)
+                let completed = try repository.advanceHomeDeletion(command, to: .completed)
                 guard store.identifier == command.graph.storeIdentifier else { throw HomeDeletionError.scopeChanged }
-                return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                return completed
             }
         }
         guard command.isLocal, cart == nil else { throw HomeDeletionError.scopeChanged }
@@ -258,8 +295,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 let retained = try journal.statuses().first { $0.command == command }
                 if retained?.completed == true { return retained! }
                 if retained != nil, try self.isAbsent(command, store: store, context: context) {
-                    try journal.complete(command)
-                    return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                    return try journal.complete(command)
                 }
                 guard command.starterRequirement == nil || authority != nil else { throw HomeDeletionError.scopeChanged }
                 try authority?.validate()
@@ -273,8 +309,7 @@ final class HomeDeletionService: @unchecked Sendable {
                 try self.persistence.prepareForSave(context)
                 try authority?.validate()
                 try context.save()
-                try journal.complete(command)
-                return HomeDeletionStatus(command: command, submitted: true, completed: true)
+                return try journal.complete(command)
             } catch { context.rollback(); throw error }
         }
     }
@@ -341,11 +376,32 @@ final class HomeDeletionService: @unchecked Sendable {
         return true
     }
 
-    private func requireNoPendingShare(_ command: HomeDeletionCommand) throws {
-        guard let scope = command.scope else { return }
-        let intent = try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: command.storeURL, scope: scope))
+    /// The provisioning intent outlives its share until the Home is deleted, so an unshared
+    /// deletion must prove its recorded share is gone: only the server's absence report for
+    /// that exact identity counts. An unresolved attempt has nothing to verify and fails closed.
+    /// Returns the verified identity, or nil when no share was ever recorded.
+    private func verifiedAbsentRecordedShare(_ scope: ActiveHomeScope, storeURL: URL) async throws -> HomeShareIdentity? {
+        guard let intent = try Self.provisioningIntent(scope, storeURL: storeURL) else { return nil }
+        guard !intent.hasUnresolvedAttempt else { throw HomeDeletionError.sharingPending }
+        guard let identity = intent.identity else { return nil }
+        guard let backend, try await backend.recordedShareIsAbsent(identity, scope: scope) else {
+            throw HomeDeletionError.sharingPending
+        }
+        return identity
+    }
+
+    /// Synchronous gate at the delete itself: the journal must still describe the
+    /// share whose absence was just verified.
+    private func requireNoPendingShare(_ command: HomeDeletionCommand, verifiedAbsent: HomeShareIdentity?) throws {
+        guard let scope = command.scope,
+              let intent = try Self.provisioningIntent(scope, storeURL: command.storeURL) else { return }
+        guard !intent.hasUnresolvedAttempt else { throw HomeDeletionError.sharingPending }
+        if let identity = intent.identity, identity != verifiedAbsent { throw HomeDeletionError.sharingPending }
+    }
+
+    private static func provisioningIntent(_ scope: ActiveHomeScope, storeURL: URL) throws -> HomeShareProvisioningJournal.Intent? {
+        try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: storeURL, scope: scope))
             .existingIntent(scope: scope)
-        guard intent?.attempted != true, intent?.identity == nil else { throw HomeDeletionError.sharingPending }
     }
 
     private func store(_ graph: HomeGraphIdentity, scope: ActiveHomeScope?) throws -> NSPersistentStore {

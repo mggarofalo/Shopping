@@ -42,12 +42,7 @@ extension PersonalCartService {
             try repository.validateRejoinGraph(identity)
             try verifier.validate(identity, in: repository)
             try HomeJoinGate.requireAllowed(repository: repository, share: identity.share)
-            let access = try repository.homeEffectAccess(householdID: identity.scope.householdID, listID: identity.scope.listID)
-            guard access.hasCompleteBoundary, access.blockIDs == command.observedBlockIDs,
-                  access.currentGrants.allSatisfy({ $0.share == identity.share }) else { throw PersonalCartError.scopeChanged }
-            let grant = command.grant
-            try grant.validate()
-            try repository.insert(id: grant.id, kind: "homeAccess", command: grant, value: grant)
+            try repository.appendHomeAccess(command.grant)
         }
     }
 }

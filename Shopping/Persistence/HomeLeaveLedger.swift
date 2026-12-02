@@ -5,7 +5,7 @@ extension PersonalCartRepository {
         var commands = try values(HomeLeaveCommand.self, kind: "homeLeave")
         let checkpoints = try values(HomeLeaveCheckpoint.self, kind: "homeLeaveCheckpoint")
         for (id, checkpoint) in checkpoints {
-            guard id == checkpoint.id else { throw PersonalCartError.corruptRecord }
+            guard id == checkpoint.id, checkpoint.stage.isCheckpoint else { throw PersonalCartError.corruptRecord }
             let command = checkpoint.command
             if let existing = commands[command.id], existing != command { throw PersonalCartError.corruptRecord }
             commands[command.id] = command
@@ -18,10 +18,41 @@ extension PersonalCartRepository {
                   scope.environment == session.environment else { throw PersonalCartError.corruptRecord }
         }
         return commands.values.map { command in
-            HomeLeaveStatus(command: command,
-                submitted: checkpoints[HomeLeaveCheckpoint(command: command, stage: .submitted).id] != nil,
-                completed: checkpoints[HomeLeaveCheckpoint(command: command, stage: .completed).id] != nil)
+            HomeLeaveStatus(command: command, stage: StagedHomeOperation(checkpoints: StagedHomeOperation.allCases.filter {
+                $0.isCheckpoint && checkpoints[HomeLeaveCheckpoint(command: command, stage: $0).id] != nil
+            }))
         }.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    fileprivate func retainHomeLeave(_ command: HomeLeaveCommand) throws {
+        guard command.origin.scope == homeEffectScope(householdID: command.origin.scope.householdID,
+            listID: command.origin.scope.listID) else { throw PersonalCartError.accountChanged }
+        try insert(id: command.id, kind: "homeLeave", command: command, value: command)
+        try appendHomeAccess(command.quarantine)
+    }
+
+    /// retained → submitted. Returns false, writing nothing, unless the exact
+    /// retained command is still only retained and no grant covers its quarantine.
+    fileprivate func beginHomeLeaveSubmission(_ command: HomeLeaveCommand, identity: HomeNativeAccessIdentity,
+        storeURL: URL) throws -> Bool {
+        guard command.matchesNativeOrigin(identity, storeURL: storeURL),
+              let retained = try homeLeaves().first(where: { $0.id == command.id }),
+              retained.command == command, (try? retained.stage.advance(to: .submitted)) == true,
+              try values(HomeAccessRecord.self, kind: "homeAccess")[command.quarantineID] == command.quarantine else {
+            return false
+        }
+        let records = try values(HomeAccessRecord.self, kind: "homeAccess").values
+        for record in records { try record.validate() }
+        // Leaving must not wait for unrelated private effects or their causal
+        // dependencies to finish importing. Any covering grant still wins.
+        guard !records.contains(where: {
+            guard $0.scope == identity.scope else { return false }
+            if case .joined(let ids) = $0.action { return ids.contains(command.quarantineID) }
+            return false
+        }) else { return false }
+        let checkpoint = HomeLeaveCheckpoint(command: command, stage: .submitted)
+        try insert(id: checkpoint.id, kind: "homeLeaveCheckpoint", command: checkpoint, value: checkpoint)
+        return true
     }
 
     /// The submission marker alone is not a permanent destructive capability.
@@ -29,7 +60,7 @@ extension PersonalCartRepository {
     /// arrived while the adapter was awaiting other validation work.
     func requireCurrentHomeLeaveSubmission(_ command: HomeLeaveCommand) throws {
         guard let retained = try homeLeaves().first(where: { $0.id == command.id }),
-              retained.command == command, retained.submitted, !retained.completed else {
+              retained.command == command, retained.stage == .submitted else {
             throw PersonalCartError.scopeChanged
         }
         let records = try values(HomeAccessRecord.self, kind: "homeAccess")
@@ -87,14 +118,23 @@ extension PersonalCartService {
 
     /// Called only after explicit confirmation and fresh native participant checks.
     /// Authorization and the block commit together, before any destructive API.
+    /// Production submits through `retainAndBeginHomeLeaveSubmission`; this alone
+    /// leaves the operation `retained`, the state a pre-SHOPPING-304 crash could leave.
     func retainHomeLeave(_ command: HomeLeaveCommand) throws {
         try command.validate()
-        try transact { repository in
-            guard command.origin.scope == repository.homeEffectScope(householdID: command.origin.scope.householdID,
-                listID: command.origin.scope.listID) else { throw PersonalCartError.accountChanged }
-            try repository.insert(id: command.id, kind: "homeLeave", command: command, value: command)
-            let block = command.quarantine
-            try repository.insert(id: block.id, kind: "homeAccess", command: block, value: block)
+        try transact { try $0.retainHomeLeave(command) }
+    }
+
+    /// Confirmation, quarantine and submission authorization commit in one
+    /// transaction, so no interruption can leave a new leave retained but
+    /// unsubmitted. Replaying it for an already retained command (a legacy
+    /// record or an explicit "Finish leaving") advances it the same way.
+    func retainAndBeginHomeLeaveSubmission(_ command: HomeLeaveCommand) throws -> Bool {
+        try command.validate()
+        return try transact { repository in
+            try repository.retainHomeLeave(command)
+            try failurePoint?("afterHomeLeaveRetain")
+            return try repository.beginHomeLeaveSubmission(command, identity: command.origin, storeURL: command.storeURL)
         }
     }
 
@@ -102,7 +142,8 @@ extension PersonalCartService {
         try transact(save: false) { try $0.homeLeaves() }
     }
 
-    /// Called only after the adapter verifies the exact operation's postcondition.
+    /// submitted → completed, called only after the adapter verifies the exact
+    /// operation's postcondition. Completing an unsubmitted leave is rejected.
     /// Completion does not grant access or erase the original quarantine.
     func completeHomeLeave(_ command: HomeLeaveCommand) throws {
         try transact { repository in
@@ -111,6 +152,7 @@ extension PersonalCartService {
                   try repository.values(HomeAccessRecord.self, kind: "homeAccess")[command.quarantineID] == command.quarantine else {
                 throw PersonalCartError.incompleteImport
             }
+            guard try retained.stage.advance(to: .completed) else { return }
             let checkpoint = HomeLeaveCheckpoint(command: command, stage: .completed)
             try repository.insert(id: checkpoint.id, kind: "homeLeaveCheckpoint", command: checkpoint, value: checkpoint)
         }
@@ -120,25 +162,6 @@ extension PersonalCartService {
     /// uncertain operation is reconciliation-only, never an automatic purge retry.
     /// A later grant also retires the authorization even before completion imports.
     func beginHomeLeaveSubmission(_ command: HomeLeaveCommand, identity: HomeNativeAccessIdentity, storeURL: URL) throws -> Bool {
-        try transact { repository in
-            guard command.matchesNativeOrigin(identity, storeURL: storeURL),
-                  let retained = try repository.homeLeaves().first(where: { $0.id == command.id }),
-                  retained.command == command, !retained.submitted, !retained.completed,
-                  try repository.values(HomeAccessRecord.self, kind: "homeAccess")[command.quarantineID] == command.quarantine else {
-                return false
-            }
-            let records = try repository.values(HomeAccessRecord.self, kind: "homeAccess").values
-            for record in records { try record.validate() }
-            // Leaving must not wait for unrelated private effects or their causal
-            // dependencies to finish importing. Any covering grant still wins.
-            guard !records.contains(where: {
-                guard $0.scope == identity.scope else { return false }
-                if case .joined(let ids) = $0.action { return ids.contains(command.quarantineID) }
-                return false
-            }) else { return false }
-            let checkpoint = HomeLeaveCheckpoint(command: command, stage: .submitted)
-            try repository.insert(id: checkpoint.id, kind: "homeLeaveCheckpoint", command: checkpoint, value: checkpoint)
-            return true
-        }
+        try transact { try $0.beginHomeLeaveSubmission(command, identity: identity, storeURL: storeURL) }
     }
 }

@@ -4,6 +4,8 @@ import XCTest
 @testable import Shopping
 
 final class LocalDataRegressionTests: XCTestCase {
+    // Category removal advances catalog item revisions but not need revisions: category is not
+    // demand (SHOPPING-295). An exhausted item revision must still roll back every relationship.
     func testRemovingCategoryWithExhaustedImportedRevisionRollsBackAllRelationships() throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)
@@ -13,10 +15,10 @@ final class LocalDataRegressionTests: XCTestCase {
         let needID = try service.addOneTimeNeed(title: "Ice", categoryID: categoryID, listID: ids.listID)
         let context = persistence.simulationContext()
         try context.performAndWait {
-            let request = Need.fetchRequest()
-            request.predicate = NSPredicate(format: "id == %@", needID as CVarArg)
-            let need = try XCTUnwrap(context.fetch(request).first)
-            need.revision = .max
+            let request = Item.fetchRequest()
+            request.predicate = NSPredicate(format: "id == %@", itemID as CVarArg)
+            let item = try XCTUnwrap(context.fetch(request).first)
+            item.revision = .max
             try context.save()
         }
         XCTAssertThrowsError(try service.removeCategory(
@@ -26,7 +28,7 @@ final class LocalDataRegressionTests: XCTestCase {
             context.reset()
             let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == needID })
             let item = try XCTUnwrap(context.fetch(Item.fetchRequest()).first { $0.id == itemID })
-            XCTAssertEqual(need.revision, .max)
+            XCTAssertEqual(item.revision, .max)
             XCTAssertEqual(need.oneTimeCategory?.id, categoryID)
             XCTAssertEqual(item.category?.id, categoryID)
             XCTAssertEqual(try context.count(for: Category.fetchRequest()), 1)

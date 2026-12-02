@@ -191,7 +191,7 @@ final class HomeDetailsModelTests: XCTestCase {
                 return command
             }, confirm: {
                 confirmed.append($0.id)
-                return HomeLeaveStatus(command: $0, submitted: true, completed: false)
+                return HomeLeaveStatus(command: $0, stage: .submitted)
             })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
@@ -205,8 +205,7 @@ final class HomeDetailsModelTests: XCTestCase {
             XCTAssertEqual(confirmed, [command.id])
             XCTAssertNil(model.leaveConfirmation)
             let status = try XCTUnwrap(model.leaveStatus)
-            XCTAssertTrue(status.submitted)
-            XCTAssertFalse(status.completed, "A pending result must not claim that native leave completed")
+            XCTAssertEqual(status.stage, .submitted, "A pending result must not claim that native leave completed")
             XCTAssertTrue(status.requiresResolution)
             XCTAssertFalse(model.canLeave)
             XCTAssertFalse(model.busy)
@@ -222,12 +221,12 @@ final class HomeDetailsModelTests: XCTestCase {
             let actions = Actions(value: leaveSnapshot(scope: scope, access: access, acceptance: acceptance))
             var calls = 0
             actions.leaveActions = HomeDetailsLeaveActions(prepare: { calls += 1; return command },
-                confirm: { calls += 1; return HomeLeaveStatus(command: $0, submitted: true, completed: true) })
+                confirm: { calls += 1; return HomeLeaveStatus(command: $0, stage: .completed) })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
             XCTAssertFalse(model.canLeave)
             await model.prepareLeave()
-            model.leaveConfirmation = command
+            model.activity.present(.leave(command)) // An injected confirmation still cannot authorize.
             await model.confirmLeave(command)
             XCTAssertEqual(calls, 0)
             XCTAssertNil(model.leaveStatus)
@@ -241,12 +240,12 @@ final class HomeDetailsModelTests: XCTestCase {
         let actions = Actions(value: leaveSnapshot(scope: scope))
         actions.leaveActions = HomeDetailsLeaveActions(prepare: { next }, confirm: {
             confirmed.append($0.id)
-            return HomeLeaveStatus(command: $0, submitted: true, completed: true)
+            return HomeLeaveStatus(command: $0, stage: .completed)
         })
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
         await model.refresh()
         await model.prepareLeave()
-        model.leaveConfirmation = nil
+        model.cancelLeave()
         await model.confirmLeave(old)
         XCTAssertTrue(confirmed.isEmpty)
         next = replacement
@@ -293,7 +292,7 @@ final class HomeDetailsModelTests: XCTestCase {
             var confirmations = 0
             actions.leaveActions = HomeDetailsLeaveActions(prepare: { command }, confirm: {
                 confirmations += 1
-                return HomeLeaveStatus(command: $0, submitted: true, completed: true)
+                return HomeLeaveStatus(command: $0, stage: .completed)
             })
             let model = HomeDetailsModel(scope: scope, actions: actions.actions)
             await model.refresh()
@@ -312,7 +311,7 @@ final class HomeDetailsModelTests: XCTestCase {
         let gate = Gate<HomeLeaveCommand>()
         let actions = Actions(value: leaveSnapshot(scope: scope))
         actions.leaveActions = HomeDetailsLeaveActions(prepare: { try await gate.wait() },
-            confirm: { HomeLeaveStatus(command: $0, submitted: true, completed: true) })
+            confirm: { HomeLeaveStatus(command: $0, stage: .completed) })
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
         await model.refresh()
         try await withGateTask(gate, operation: { await model.prepareLeave() }) { task in
@@ -344,7 +343,7 @@ final class HomeDetailsModelTests: XCTestCase {
             await model.confirmLeave(command)
             XCTAssertEqual(confirmations, 1)
             model.retire()
-            gate.finish(HomeLeaveStatus(command: command, submitted: true, completed: true))
+            gate.finish(HomeLeaveStatus(command: command, stage: .completed))
             try await task.value
             XCTAssertNil(model.leaveStatus)
             XCTAssertNil(model.leaveConfirmation)
@@ -371,7 +370,7 @@ final class HomeDetailsModelTests: XCTestCase {
         await model.prepareRemoval(.removeMember, participantID: "friend")
         XCTAssertEqual(model.removalConfirmation?.id, confirmation.id)
         XCTAssertTrue(confirmations.isEmpty)
-        model.removalConfirmation = nil
+        model.cancelRemoval()
         await model.confirmRemoval(confirmation)
         XCTAssertTrue(confirmations.isEmpty, "Dismissing confirmation must not authorize removal")
         await model.prepareRemoval(.removeMember, participantID: "friend")
@@ -397,11 +396,11 @@ final class HomeDetailsModelTests: XCTestCase {
         var confirmations = 0, retries = 0
         actions.removalActions = HomeDetailsRemovalActions(prepare: { _, _ in confirmation }, confirm: { _ in
             confirmations += 1
-            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, requiresRetry: true)]
+            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, progress: .needsRetry)]
             throw HomeMembershipError.outcomeUncertain
         }, retry: {
             retries += 1
-            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, absentObservedAt: Date())]
+            actions.value.removals = [HomeMembershipRemovalStatus(removal: removal, progress: .completed(absentObservedAt: Date()))]
             return actions.value
         })
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
@@ -411,10 +410,10 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertEqual(confirmations, 1)
         XCTAssertEqual(retries, 0)
         XCTAssertNotNil(model.error)
-        XCTAssertTrue(model.snapshot?.removals.first?.requiresRetry ?? false)
+        XCTAssertTrue(model.snapshot?.removals.first?.needsRetry ?? false)
         await model.retryRemovals()
         XCTAssertEqual(retries, 1)
-        XCTAssertNotNil(model.snapshot?.removals.first?.absentObservedAt)
+        XCTAssertTrue(model.snapshot?.removals.first?.isComplete ?? false)
         XCTAssertNil(model.error)
     }
 
@@ -660,6 +659,125 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertEqual(model.snapshot?.scope, scope, "A mismatched completion must never replace the original snapshot")
     }
 
+    private static let authorityLossFailures: [(String, Error)] = [
+        ("accountChanged", ShopperSessionError.accountChanged),
+        ("noAccount", ShopperSessionError.noAccount),
+        ("restricted", ShopperSessionError.restricted),
+        ("invalidIdentity", ShopperSessionError.invalidIdentity),
+        ("unsupportedAccess", HomeMembershipError.unsupportedAccess),
+        ("ownerRequired", HomeMembershipError.ownerRequired),
+        ("membershipChanged", HomeMembershipError.membershipChanged),
+        ("scopeChanged", HomeMembershipError.scopeChanged),
+        // Production participant refresh: the observer's durable lost-access observation.
+        ("observedLoss", observedLossError()),
+        // Production scope and presentation fences on refresh.
+        ("personalCartAccountChanged", PersonalCartError.accountChanged),
+        ("personalCartScopeChanged", PersonalCartError.scopeChanged),
+        ("presentationRetired", UICommandAuthority.Failure.retired),
+        ("permissionFailure", CKError(.permissionFailure)),
+        ("notAuthenticated", CKError(.notAuthenticated)),
+        ("userDeletedZone", CKError(.userDeletedZone)),
+    ]
+
+    private static func observedLossError() -> Error {
+        do {
+            _ = try ManagedHomeAccessObserver.verifiedShare(from: .init(
+                observation: .init(access: .lost, changeTag: nil), share: nil))
+            return CancellationError()
+        } catch { return error }
+    }
+
+    private static let connectivityFailures: [(String, Error)] = [
+        ("networkUnavailable", CKError(.networkUnavailable)),
+        ("networkFailure", CKError(.networkFailure)),
+        ("serviceUnavailable", CKError(.serviceUnavailable)),
+        ("temporarilyUnavailable", ShopperSessionError.temporarilyUnavailable),
+        ("personalCartIncompleteImport", PersonalCartError.incompleteImport),
+    ]
+
+    private func ownerModelWithEnabledActions(_ scope: ActiveHomeScope) async -> (Actions, HomeDetailsModel) {
+        let actions = Actions(value: snapshot(scope: scope))
+        actions.removalActions = HomeDetailsRemovalActions(prepare: { _, _ in throw HomeMembershipError.outcomeUncertain },
+            confirm: { _ in actions.value }, retry: { actions.value })
+        let model = HomeDetailsModel(scope: scope, actions: actions.actions)
+        await model.refresh()
+        return (actions, model)
+    }
+
+    func testAccountChangeAndLostAccessRefreshFailuresRetireOwnerActionsUntilMatchingRefresh() async throws {
+        for (name, failure) in Self.authorityLossFailures {
+            let scope = try scope()
+            let (actions, model) = await ownerModelWithEnabledActions(scope)
+            XCTAssertTrue(model.canInvite, name)
+            XCTAssertTrue(model.canManageMembers, name)
+            actions.refreshOperation = { throw failure }
+            await model.refresh()
+            XCTAssertFalse(model.isCurrent, name)
+            XCTAssertFalse(model.canInvite, name)
+            XCTAssertFalse(model.canRename, name)
+            XCTAssertFalse(model.canManageMembers, name)
+            XCTAssertEqual(model.refreshError, HomeSharingErrorPresentation.message(failure), name)
+            XCTAssertEqual(model.snapshot, actions.value, "\(name): the retained snapshot stays bound to its scope")
+            await model.invite()
+            XCTAssertTrue(actions.invitationRetries.isEmpty, "\(name): a retired presentation cannot invite")
+            actions.refreshOperation = nil
+            await model.refresh()
+            XCTAssertTrue(model.canInvite, "\(name): a matching refresh restores verified authority")
+            XCTAssertTrue(model.canRename, name)
+        }
+    }
+
+    func testAccountChangeAndLostAccessRefreshFailuresRetireLeave() async throws {
+        for (name, failure) in Self.authorityLossFailures {
+            let scope = try scope()
+            let actions = Actions(value: leaveSnapshot(scope: scope))
+            let command = try leaveCommand(scope: scope)
+            actions.leaveActions = HomeDetailsLeaveActions(prepare: { command }, confirm: {
+                HomeLeaveStatus(command: $0, stage: .submitted)
+            })
+            let model = HomeDetailsModel(scope: scope, actions: actions.actions)
+            await model.refresh()
+            XCTAssertTrue(model.canLeave, name)
+            actions.refreshOperation = { throw failure }
+            await model.refresh()
+            XCTAssertFalse(model.canLeave, name)
+            XCTAssertFalse(model.canRename, name)
+        }
+    }
+
+    func testConnectivityRefreshFailuresKeepCachedActionsAvailable() async throws {
+        for (name, failure) in Self.connectivityFailures {
+            let (actions, model) = await ownerModelWithEnabledActions(try scope())
+            actions.refreshOperation = { throw failure }
+            await model.refresh()
+            XCTAssertFalse(model.isCurrent, name)
+            XCTAssertNotNil(model.refreshError, name)
+            XCTAssertTrue(model.canInvite, "\(name): errors do not turn the screen inert")
+            XCTAssertTrue(model.canRename, name)
+            XCTAssertTrue(model.canManageMembers, name)
+        }
+    }
+
+    func testRemovalFallbackRefreshFailureRetiresActionsForLostAccess() async throws {
+        for (name, failure) in Self.authorityLossFailures + Self.connectivityFailures {
+            let scope = try scope()
+            let actions = Actions(value: snapshot(scope: scope))
+            actions.removalActions = HomeDetailsRemovalActions(prepare: { _, _ in throw HomeMembershipError.outcomeUncertain },
+                confirm: { _ in actions.value }, retry: { throw HomeMembershipError.outcomeUncertain })
+            let model = HomeDetailsModel(scope: scope, actions: actions.actions)
+            await model.refresh()
+            XCTAssertTrue(model.canInvite, name)
+            actions.refreshOperation = { throw failure }
+            await model.retryRemovals()
+            let revokes = Self.authorityLossFailures.contains { $0.0 == name }
+            XCTAssertFalse(model.isCurrent, name)
+            XCTAssertEqual(model.error, HomeMembershipError.outcomeUncertain.localizedDescription, name)
+            XCTAssertEqual(model.refreshError, HomeSharingErrorPresentation.message(failure), name)
+            XCTAssertEqual(model.canInvite, !revokes, name)
+            XCTAssertEqual(model.canRename, !revokes, name)
+        }
+    }
+
     func testRenameFailureLeavesEditorEligibleForRetry() async throws {
         let scope = try scope()
         let actions = Actions(value: snapshot(scope: scope, access: .contributor))
@@ -711,7 +829,7 @@ final class HomeDetailsModelTests: XCTestCase {
         let model = HomeDetailsModel(scope: scope, actions: actions.actions)
         await model.refresh()
         await model.invite()
-        model.delivery = nil // User dismisses the delivery sheet without presenting its link.
+        model.dismissDelivery(actions.delivery) // User dismisses the delivery sheet without presenting its link.
         await model.presented(actions.delivery)
         XCTAssertTrue(actions.acknowledged.isEmpty)
         XCTAssertNotNil(model.pending)
@@ -778,7 +896,7 @@ final class HomeDetailsModelTests: XCTestCase {
         let invitation = try XCTUnwrap(model.delivery)
         XCTAssertEqual(model.snapshot?.acceptedOtherCount, 1)
         XCTAssertEqual(model.snapshot?.pendingCount, 1)
-        model.delivery = nil
+        model.dismissDelivery(invitation)
         await model.presented(invitation)
         XCTAssertNotNil(model.pending, "Cancellation must not acknowledge delivery")
         await model.resend(invitation.participantID)
@@ -924,5 +1042,129 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertEqual(unchanged.pendingCount, 0)
     }
 #endif
+
+    // MARK: Shared Home activity (SHOPPING-310)
+
+    private func namedInvitationActions(_ scope: ActiveHomeScope,
+        rename: @escaping () async throws -> Void = {}) -> HomeNamedInvitationActions {
+        HomeNamedInvitationActions(load: { [] }, prepare: { name in
+            HomeInvitationRecord(id: UUID(), name: name, origin: scope, share: nil, participantIDs: [], lastHandoffAt: nil)
+        }, create: { id, _ in
+            HomeInvitationDelivery(id: id, scope: scope, participantID: "named", url: URL(string: "https://example.invalid/named")!)
+        }, rename: { _, _ in try await rename() }, label: { _, _ in throw HomeMembershipError.invitationUnavailable },
+        handoff: { _ in }, cancel: { _ in throw HomeMembershipError.invitationUnavailable })
+    }
+
+    private func sharedModels(_ actions: Actions, rename: @escaping () async throws -> Void = {})
+        -> (HomeDetailsModel, HomeNamedInvitationsModel) {
+        let scope = actions.value.scope
+        let activity = HomeActivity()
+        return (HomeDetailsModel(scope: scope, actions: actions.actions, activity: activity),
+                HomeNamedInvitationsModel(scope: scope, actions: namedInvitationActions(scope, rename: rename), activity: activity))
+    }
+
+    func testNamedInvitationCommandLocksMembershipCommands() async throws {
+        let actions = Actions(value: snapshot(scope: try scope()))
+        let gate = Gate<Void>()
+        let (details, invitations) = sharedModels(actions) { try await gate.wait() }
+        await details.refresh()
+        let record = HomeInvitationRecord(id: UUID(), name: "Beka", origin: actions.value.scope, share: nil,
+            participantIDs: [], lastHandoffAt: nil)
+        try await withGateTask(gate, operation: { _ = await invitations.rename(record, name: "Beka S") }) { task in
+            XCTAssertEqual(invitations.operation, .renamingInvitation(record.id))
+            XCTAssertEqual(invitations.operatingID, record.id)
+            XCTAssertNil(details.operation, "The membership model does not hold the invitation command")
+            XCTAssertTrue(details.busy)
+            XCTAssertFalse(details.canInvite)
+            XCTAssertFalse(details.canRename)
+            await details.invite()
+            let renamed = await details.rename("Other")
+            XCTAssertFalse(renamed)
+            XCTAssertTrue(actions.invitationRetries.isEmpty, "An invitation command blocks membership invites")
+            XCTAssertTrue(actions.renamed.isEmpty, "An invitation command blocks home renames")
+            gate.finish(())
+            try await task.value
+        }
+        XCTAssertFalse(details.busy)
+        XCTAssertTrue(details.canInvite)
+    }
+
+    func testMembershipCommandLocksNamedInvitationCommands() async throws {
+        let actions = Actions(value: snapshot(scope: try scope()))
+        let gate = Gate<HomeInvitationDelivery>()
+        actions.inviteOperation = { try await gate.wait() }
+        let (details, invitations) = sharedModels(actions)
+        await details.refresh()
+        let record = HomeInvitationRecord(id: UUID(), name: "Beka", origin: actions.value.scope, share: nil,
+            participantIDs: [], lastHandoffAt: nil)
+        try await withGateTask(gate, operation: { await details.invite() }) { task in
+            XCTAssertEqual(details.operation, .inviting)
+            XCTAssertNil(invitations.operation)
+            XCTAssertTrue(invitations.busy)
+            let prepared = await invitations.prepare(name: "Beka")
+            XCTAssertNil(prepared, "A membership command blocks named-invitation commands")
+            let renamed = await invitations.rename(record, name: "Beka S")
+            XCTAssertFalse(renamed)
+            XCTAssertTrue(invitations.records.isEmpty)
+            gate.finish(actions.delivery)
+            try await task.value
+        }
+        XCTAssertFalse(invitations.busy)
+        XCTAssertEqual(details.delivery?.id, actions.delivery.id)
+    }
+
+    func testOnlyOneHomePresentationIsShownAtATime() async throws {
+        let actions = Actions(value: snapshot(scope: try scope()))
+        let (details, invitations) = sharedModels(actions)
+        await details.refresh()
+        await details.invite()
+        XCTAssertEqual(details.delivery?.id, actions.delivery.id)
+        XCTAssertFalse(details.activity.request(.homeNameEditor), "A sheet cannot open over the share sheet")
+        let record = HomeInvitationRecord(id: UUID(), name: "Beka", origin: actions.value.scope, share: nil,
+            participantIDs: ["named"], lastHandoffAt: nil)
+        await invitations.createOrShare(record, share: true)
+        XCTAssertNotNil(invitations.delivery)
+        XCTAssertNil(details.delivery, "Two share sheets can never be presented together")
+        // A stale dismissal of the replaced sheet cannot close its successor.
+        details.dismissDelivery(actions.delivery)
+        XCTAssertNotNil(invitations.delivery)
+    }
+
+    func testFailuresStayWithTheCommandThatProducedThem() async throws {
+        let actions = Actions(value: snapshot(scope: try scope()))
+        actions.inviteOperation = { throw HomeShareGraphValidator.Failure.ambiguousIdentity }
+        actions.renameFailure = CKError(.networkUnavailable)
+        let (details, invitations) = sharedModels(actions)
+        await details.refresh()
+        await details.invite()
+        XCTAssertNotNil(details.error)
+        XCTAssertNil(details.activity.message(in: [.homeName]), "An invite failure is not shown in the rename sheet")
+        XCTAssertNil(invitations.error, "A membership invite failure is not a named-invitation failure")
+        let renamed = await details.rename("New name")
+        XCTAssertFalse(renamed)
+        XCTAssertNotNil(details.activity.message(in: [.homeName]))
+        XCTAssertNil(details.activity.message(in: HomeDetailsModel.failureScopes.subtracting([.homeName])),
+            "Starting a command replaces the previous command's failure")
+    }
+
+    func testRevokedPresentationHidesMembersAndStaysRevokedAcrossRetirement() async throws {
+        let (actions, model) = await ownerModelWithEnabledActions(try scope())
+        XCTAssertEqual(model.lifecycle, .active)
+        XCTAssertTrue(model.showsMembers)
+        actions.refreshOperation = { throw ShopperSessionError.accountChanged }
+        await model.refresh()
+        XCTAssertEqual(model.lifecycle, .revoked)
+        XCTAssertFalse(model.showsMembers, "A revoked presentation does not render the old household's members")
+        model.retire()
+        XCTAssertEqual(model.lifecycle, .retired(revoked: true))
+        XCTAssertFalse(model.showsMembers)
+        model.activate()
+        XCTAssertEqual(model.lifecycle, .revoked, "Reappearing does not restore authority without a matching refresh")
+        XCTAssertFalse(model.canInvite)
+        actions.refreshOperation = nil
+        await model.refresh()
+        XCTAssertEqual(model.lifecycle, .active)
+        XCTAssertTrue(model.canInvite)
+    }
 
 }

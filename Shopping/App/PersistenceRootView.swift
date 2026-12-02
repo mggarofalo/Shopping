@@ -1,28 +1,11 @@
 import SwiftUI
 
-private enum HomeRootSheet: Identifiable, Equatable {
-    case homes
-    case invitation(UUID)
-
-    var id: String {
-        switch self {
-        case .homes: "homes"
-        case .invitation(let id): "invitation-\(id.uuidString)"
-        }
-    }
-}
-
 struct PersistenceRootView: View {
     @ObservedObject var bootstrap: PersistenceBootstrap
     @Environment(\.scenePhase) private var scenePhase
-    @State private var sheet: HomeRootSheet?
-    @State private var lastSheet: HomeRootSheet?
-    @State private var pendingSheet: HomeRootSheet?
-    @State private var dismissedInvitationID: UUID?
-    @State private var dismissedReplacementID: UUID?
+    @State private var sheets = HomeRootSheetQueue()
     @State private var isCreatingFirstHome = false
     @State private var rootError: String?
-    @State private var showingJoinDismissError = false
 
     var body: some View {
         Group {
@@ -57,21 +40,19 @@ struct PersistenceRootView: View {
                 HomeInvitationNotice(bootstrap: bootstrap, invitation: invitation)
             }
         }
-        .sheet(item: $sheet, onDismiss: sheetDismissed) { route in
+        .sheet(item: $sheets.current, onDismiss: sheetDismissed) { route in
             switch route {
             case .homes:
                 HomeSelectionView(bootstrap: bootstrap)
             case .invitation(let id):
                 HomeInvitationsView(bootstrap: bootstrap, invitationID: id) {
-                    if bootstrap.replacementInProgress?.invitationID == id { dismissedReplacementID = id }
-                    sheet = nil
+                    sheets.closeInvitation(id,
+                        replacementInProgress: bootstrap.replacementInProgress?.invitationID == id)
                 }
             }
         }
-        .alert("Couldn’t pause joining", isPresented: $showingJoinDismissError) {
-            Button("Open Invitation") {
-                if let dismissedInvitationID { present(.invitation(dismissedInvitationID)) }
-            }
+        .alert("Couldn’t pause joining", isPresented: $sheets.showingJoinPauseError) {
+            Button("Open Invitation") { sheets.reopenClosedInvitation() }
         } message: {
             Text("Your join is still in progress.")
         }
@@ -83,21 +64,10 @@ struct PersistenceRootView: View {
         .environment(\.sharingStatusDescription, bootstrap.sharingStatusDescription)
         .environment(\.sharingStatusPresentation, bootstrap.sharingStatusPresentation)
         .onChange(of: requestedInvitationID, initial: true) { _, id in
-            if let id {
-                if dismissedInvitationID != id { present(.invitation(id)) }
-            } else {
-                dismissedInvitationID = nil
-                if case .invitation = pendingSheet { pendingSheet = nil }
-                if case .invitation = sheet { sheet = nil }
-            }
+            sheets.requestedInvitationChanged(id)
         }
         .onChange(of: bootstrap.homeEntry.root) { previous, root in
-            guard sheet == .homes else { return }
-            if root == .noHomes { sheet = nil; return }
-            switch previous {
-            case .activeHome, .localHome: sheet = nil
-            default: break
-            }
+            sheets.homeRootChanged(from: previous, to: root)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { bootstrap.applicationDidEnterForeground() }
@@ -105,11 +75,10 @@ struct PersistenceRootView: View {
     }
 
     private var requestedInvitationID: UUID? {
-        if let replacement = bootstrap.replacementInProgress, sheet == .invitation(replacement.invitationID) {
+        if let replacement = bootstrap.replacementInProgress, sheets.current == .invitation(replacement.invitationID) {
             return replacement.invitationID
         }
-        if case .active(let invitation) = bootstrap.homeEntry.joinPresentation { return invitation.id }
-        return nil
+        return activeJoinInvitationID
     }
 
     private var scopeDisplay: HomeScopeDisplay? {
@@ -278,37 +247,20 @@ struct PersistenceRootView: View {
     }
 
     private func present(_ route: HomeRootSheet) {
-        if sheet != nil && sheet != route {
-            pendingSheet = route
-            sheet = nil
-            return
-        }
-        lastSheet = route
-        sheet = route
+        sheets.present(route)
     }
 
     private func sheetDismissed() {
-        let dismissed = lastSheet
-        lastSheet = nil
-        if let pendingSheet {
-            self.pendingSheet = nil
-            lastSheet = pendingSheet
-            sheet = pendingSheet
-            return
-        }
-        if case .invitation(let id) = dismissed, dismissedReplacementID == id {
-            dismissedReplacementID = nil
-            dismissedInvitationID = id
-            return
-        }
-        guard case .invitation(let id) = dismissed,
-              case .active(let invitation) = bootstrap.homeEntry.joinPresentation,
-              invitation.id == id else { return }
-        dismissedInvitationID = id
+        guard let id = sheets.sheetDismissed(activeJoinInvitationID: activeJoinInvitationID) else { return }
         Task {
             do { try await bootstrap.homeEntryCommands.dismissJoin(id) }
-            catch { showingJoinDismissError = true }
+            catch { sheets.joinPauseFailed() }
         }
+    }
+
+    private var activeJoinInvitationID: UUID? {
+        if case .active(let invitation) = bootstrap.homeEntry.joinPresentation { return invitation.id }
+        return nil
     }
 }
 

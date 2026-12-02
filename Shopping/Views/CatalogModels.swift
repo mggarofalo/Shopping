@@ -77,6 +77,109 @@ struct CatalogAddConfirmation: Identifiable {
     let itemName: String?
 }
 
+/// The catalog editor's single lifecycle (SHOPPING-312): edits, one write at a time, and the
+/// single-item add confirmation, which keeps the editor open until the add reports success
+/// or failure (SHOPPING-296).
+///
+/// SwiftUI may report the dialog's dismissal before or after it runs the chosen button's
+/// action, so dismissal only moves to `dismissing`. The editor finishes on a dismissal
+/// without a choice once `dismissalSettled()` confirms no button claimed it.
+enum CatalogEditorMode {
+    case editing
+    case saving
+    case archiving
+    case confirming(CatalogAddConfirmation)
+    case dismissing(CatalogAddConfirmation)
+    case adding
+
+    /// The confirmation the dialog presents; nil once it is dismissing.
+    var confirmation: CatalogAddConfirmation? {
+        if case .confirming(let confirmation) = self { return confirmation }
+        return nil
+    }
+
+    /// Whether the form and its write controls are enabled.
+    var acceptsEdits: Bool {
+        if case .editing = self { return true }
+        return false
+    }
+
+    /// Whether a write is running. While one runs the editor cannot be cancelled or dismissed.
+    var isInFlight: Bool {
+        switch self {
+        case .saving, .archiving, .adding: return true
+        case .editing, .confirming, .dismissing: return false
+        }
+    }
+
+    var isAdding: Bool {
+        if case .adding = self { return true }
+        return false
+    }
+
+    /// Starts a save. Returns false, changing nothing, unless the editor is editing.
+    mutating func beginSave() -> Bool {
+        guard acceptsEdits else { return false }
+        self = .saving
+        return true
+    }
+
+    /// Starts archiving or restoring. Returns false, changing nothing, unless the editor is editing.
+    mutating func beginArchive() -> Bool {
+        guard acceptsEdits else { return false }
+        self = .archiving
+        return true
+    }
+
+    /// The saved item needs an add review before it joins the list.
+    mutating func review(_ confirmation: CatalogAddConfirmation) {
+        guard case .saving = self else { return }
+        self = .confirming(confirmation)
+    }
+
+    /// A save or archive ended without a review. The editor accepts edits again.
+    mutating func writeFinished() {
+        switch self {
+        case .saving, .archiving: self = .editing
+        case .editing, .confirming, .dismissing, .adding: break
+        }
+    }
+
+    /// Chooses the confirmed add and returns its token; nil unless a review is pending.
+    /// Accepts a dismissal SwiftUI reported before the button action.
+    mutating func confirm() -> CatalogAddToken? {
+        switch self {
+        case .confirming(let confirmation), .dismissing(let confirmation):
+            self = .adding
+            return confirmation.preview.token
+        case .editing, .saving, .archiving, .adding:
+            return nil
+        }
+    }
+
+    /// Cancels the review. The editor finishes.
+    mutating func cancel() { self = .editing }
+
+    /// The dialog went away. A button action may still follow in this event.
+    mutating func dialogDismissed() {
+        if case .confirming(let confirmation) = self { self = .dismissing(confirmation) }
+    }
+
+    /// Called after the dismissal's event has been handled. Returns whether the editor
+    /// should finish: only when the dialog was dismissed without a choice.
+    mutating func dismissalSettled() -> Bool {
+        guard case .dismissing = self else { return false }
+        self = .editing
+        return true
+    }
+
+    /// The confirmed add completed. Returns whether the editor should finish.
+    mutating func addFinished(added: Bool) -> Bool {
+        self = .editing
+        return added
+    }
+}
+
 struct CatalogRefreshKey: Equatable {
     let id: UUID
     let revision: Int64

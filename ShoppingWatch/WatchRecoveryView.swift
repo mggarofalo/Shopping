@@ -7,11 +7,12 @@ struct WatchRecoveryView: View {
     var body: some View {
         List {
             if session.snapshot.recentCheckouts.isEmpty { Text("Nothing to recover") }
+            if !session.snapshot.recentCheckouts.isEmpty { WatchCartEditsNotice(session: session) }
             ForEach(session.snapshot.recentCheckouts) { operation in
                 Section(operation.storeName) {
                     Text(operation.summary).font(.footnote)
                     Button("Restore items") { confirming = operation }
-                        .disabled(!operation.canRestore || session.isBusy)
+                        .disabled(!operation.canRestore || !session.canRunCommand)
                 }
             }
         }

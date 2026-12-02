@@ -41,7 +41,7 @@ struct HomeEntrySnapshot: Equatable {
         let acceptanceAttempted: Bool
         let participantPending: Bool
         let dismissalRequested: Bool
-        let openRequested: Bool
+        let mayAutoOpen: Bool
 
         init(_ entry: HomeInvitationInbox.Entry) {
             id = entry.id
@@ -52,7 +52,7 @@ struct HomeEntrySnapshot: Equatable {
             acceptanceAttempted = entry.acceptanceAttempted
             participantPending = entry.participantPending
             dismissalRequested = entry.dismissalRequested
-            openRequested = entry.openRequested
+            mayAutoOpen = entry.mayAutoOpen
         }
     }
 
@@ -93,7 +93,7 @@ struct HomeEntrySnapshot: Equatable {
     }
 
     var joinPresentation: JoinPresentation {
-        if let invitation = invitations.first(where: { $0.openRequested }) { return .active(invitation) }
+        if let invitation = invitations.first(where: \.mayAutoOpen) { return .active(invitation) }
         if let invitation = invitations.first(where: {
             if case .ready = $0.state { return true }
             return false
@@ -176,5 +176,19 @@ private extension ActiveHomeCoordinator.Readiness {
     var activeScope: ActiveHomeScope? {
         if case .ready(let scope) = self { return scope }
         return nil
+    }
+}
+
+extension HomeEntrySnapshot.RetainedLocalCopyState {
+    /// The one mapping from a retained home's saved copy command to Settings.
+    /// A pending copy shows progress only where account mode resumes it; in the
+    /// local route, or after a failed attempt, Copy stays available and asking
+    /// again resumes the same journaled command.
+    init(_ progress: RetainedHomeConversionJournal.Progress?, copyResumes: Bool) {
+        switch progress {
+        case nil, .destinationDeleted: self = .available
+        case .copied: self = .copied
+        case .pending: self = copyResumes ? .copying : .available
+        }
     }
 }

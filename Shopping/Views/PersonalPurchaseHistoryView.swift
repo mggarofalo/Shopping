@@ -2,8 +2,8 @@ import SwiftUI
 
 struct PersonalPurchaseHistoryView: View {
     let cart: PersonalCartPresentation
+    @Environment(\.shoppingToastCenter) private var toastCenter
     @State private var error: String?
-    @State private var resultMessage: String?
     @State private var pendingRestoreIDs: Set<UUID> = []
 
     var body: some View {
@@ -30,10 +30,10 @@ struct PersonalPurchaseHistoryView: View {
                     }
                 } header: { Text(purchase.createdAt, style: .date) }
             }
-            if let message = resultMessage { Text(message) }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("My purchases")
+        .shoppingToastHost()
         .onAppear { cart.refresh() }
         .alert("Couldn’t undo purchase", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -46,8 +46,11 @@ struct PersonalPurchaseHistoryView: View {
             defer { pendingRestoreIDs.remove(id) }
             do {
                 let result = try await cart.restore(checkoutID: id)
-                resultMessage = "Restored \(result.purchasedCount) items; left \(result.skippedCount) unchanged. Other shoppers’ purchases and newer requests are retained."
-                if result.pendingPublication { resultMessage? += " Saved undo awaiting home processing." }
+                // Transient, like every other undo outcome, so it never outlives the undo it describes.
+                var message = "Restored \(result.purchasedCount) items; left \(result.skippedCount) unchanged. Other shoppers’ purchases and newer requests are retained."
+                if result.pendingPublication { message += " Saved undo awaiting home processing." }
+                let complete = result.skippedCount == 0 && !result.pendingPublication
+                toastCenter?.show(message, severity: complete ? .success : .notice)
             } catch { self.error = error.localizedDescription }
         }
     }

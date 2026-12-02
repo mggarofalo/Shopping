@@ -4,6 +4,8 @@ import Foundation
 
 protocol HomeDeletionBackend: Sendable {
     func share(for scope: ActiveHomeScope) async throws -> HomeEffectShare?
+    /// True only when the server authoritatively reports this exact share record absent.
+    func recordedShareIsAbsent(_ identity: HomeShareIdentity, scope: ActiveHomeScope) async throws -> Bool
     func validatedCoverage(_ command: HomeDeletionCommand, knownObjectURIs: Set<String>) async throws -> Set<String>
     func purge(_ command: HomeDeletionCommand, coveredObjectURIs: Set<String>) async throws
     func zoneExists(_ command: HomeDeletionCommand) async throws -> Bool
@@ -41,10 +43,9 @@ final class CloudKitHomeDeletionBackend: HomeDeletionBackend, @unchecked Sendabl
             let root = try HomeDeletionService.root(scope.graph, store: target.store, context: context)
             let objects = try HomeShareGraphValidator.objects(root: root, listID: scope.graph.listID, in: context)
             let mapped = try cloud.fetchShares(matching: objects.map(\.objectID))
-            let intent = try HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(
-                storeURL: target.store.url!, scope: scope)).existingIntent(scope: scope)
+            // An unmapped graph is gated by HomeDeletionService's provisioning-intent rule.
             guard let share = mapped[root.objectID] else {
-                guard mapped.isEmpty, intent?.attempted != true, intent?.identity == nil else { throw HomeDeletionError.sharingPending }
+                guard mapped.isEmpty else { throw HomeDeletionError.sharingPending }
                 return nil
             }
             guard share.currentUserParticipant?.role == .owner, share.publicPermission == .none else { throw HomeDeletionError.ownerRequired }
@@ -70,6 +71,23 @@ final class CloudKitHomeDeletionBackend: HomeDeletionBackend, @unchecked Sendabl
             return HomeEffectShare(recordName: share.recordID.recordName,
                 zoneName: share.recordID.zoneID.zoneName, zoneOwnerName: share.recordID.zoneID.ownerName)
         }
+    }
+
+    func recordedShareIsAbsent(_ identity: HomeShareIdentity, scope: ActiveHomeScope) async throws -> Bool {
+        let target = try environment(scope)
+        // A local-only store cannot ask the server, so it never proves absence.
+        guard target.cloud != nil else { return false }
+        let id = CKRecord.ID(recordName: identity.recordName,
+            zoneID: CKRecordZone.ID(zoneName: identity.zoneName, ownerName: identity.zoneOwnerName))
+        let absent: Bool
+        do {
+            _ = try await CKContainer(identifier: scope.containerIdentifier).privateCloudDatabase.record(for: id)
+            absent = false
+        } catch let error as CKError where [.unknownItem, .zoneNotFound, .userDeletedZone].contains(error.code) {
+            absent = true
+        }
+        guard try environment(scope).store === target.store else { throw HomeDeletionError.scopeChanged }
+        return absent
     }
 
     func purge(_ command: HomeDeletionCommand, coveredObjectURIs: Set<String>) async throws {

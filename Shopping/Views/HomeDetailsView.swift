@@ -3,7 +3,6 @@ import SwiftUI
 struct HomeDetailsView: View {
     @StateObject private var model: HomeDetailsModel
     @StateObject private var invitations: HomeNamedInvitationsModel
-    @State private var showingInvitationName = false
     @State private var selectedInvitation: HomeInvitationRoute?
     @State private var preparedInvitation: UUID?
     @State private var showingSharingStatus = false
@@ -11,7 +10,6 @@ struct HomeDetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var bootstrap: PersistenceBootstrap
     @State private var showingInviteRequirement = false
-    @State private var showingNameEditor = false
     @State private var name = ""
     let initialName: String
     let initialAccess: HomeCandidate.Access?
@@ -19,8 +17,12 @@ struct HomeDetailsView: View {
     init(scope: ActiveHomeScope, name: String, actions: HomeDetailsActions, access: HomeCandidate.Access? = nil) {
         initialName = name
         initialAccess = access
-        _model = StateObject(wrappedValue: HomeDetailsModel(scope: scope, actions: actions, initialAccess: access))
-        _invitations = StateObject(wrappedValue: HomeNamedInvitationsModel(scope: scope, actions: actions.namedInvitations))
+        // Both models share one command lock, presentation and visible failure.
+        let activity = HomeActivity()
+        _model = StateObject(wrappedValue: HomeDetailsModel(scope: scope, actions: actions, initialAccess: access,
+            activity: activity))
+        _invitations = StateObject(wrappedValue: HomeNamedInvitationsModel(scope: scope,
+            actions: actions.namedInvitations, activity: activity))
     }
 
     private var homeName: String { model.snapshot?.homeName ?? initialName }
@@ -34,44 +36,50 @@ struct HomeDetailsView: View {
         bootstrap.cloudStatus.isWorking
     }
     private var supportsLinks: Bool { if #available(iOS 18.0, *) { true } else { false } }
+    private var activity: HomeActivity { model.activity }
+    /// The rename sheet shows its own failure; the list shows every other membership failure.
+    private var listError: String? { activity.message(in: HomeDetailsModel.failureScopes.subtracting([.homeName])) }
 
     var body: some View {
         List {
             Section {
                 if let snapshot = model.snapshot {
-                    if snapshot.source == .localUnshared {
-                        HomeMemberRow(member: HomeMember(id: "local-owner", name: nil, role: .owner,
-                            acceptance: .accepted, isCurrentUser: true, canResend: false)) { EmptyView() }
-                    }
-                    ForEach(snapshot.members.filter { $0.acceptance != .pending }) { member in
-                        HomeMemberRow(member: member, hasActions: hasActions(member, in: snapshot)) {
-                            memberActions(member, in: snapshot)
+                    if model.showsMembers {
+                        if snapshot.source == .localUnshared {
+                            HomeMemberRow(member: HomeMember(id: "local-owner", name: nil, role: .owner,
+                                acceptance: .accepted, isCurrentUser: true, canResend: false)) { EmptyView() }
                         }
-                        if let record = invitations.records.first(where: { $0.participantIDs.contains(member.id) }),
-                           member.name != record.name && member.email != record.name {
-                            Text("Invited as \(record.name)").font(.subheadline).foregroundStyle(.secondary)
+                        ForEach(snapshot.members.filter { $0.acceptance != .pending }) { member in
+                            HomeMemberRow(member: member, hasActions: hasActions(member, in: snapshot)) {
+                                memberActions(member, in: snapshot)
+                            }
+                            if let record = invitations.records.first(where: { $0.participantIDs.contains(member.id) }),
+                               member.name != record.name && member.email != record.name {
+                                Text("Invited as \(record.name)").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
                     }
-                    if !model.isCurrent && !model.busy && !snapshot.removals.contains(where: { $0.absentObservedAt == nil }) {
+                    if !model.isCurrent && !model.busy && !snapshot.removals.contains(where: { !$0.isComplete }) {
                         Button("Check members again") { Task { await model.refresh() } }
                     }
                 }
             } header: {
                 Text("Members").accessibilityIdentifier("shopping.home.membersHeading")
             }
-            if model.snapshot == nil && initialAccess == .owner { invitationSection }
+            // Invitations name the home's invitees; a revoked or retired presentation hides them with its members.
+            if model.snapshot == nil && initialAccess == .owner && model.showsMembers { invitationSection }
             if let snapshot = model.snapshot {
-                if snapshot.canInvite {
+                if snapshot.canInvite && model.showsMembers {
                     invitationSection
                 }
                 if snapshot.access == .owner && snapshot.source == .server {
-                    let pendingRemovals = snapshot.removals.filter { $0.absentObservedAt == nil }
+                    let pendingRemovals = snapshot.removals.filter { !$0.isComplete }
                     if !pendingRemovals.isEmpty {
                         Section {
                             Text("Sharing changes pending")
-                            if pendingRemovals.contains(where: \.requiresRetry) {
+                            if pendingRemovals.contains(where: \.needsRetry) {
                                 Button("Retry recorded removals") { Task { await model.retryRemovals() } }
-                                    .disabled(!model.canManageMembers || invitations.busy)
+                                    .disabled(!model.canManageMembers)
                                     .accessibilityIdentifier("shopping.home.retryRemovals")
                             } else {
                                 Button("Check members again") { Task { await model.refresh() } }
@@ -82,13 +90,13 @@ struct HomeDetailsView: View {
                 }
 
             }
-            if let status = model.leaveStatus, !status.completed {
-                Text("Leaving home is still being confirmed.")
+            if let status = model.leaveStatus, let text = StagedHomeOperationText.leave(status.stage) {
+                Text(text)
                     .accessibilityIdentifier("shopping.home.leaveStatus")
             }
-            if let status = model.deletionStatus, !status.completed {
+            if let status = model.deletionStatus, let text = StagedHomeOperationText.deletion(status.stage) {
                 Section {
-                    Text(status.submitted ? "Deleting home…" : "Deletion needs attention.")
+                    Text(text)
                         .accessibilityIdentifier("shopping.home.deletionStatus")
                     Button("Check Deletion") { Task { await model.retryDeletion() } }
                         .disabled(model.busy)
@@ -102,7 +110,7 @@ struct HomeDetailsView: View {
                         Button("Leave Home", role: .destructive) {
                             Task { await model.prepareLeave() }
                         }
-                        .disabled(!model.canLeave || invitations.busy)
+                        .disabled(!model.canLeave)
                         .accessibilityIdentifier("shopping.home.leave")
                     }
                 }
@@ -111,12 +119,12 @@ struct HomeDetailsView: View {
                         Button("Delete Home", role: .destructive) {
                             Task { await model.prepareDeletion() }
                         }
-                        .disabled(!model.canDelete || invitations.busy)
+                        .disabled(!model.canDelete)
                         .accessibilityIdentifier("shopping.home.delete")
                     }
                 }
             }
-            if let error = model.error {
+            if let error = listError {
                 Text(error).foregroundStyle(.red).accessibilityIdentifier("shopping.home.error")
                 if model.snapshot == nil {
                     Button("Check members again") { Task { await model.refresh() } }.disabled(model.busy)
@@ -130,7 +138,8 @@ struct HomeDetailsView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         name = homeName
-                        showingNameEditor = true
+                        activity.clearFailure(in: [.homeName])
+                        activity.request(.homeNameEditor)
                     } label: {
                         Label("Rename home", systemImage: "pencil")
                     }
@@ -159,12 +168,13 @@ struct HomeDetailsView: View {
             HomeInvitationDetailView(route: route, invitations: invitations, details: model)
         }
         .navigationDestination(isPresented: $showingSharingStatus) { HomeSharingStatusView(scope: model.scope) }
-        .sheet(isPresented: $showingInvitationName, onDismiss: {
-            if let id = preparedInvitation { selectedInvitation = .named(id); preparedInvitation = nil }
+        .sheet(isPresented: activity.isPresenting(.invitationName(nil)), onDismiss: {
+            if let id = preparedInvitation, model.showsMembers { selectedInvitation = .named(id) }
+            preparedInvitation = nil
         }) {
             HomeInvitationNameView(invitations: invitations, details: model) { record in
                 preparedInvitation = record.id
-                showingInvitationName = false
+                activity.dismiss(.invitationName(nil))
                 Task { await model.refresh() }
             }
         }
@@ -174,11 +184,10 @@ struct HomeDetailsView: View {
         .alert("Inviting requires iOS 18 or later.", isPresented: $showingInviteRequirement) {
             Button("OK", role: .cancel) {}
         }
-        .sheet(item: Binding(get: { selectedInvitation == nil ? model.delivery : nil }, set: { model.delivery = $0 }), onDismiss: { Task { await model.refresh() } }) { delivery in
-            HomeInvitationActivityView(delivery: delivery,
-                onPresented: { Task { await model.presented(delivery) } },
-                onFinished: { _, _ in model.delivery = nil })
-        }
+        // Any source: a named share that finishes after its detail view was popped
+        // still presents here instead of being left with no sheet bound to it.
+        .homeDeliverySheet(selectedInvitation == nil ? activity.delivery { _ in true } : .constant(nil),
+            details: model, invitations: invitations, onDismiss: { Task { await model.refresh() } })
         .homeRemovalConfirmation(model: model, enabled: selectedInvitation == nil)
         .alert("Leave “\(model.leaveConfirmation?.homeName ?? homeName)”?", isPresented: Binding(
             get: { model.leaveConfirmation != nil },
@@ -188,10 +197,10 @@ struct HomeDetailsView: View {
         )) {
             if let command = model.leaveConfirmation {
                 Button("Leave Home", role: .destructive) { Task { await model.confirmLeave(command) } }
-                    .disabled(!model.canLeave || invitations.busy)
+                    .disabled(!model.canLeave)
                     .accessibilityIdentifier("shopping.home.confirmLeave")
             }
-            Button("Cancel", role: .cancel) { model.leaveConfirmation = nil }
+            Button("Cancel", role: .cancel) { model.cancelLeave() }
                 .accessibilityIdentifier("shopping.home.cancelLeave")
         } message: {
             Text("You’ll need another invite to rejoin.")
@@ -203,23 +212,23 @@ struct HomeDetailsView: View {
         )) {
             if let command = model.deletionConfirmation {
                 Button("Delete Home", role: .destructive) { Task { await model.confirmDeletion(command) } }
-                    .disabled(!model.canDelete || invitations.busy)
+                    .disabled(!model.canDelete)
                     .accessibilityIdentifier("shopping.home.confirmDelete")
             }
-            Button("Cancel", role: .cancel) { model.deletionConfirmation = nil }
+            Button("Cancel", role: .cancel) { model.cancelDeletion() }
                 .accessibilityIdentifier("shopping.home.cancelDelete")
         } message: {
             Text("Deletes its list, catalog, and settings for everyone. This can’t be undone.")
         }
-        .sheet(isPresented: $showingNameEditor) {
+        .sheet(isPresented: activity.isPresenting(.homeNameEditor)) {
             VStack(spacing: 0) {
                 ManagementNameEditor(title: "Rename home", name: $name, fieldTitle: "Home name",
                     fieldIdentifier: "shopping.home.nameEditor", saveLabel: "Save home name",
                     initiallyFocused: true, unavailableMessage: "This home is not currently writable. Your draft is retained.",
-                    available: canEditName, busy: model.busy || invitations.busy,
-                    onSave: { Task { if await model.rename(name) { showingNameEditor = false } } },
-                    onCancel: { showingNameEditor = false }, draftIdentity: "home-name")
-                if let error = model.error { Text(error).foregroundStyle(.red).padding() }
+                    available: canEditName, busy: model.busy,
+                    onSave: { Task { if await model.rename(name) { activity.dismiss(.homeNameEditor) } } },
+                    onCancel: { activity.dismiss(.homeNameEditor) }, draftIdentity: "home-name")
+                if let error = activity.message(in: [.homeName]) { Text(error).foregroundStyle(.red).padding() }
             }
         }
     }
@@ -251,8 +260,8 @@ struct HomeDetailsView: View {
             if let operation = model.operation {
                 ProgressView(operation.label).accessibilityIdentifier("shopping.home.progress")
             }
-            if invitations.busy, let operation = invitations.operation {
-                ProgressView(operation).accessibilityIdentifier("shopping.home.invitation.progress")
+            if let operation = invitations.operation {
+                ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
             }
         }
     }
@@ -308,7 +317,7 @@ struct HomeDetailsView: View {
             showingInviteRequirement = true
             return
         }
-        if invitations.available { showingInvitationName = true }
+        if invitations.available { activity.request(.invitationName(nil)) }
         else { Task { await model.invite() } }
     }
 
@@ -331,7 +340,7 @@ struct HomeDetailsView: View {
                 Button(member.acceptance == .pending ? "Cancel invitation" : "Remove contributor", role: .destructive) {
                     Task { await model.prepareRemoval(.removeMember, participantID: member.id) }
                 }
-                .disabled(!model.canManageMembers || invitations.busy)
+                .disabled(!model.canManageMembers)
                 .accessibilityIdentifier("shopping.home.remove.\(member.id)")
             }
         }
@@ -372,7 +381,7 @@ struct HomeDetailsView: View {
         Button("Cancel invitation", role: .destructive) {
             Task { await model.prepareRemoval(.cancelInvitation) }
         }
-        .disabled(!model.canManageMembers || invitations.busy)
+        .disabled(!model.canManageMembers)
         .accessibilityIdentifier("shopping.home.cancelInvitation")
     }
 

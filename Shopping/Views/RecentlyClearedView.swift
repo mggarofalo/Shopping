@@ -86,17 +86,17 @@ struct RecentlyClearedView: View {
                 if restored == 0 {
                     toastCenter?.show(
                         "Nothing restored. These groceries were already restored or have newer changes.",
-                        duration: .attention
+                        severity: .notice
                     )
                 } else if skipped > 0 {
                     toastCenter?.show(
                         "Restored \(restored); skipped \(skipped) with newer changes.",
-                        duration: .attention
+                        severity: .notice
                     )
                 } else {
                     toastCenter?.show(
                         restored == 1 ? "Restored 1 item" : "Restored \(restored) items",
-                        duration: .success
+                        severity: .success
                     )
                 }
             } catch { self.error = error }

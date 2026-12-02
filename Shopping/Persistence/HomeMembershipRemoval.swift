@@ -31,11 +31,64 @@ struct HomeMembershipRemoval: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Local progress of one retained removal. The journal stores it under the original
+/// `absentObservedAt` / `requiresRetry` keys, so existing files read unchanged.
 struct HomeMembershipRemovalStatus: Codable, Equatable, Identifiable, Sendable {
+    enum Progress: Equatable, Sendable {
+        /// Not yet attempted from this device, or a removed participant reappeared.
+        case pending
+        /// A native removal was attempted without observed absence; only an explicit retry resends it.
+        case needsRetry
+        /// Every captured participant was observed absent at this time.
+        case completed(absentObservedAt: Date)
+    }
+
     var id: UUID { removal.id }
     let removal: HomeMembershipRemoval
-    var absentObservedAt: Date?
-    var requiresRetry = false
+    private(set) var progress: Progress
+
+    init(removal: HomeMembershipRemoval, progress: Progress = .pending) {
+        self.removal = removal
+        self.progress = progress
+    }
+
+    var isComplete: Bool {
+        if case .completed = progress { return true }
+        return false
+    }
+
+    var needsRetry: Bool { progress == .needsRetry }
+
+    /// Absence completes the removal; a participant seen again reopens a completed one.
+    mutating func observe(absentAt date: Date?) {
+        if let date { progress = .completed(absentObservedAt: date) }
+        else if isComplete { progress = .pending }
+    }
+
+    mutating func markAttempted() {
+        if !isComplete { progress = .needsRetry }
+    }
+
+    private enum CodingKeys: String, CodingKey { case removal, absentObservedAt, requiresRetry }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        removal = try container.decode(HomeMembershipRemoval.self, forKey: .removal)
+        if let date = try container.decodeIfPresent(Date.self, forKey: .absentObservedAt) {
+            progress = .completed(absentObservedAt: date)
+        } else if try container.decodeIfPresent(Bool.self, forKey: .requiresRetry) == true {
+            progress = .needsRetry
+        } else {
+            progress = .pending
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(removal, forKey: .removal)
+        if case .completed(let date) = progress { try container.encode(date, forKey: .absentObservedAt) }
+        try container.encode(progress == .needsRetry, forKey: .requiresRetry)
+    }
 }
 
 struct HomeMembershipRemovalConfirmation: Identifiable, Sendable {

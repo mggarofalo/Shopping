@@ -57,6 +57,7 @@ struct PersonalCheckoutView: View {
     private func confirm() {
         guard !isConfirming, presentation?.isActive != false else { return }
         isConfirming = true
+        error = nil
         let capture = token
         let acknowledged = self.acknowledged
         Task {
@@ -67,7 +68,8 @@ struct PersonalCheckoutView: View {
                 var message = "Checked out \(result.purchasedCount) items."
                 if result.skippedCount > 0 { message += " Kept \(result.skippedCount) changed items." }
                 if result.pendingPublication { message += " Household sync pending." }
-                toastCenter?.show(message, duration: .attention)
+                let complete = result.skippedCount == 0 && !result.pendingPublication
+                toastCenter?.show(message, severity: complete ? .success : .notice)
                 dismiss()
             } catch { self.error = error.localizedDescription }
         }

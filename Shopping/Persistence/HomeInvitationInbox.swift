@@ -25,6 +25,9 @@ final class HomeInvitationInbox {
         var displayName: String?
         var session: ShopperSession?
         var sharedStoreIdentifier: String?
+        /// The inbox changes lifecycle fields only through the transitions below, so every
+        /// combination on disk comes from one table. Callers decide through the named
+        /// predicates rather than re-typing flag combinations.
         var state: State = .queued
         var dismissalRequested = false
         var acceptanceAttempted = false
@@ -34,6 +37,26 @@ final class HomeInvitationInbox {
         /// System acceptance or an explicit Join requests opening after exact import.
         /// Dismissal and a newer home choice clear this durably without cancelling acceptance.
         var openRequested = false
+
+        /// Navigation was requested and has been neither resolved nor withdrawn.
+        var mayAutoOpen: Bool { openRequested && !activationResolved && state != .dismissed }
+
+        /// An unresolved invitation, or a dismissed one whose join already started,
+        /// keeps discovery from automatically selecting another home.
+        var holdsAutomaticSelection: Bool {
+            !activationResolved && (state != .dismissed || acceptanceAttempted)
+        }
+
+        /// Whether the invitation list shows this entry. Account filtering stays with the caller.
+        /// Dismissing hides an entry unless its attempted join later needs attention.
+        var isVisible: Bool {
+            guard !activationResolved else { return false }
+            switch state {
+            case .dismissed: return false
+            case .queued, .joining, .loading: return !dismissalRequested
+            case .ready, .failed: return !dismissalRequested || acceptanceAttempted
+            }
+        }
 
         init(id: UUID, identity: HomeInvitationIdentity, metadataArchive: Data,
              displayName: String? = nil, session: ShopperSession?) {
@@ -66,6 +89,104 @@ final class HomeInvitationInbox {
             participantPending = try values.decodeIfPresent(Bool.self, forKey: .participantPending) ?? false
             requiresNativeAcceptance = try values.decodeIfPresent(Bool.self, forKey: .requiresNativeAcceptance) ?? false
             openRequested = try values.decodeIfPresent(Bool.self, forKey: .openRequested) ?? false
+        }
+
+        // MARK: Transitions
+
+        /// The journal still says .joining after a relaunch or a lost outcome write.
+        fileprivate mutating func recoverInterruptedAcceptance() {
+            if state == .joining { state = .failed(.interrupted) }
+        }
+
+        fileprivate mutating func beginAcceptance(sharedStoreIdentifier: String) throws {
+            guard state == .queued else { throw Error.invalidState }
+            state = .joining
+            acceptanceAttempted = true
+            self.sharedStoreIdentifier = sharedStoreIdentifier
+        }
+
+        fileprivate mutating func finishAcceptance(failure: Failure?) {
+            state = failure.map(State.failed) ?? .loading
+            if failure == nil { requiresNativeAcceptance = false }
+        }
+
+        fileprivate mutating func markReady(_ graph: HomeGraphIdentity) throws {
+            guard state == .loading else { throw Error.invalidState }
+            state = .ready(graph)
+        }
+
+        fileprivate mutating func retry() throws {
+            guard case .failed = state else { throw Error.invalidState }
+            state = .queued
+            dismissalRequested = false
+            openRequested = true
+        }
+
+        fileprivate mutating func requestOpen() throws {
+            guard !activationResolved, state != .dismissed else { throw Error.invalidState }
+            openRequested = true
+            dismissalRequested = false
+        }
+
+        /// Not Now, a newer home choice, or an account boundary withdraws automatic navigation.
+        fileprivate mutating func withdrawOpen() {
+            guard !activationResolved else { return }
+            openRequested = false
+        }
+
+        fileprivate mutating func dismiss() {
+            dismissalRequested = true
+            openRequested = false
+            // Keep receiving callbacks/imports after dismissal. A UI action cannot cancel
+            // the server operation or remove its automatic-selection hold.
+            if !acceptanceAttempted { state = .dismissed }
+        }
+
+        /// Resolve only after explicitly opening the invited home or choosing to keep the current home.
+        fileprivate mutating func resolveActivation() throws {
+            guard case .ready = state else { throw Error.invalidState }
+            activationResolved = true
+            openRequested = false
+        }
+
+        /// The same share identity was delivered again (system link or cold duplicate).
+        fileprivate mutating func redeliver(metadataArchive: Data, displayName: String?, participantPending: Bool) {
+            if let displayName { self.displayName = displayName }
+            dismissalRequested = false
+            openRequested = true
+            self.participantPending = participantPending
+            switch state {
+            case .queued, .failed, .dismissed:
+                // A replacement one-time link can have the same share identity. Preserve
+                // the durable account/entry, but allow that new capability to recover a failure.
+                self.metadataArchive = metadataArchive
+                state = .queued
+            case .joining:
+                // The active Attempt keeps its original immutable capability. If it fails,
+                // explicit retry must use the most recently delivered invitation instead.
+                self.metadataArchive = metadataArchive
+            case .loading where participantPending, .ready where participantPending:
+                // Accepted-before-import and already-imported homes both need the fresh
+                // grant accepted; a local share is not proof that renewed access is active.
+                self.metadataArchive = metadataArchive
+                state = .queued
+                activationResolved = false
+                requiresNativeAcceptance = true
+            case .ready:
+                // A fresh system link is a new Open choice, even after an earlier Open.
+                // The accepted membership and imported graph need no second acceptance.
+                activationResolved = false
+            case .loading: break
+            }
+        }
+
+        /// A cold-launch delivery that arrived before authentication is newer than this
+        /// bound entry. Its durable Not Now/Open choice must survive deduplication.
+        fileprivate mutating func absorbColdDuplicate(_ cold: Entry) {
+            guard cold.state == .queued else { return }
+            redeliver(metadataArchive: cold.metadataArchive, displayName: cold.displayName,
+                participantPending: cold.participantPending)
+            openRequested = cold.openRequested
         }
     }
 
@@ -122,9 +243,7 @@ final class HomeInvitationInbox {
     var hasPendingActivation: Bool {
         // A cached account may start discovery before fresh authentication. Preserve
         // every unresolved hold until we can safely partition it by verified account.
-        (currentSession == nil ? entries : entriesForCurrentSession).contains {
-            !$0.activationResolved && ($0.state != .dismissed || $0.acceptanceAttempted)
-        }
+        (currentSession == nil ? entries : entriesForCurrentSession).contains(where: \.holdsAutomaticSelection)
     }
 
     init(url: URL, containerIdentifier: String, environment: String) throws {
@@ -147,7 +266,7 @@ final class HomeInvitationInbox {
         } else { entries = [] }
         let recovered = entries.map { entry -> Entry in
             var entry = entry
-            if entry.state == .joining { entry.state = .failed(.interrupted) }
+            entry.recoverInterruptedAcceptance()
             return entry
         }
         if recovered != entries { try commit(recovered) }
@@ -169,13 +288,7 @@ final class HomeInvitationInbox {
             for var entry in entries where entry.session == nil {
                 // A cold-launch duplicate may arrive before account authentication.
                 if let index = updated.firstIndex(where: { $0.identity == entry.identity && $0.session == session }) {
-                    if entry.state == .queued {
-                        Self.reopen(&updated[index], metadataArchive: entry.metadataArchive,
-                            displayName: entry.displayName, participantPending: entry.participantPending)
-                        // The cold delivery is newer than the bound entry. Its
-                        // durable Not Now/Open choice must survive deduplication.
-                        updated[index].openRequested = entry.openRequested
-                    }
+                    updated[index].absorbColdDuplicate(entry)
                     continue
                 }
                 entry.session = session
@@ -199,7 +312,7 @@ final class HomeInvitationInbox {
             default: invalidatesImport = false
             }
             var updated = entries
-            Self.reopen(&updated[index], metadataArchive: metadataArchive,
+            updated[index].redeliver(metadataArchive: metadataArchive,
                 displayName: displayName, participantPending: participantPending)
             if updated != entries { try commit(updated) }
             // A renewed grant invalidates work that inspected the previous membership,
@@ -218,12 +331,9 @@ final class HomeInvitationInbox {
     func beginAcceptance(id: UUID, sharedStoreIdentifier: String) throws -> Attempt {
         guard inFlight == nil else { throw Error.busy }
         let index = try currentIndex(id)
-        guard entries[index].state == .queued else { throw Error.invalidState }
-        let attempt = try makeAttempt(entries[index], store: sharedStoreIdentifier)
         var updated = entries
-        updated[index].state = .joining
-        updated[index].acceptanceAttempted = true
-        updated[index].sharedStoreIdentifier = sharedStoreIdentifier
+        try updated[index].beginAcceptance(sharedStoreIdentifier: sharedStoreIdentifier)
+        let attempt = try makeAttempt(entries[index], store: sharedStoreIdentifier)
         try commit(updated)
         inFlight = attempt
         return attempt
@@ -239,13 +349,15 @@ final class HomeInvitationInbox {
               entries[index].session == attempt.session,
               entries[index].sharedStoreIdentifier == attempt.sharedStoreIdentifier else { throw Error.accountMismatch }
         var updated = entries
-        updated[index].state = failure.map(State.failed) ?? .loading
-        if failure == nil { updated[index].requiresNativeAcceptance = false }
+        updated[index].finishAcceptance(failure: failure)
         do { try commit(updated) }
         catch {
             // The native request has finished, but its outcome could not be journaled.
-            // Keep an explicit retry path; disk still has .joining for restart recovery.
-            entries[index].state = .failed(.interrupted)
+            // Take the state a relaunch recovers from the journal's .joining, so memory
+            // never shows what disk cannot produce, and keep the explicit retry path.
+            var interrupted = entries
+            interrupted[index].recoverInterruptedAcceptance()
+            if (try? commit(interrupted)) == nil { entries = interrupted }
             throw error
         }
         return isCurrent(attempt)
@@ -265,7 +377,7 @@ final class HomeInvitationInbox {
         guard graph.storeIdentifier == attempt.sharedStoreIdentifier,
               entries[index].sharedStoreIdentifier == graph.storeIdentifier else { throw Error.storeChanged }
         var updated = entries
-        updated[index].state = .ready(graph)
+        try updated[index].markReady(graph)
         try commit(updated)
         return true
     }
@@ -279,11 +391,8 @@ final class HomeInvitationInbox {
             index = unbound
         } else { index = try currentIndex(id) }
         guard inFlight?.entryID != id else { throw Error.busy }
-        guard case .failed = entries[index].state else { throw Error.invalidState }
         var updated = entries
-        updated[index].state = .queued
-        updated[index].dismissalRequested = false
-        updated[index].openRequested = true
+        try updated[index].retry()
         try commit(updated)
     }
 
@@ -295,12 +404,8 @@ final class HomeInvitationInbox {
             }
             index = unbound
         } else { index = try currentIndex(id) }
-        guard !entries[index].activationResolved, entries[index].state != .dismissed else {
-            throw Error.invalidState
-        }
         var updated = entries
-        updated[index].openRequested = true
-        updated[index].dismissalRequested = false
+        try updated[index].requestOpen()
         try commit(updated)
     }
 
@@ -322,7 +427,7 @@ final class HomeInvitationInbox {
         } else { index = try currentIndex(id) }
         guard !entries[index].activationResolved else { return }
         var updated = entries
-        updated[index].openRequested = false
+        updated[index].withdrawOpen()
         try commit(updated)
     }
 
@@ -349,9 +454,8 @@ final class HomeInvitationInbox {
     private func retireAutomaticOpen(matching account: (ShopperSession) -> Bool) throws {
         var updated = entries
         for index in updated.indices {
-            guard let bound = updated[index].session, account(bound), updated[index].openRequested,
-                  !updated[index].activationResolved else { continue }
-            updated[index].openRequested = false
+            guard let bound = updated[index].session, account(bound) else { continue }
+            updated[index].withdrawOpen()
         }
         if updated != entries { try commit(updated) }
     }
@@ -363,21 +467,15 @@ final class HomeInvitationInbox {
             throw Error.accountMismatch
         }
         var updated = entries
-        updated[index].dismissalRequested = true
-        updated[index].openRequested = false
-        // Keep receiving callbacks/imports after dismissal. A UI action cannot cancel
-        // the server operation or remove its automatic-selection hold.
-        if !updated[index].acceptanceAttempted { updated[index].state = .dismissed }
+        updated[index].dismiss()
         try commit(updated)
     }
 
     /// Resolve only after explicitly opening the invited home or choosing to keep the current home.
     func resolveActivation(id: UUID) throws {
         let index = try currentIndex(id)
-        guard case .ready = entries[index].state else { throw Error.invalidState }
         var updated = entries
-        updated[index].activationResolved = true
-        updated[index].openRequested = false
+        try updated[index].resolveActivation()
         try commit(updated)
     }
 
@@ -386,37 +484,6 @@ final class HomeInvitationInbox {
         guard let index = entries.firstIndex(where: { $0.id == id }),
               entries[index].session == currentSession else { throw Error.accountMismatch }
         return index
-    }
-
-    private static func reopen(_ entry: inout Entry, metadataArchive: Data,
-                               displayName: String?, participantPending: Bool) {
-        if let displayName { entry.displayName = displayName }
-        entry.dismissalRequested = false
-        entry.openRequested = true
-        entry.participantPending = participantPending
-        switch entry.state {
-        case .queued, .failed, .dismissed:
-            // A replacement one-time link can have the same share identity. Preserve
-            // the durable account/entry, but allow that new capability to recover a failure.
-            entry.metadataArchive = metadataArchive
-            entry.state = .queued
-        case .joining:
-            // The active Attempt keeps its original immutable capability. If it fails,
-            // explicit retry must use the most recently delivered invitation instead.
-            entry.metadataArchive = metadataArchive
-        case .loading where participantPending, .ready where participantPending:
-            // Accepted-before-import and already-imported homes both need the fresh
-            // grant accepted; a local share is not proof that renewed access is active.
-            entry.metadataArchive = metadataArchive
-            entry.state = .queued
-            entry.activationResolved = false
-            entry.requiresNativeAcceptance = true
-        case .ready:
-            // A fresh system link is a new Open choice, even after an earlier Open.
-            // The accepted membership and imported graph need no second acceptance.
-            entry.activationResolved = false
-        case .loading: break
-        }
     }
 
     private func makeAttempt(_ entry: Entry, store: String) throws -> Attempt {

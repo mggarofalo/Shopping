@@ -142,6 +142,20 @@ struct HomeEffectAccess {
         }
     }
 
+    /// A grant must cover exactly the current, fully imported boundary, and must
+    /// not conflict with another current grant's share. An intervening loss wins.
+    func requireGrant(share: HomeEffectShare, observedBlockIDs: Set<UUID>) throws {
+        guard hasCompleteBoundary, blockIDs == observedBlockIDs,
+              currentGrants.allSatisfy({ $0.share == share }) else { throw PersonalCartError.scopeChanged }
+    }
+
+    /// A writable observation may resolve only the restriction boundary captured
+    /// before its request. Returns false when nothing is unresolved, so no row is needed.
+    func requiresWritableResolution(observedRestrictionIDs: Set<UUID>) throws -> Bool {
+        guard hasCompletePermissions, restrictionIDs == observedRestrictionIDs else { throw PersonalCartError.scopeChanged }
+        return !unresolvedRestrictionIDs.isEmpty
+    }
+
     func validateCapture(_ authority: HomeEffectAuthority) throws {
         guard authority.observedBlockIDs == blockIDs, authority.observedRestrictionIDs == restrictionIDs else {
             throw PersonalCartError.scopeChanged

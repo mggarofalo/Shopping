@@ -14,6 +14,11 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
         let request: HomeNativeAccessGate.Request
         let restrictionIDs: Set<UUID>
     }
+    /// Durable lost access, distinct from an unverifiable or absent share.
+    enum Failure: Error, Equatable, LocalizedError {
+        case accessLost
+        var errorDescription: String? { "You no longer have access to this shared home." }
+    }
     struct ObservedShare {
         let observation: Observation
         let share: CKShare?
@@ -54,8 +59,13 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
 
     /// The members screen uses the same observation path as background replay.
     func verifiedShare(_ identity: HomeNativeAccessIdentity) async throws -> CKShare {
-        let result = try await observeShare(identity)
-        guard result.observation.access != .lost, let share = result.share else { throw PersonalCartError.unavailable }
+        try Self.verifiedShare(from: try await observeShare(identity))
+    }
+
+    /// A durable loss is lost access, distinct from an unverifiable or absent share.
+    static func verifiedShare(from result: ObservedShare) throws -> CKShare {
+        guard result.observation.access != .lost else { throw Failure.accessLost }
+        guard let share = result.share else { throw PersonalCartError.unavailable }
         return share
     }
 
@@ -120,7 +130,7 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
                 let access = try repository.homeEffectAccess(householdID: capture.scope.householdID, listID: capture.scope.listID)
                 if let record = try Self.record(observation, scope: capture.scope, share: capture.share,
                     access: access, capturedRestrictionIDs: capture.restrictionIDs) {
-                    try repository.insert(id: record.id, kind: "homeAccess", command: record, value: record)
+                    try repository.appendHomeAccess(record)
                 }
             }
             try self.validateAcceptanceEnvironment(capture)
@@ -267,7 +277,7 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
             }
             guard let record = try Self.record(observation, identity: identity, access: access,
                 capturedRestrictionIDs: pending.restrictionIDs) else { return }
-            try repository.insert(id: record.id, kind: "homeAccess", command: record, value: record)
+            try repository.appendHomeAccess(record)
         }
         try validateEnvironment(identity)
         guard persistence.homeNativeAccess.finish(request, access: observation.access) else { throw PersonalCartError.scopeChanged }
@@ -293,10 +303,7 @@ final class ManagedHomeAccessObserver: HomeInvitationAccessPreflighting, @unchec
             boundary = []
             action = .blocked(.revoked)
         case .writable:
-            guard access.hasCompletePermissions, access.restrictionIDs == capturedRestrictionIDs else {
-                throw PersonalCartError.scopeChanged
-            }
-            guard !access.unresolvedRestrictionIDs.isEmpty else { return nil }
+            guard try access.requiresWritableResolution(observedRestrictionIDs: capturedRestrictionIDs) else { return nil }
             boundary = capturedRestrictionIDs
             action = .writable(observedRestrictionIDs: capturedRestrictionIDs)
         }

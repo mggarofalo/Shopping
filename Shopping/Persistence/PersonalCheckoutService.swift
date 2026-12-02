@@ -82,7 +82,7 @@ extension PersonalCartService {
                   Set(current.purchaseNotices.map(\.receiptID)).isSubset(of: buyAnywayReceiptIDs) else { continue }
             let need = try repository.need(captured.needID, householdID: token.householdID, listID: token.listID)
             guard (need?.revision ?? -1) == capture.needRevision,
-                  (need.map(PersonalCartSnapshotBuilder.ruleEvidence) ?? "retained") == capture.purchaseRuleEvidence,
+                  PersonalCartSnapshotBuilder.rulesMatch(captured: capture.purchaseRuleEvidence, need: need),
                   try HouseholdDemandProjection.evidence(needID: captured.needID, householdID: token.householdID,
                     reading: .arrived, in: repository.context) == capture.demandEvidence else { continue }
             if let storeID = token.storeID {

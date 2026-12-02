@@ -178,8 +178,7 @@ final class HomeDeletionTests: XCTestCase {
         do { _ = try await service.execute(command); XCTFail("Offline preflight reported complete") } catch { }
         let retained = try await service.statuses()
         XCTAssertEqual(retained.first?.command, command)
-        XCTAssertEqual(retained.first?.submitted, false)
-        XCTAssertEqual(retained.first?.completed, false)
+        XCTAssertEqual(retained.first?.stage, .retained)
         let beforeCalls = await backend.counts()
         XCTAssertEqual(beforeCalls.purges, 0)
         await backend.reconnect()
@@ -187,6 +186,30 @@ final class HomeDeletionTests: XCTestCase {
         XCTAssertTrue(result.completed)
         let afterCalls = await backend.counts()
         XCTAssertEqual(afterCalls.purges, 1)
+    }
+
+    func testDeletionCheckpointsAdvanceOnlyInOrder() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart)
+        let backend = Backend(persistence: f.persistence, failure: nil)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        let command = try await service.prepare(graph: f.graph, scope: f.scope)
+        await backend.disconnectBeforeSubmission()
+        do { _ = try await service.execute(command); XCTFail("Offline preflight reported complete") } catch { }
+        let retained = try await service.statuses().first?.stage
+        XCTAssertEqual(retained, .retained)
+        XCTAssertThrowsError(try cart.transact { try $0.advanceHomeDeletion(command, to: .completed) }) {
+            XCTAssertEqual($0 as? StagedHomeOperation.OutOfOrder, .init(from: .retained, to: .completed))
+        }
+        let afterRejection = try await service.statuses().first?.stage
+        XCTAssertEqual(afterRejection, .retained, "A rejected checkpoint writes nothing")
+        await backend.reconnect()
+        let reconciled = try await service.reconcile(command)
+        XCTAssertEqual(reconciled.stage, .completed)
+        XCTAssertThrowsError(try cart.transact { try $0.advanceHomeDeletion(command, to: .submitted) }) {
+            XCTAssertEqual($0 as? StagedHomeOperation.OutOfOrder, .init(from: .completed, to: .submitted))
+        }
+        XCTAssertEqual(try cart.transact { try $0.advanceHomeDeletion(command, to: .completed) }.stage, .completed,
+            "Replaying the current stage is idempotent")
     }
 
     func testLocallyPurgedButServerZonePresentRecoversWithoutDeletedRoot() async throws {
@@ -337,6 +360,133 @@ final class HomeDeletionTests: XCTestCase {
         }
     }
 
+    // MARK: Recorded share that is no longer mapped locally (SHOPPING-299)
+
+    private let recordedShare = HomeShareIdentity(recordName: "gone-share", zoneName: "gone-zone", zoneOwnerName: "owner")
+
+    private func recordProvisioning(_ f: Fixture, identity: HomeShareIdentity?) throws -> HomeShareProvisioningJournal {
+        let scope = try XCTUnwrap(f.scope), url = try XCTUnwrap(f.persistence.primaryStore?.url)
+        let journal = HomeShareProvisioningJournal(url: HomeShareProvisioningJournal.location(storeURL: url, scope: scope))
+        _ = try journal.begin(scope: scope)
+        try journal.markAttempted(scope: scope)
+        if let identity { try journal.associate(identity, scope: scope) }
+        return journal
+    }
+
+    func testRecordedShareVerifiedAbsentOnServerAllowsDeletionWithoutForgettingIdentity() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        let journal = try recordProvisioning(f, identity: recordedShare)
+        let backend = UnmappedShareBackend(serverAbsent: true)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        let command = try await service.prepare(graph: f.graph, scope: scope)
+        XCTAssertNil(command.share)
+        let status = try await service.execute(command)
+        XCTAssertTrue(status.completed)
+        XCTAssertEqual(try HomeDiscoveryService(persistence: f.persistence).discover().homes.map(\.graph), [f.other])
+        let checked = await backend.checked
+        XCTAssertEqual(checked, [recordedShare, recordedShare], "Prepare and execute each need fresh server evidence")
+        XCTAssertEqual(try journal.existingIntent(scope: scope)?.identity, recordedShare,
+            "Absence permits deletion only; the recorded identity still forbids a replacement share")
+        let statuses = try await service.statuses()
+        XCTAssertEqual(statuses.map(\.completed), [true])
+        XCTAssertNil(try journal.existingIntent(scope: scope), "A completed deletion retires the provisioning intent")
+        let repeated = try await service.statuses()
+        XCTAssertEqual(repeated.map(\.completed), [true], "Retirement is idempotent")
+    }
+
+    func testRecordedShareWithoutServerAbsenceStillFailsClosed() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        _ = try recordProvisioning(f, identity: recordedShare)
+        let backend = UnmappedShareBackend(serverAbsent: false)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        do { _ = try await service.prepare(graph: f.graph, scope: scope); XCTFail("Unverified share permitted deletion") }
+        catch { XCTAssertEqual(error as? HomeDeletionError, .sharingPending) }
+        await backend.fail(with: URLError(.notConnectedToInternet))
+        do { _ = try await service.prepare(graph: f.graph, scope: scope); XCTFail("Offline check permitted deletion") }
+        catch { XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet) }
+        XCTAssertEqual(try HomeDiscoveryService(persistence: f.persistence).discover().homes.count, 2)
+    }
+
+    func testRecordedShareReappearingAfterConfirmationBlocksExecution() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        let journal = try recordProvisioning(f, identity: recordedShare)
+        let backend = UnmappedShareBackend(serverAbsent: true)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        let command = try await service.prepare(graph: f.graph, scope: scope)
+        await backend.setServerAbsent(false)
+        do { _ = try await service.execute(command); XCTFail("Stale absence evidence permitted deletion") }
+        catch { XCTAssertEqual(error as? HomeDeletionError, .sharingPending) }
+        XCTAssertEqual(try HomeDiscoveryService(persistence: f.persistence).discover().homes.count, 2)
+        let statuses = try await service.statuses()
+        XCTAssertTrue(statuses.isEmpty, "A refused deletion retains no intent")
+        XCTAssertEqual(try journal.existingIntent(scope: scope)?.identity, recordedShare,
+            "Only a completed deletion retires the provisioning intent")
+    }
+
+    func testAttemptWithoutRecordedIdentityCannotBeVerifiedAndFailsClosed() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        _ = try recordProvisioning(f, identity: nil)
+        let backend = UnmappedShareBackend(serverAbsent: true)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        do { _ = try await service.prepare(graph: f.graph, scope: scope); XCTFail("Unknown share identity permitted deletion") }
+        catch { XCTAssertEqual(error as? HomeDeletionError, .sharingPending) }
+        let checked = await backend.checked
+        XCTAssertTrue(checked.isEmpty, "Without a recorded identity there is no exact share to verify")
+    }
+
+    func testCompletedSharedOwnerDeletionRetiresProvisioningIntent() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        let backend = Backend(persistence: f.persistence, failure: nil)
+        let journal = try recordProvisioning(f, identity: HomeShareIdentity(recordName: backend.identity.recordName,
+            zoneName: backend.identity.zoneName, zoneOwnerName: backend.identity.zoneOwnerName))
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart, backend: backend)
+        let command = try await service.prepare(graph: f.graph, scope: scope)
+        XCTAssertNotNil(command.share)
+        let status = try await service.execute(command)
+        XCTAssertTrue(status.completed)
+        let statuses = try await service.statuses()
+        XCTAssertEqual(statuses.map(\.completed), [true])
+        XCTAssertNil(try journal.existingIntent(scope: scope), "A completed shared deletion retires the provisioning intent")
+    }
+
+    func testUnreadableProvisioningIntentDoesNotBreakDeletionStatuses() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart), scope = try XCTUnwrap(f.scope)
+        let url = HomeShareProvisioningJournal.location(storeURL: try XCTUnwrap(f.persistence.primaryStore?.url), scope: scope)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart,
+            backend: Backend(persistence: f.persistence, failure: nil))
+        let command = try await service.prepare(graph: f.graph, scope: scope)
+        let status = try await service.execute(command)
+        XCTAssertTrue(status.completed)
+        // Shared deletion never reads the intent, so a corrupt file can outlive a completed deletion.
+        try Data("not json".utf8).write(to: url)
+        let statuses = try await service.statuses()
+        XCTAssertEqual(statuses.map(\.completed), [true], "A retirement failure must not hide deletion statuses")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "An unreadable intent is left in place")
+        let repeated = try await service.statuses()
+        XCTAssertEqual(repeated.map(\.completed), [true])
+    }
+
+    /// Models an owner whose local share mapping is gone; only the server check varies.
+    private actor UnmappedShareBackend: HomeDeletionBackend {
+        private var serverAbsent: Bool
+        private var failure: (any Error)?
+        private(set) var checked: [HomeShareIdentity] = []
+        init(serverAbsent: Bool) { self.serverAbsent = serverAbsent }
+        func setServerAbsent(_ value: Bool) { serverAbsent = value }
+        func fail(with error: any Error) { failure = error }
+        func share(for scope: ActiveHomeScope) async throws -> HomeEffectShare? { nil }
+        func recordedShareIsAbsent(_ identity: HomeShareIdentity, scope: ActiveHomeScope) async throws -> Bool {
+            checked.append(identity)
+            if let failure { throw failure }
+            return serverAbsent
+        }
+        func validatedCoverage(_ command: HomeDeletionCommand, knownObjectURIs: Set<String>) async throws -> Set<String> {
+            throw HomeDeletionError.ownerRequired
+        }
+        func purge(_ command: HomeDeletionCommand, coveredObjectURIs: Set<String>) async throws { throw HomeDeletionError.ownerRequired }
+        func zoneExists(_ command: HomeDeletionCommand) async throws -> Bool { throw HomeDeletionError.ownerRequired }
+    }
+
     private actor Backend: HomeDeletionBackend {
         enum Failure: Error, Equatable { case offline, localOnly, serverOnly, partial(removeRoot: Bool, serverAbsent: Bool) }
         let persistence: PersistenceController
@@ -351,6 +501,7 @@ final class HomeDeletionTests: XCTestCase {
             if shareOffline { throw Failure.offline }
             return identity
         }
+        func recordedShareIsAbsent(_ identity: HomeShareIdentity, scope: ActiveHomeScope) async throws -> Bool { false }
         func validatedCoverage(_ command: HomeDeletionCommand, knownObjectURIs: Set<String>) async throws -> Set<String> {
             validations += 1
             if shareOffline { throw Failure.offline }

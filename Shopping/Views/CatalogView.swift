@@ -219,9 +219,16 @@ struct CatalogView: View {
                     addConfirmation = nil
                     return .confirmation(confirmation)
                 } onConfirmAdd: { token in
-                    let result = await applyCatalogAddResult(token, renewCarted: true)
-                    if result != nil { editor = nil }
-                    return result != nil
+                    // A nil result without an error means the household or list changed
+                    // around the add; the editor's item no longer belongs to the shown list.
+                    guard await applyCatalogAddResult(token, renewCarted: true) == nil,
+                          let message = errorMessage else {
+                        editor = nil
+                        return nil
+                    }
+                    // The editor stays open and shows the failure, so the parent doesn't alert.
+                    errorMessage = nil
+                    return message
                 }
             }
             .alert("Catalog item archived", isPresented: removalNoticePresented) {
@@ -826,7 +833,7 @@ struct CatalogView: View {
                 guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
                 refresh()
                 hapticFeedback.play(.warning)
-                toastCenter?.show("Removed from grocery list", duration: .undo, action: ShoppingToastAction(
+                toastCenter?.show("Removed from grocery list", severity: .success, duration: .undo, action: ShoppingToastAction(
                     title: "Undo", accessibilityIdentifier: "shopping.catalog.undoRemove"
                 ) {
                     guard selection.householdID == target.householdID, selection.listID == target.listID else {
@@ -868,12 +875,12 @@ struct CatalogView: View {
             return errorMessage ?? "The catalog item or household is no longer available."
         }
         guard let entry = preview.token.entries.first else {
-            showCatalogNotice("This catalog item is no longer available.", duration: .attention)
+            showCatalogNotice("This catalog item is no longer available.", severity: .notice)
             return nil
         }
         if !focusExisting, entry.needID != nil {
             refresh()
-            showCatalogNotice("Already on the grocery list", duration: .attention)
+            showCatalogNotice("Already on the grocery list", severity: .notice)
             return nil
         }
         switch entry.disposition {
@@ -890,11 +897,11 @@ struct CatalogView: View {
         case .needAgain:
             addConfirmation = CatalogAddConfirmation(preview: preview, itemName: itemName)
         case .archived:
-            showCatalogNotice("Restore this catalog item before adding it.", duration: .attention)
+            showCatalogNotice("Restore this catalog item before adding it.", severity: .notice)
         case .ineligible:
             showCatalogNotice(
                 "This item is not available for the selected store.",
-                duration: .attention
+                severity: .notice
             )
         }
         return nil
@@ -941,7 +948,7 @@ struct CatalogView: View {
             clearSelection()
             showCatalogNotice(
                 "The household changed. Select the items again.",
-                duration: .attention
+                severity: .notice
             )
             return nil
         }
@@ -960,9 +967,9 @@ struct CatalogView: View {
             showCatalogNotice(
                 CatalogAddCopy.result(result),
                 needID: visibleNeedID,
-                duration: result.archivedCount > 0 || result.ineligibleCount > 0
+                severity: result.archivedCount > 0 || result.ineligibleCount > 0
                     || result.changedCount > 0 || result.missingCount > 0
-                    ? .attention : .success
+                    ? .notice : .success
             )
             hapticFeedback.play(result.addedNeedIDs.isEmpty && result.renewedNeedIDs.isEmpty ? .lightImpact : .success)
             return result
@@ -980,7 +987,7 @@ struct CatalogView: View {
     private func showCatalogNotice(
         _ message: String,
         needID: UUID? = nil,
-        duration: ShoppingToastDuration
+        severity: ShoppingToastSeverity
     ) {
         let action = needID.map { id in
             ShoppingToastAction(
@@ -991,7 +998,7 @@ struct CatalogView: View {
                 return true
             }
         }
-        toastCenter?.show(message, duration: duration, action: action)
+        toastCenter?.show(message, severity: severity, action: action)
     }
 
     private func applyBatch(_ token: ManagementBatchToken) {
@@ -1008,8 +1015,8 @@ struct CatalogView: View {
                 clearSelection()
                 refresh()
                 showCatalogNotice(ManagementBatchCopy.result(result),
-                    duration: result.retainedCount > 0 || result.changedCount > 0
-                        || result.missingCount > 0 ? .attention : .success)
+                    severity: result.retainedCount > 0 || result.changedCount > 0
+                        || result.missingCount > 0 ? .notice : .success)
                 hapticFeedback.play(token.action == .delete ? .warning : .success)
             } catch { batchPreview = nil; errorMessage = CatalogErrorCopy.message(error) }
         }
