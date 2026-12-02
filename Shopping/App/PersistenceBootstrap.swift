@@ -231,7 +231,6 @@ final class PersistenceBootstrap: ObservableObject {
     private var historyConsumer: PersistentHistoryConsumer?
     private var associationWorker: ManagedShareAssociationWorker?
     private var generation = 0
-    private var personalMode = false
     private var accountProvider: ShopperSessionProvider?
     private var accountObserver: NSObjectProtocol?
     private var personalConfiguration: PersistenceConfiguration?
@@ -254,7 +253,11 @@ final class PersistenceBootstrap: ObservableObject {
     private var restoringLocalRoute = false
     private var preferredAdoptedHome: (householdID: UUID, listID: UUID)?
     @Published private(set) var retainedLocalHomeName: String?
-    @Published private(set) var isShowingRetainedLocalHome = false
+    /// The mounted home mode. Saved intent lives in `homeModeStore`; a saved
+    /// retained route is mounted only after start() validates its record.
+    @Published private(set) var deviceHomeMode: DeviceHomeMode = .local
+    var isShowingRetainedLocalHome: Bool { deviceHomeMode == .retainedLocal }
+    private var personalMode: Bool { deviceHomeMode == .account }
     @Published private(set) var retainedLocalCopyState: HomeEntrySnapshot.RetainedLocalCopyState = .unavailable
     private struct RetainedCopySelectionIntent {
         struct Destination {
@@ -356,9 +359,19 @@ final class PersistenceBootstrap: ObservableObject {
     private var personalNoticeFixture = false
     private var personalRevokedFixture = false
 #endif
-    private static let personalModeKey = "shopping.personalCart.enabled"
-    private static let pendingImportKey = "shopping.personalCart.pendingImport"
-    private static let retainedLocalKey = "shopping.homeAdoption.showRetainedLocal"
+    private var homeModeStore: DeviceHomeModeStore { DeviceHomeModeStore(defaults: defaults) }
+
+    /// Mounts and saves one mode, so the restart preference always matches.
+    private func enterHomeMode(_ mode: DeviceHomeMode) {
+        deviceHomeMode = mode
+        homeModeStore.save(mode)
+    }
+
+    /// Leaves the retained route if it is mounted or saved, keeping account mode.
+    private func leaveRetainedLocalRoute() {
+        if deviceHomeMode == .retainedLocal { deviceHomeMode = .local }
+        homeModeStore.leaveRetainedLocal()
+    }
 
     init(
         configuration: @escaping () throws -> PersistenceConfiguration = { try .applicationLocal() },
@@ -851,7 +864,7 @@ final class PersistenceBootstrap: ObservableObject {
                     )
 #if DEBUG
                     if activeHomesFixture {
-                        bootstrap.personalMode = true
+                        bootstrap.deviceHomeMode = .account
                         bootstrap.preloadedPreviewEnvironment = nil
                         if processInfo.environment["SHOPPING_UI_TEST_PENDING_HOME_CREATION"] == "1",
                            let store = environment.persistence.primaryStore {
@@ -878,7 +891,9 @@ final class PersistenceBootstrap: ObservableObject {
                         invitationShareIdentity: shareLookup, makeHomeLeaveTransport: leaveTransportFactory,
                         activateAccountStore: activate)
                 if unavailableSetup || activeHomesFixture || homeAdoptionFixture {
-                    bootstrap.personalMode = activeHomesFixture || fixtureDefaults.bool(forKey: personalModeKey)
+                    if activeHomesFixture || DeviceHomeModeStore(defaults: fixtureDefaults).load() == .account {
+                        bootstrap.deviceHomeMode = .account
+                    }
                 }
 #if DEBUG
                 bootstrap.personalFixture = !activeHomesFixture && !homeAdoptionFixture && processInfo.environment["SHOPPING_UI_TEST_PERSONAL_CART"] == "1"
@@ -889,7 +904,7 @@ final class PersistenceBootstrap: ObservableObject {
             }
         }
         let bootstrap = PersistenceBootstrap(invitations: .shared)
-        bootstrap.personalMode = UserDefaults.standard.bool(forKey: personalModeKey)
+        if DeviceHomeModeStore(defaults: .standard).load() == .account { bootstrap.deviceHomeMode = .account }
         return bootstrap
     }
 
@@ -1025,6 +1040,12 @@ final class PersistenceBootstrap: ObservableObject {
         }
     }
 
+    nonisolated private static func conversionProgress(for home: DeviceLocalHome, base: URL)
+        throws -> RetainedHomeConversionJournal.Progress? {
+        guard let command = try conversion(for: home, base: base) else { return nil }
+        return try RetainedHomeConversionJournal(baseDirectory: base, session: home.session).progress(of: command)
+    }
+
     nonisolated private static func currentDeviceLocalName(_ home: DeviceLocalHome) throws -> String {
         guard let sourceURL = home.sourceURL, let storeIdentifier = home.storeIdentifier,
               let householdID = home.householdID, let listID = home.listID else { return home.homeName }
@@ -1048,7 +1069,7 @@ final class PersistenceBootstrap: ObservableObject {
     func start() {
         guard case .loading = state, transition == nil, !restoringLocalRoute else { return }
         ShoppingPerformanceTrace.launchEvent("Bootstrap start")
-        if !personalMode, defaults.bool(forKey: Self.retainedLocalKey), deviceLocalHome == nil {
+        if deviceHomeMode == .local, homeModeStore.load() == .retainedLocal, deviceLocalHome == nil {
             restoringLocalRoute = true
             let requestedGeneration = generation
             Task {
@@ -1064,12 +1085,11 @@ final class PersistenceBootstrap: ObservableObject {
                     guard let record else {
                         // A completed local deletion removes the retained route,
                         // while the old adoption journal remains immutable.
-                        defaults.set(false, forKey: Self.retainedLocalKey)
+                        leaveRetainedLocalRoute()
                         deviceLocalHome = nil
                         retainedLocalConfiguration = nil
                         retainedLocalHomeName = nil
                         retainedLocalCopyState = .unavailable
-                        isShowingRetainedLocalHome = false
                         if let invitations { await invitations.prepare() }
                         guard generation == requestedGeneration, transition == nil else { return }
                         load()
@@ -1079,15 +1099,13 @@ final class PersistenceBootstrap: ObservableObject {
                     retainedLocalHomeName = try await Task.detached(priority: .userInitiated) {
                         try Self.currentDeviceLocalName(record)
                     }.value
-                    let conversion = try await Task.detached(priority: .userInitiated) {
-                        let command = try Self.conversion(for: record, base: base)
-                        let journal = RetainedHomeConversionJournal(baseDirectory: base, session: record.session)
-                        return try command.map { ($0, try journal.wasDestinationDeleted($0)) }
+                    let progress = try await Task.detached(priority: .userInitiated) {
+                        try Self.conversionProgress(for: record, base: base)
                     }.value
-                    retainedLocalCopyState = conversion?.0.copied == true && conversion?.1 == false
-                        ? .copied : .available
+                    retainedLocalCopyState = .init(progress, copyResumes: false)
                     retainedLocalConfiguration = .local(storeURL: record.sourceURL)
-                    isShowingRetainedLocalHome = true
+                    // The saved route is already retained; mount it to match.
+                    deviceHomeMode = .retainedLocal
                     if let invitations { await invitations.prepare() }
                     guard generation == requestedGeneration, transition == nil else { return }
                     load()
@@ -1111,7 +1129,7 @@ final class PersistenceBootstrap: ObservableObject {
 
     func retry() {
         if personalMode { activatePersonalCarts(importLegacy: false) }
-        else if defaults.bool(forKey: Self.retainedLocalKey), deviceLocalHome == nil {
+        else if homeModeStore.load() == .retainedLocal, deviceLocalHome == nil {
             beginTransition { [weak self] in self?.start() }
         } else { beginTransition { [weak self] in self?.load() } }
     }
@@ -1335,8 +1353,7 @@ final class PersistenceBootstrap: ObservableObject {
                 }) == true else { throw HomeAdoptionJournal.Failure.staleProposal }
             }
             // Intent is durable before the UI retires or the restart preference changes.
-            personalMode = true
-            defaults.set(true, forKey: Self.personalModeKey)
+            enterHomeMode(.account)
             beginTransition { [weak self] in self?.openPersonalStore(expectedSession: proposal.session) }
         } catch {
             accountLoadInProgress = false
@@ -1389,8 +1406,7 @@ final class PersistenceBootstrap: ObservableObject {
                 deviceLocalHome = .selected(selected)
                 retainedLocalHomeName = selected.homeName
                 accountLoadInProgress = true
-                personalMode = true
-                defaults.set(true, forKey: Self.personalModeKey)
+                enterHomeMode(.account)
                 beginTransition { [weak self] in self?.openPersonalStore(expectedSession: session) }
                 return
             }
@@ -1434,7 +1450,7 @@ final class PersistenceBootstrap: ObservableObject {
                 }
                 guard try provider.currentSession() == session else { throw ShopperSessionError.accountChanged }
                 let activate = activateAccountStore
-                let legacyPendingSource = defaults.string(forKey: Self.pendingImportKey).map { URL(fileURLWithPath: $0) }
+                let legacyPendingSource = homeModeStore.legacyPendingImportSource
                 let journalRecord = try await Task.detached(priority: .userInitiated) {
                     try HomeAdoptionJournal(baseDirectory: base).record(session: session)
                 }.value
@@ -1449,8 +1465,7 @@ final class PersistenceBootstrap: ObservableObject {
                         }
                     }.value
                     guard try provider.currentSession() == session else { throw ShopperSessionError.accountChanged }
-                    personalMode = false
-                    defaults.set(false, forKey: Self.personalModeKey)
+                    enterHomeMode(.local)
                     personalConfiguration = nil
                     retainedLocalConfiguration = .local(storeURL: legacyPendingSource)
                     load()
@@ -1476,18 +1491,13 @@ final class PersistenceBootstrap: ObservableObject {
                 deviceLocalHome = deviceLocalRecord
                 retainedLocalHomeName = deviceLocalName
                 if let retained = deviceLocalRecord {
-                    let saved = try await Task.detached(priority: .userInitiated) {
-                        let journal = RetainedHomeConversionJournal(baseDirectory: base, session: retained.session)
-                        let command = try Self.conversion(for: retained, base: base)
-                        return try command.map { ($0, try journal.wasDestinationDeleted($0)) }
+                    let progress = try await Task.detached(priority: .userInitiated) {
+                        try Self.conversionProgress(for: retained, base: base)
                     }.value
-                    retainedLocalCopyState = saved?.0.copied == true
-                        ? (saved?.1 == true ? .available : .copied)
-                        : saved == nil ? .available : .copying
+                    retainedLocalCopyState = .init(progress, copyResumes: true)
                 } else { retainedLocalCopyState = .unavailable }
                 retainedLocalConfiguration = nil
-                isShowingRetainedLocalHome = false
-                defaults.set(false, forKey: Self.retainedLocalKey)
+                leaveRetainedLocalRoute()
                 if let householdID = activated.preferredHouseholdID, let listID = activated.preferredListID {
                     preferredAdoptedHome = (householdID, listID)
                 } else { preferredAdoptedHome = nil }
@@ -1500,9 +1510,8 @@ final class PersistenceBootstrap: ObservableObject {
                 guard try provider.currentSession() == session else { throw ShopperSessionError.accountChanged }
                 activeAccountBinding = session.accountBinding
                 mountedAccountSession = session
-                personalMode = true
-                defaults.set(true, forKey: Self.personalModeKey)
-                defaults.removeObject(forKey: Self.pendingImportKey)
+                enterHomeMode(.account)
+                homeModeStore.clearLegacyPendingImport()
                 load()
             } catch { state = .failed(error) }
         }
@@ -1528,10 +1537,8 @@ final class PersistenceBootstrap: ObservableObject {
         try await Task.detached(priority: .userInitiated) {
             try Self.validateDeviceLocalHome(record, base: base)
         }.value
-        let savedConversion = try await Task.detached(priority: .userInitiated) {
-            let journal = RetainedHomeConversionJournal(baseDirectory: base, session: record.session)
-            let command = try Self.conversion(for: record, base: base)
-            return try command.map { ($0, try journal.wasDestinationDeleted($0)) }
+        let progress = try await Task.detached(priority: .userInitiated) {
+            try Self.conversionProgress(for: record, base: base)
         }.value
         guard generation == capturedGeneration, transition == nil,
               expectedSelectionGeneration == nil || homeCoordinator.generation == expectedSelectionGeneration,
@@ -1546,12 +1553,8 @@ final class PersistenceBootstrap: ObservableObject {
         personalConfiguration = nil
         preferredAdoptedHome = nil
         retainedCopySelection = nil
-        personalMode = false
-        isShowingRetainedLocalHome = true
-        retainedLocalCopyState = savedConversion?.0.copied == true && savedConversion?.1 == false
-            ? .copied : .available
-        defaults.set(true, forKey: Self.retainedLocalKey)
-        defaults.set(false, forKey: Self.personalModeKey)
+        enterHomeMode(.retainedLocal)
+        retainedLocalCopyState = .init(progress, copyResumes: false)
         beginTransition { [weak self] in self?.load() }
     }
 
@@ -1566,8 +1569,7 @@ final class PersistenceBootstrap: ObservableObject {
         guard generation == capturedGeneration, transition == nil, !accountLoadInProgress,
               isShowingRetainedLocalHome else { throw ShopperSessionError.accountChanged }
         accountLoadInProgress = true
-        personalMode = true
-        defaults.set(true, forKey: Self.personalModeKey)
+        enterHomeMode(.account)
         beginTransition { [weak self] in self?.openPersonalStore(expectedSession: session) }
     }
 
@@ -1634,7 +1636,7 @@ final class PersistenceBootstrap: ObservableObject {
         }
         guard !completed.isEmpty else { return }
         do {
-            let latest = try await Task.detached(priority: .userInitiated) {
+            let progress = try await Task.detached(priority: .userInitiated) {
                 let journal = RetainedHomeConversionJournal(baseDirectory: base, session: session)
                 for status in completed {
                     try status.command.validate()
@@ -1643,14 +1645,10 @@ final class PersistenceBootstrap: ObservableObject {
                         storeIdentifier: graph.storeIdentifier,
                         householdID: graph.householdID, listID: graph.listID)
                 }
-                return try Self.conversion(for: retained, base: base)
+                return try Self.conversionProgress(for: retained, base: base)
             }.value
-            if let latest {
-                let journal = RetainedHomeConversionJournal(baseDirectory: base, session: session)
-                let deleted = try await Task.detached(priority: .userInitiated) {
-                    try journal.wasDestinationDeleted(latest)
-                }.value
-                retainedLocalCopyState = deleted ? .available : latest.copied ? .copied : .copying
+            if let progress {
+                retainedLocalCopyState = .init(progress, copyResumes: personalMode)
             }
         } catch { homeSetupError = error }
     }
@@ -1758,14 +1756,13 @@ final class PersistenceBootstrap: ObservableObject {
             retainedLocalHomeName = selected.homeName
         }
         homeSetupError = nil
-        retainedLocalCopyState = command.copied ? .copied : .copying
+        retainedLocalCopyState = .init(command.copied ? .copied : .pending, copyResumes: true)
         retainedCopySelection = command.copied || copyPreparation?.id != preparation.id
             || homeCoordinator.choiceRevision != requestedChoiceRevision
             ? nil : RetainedCopySelectionIntent(commandID: command.id, approvalID: preparation.id,
                 session: session, choiceRevision: requestedChoiceRevision)
         accountLoadInProgress = true
-        personalMode = true
-        defaults.set(true, forKey: Self.personalModeKey)
+        enterHomeMode(.account)
         beginTransition { [weak self] in self?.openPersonalStore(expectedSession: session) }
     }
 
@@ -1784,7 +1781,7 @@ final class PersistenceBootstrap: ObservableObject {
                 try Self.conversion(for: retained, base: base)
             }.value
             guard let pending = saved else {
-                retainedLocalCopyState = .available
+                retainedLocalCopyState = .init(nil, copyResumes: true)
                 return
             }
             attemptedCommandID = pending.id
@@ -1795,15 +1792,15 @@ final class PersistenceBootstrap: ObservableObject {
                   pending.sourceGraph.listID == retained.listID else {
                 throw RetainedHomeConversionJournal.Failure.sourceChanged
             }
-            let destinationDeleted = try await Task.detached(priority: .userInitiated) {
-                try journal.wasDestinationDeleted(pending)
+            let progress = try await Task.detached(priority: .userInitiated) {
+                try journal.progress(of: pending)
             }.value
-            if destinationDeleted {
-                retainedLocalCopyState = .available
+            switch progress {
+            case .destinationDeleted:
+                retainedLocalCopyState = .init(progress, copyResumes: true)
                 return
-            }
-            if pending.copied {
-                retainedLocalCopyState = .copied
+            case .copied:
+                retainedLocalCopyState = .init(progress, copyResumes: true)
                 if retainedCopySelection?.commandID == pending.id,
                    let destination = pending.targetStoreIdentifier {
                     retainedCopySelection?.destination = .init(storeIdentifier: destination,
@@ -1811,6 +1808,8 @@ final class PersistenceBootstrap: ObservableObject {
                     await fulfillRetainedCopySelection()
                 }
                 return
+            case .pending:
+                break
             }
             guard retainedConversionResumingID == nil,
                   case .ready(let ready) = state, ready.persistence === persistence,
@@ -1820,7 +1819,7 @@ final class PersistenceBootstrap: ObservableObject {
                     || (!persistence.configuration.isManaged && persistence.role(of: store) == .local) else { return }
             retainedConversionResumingID = pending.id
             defer { retainedConversionResumingID = nil }
-            retainedLocalCopyState = .copying
+            retainedLocalCopyState = .init(.pending, copyResumes: true)
             let target = RetiringStore(persistence: persistence)
             let bound = try await Task.detached(priority: .userInitiated) {
                 try Self.validateDeviceLocalHome(retained, base: base)
@@ -1834,7 +1833,7 @@ final class PersistenceBootstrap: ObservableObject {
                 retainedCopySelection?.destination = .init(storeIdentifier: storeIdentifier,
                     householdID: bound.graph.householdID, listID: bound.graph.listID)
             }
-            retainedLocalCopyState = .copied
+            retainedLocalCopyState = .init(.copied, copyResumes: true)
             homeSetupError = nil
             guard case .ready(let current) = state, current.presentation.isActive,
                   current.persistence.primaryStore?.identifier == storeIdentifier,
@@ -1845,7 +1844,8 @@ final class PersistenceBootstrap: ObservableObject {
                 // Keep the selection intent for later discovery of the committed copy.
             }
         } catch {
-            retainedLocalCopyState = .available
+            // The command stays pending, but nothing resumes it until asked again.
+            retainedLocalCopyState = .init(.pending, copyResumes: false)
             if retainedCopySelection?.commandID == attemptedCommandID,
                retainedCopySelection?.approvalID == selectionAtStart?.approvalID {
                 retainedCopySelection = nil
@@ -3338,8 +3338,7 @@ final class PersistenceBootstrap: ObservableObject {
         }) {
             deviceLocalHome = nil
             retainedLocalHomeName = nil
-            isShowingRetainedLocalHome = false
-            defaults.set(false, forKey: Self.retainedLocalKey)
+            leaveRetainedLocalRoute()
         }
         if ready.persistence.personalCartsEnabled {
             var changed = false
@@ -3358,8 +3357,7 @@ final class PersistenceBootstrap: ObservableObject {
             if isShowingRetainedLocalHome {
                 deviceLocalHome = nil
                 retainedLocalHomeName = nil
-                isShowingRetainedLocalHome = false
-                defaults.set(false, forKey: Self.retainedLocalKey)
+                leaveRetainedLocalRoute()
             }
             localHomeName = nil
             localDiscoveryComplete = true

@@ -170,7 +170,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertTrue(original.presentation.isActive)
         XCTAssertTrue(bootstrap.isPresentationMounted(original.presentation.id))
         XCTAssertEqual(original.persistence.container.persistentStoreCoordinator.persistentStores.count, 1)
-        XCTAssertFalse(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("HomeAdoption.json").path))
         _ = try original.service.createCategory(name: "Still editable", householdID: fixture.homeID)
     }
@@ -190,7 +190,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTFail("Old presentation must not authorize a new retirement")
         } catch { }
         XCTAssertTrue(replacement.presentation.isActive)
-        XCTAssertFalse(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("HomeAdoption.json").path))
     }
 
@@ -214,7 +214,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTFail("Account B must not reuse account A’s adoption choice")
         } catch { XCTAssertEqual(error as? ShopperSessionError, .accountChanged) }
         XCTAssertTrue(original.presentation.isActive)
-        XCTAssertFalse(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertNotEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("HomeAdoption.json").path))
     }
 
@@ -1000,7 +1000,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         retireBeforeCleanup(relaunched)
         // The application factory restores this saved account-mode preference
         // before start(); direct test bootstraps use the same activation entry.
-        XCTAssertTrue(fixture.defaults.bool(forKey: "shopping.personalCart.enabled"))
+        XCTAssertEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
         relaunched.activatePersonalCarts(importLegacy: false)
         await relaunched.runLoadingTransition()
         let account = try await waitForReady(relaunched)
