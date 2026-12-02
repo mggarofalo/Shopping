@@ -24,17 +24,16 @@ struct CartedGroceriesView: View {
     /// An item change re-renders the screen; rows whose models are unchanged skip.
     @State private var itemRevision = 0
     @ObservedObject var navigation: GroceryNavigationState
-    @State private var visibleNeedObjectIDs: Set<NSManagedObjectID> = []
-    @State private var projectionTask: Task<Void, Never>?
-    @State private var projectionRevision = 0
+    @State private var projection: ProjectionLoad<CartProjection> = .loading
+    @State private var projectionRefresh = CoalescedRefresh()
     @State private var pendingCartNeedIDs: Set<UUID> = []
     @State private var pendingQuantityNeedIDs: Set<UUID> = []
     @State private var isPreparingCheckout = false
     @State private var isConfirmingCheckout = false
     @State private var showingFilters = false
     @State private var checkoutDraft: CheckoutDraft?
-    @State private var clearErrorMessage: String?
-    @State private var error: Error?
+    /// The one error channel: shown inside the checkout sheet while a draft is open, as an alert otherwise.
+    @State private var failureMessage: String?
     var onEdit: ((Need) -> Void)?
     var onUncarted: ((UUID, UUID, UUID) -> Void)?
     var onRemoved: ((UUID, UUID, UUID) -> Void)?
@@ -80,7 +79,26 @@ struct CartedGroceriesView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
-            if visibleCarted.isEmpty {
+            switch contentState {
+            case .loading:
+                Section {
+                    ProgressView("Loading cart…")
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .listRowBackground(Color.clear)
+                        .accessibilityIdentifier("shopping.cart.loading")
+                }
+            case .failed:
+                Section {
+                    ContentUnavailableView {
+                        Label("Couldn’t load cart", systemImage: "exclamationmark.triangle")
+                    } actions: {
+                        Button("Try Again", action: configureAndRefresh)
+                    }
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("shopping.cart.loadFailed")
+                }
+            case .empty:
                 Section {
                     ContentUnavailableView {
                         Label(hasViewNarrowing ? "No matching cart items" : "Nothing in cart", systemImage: "cart")
@@ -95,7 +113,7 @@ struct CartedGroceriesView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-            } else {
+            case .rows:
                 CompactGrocerySections(
                     sections: grocerySections,
                     itemID: \.objectID
@@ -117,7 +135,8 @@ struct CartedGroceriesView: View {
                 onReset: resetView
             )
         }
-        .sheet(item: $checkoutDraft, content: checkoutSheet)
+        .sheet(item: Binding(get: { checkoutDraft }, set: { if $0 == nil { closeCheckout() } }),
+            content: checkoutSheet)
         .shoppingToastHost()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !visibleCarted.isEmpty {
@@ -157,12 +176,14 @@ struct CartedGroceriesView: View {
         .alert(
             "Couldn’t update groceries in cart",
             isPresented: Binding(
-                get: { error != nil }, set: { if !$0 { error = nil } }
+                // While the checkout sheet is open it shows the message itself.
+                get: { failureMessage != nil && checkoutDraft == nil },
+                set: { if !$0 { failureMessage = nil } }
             )
         ) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(error?.localizedDescription ?? "Unknown error")
+            Text(failureMessage ?? "Unknown error")
         }
     }
 
@@ -189,9 +210,9 @@ struct CartedGroceriesView: View {
                         .shoppingListRowInsets()
                     }
                 }
-                if let clearErrorMessage {
+                if let failureMessage {
                     Section("Couldn’t checkout") {
-                        Text(clearErrorMessage).foregroundStyle(.red)
+                        Text(failureMessage).foregroundStyle(.red)
                             .shoppingMultilineText()
                             .shoppingListRowInsets()
                         Button("Retry") { confirmCheckout(draft) }
@@ -213,7 +234,7 @@ struct CartedGroceriesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { checkoutDraft = nil } label: {
+                    Button(action: closeCheckout) {
                         Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
                     }
                         .disabled(isConfirmingCheckout)
@@ -258,8 +279,23 @@ struct CartedGroceriesView: View {
         }
     }
 
+    /// Cart rows read for the current scope; `nil` until that read completes.
+    private var visibleNeedObjectIDs: Set<NSManagedObjectID>? {
+        guard let loaded = projection.value,
+              loaded.householdID == selection.householdID, loaded.listID == canonicalList?.id else { return nil }
+        return loaded.objectIDs
+    }
+
     private var visibleCartedNeeds: [Need] {
-        allScopedCartedNeeds.filter { visibleNeedObjectIDs.contains($0.objectID) }
+        guard let visibleNeedObjectIDs else { return [] }
+        return allScopedCartedNeeds.filter { visibleNeedObjectIDs.contains($0.objectID) }
+    }
+
+    /// Empty-state copy appears only after a read for this scope finished with no rows.
+    private var contentState: ContentState {
+        if case .failed = projection { return .failed }
+        guard visibleNeedObjectIDs != nil else { return .loading }
+        return visibleCartedNeeds.isEmpty ? .empty : .rows
     }
 
     private var grocerySections: [ItemCollectionSection<GroceryCollectionSectionID, Need>] {
@@ -302,31 +338,29 @@ struct CartedGroceriesView: View {
 
     private func refreshProjection() {
         guard presentation?.isActive != false else { return }
-        projectionTask?.cancel()
-        projectionRevision += 1
-        let revision = projectionRevision
-        guard let service, let householdID = selection.householdID, canonicalList != nil else {
-            visibleNeedObjectIDs = []
+        guard let service, let householdID = selection.householdID, let listID = canonicalList?.id else {
+            projection = .loaded(CartProjection(householdID: selection.householdID,
+                listID: canonicalList?.id, objectIDs: []))
             return
         }
         let filter = currentNeedFilter
-        projectionTask = Task {
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
+        projectionRefresh.request {
+            let isCurrent = {
+                selection.householdID == householdID && canonicalList?.id == listID
+                    && currentNeedFilter == filter && presentation?.isActive != false
+            }
+            guard isCurrent() else { return }
             do {
                 let matchingIDs = try await Task.detached(priority: .userInitiated) {
                     Set(try service.filteredActiveNeedIDs(householdID: householdID, filter: filter))
                 }.value
-                guard !Task.isCancelled, projectionRevision == revision,
-                      selection.householdID == householdID,
-                      presentation?.isActive != false else { return }
-                visibleNeedObjectIDs = Set(allScopedCartedNeeds.filter {
-                    matchingIDs.contains($0.id)
-                }.map(\.objectID))
+                guard isCurrent() else { return }
+                let loaded = ProjectionLoad.loaded(CartProjection(householdID: householdID, listID: listID,
+                    objectIDs: Set(allScopedCartedNeeds.filter { matchingIDs.contains($0.id) }.map(\.objectID))))
+                if projection != loaded { projection = loaded }
             } catch {
-                guard !Task.isCancelled, projectionRevision == revision else { return }
-                self.error = error
-                visibleNeedObjectIDs = []
+                guard isCurrent() else { return }
+                projection = .failed
             }
         }
     }
@@ -355,7 +389,7 @@ struct CartedGroceriesView: View {
                 if !carted { onUncarted?(needID, householdID, listID) }
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
-            } catch { self.error = error }
+            } catch { failureMessage = error.localizedDescription }
         }
     }
 
@@ -372,7 +406,7 @@ struct CartedGroceriesView: View {
                     try service.setNeedQuantity(needID: needID, householdID: householdID,
                         listID: listID, quantity: quantity)
                 }.value
-            } catch { self.error = error }
+            } catch { failureMessage = error.localizedDescription }
         }
     }
 
@@ -380,7 +414,7 @@ struct CartedGroceriesView: View {
         guard !isPreparingCheckout, let service, let list = canonicalList,
               let householdID = list.household?.id else { return }
         isPreparingCheckout = true
-        clearErrorMessage = nil
+        failureMessage = nil
         let listID = list.id, filter = currentNeedFilter
         let needIDs = Set(visibleCartedNeeds.map(\.id))
         Task {
@@ -393,8 +427,14 @@ struct CartedGroceriesView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 checkoutDraft = CheckoutDraft(preview: preview,
                     householdID: householdID, listID: listID)
-            } catch { self.error = error }
+            } catch { failureMessage = error.localizedDescription }
         }
+    }
+
+    /// Closing the draft retires its error in the same update, so the alert never shows it.
+    private func closeCheckout() {
+        failureMessage = nil
+        checkoutDraft = nil
     }
 
     private func selectionMatches(_ draft: CheckoutDraft) -> Bool {
@@ -407,7 +447,7 @@ struct CartedGroceriesView: View {
         isConfirmingCheckout = true
         let token = draft.preview.token
         let rowCount = draft.preview.rows.count
-        clearErrorMessage = nil
+        failureMessage = nil
         Task {
             defer { isConfirmingCheckout = false }
             do {
@@ -421,7 +461,8 @@ struct CartedGroceriesView: View {
                     _exit(0)
                 }
 #endif
-                guard selectionMatches(draft) else { return }
+                // The clear is committed: always present its result and Undo, even if the
+                // selection changed meanwhile. Undo checks the selection when tapped.
                 let result = CheckoutResult(operationID: token.id,
                     householdID: draft.householdID, listID: draft.listID,
                     cleared: cleared, skipped: rowCount - cleared)
@@ -431,10 +472,9 @@ struct CartedGroceriesView: View {
                 toastCenter?.show(message, duration: .undo,
                     action: ShoppingToastAction(title: "Undo",
                         accessibilityIdentifier: "shopping.checkout.undo") { undo(result) })
-                clearErrorMessage = nil
-                checkoutDraft = nil
+                closeCheckout()
                 if cleared > 0 { hapticFeedback.play(.success) }
-            } catch { clearErrorMessage = error.localizedDescription }
+            } catch { failureMessage = error.localizedDescription }
         }
     }
 
@@ -451,7 +491,7 @@ struct CartedGroceriesView: View {
                 }.value
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 showRestoreNotice(restored: restored, expected: result.cleared)
-            } catch { self.error = error }
+            } catch { failureMessage = error.localizedDescription }
         }
         return true
     }
@@ -480,6 +520,14 @@ struct CartedGroceriesView: View {
         }
     }
 
+    private enum ContentState { case loading, failed, empty, rows }
+
+    /// Carted rows matching the view's filter, stamped with the scope they were read for.
+    private struct CartProjection: Equatable {
+        let householdID: UUID?
+        let listID: UUID?
+        let objectIDs: Set<NSManagedObjectID>
+    }
 }
 
 #Preview("Checklist") {

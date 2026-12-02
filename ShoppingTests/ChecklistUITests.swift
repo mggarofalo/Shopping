@@ -122,6 +122,21 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue(grocery.existsOrAppears(timeout: 3))
     }
 
+    /// The legacy cart never shows "Nothing in cart" before its read finishes (SHOPPING-319).
+    func testSlowedCartLoadShowsLoadingInsteadOfNothingInCart() {
+        let app = launchApp(fixture: "populated", projectionDelayMS: 2000)
+        XCTAssertTrue(cartedLink(count: 1, app: app).existsOrAppears(timeout: 10))
+        cartedLink(count: 1, app: app).tap()
+        XCTAssertTrue(app.navigationBars["In cart"].existsOrAppears(timeout: 3))
+        let loading = app.descendants(matching: .any)["shopping.cart.loading"]
+        XCTAssertTrue(loading.existsOrAppears(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Nothing in cart"].exists)
+        let grocery = row("Strawberries", app: app)
+        XCTAssertTrue(grocery.existsOrAppears(timeout: 10))
+        XCTAssertFalse(loading.exists)
+        XCTAssertFalse(app.staticTexts["Nothing in cart"].exists)
+    }
+
     func testEditorRemovalInCartKeepsUndoVisible() {
         let app = launchApp(fixture: "populated")
         cartedLink(count: 1, app: app).tap()
@@ -382,7 +397,9 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue(checkout.label.contains("2"))
     }
 
-    private func launchApp(fixture: String? = nil, largeText: Bool = false) -> XCUIApplication {
+    private func launchApp(
+        fixture: String? = nil, largeText: Bool = false, projectionDelayMS: Int? = nil
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         if largeText {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -390,6 +407,9 @@ final class ChecklistUITests: XCTestCase {
         app.launchEnvironment["SHOPPING_UI_TEST_STORE_PATH"] = FileManager.default.temporaryDirectory
             .appendingPathComponent("ShoppingChecklistUITest-\(UUID().uuidString).sqlite").path
         if let fixture { app.launchEnvironment["SHOPPING_UI_TEST_FIXTURE"] = fixture }
+        if let projectionDelayMS {
+            app.launchEnvironment["SHOPPING_UI_TEST_PROJECTION_DELAY_MS"] = String(projectionDelayMS)
+        }
         app.launch()
         if fixture == nil { app.createFirstHomeForWorkflow() }
         XCTAssertTrue(app.buttons["shopping.addGrocery"].existsOrAppears(timeout: 5))
