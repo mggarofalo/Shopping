@@ -263,6 +263,93 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         XCTAssertEqual(try HomeDiscoveryService(persistence: fresh.persistence).discover().homes.count, 1)
     }
 
+    func testInterruptedLocalFirstHomeCreationResumesOnRelaunch() async throws {
+        // committed == false: the app died after journaling, before the save.
+        // committed == true: the save landed but the UI never observed it.
+        for committed in [false, true] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+            let seeded = try PersistenceController(storeURL: directory.appendingPathComponent("Local.sqlite"))
+            let store = try XCTUnwrap(seeded.primaryStore)
+            let url = try XCTUnwrap(store.url)
+            let storeIdentifier = try XCTUnwrap(store.identifier)
+            let journal = LocalHomeCreationJournal(storeURL: url)
+            let interrupted = try journal.begin(name: "My Home", storeIdentifier: storeIdentifier)
+            if committed { _ = try NeedService(persistence: seeded).createLocalHousehold(command: interrupted) }
+            seeded.writer.performAndWait { seeded.writer.reset() }
+            seeded.container.viewContext.performAndWait { seeded.container.viewContext.reset() }
+            try seeded.container.persistentStoreCoordinator.remove(store)
+
+            let bootstrap = try freshBootstrap(accountStatus: .noAccount, seededDirectory: directory)
+            bootstrap.start()
+            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            while (try? ready(bootstrap))?.householdID == nil {
+                if case .failed(let error) = bootstrap.state { throw error }
+                if bootstrap.homeEntry.root == .noHomes, !bootstrap.isResolvingFirstAccount {
+                    return XCTFail("Interrupted creation was offered as a fresh Create (committed=\(committed))")
+                }
+                guard ContinuousClock.now < deadline else { return XCTFail("Relaunch did not finish (committed=\(committed))") }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let relaunched = try ready(bootstrap)
+            XCTAssertEqual(bootstrap.homeEntry.root, .localHome, "committed=\(committed)")
+            XCTAssertEqual(relaunched.householdID, interrupted.householdID, "committed=\(committed)")
+            XCTAssertEqual(relaunched.listID, interrupted.listID, "committed=\(committed)")
+            XCTAssertEqual(bootstrap.homeEntry.currentHomeName, "My Home", "committed=\(committed)")
+            XCTAssertNil(try journal.pending(storeIdentifier: storeIdentifier), "committed=\(committed)")
+            XCTAssertEqual(try HomeDiscoveryService(persistence: relaunched.persistence).discover().homes.count, 1)
+        }
+    }
+
+    func testRelaunchNeverRecreatesDeletedHomeFromPendingLocalCreation() async throws {
+        // completed: an ordinary deletion finished before its creation request was retired.
+        // submittedStarter: a starter deletion's atomic delete committed, its record still `submitted`.
+        for completedDeletion in [true, false] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+            let seeded = try PersistenceController(storeURL: directory.appendingPathComponent("Local.sqlite"))
+            let store = try XCTUnwrap(seeded.primaryStore)
+            let url = try XCTUnwrap(store.url)
+            let storeIdentifier = try XCTUnwrap(store.identifier)
+            let journal = LocalHomeCreationJournal(storeURL: url)
+            let pending = try journal.begin(name: "My Home", storeIdentifier: storeIdentifier)
+            _ = try NeedService(persistence: seeded).createLocalHousehold(command: pending)
+            if completedDeletion {
+                let graph = try XCTUnwrap(HomeDiscoveryService(persistence: seeded).discover().homes.first?.graph)
+                let deletion = HomeDeletionService(persistence: seeded)
+                let command = try await deletion.prepare(graph: graph, scope: nil)
+                _ = try await deletion.execute(command)
+            } else {
+                let evidence = try XCTUnwrap(LocalStarterJournal(storeURL: url).load())
+                try LocalHomeDeletionJournal(storeURL: url).retain(HomeDeletionCommand(id: UUID(),
+                    target: .local(graph: evidence.graph, storeURL: url), homeName: evidence.name, preparedAt: Date(),
+                    objectURIs: [evidence.graph.rootURI], starterRequirement: evidence))
+                let writer = seeded.writer
+                try writer.performAndWait {
+                    writer.reset()
+                    for list in try writer.fetch(GroceryList.fetchRequest()) { writer.delete(list) }
+                    for root in try writer.fetch(Household.fetchRequest()) { writer.delete(root) }
+                    try writer.save()
+                }
+            }
+            XCTAssertEqual(try journal.pending(storeIdentifier: storeIdentifier), pending)
+            seeded.writer.performAndWait { seeded.writer.reset() }
+            seeded.container.viewContext.performAndWait { seeded.container.viewContext.reset() }
+            try seeded.container.persistentStoreCoordinator.remove(store)
+
+            let bootstrap = try freshBootstrap(accountStatus: .noAccount, seededDirectory: directory)
+            bootstrap.start()
+            try await waitForFirstHomeDecision(bootstrap)
+            let relaunched = try ready(bootstrap)
+            XCTAssertEqual(bootstrap.homeEntry.root, .noHomes, "completed=\(completedDeletion)")
+            XCTAssertNil(relaunched.householdID, "completed=\(completedDeletion)")
+            XCTAssertTrue(try HomeDiscoveryService(persistence: relaunched.persistence).discover().homes.isEmpty,
+                          "completed=\(completedDeletion)")
+        }
+    }
+
     func testDeferredUnboundInvitationAllowsExplicitOfflineFirstHome() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }

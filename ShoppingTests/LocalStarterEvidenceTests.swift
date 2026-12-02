@@ -24,7 +24,9 @@ final class LocalStarterEvidenceTests: XCTestCase {
     func testNewStarterKeepsPositiveEvidenceAfterAcknowledgementAndReopen() throws {
         let (persistence, evidence, url) = try fixture()
         let journal = LocalHomeCreationJournal(storeURL: url)
-        try journal.acknowledge(XCTUnwrap(journal.pending(storeIdentifier: evidence.graph.storeIdentifier)))
+        let pending = try XCTUnwrap(journal.pending(storeIdentifier: evidence.graph.storeIdentifier))
+        try HomeCreationRetirement.retireLocal(householdID: pending.householdID, listID: pending.listID,
+            storeURL: url, storeIdentifier: evidence.graph.storeIdentifier)
         XCTAssertNil(try journal.pending(storeIdentifier: evidence.graph.storeIdentifier))
         XCTAssertEqual(try LocalStarterJournal(storeURL: url).load(), evidence)
         persistence.writer.performAndWait { persistence.writer.reset() }

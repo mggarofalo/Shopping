@@ -43,8 +43,42 @@ final class HomeCreationTests: XCTestCase {
             XCTAssertEqual(try reader.fetch(Household.fetchRequest()).map(\.name), ["My Home"])
             XCTAssertEqual(try reader.fetch(GroceryList.fetchRequest()).map(\.id), [command.listID])
         }
-        try journal.acknowledge(command)
+        try HomeCreationRetirement.retireLocal(householdID: command.householdID, listID: command.listID,
+            storeURL: storeURL, storeIdentifier: identifier)
         XCTAssertNil(try journal.pending(storeIdentifier: identifier))
+    }
+
+    func testLaunchResumeLeavesRequestForSubmittedStarterDeletionWhoseDeleteCommitted() throws {
+        let directory = try fixtureLifetime.makeDirectory()
+        let storeURL = directory.appendingPathComponent("local.sqlite")
+        let persistence = try fixtureLifetime.own(PersistenceController(configuration: .local(storeURL: storeURL)))
+        let identifier = try XCTUnwrap(persistence.primaryStore?.identifier)
+        let journal = LocalHomeCreationJournal(storeURL: storeURL)
+        let command = try journal.begin(name: "My Home", storeIdentifier: identifier)
+        _ = try NeedService(persistence: persistence).createLocalHousehold(command: command)
+        let evidence = try XCTUnwrap(LocalStarterJournal(storeURL: storeURL).load())
+        // A starter deletion is retained (submitted) and its atomic delete commits,
+        // then the app dies before the record is completed. Submitted starters do
+        // not fence reinsertion, so only resume's own check prevents resurrection.
+        let deletion = HomeDeletionCommand(id: UUID(), target: .local(graph: evidence.graph, storeURL: storeURL),
+            homeName: evidence.name, preparedAt: Date(), objectURIs: [evidence.graph.rootURI], starterRequirement: evidence)
+        try LocalHomeDeletionJournal(storeURL: storeURL).retain(deletion)
+        XCTAssertFalse(try LocalHomeDeletionJournal(storeURL: storeURL).blocksUse(evidence.graph))
+        let writer = persistence.writer
+        try writer.performAndWait {
+            writer.reset()
+            for list in try writer.fetch(GroceryList.fetchRequest()) { writer.delete(list) }
+            for root in try writer.fetch(Household.fetchRequest()) { writer.delete(root) }
+            try writer.save()
+        }
+        let reopened = try fixtureLifetime.own(PersistenceController(configuration: .local(storeURL: storeURL)))
+        XCTAssertNil(HomeCreationRetirement.resumeLocal(persistence: reopened, service: NeedService(persistence: reopened)))
+        let reader = reopened.container.viewContext
+        try reader.performAndWait {
+            XCTAssertTrue(try reader.fetch(Household.fetchRequest()).isEmpty, "Resume must not resurrect the deleted starter")
+            XCTAssertTrue(try reader.fetch(GroceryList.fetchRequest()).isEmpty)
+        }
+        XCTAssertEqual(try journal.pending(storeIdentifier: identifier), command, "The deletion trigger owns this request")
     }
 
     func testIntentSurvivesRelaunchBeforeSaveAndRetryUsesOriginalNameAndIDs() throws {
@@ -90,9 +124,9 @@ final class HomeCreationTests: XCTestCase {
         let store = try XCTUnwrap(persistence.primaryStore)
         let first = try journal.begin(name: "First", session: session, storeIdentifier: store.identifier)
         _ = try NeedService(persistence: persistence).createHousehold(command: first)
-        try journal.acknowledge(first)
+        try journal.retire(householdID: first.householdID, listID: first.listID, session: session, storeIdentifier: store.identifier)
         let second = try journal.begin(name: "Second", session: session, storeIdentifier: store.identifier)
-        try journal.acknowledge(first)
+        try journal.retire(householdID: first.householdID, listID: first.listID, session: session, storeIdentifier: store.identifier)
         XCTAssertEqual(try journal.pending(session: session, storeIdentifier: store.identifier), second)
         _ = try NeedService(persistence: persistence).createHousehold(command: second)
         XCTAssertNotEqual(first.householdID, second.householdID)
@@ -104,7 +138,7 @@ final class HomeCreationTests: XCTestCase {
         let (persistence, journal, _, session) = try fixture()
         let store = try XCTUnwrap(persistence.primaryStore)
         let first = try journal.begin(name: "First", session: session, storeIdentifier: store.identifier)
-        try journal.acknowledge(first)
+        try journal.retire(householdID: first.householdID, listID: first.listID, session: session, storeIdentifier: store.identifier)
         XCTAssertThrowsError(try journal.begin(name: first.name, session: session,
             storeIdentifier: store.identifier, resuming: first))
         XCTAssertNil(try journal.pending(session: session, storeIdentifier: store.identifier))
