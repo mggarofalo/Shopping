@@ -1269,9 +1269,14 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         try await assertReplacementRecovery(stage: .sourceKept)
     }
 
+    func testInterruptedReplacementCanKeepRetainedStarterWithoutMountingIt() async throws {
+        try await assertReplacementRecovery(stage: .cleanupPending, keepRetained: true)
+    }
+
     /// `.sourceKept` models a crash after Keep was recorded with the prepared
     /// deletion retained but before its local deletion entry was removed.
-    private func assertReplacementRecovery(stage: HomeReplacementRecord.Stage, keepMounted: Bool = false) async throws {
+    private func assertReplacementRecovery(stage: HomeReplacementRecord.Stage, keepMounted: Bool = false,
+                                           keepRetained: Bool = false) async throws {
         let fixture = try await importedInvitation()
         let (url, evidence) = try retainedStarter(fixture)
         let session = try fixture.provider.currentSession()
@@ -1327,7 +1332,15 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTAssertEqual(bootstrap.replacementRecord?.deletion, command)
             XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().isEmpty,
                           "Recovery finishes the interrupted Keep")
-            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+            try assertStarterSurvives(url, householdID: evidence.graph.householdID)
+            return
+        }
+        if keepRetained {
+            try await bootstrap.keepStarterAfterInterruptedReplacement()
+            XCTAssertEqual(bootstrap.replacementRecord?.stage, .sourceKept)
+            XCTAssertEqual(bootstrap.replacementRecord?.deletion, command)
+            XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().isEmpty)
+            try assertStarterSurvives(url, householdID: evidence.graph.householdID)
             return
         }
         if keepMounted {
@@ -1350,6 +1363,19 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
             XCTAssertEqual(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.command, command)
         }
         XCTAssertTrue(try LocalHomeDeletionJournal(storeURL: url).statuses().first?.completed == true)
+    }
+
+    private func assertStarterSurvives(_ url: URL, householdID: UUID) throws {
+        let starter = try PersistenceController(storeURL: url)
+        defer {
+            for store in starter.container.persistentStoreCoordinator.persistentStores {
+                try? starter.container.persistentStoreCoordinator.remove(store)
+            }
+        }
+        let householdIDs = try starter.writer.performAndWait {
+            try starter.writer.fetch(Household.fetchRequest()).map(\.id)
+        }
+        XCTAssertTrue(householdIDs.contains(householdID), "The kept starter Home survives")
     }
 
     private func replacementRecoveryPrerequisites(

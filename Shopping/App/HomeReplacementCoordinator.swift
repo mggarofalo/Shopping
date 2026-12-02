@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 protocol HomeReplacementEffects: Sendable {
     func validateIntent(_ proposal: HomeReplacementProposal, target: ActiveHomeScope?) async throws
@@ -22,6 +23,7 @@ protocol HomeReplacementEffects: Sendable {
 /// Joining, selection and deletion retain their existing services. This actor
 /// owns only the durable replacement sequence and prevents overlapping callbacks.
 actor HomeReplacementCoordinator {
+    private static let log = Logger(subsystem: "com.mggarofalo.shopping", category: "HomeReplacement")
     private let journal: HomeReplacementJournal
     private let effects: any HomeReplacementEffects
     private let progress: @Sendable (HomeReplacementRecord) async -> Void
@@ -106,27 +108,38 @@ actor HomeReplacementCoordinator {
 
     /// Launch recovery for every record, never only the latest: completes a
     /// cleanup whose local deletion finished, and finishes a Keep interrupted
-    /// after its stage was written. Starts no source deletion.
+    /// after its stage was written. Starts no source deletion. Work on an older
+    /// record is best-effort; only a failure on the record shown is surfaced.
     func recover() async throws -> HomeReplacementRecord? {
         let claim = try journal.claimOperation()
         defer { claim.release() }
         var records = try journal.records()
+        let current = records.lastIndex(where: { !$0.isTerminal }) ?? records.indices.last
         for index in records.indices {
-            guard let command = records[index].deletion else { continue }
-            switch records[index].stage {
-            case .cleanupPending:
-                if try await effects.cleanupStatus(command)?.completed == true {
-                    try await advance(&records[index], to: .completed)
-                }
-            case .sourceKept:
-                // Only an uncommitted entry is left by an interrupted Keep.
-                if try await effects.cleanupStatus(command)?.completed == false {
-                    try await effects.finishCancelledCleanup(command)
-                }
-            case .confirmed, .joining, .activating, .targetActivated, .completed: break
+            do {
+                try await recover(&records[index])
+            } catch where index != current {
+                let value = error as NSError
+                Self.log.error("Stale replacement recovery failed: \(value.domain, privacy: .public) code \(value.code, privacy: .public)")
             }
         }
-        return records.first(where: { !$0.isTerminal }) ?? records.last
+        return current.map { records[$0] }
+    }
+
+    private func recover(_ record: inout HomeReplacementRecord) async throws {
+        guard let command = record.deletion else { return }
+        switch record.stage {
+        case .cleanupPending:
+            if try await effects.cleanupStatus(command)?.completed == true {
+                try await advance(&record, to: .completed)
+            }
+        case .sourceKept:
+            // Only an uncommitted entry is left by an interrupted Keep.
+            if try await effects.cleanupStatus(command)?.completed == false {
+                try await effects.finishCancelledCleanup(command)
+            }
+        case .confirmed, .joining, .activating, .targetActivated, .completed: break
+        }
     }
 
     /// The one sourceKept rule: the deletion command, if any, is retained. A

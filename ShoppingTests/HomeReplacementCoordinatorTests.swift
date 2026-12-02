@@ -170,6 +170,39 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
         XCTAssertEqual(removals.count, 1)
     }
 
+    func testUnreadableStaleKeepDoesNotBlockCurrentRecovery() async throws {
+        let (proposal, journal, effects) = try fixture()
+        await effects.setFailRemoval(true)
+        let coordinator = HomeReplacementCoordinator(journal: journal, effects: effects)
+        _ = try await coordinator.confirm(proposal)
+        do { _ = try await coordinator.resume(proposal.id); XCTFail("Injected interruption") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        await effects.setCrashAfterRecordingKeep(true)
+        do { _ = try await coordinator.keepSource(proposal.id); XCTFail("Injected crash") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        let stale = try XCTUnwrap(journal.records().first?.deletion)
+
+        let current = HomeReplacementProposal(id: UUID(), source: proposal.source, sourceURL: proposal.sourceURL,
+            invitationID: proposal.invitationID, invitation: proposal.invitation, session: proposal.session, navigationIntent: UUID())
+        await effects.setProposal(current)
+        await effects.setFailRemoval(false)
+        await effects.setCompleteThenFailRemoval(true)
+        _ = try await coordinator.confirm(current)
+        do { _ = try await coordinator.resume(current.id); XCTFail("Injected interruption") }
+        catch ReplacementEffectsFixture.Failure.interrupted {}
+        XCTAssertEqual(try journal.records().last?.stage, .cleanupPending)
+
+        await effects.setUnreadable(try XCTUnwrap(journal.records().last?.deletion))
+        do { _ = try await HomeReplacementCoordinator(journal: journal, effects: effects).recover(); XCTFail("The shown record's failure surfaces") }
+        catch ReplacementEffectsFixture.Failure.unreadable {}
+
+        await effects.setUnreadable(stale)
+        let recovered = try await HomeReplacementCoordinator(journal: journal, effects: effects).recover()
+        XCTAssertEqual(recovered?.id, current.id)
+        XCTAssertEqual(recovered?.stage, .completed)
+        XCTAssertEqual(try journal.records().map(\.stage), [.sourceKept, .completed])
+    }
+
     func testOperationClaimSpansCoordinatorInstances() async throws {
         let (proposal, journal, effects) = try fixture()
         _ = try journal.confirm(proposal)
@@ -195,8 +228,8 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
 }
 
 private actor ReplacementEffectsFixture: HomeReplacementEffects {
-    enum Failure: Error { case interrupted }
-    let proposal: HomeReplacementProposal
+    enum Failure: Error { case interrupted, unreadable }
+    var proposal: HomeReplacementProposal
     let scope: ActiveHomeScope
     var events: [String] = []
     var removals: [HomeDeletionCommand] = []
@@ -205,6 +238,7 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
     var failRemoval = false
     var completeThenFailRemoval = false
     var crashAfterRecordingKeep = false
+    var unreadable: Set<UUID> = []
     var failActivation = false
     var targetAvailable = true
     var invalidateOnActivation = false
@@ -217,6 +251,8 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
     func setFailRemoval(_ value: Bool) { failRemoval = value }
     func setCompleteThenFailRemoval(_ value: Bool) { completeThenFailRemoval = value }
     func setCrashAfterRecordingKeep(_ value: Bool) { crashAfterRecordingKeep = value }
+    func setProposal(_ value: HomeReplacementProposal) { proposal = value }
+    func setUnreadable(_ command: HomeDeletionCommand) { unreadable = [command.id] }
     func setTargetAvailable(_ value: Bool) { targetAvailable = value }
     func invalidateAfterActivation() { invalidateOnActivation = true }
     func validateIntent(_ proposal: HomeReplacementProposal, target: ActiveHomeScope?) throws {
@@ -248,8 +284,9 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
         if crashAfterRecordingKeep { throw Failure.interrupted }
         entries[command.id] = nil
     }
-    func cleanupStatus(_ command: HomeDeletionCommand) -> HomeDeletionStatus? {
-        entries[command.id].map { HomeDeletionStatus(command: command, stage: $0 ? .completed : .submitted) }
+    func cleanupStatus(_ command: HomeDeletionCommand) throws -> HomeDeletionStatus? {
+        if unreadable.contains(command.id) { throw Failure.unreadable }
+        return entries[command.id].map { HomeDeletionStatus(command: command, stage: $0 ? .completed : .submitted) }
     }
     func finishCancelledCleanup(_ command: HomeDeletionCommand) throws {
         guard entries[command.id] != true else { throw HomeDeletionError.scopeChanged }
