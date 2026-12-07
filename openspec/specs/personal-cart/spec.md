@@ -2,75 +2,74 @@
 
 ## Purpose
 
-Covers each shopper's private cart, owned by their iCloud account across iPhone and Watch: identity and account changes, cart commands and their conflict rules, Already purchased notices, advisory presence, the My cart screen and saved carts from other homes.
+Covers each shopper's private cart across iPhone and Watch: cart commands and their conflict rules, how entries outlive their source, Already purchased notices, local-first commits, the My cart screen and the Cart item sheet. Account identity is in `shopper-account`, advisory presence in `cart-presence`, carts from other homes in `saved-carts`, checking out in `personal-checkout`, and the device-local cart and the review of its old entries in `legacy-cart`.
 
 ## Requirements
 
-### Requirement: Shopper identity comes from the iCloud account
-A personal cart SHALL belong to the authenticated iCloud account, never to a device, a Person record or an old cart flag. The account binding SHALL be the lowercase hex SHA-256 of `["shopping-account-v1", container, environment, recordName]`, so the same account in the same container and environment gets the same binding on every device. Each binding SHALL have its own store directory. An empty or default record name SHALL be rejected.
+### Requirement: Private cart records are append-only
+Private cart records SHALL have no relationships to the household graph and SHALL never be associated with a household share. A save SHALL be rejected if it updates or deletes a private cart record, inserts one outside the account's private store, or inserts one from a context not authorised for that record's binding. Legacy review records SHALL likewise only be saved in the private store.
 
-#### Scenario: Same account on iPhone and Watch
-- **WHEN** the same iCloud account opens the app on an iPhone and an Apple Watch
-- **THEN** both devices use the same account binding and see the same cart
+#### Scenario: Unauthorised write
+- **WHEN** a context without the account's authorisation inserts a private cart record
+- **THEN** the save fails with `Household changes are unavailable. Your personal cart is retained.` and nothing is written
 
-#### Scenario: Different environment
-- **WHEN** the same account uses a Development build and a Production build
-- **THEN** the two builds have different bindings and separate carts
+### Requirement: Commands are idempotent by operation
+Every cart command SHALL carry an operation ID and SHALL be saved with it. Repeating the same command with the same operation ID, including after relaunch, SHALL return the saved result and write nothing more. Reusing an operation ID for a different command SHALL fail.
 
-### Requirement: Account state handling
-The app SHALL treat iCloud `noAccount` and `restricted` as sign-outs that invalidate the saved binding. Indeterminate answers (could not determine, temporarily unavailable, unknown, or a network failure) SHALL keep using a saved binding that is still valid, and SHALL NOT revive an invalidated one. A `CKAccountChanged` notification SHALL only trigger a re-check, and answers from an earlier lookup SHALL be ignored. A corrupt saved binding SHALL fail closed without removing stores.
+#### Scenario: Retry after relaunch
+- **WHEN** the Watch retries an add whose first attempt saved before the app was terminated
+- **THEN** the retry returns the saved entry and no second edit is recorded
 
-#### Scenario: Offline launch
-- **WHEN** the device is offline at launch and a valid binding is saved
-- **THEN** the cart opens with the saved binding
-
-#### Scenario: Signed out
-- **WHEN** iCloud reports no account after the user signs out
-- **THEN** the binding is invalidated, stays invalid after relaunch, and setup says `Sign in to iCloud to set up your personal cart.`
-
-#### Scenario: Temporarily unavailable
-- **WHEN** iCloud is temporarily unavailable and no valid binding is saved
-- **THEN** the app says `Your iCloud account is temporarily unavailable. Try again later.`
-
-### Requirement: Commands stay bound to their account
-Every cart command SHALL fail with `Your account changed. Reopen your cart after account setup.` when the current account binding differs from the one the cart service started with, or from the token's binding. Private cart records SHALL only ever be inserted, by a context authorised for their binding, in the private store; updates and deletes SHALL be rejected.
-
-#### Scenario: Account switched mid-session
-- **WHEN** the user signs in to another iCloud account and taps a cart action from the old screen
-- **THEN** the command fails and nothing is written to either account
+#### Scenario: Changed payload
+- **WHEN** a command reuses an earlier operation ID with a different quantity
+- **THEN** it fails with `This action identifier was already used for a different action.`
 
 ### Requirement: Add to cart
-Adding a grocery to the cart SHALL record a private cart entry with a new generation, copying the grocery's requested quantity once. Adding a grocery already in the cart SHALL return the existing entry unchanged. Cart commands SHALL NOT change the shared grocery.
+Adding a grocery to the cart SHALL record a private cart entry with a new generation, copying the grocery's requested quantity once, or the quantity the caller chose (unspecified or 1 to 99). Adding a grocery already in the cart SHALL record the operation and return the existing entry unchanged. Cart commands SHALL NOT change the shared grocery. Adding SHALL require an active grocery with resolved purchase rules and a home that permits publication.
 
 #### Scenario: Quantity copied once
 - **WHEN** `Eggs` has requested quantity 2 and the shopper adds it to the cart, then the household changes the request to 3
 - **THEN** the cart quantity stays 2
 
 #### Scenario: Grocery gone
-- **WHEN** the grocery was cleared or its purchase rules are unresolved
+- **WHEN** the grocery was cleared or archived, or its purchase rules are unresolved
 - **THEN** adding fails with `This item is no longer available. Your saved cart is retained.`
 
 #### Scenario: Home blocked
 - **WHEN** the home is read-only, lost or blocked for publication
 - **THEN** adding fails with `This change is retained privately and will not be sent to the home from an earlier membership.`
 
+### Requirement: Add from a named store
+When the caller names the store it is adding from (the Watch does), the add SHALL also require that the store still exists and is not archived, that the grocery is eligible at it, and that this shopper has not already purchased the grocery.
+
+#### Scenario: Store no longer eligible
+- **WHEN** the Watch adds `Milk` from `Costco` after `Milk` was restricted to `Safeway` on the iPhone
+- **THEN** the add fails with `This cart entry changed. Review it and try again.` and `Milk` stays out of the cart
+
+#### Scenario: Already purchased by me
+- **WHEN** the Watch adds `Milk` from `Costco` after this shopper checked out `Milk` on the iPhone
+- **THEN** the add fails with `This cart entry changed. Review it and try again.`
+
 ### Requirement: Remove and change cart quantity
-Removing a cart entry or changing its quantity SHALL require the entry's current token (account, home, list, grocery, generation and edit evidence). A stale token SHALL be saved as a skipped outcome, and replaying it SHALL never apply later. Cart quantity SHALL be unspecified or 1 to 99. Another shopper's token SHALL NOT change my entry.
+Removing a cart entry or changing its quantity SHALL require the entry's current token (account, home, list, grocery, generation and edit evidence). A token that no longer matches SHALL be saved as a skipped outcome and SHALL never apply later, even when replayed. Cart quantity SHALL be unspecified or 1 to 99, checked before anything is saved. Setting the same quantity again SHALL still record an edit.
 
 #### Scenario: Stale token
 - **WHEN** another device changed the entry after this screen read it, and the user removes it here
 - **THEN** the command fails with `This cart entry changed. Review it and try again.`
 
 #### Scenario: Out of range
-- **WHEN** a command sets cart quantity 0
+- **WHEN** a command sets cart quantity 0 or 100
 - **THEN** it fails with `Quantity must be between 1 and 99, or unspecified.`
+
+### Requirement: Remove and quantity work without home access
+Remove and quantity changes SHALL succeed while the home is read-only, lost or blocked, because they change only the private cart.
 
 #### Scenario: Remove while home is read-only
 - **WHEN** the shopper's home access became read-only and they remove an entry
 - **THEN** the entry leaves their cart
 
 ### Requirement: Concurrent cart edits converge
-Cart edits for a grocery SHALL form a causal history. Among concurrent latest edits, a remove SHALL win; otherwise the edit with the largest operation UUID SHALL win. Another owner's incomplete history SHALL NOT block my cart. If the household projection fails, the cart SHALL still show the private entries.
+Cart edits for a grocery SHALL form a causal history, each naming the edits it follows. Among the latest concurrent edits, a remove SHALL win; otherwise the edit whose operation UUID string sorts last SHALL win. Only this account's edits SHALL count.
 
 #### Scenario: Remove versus quantity
 - **WHEN** the iPhone removes `Milk` offline while the Watch sets its quantity to 3, and both sync
@@ -81,62 +80,125 @@ Cart edits for a grocery SHALL form a causal history. Among concurrent latest ed
 - **THEN** reading the cart fails with `Cart changes are still arriving. Try again after synchronization.`
 
 #### Scenario: Inconsistent history
-- **WHEN** imported edits form a cycle
+- **WHEN** imported edits form a cycle, or an edit is missing an ancestor its parent names
+- **THEN** reading fails with `Some cart records conflict. Your saved data has been retained.`
+
+#### Scenario: Invalid saved quantity
+- **WHEN** a synced cart edit carries quantity 0 or above 99
 - **THEN** reading fails with `Some cart records conflict. Your saved data has been retained.`
 
 ### Requirement: Cart entries outlive their source
-A cart entry SHALL keep its saved title, notes, quantity and rules after its catalog item, grocery or home disappears, and the owner SHALL still be able to remove it. While the grocery exists, the entry SHALL show its current title, notes, category, urgency and stores, but its quantity SHALL always come from the cart.
+A cart entry SHALL keep the title, notes, quantity, category, urgency and purchase rules saved with its latest edit after its catalog item, grocery or home disappears, and the owner SHALL still be able to remove it. If the household projection cannot be read, the cart SHALL still show its private entries with their saved details.
 
 #### Scenario: Catalog item deleted
 - **WHEN** a cart entry's catalog item is archived and its grocery cleared on another device
 - **THEN** the entry stays in My cart with its saved title and can be removed
 
+### Requirement: Entries show current household details
+While the grocery exists in the home, an entry SHALL show the grocery's current title (the catalog item's name for a remembered grocery), notes, category, urgency and stores, but its quantity SHALL always come from the cart. The entry's request SHALL count as available only while the grocery exists, is not cleared or archived, and its purchase rules are resolved.
+
+#### Scenario: Grocery renamed
+- **WHEN** another member renames `Milk` to `Oat milk` in Catalog while `Milk` is in my cart with quantity 2
+- **THEN** My cart shows `Oat milk` with `2×`
+
 ### Requirement: Already purchased notice
-When a household purchase receipt applies to an entry in my cart, the entry SHALL stay in my cart with its quantity and SHALL show `Already purchased`, offering `Remove from my cart` or `Buy anyway`. A purchase by another shopper SHALL never remove my entry. My own restored purchases SHALL never show as notices. Receipts still arriving without a payload SHALL be skipped.
+When another shopper's purchase receipt applies to an entry in my cart, the entry SHALL stay in my cart with its quantity and SHALL show one `Already purchased` notice per receipt, offering `Buy anyway` and `Remove from my cart`. My own restored purchases SHALL never show as notices. Receipts still arriving without a payload SHALL be skipped. The purchaser's name SHALL NOT be shown.
 
 #### Scenario: Partner bought it
 - **WHEN** another shopper checks out `Milk` while `Milk` is in my cart
 - **THEN** `Milk` leaves the Groceries list, stays in My cart, and its item sheet shows `Already purchased` with `Buy anyway`
 
-### Requirement: Advisory presence
-Each grocery with cart activity SHALL publish an immutable household presence record with the shopper's quantity and whether the entry is removed, unless the home blocks publication. Other shoppers SHALL see `In cart: Another shopper` on that grocery row. Presence SHALL be advisory only: it SHALL never authorise a cart change, and a missing record SHALL never remove anything from a cart.
+#### Scenario: Restored purchase
+- **WHEN** I undo my own purchase of `Milk` and the retraction has not yet reached the household
+- **THEN** `Milk` shows no `Already purchased` notice
 
-#### Scenario: Presence does not uncart
-- **WHEN** a presence record for my entry is deleted from the household
-- **THEN** my entry stays in my cart
+### Requirement: Cart commands commit locally first
+A cart command SHALL return as soon as its private edit is saved, without waiting for presence or the household, and its result SHALL update the cart at once. A removal SHALL leave the presented cart as soon as it starts and return if its save fails. While a change to a grocery is pending, a second cart action for it SHALL be ignored. A read that started before a local edit SHALL be discarded and read again.
 
-### Requirement: Presence is batched
-Presence SHALL be published in batches: the first change SHALL start a 2-second window that later changes do not extend. Failed records SHALL retry on the next change or refresh, with no idle retry loop.
+#### Scenario: Removal is immediate
+- **WHEN** the user removes `Granola` from My cart
+- **THEN** the row disappears before the save returns
 
-#### Scenario: Rapid edits
-- **WHEN** the shopper changes three cart entries within one second
-- **THEN** their presence records are published together about 2 seconds after the first change
+#### Scenario: Double tap
+- **WHEN** the user taps the cart action on `Eggs` twice before the first save returns
+- **THEN** only one add is recorded
+
+### Requirement: Cart reads keep the last complete view
+My cart SHALL show `Loading cart…` (identifier `shopping.personalCart.loading`) until the first read finishes. A read whose household projection fails SHALL show the entries and the error text. After a complete read, a failed or partial read SHALL keep the entries, history and last household projections and show the error text. With no successful read, only the error text SHALL show. Failing to discover old entries or other homes' carts SHALL NOT fail the cart.
+
+#### Scenario: Household record half imported
+- **WHEN** a household record is still importing and the household projection fails to read
+- **THEN** My cart lists my entries and shows the error text instead of `Your cart is empty in this view`
+
+#### Scenario: Later read fails
+- **WHEN** My cart has loaded `Milk` and a later read fails with `Cart changes are still arriving. Try again after synchronization.`
+- **THEN** `Milk` stays listed and that text appears
 
 ### Requirement: My cart screen
-`In cart (N)` on Groceries SHALL open My cart, where N counts my entries visible under the current filters. My cart SHALL use the Groceries store, filters and search, group entries by category in Settings order then archived categories, and sort by title. Each row SHALL show the title, `N×` and notes; tapping it SHALL open the `Cart item` sheet. The bottom bar SHALL show `Check out (N)` for the visible entries and hide it when there are none.
+`In cart (N)` on Groceries SHALL open a screen titled `My cart`, where N counts my entries visible under the current Groceries filters. My cart SHALL use the Groceries store, filters and search (prompt `Search groceries`), SHALL show the read-only home label at the top, SHALL hide the tab bar, and SHALL refresh after every Core Data save.
 
 #### Scenario: Empty view
-- **WHEN** no cart entry matches the current store and filters
+- **WHEN** the cart has been read and no entry matches the current store and filters
 - **THEN** My cart shows `Your cart is empty in this view` and no Check out button
+
+#### Scenario: Count follows filters
+- **WHEN** my cart holds `Milk` (Any store) and `Soap` (only `Costco`) and the selected store is `Safeway`
+- **THEN** Groceries shows `In cart (1)` and My cart lists only `Milk`
+
+### Requirement: My cart rows and grouping
+My cart SHALL group entries by category in Settings order, then archived categories, then categories the home no longer has (named by their saved name), then `Uncategorized`; within a group, entries SHALL sort by title in Finder order. Each row SHALL show the title, `N×` when a quantity is set (spoken `Quantity N`) and notes, SHALL have identifier `shopping.personalCart.item.<grocery UUID>`, and tapping it SHALL open the `Cart item` sheet.
+
+#### Scenario: Grouping
+- **WHEN** my cart holds `Milk` (Dairy), `Apples` and `Bananas` (Produce, before Dairy in Settings) and a one-time `Batteries` with no category
+- **THEN** My cart shows Produce with `Apples` then `Bananas`, then Dairy with `Milk`, then `Uncategorized` with `Batteries`
+
+### Requirement: Remove from My cart
+Each My cart row SHALL offer a trailing swipe and an accessibility action named `Remove from cart`; a full swipe SHALL remove the entry. The row and its swipe action SHALL be disabled while a change to that entry is pending.
+
+#### Scenario: Full swipe
+- **WHEN** the user fully swipes `Granola` in My cart
+- **THEN** the row disappears, `Your cart is empty in this view` shows if it was the last entry, and `Granola` returns to Groceries
 
 #### Scenario: Remove failure restores row
 - **WHEN** the user swipes `Remove from cart` and the save fails
 - **THEN** the row returns and a toast reads `Couldn’t remove <title> from your cart. <error>`
 
+### Requirement: Start a checkout from My cart
+The bottom bar SHALL show `Check out (N)` (identifier `shopping.personalCart.checkout`) for the N visible entries, hidden when there are none and disabled while a checkout is being prepared or a visible entry has a pending change; household sync state SHALL never disable it. Tapping it SHALL capture the visible entries for the selected store and open the `Check out` sheet. Only one sheet SHALL be open at a time.
+
+#### Scenario: Store changed during preparation
+- **WHEN** the user taps `Check out (3)` and switches the store to `Costco` before the capture returns
+- **THEN** no Check out sheet opens
+
+#### Scenario: Capture fails
+- **WHEN** an entry changed on another device after My cart read it, and the user taps `Check out (2)`
+- **THEN** the alert `Couldn’t update cart` says `This cart entry changed. Review it and try again.` and no sheet opens
+
 ### Requirement: Cart item sheet
-The `Cart item` sheet SHALL show the title and notes, a `My quantity` section with `Specify quantity` and a stepper from 1 to 99, each purchase notice with `Buy anyway`, `Remove from my cart` and `Done`. Controls SHALL be disabled while a change is pending.
+Tapping a My cart row SHALL open a sheet titled `Cart item` showing the title, notes and, when the request is no longer available, `The original request is no longer available. Your cart entry is saved.` A `My quantity` section SHALL have a `Specify quantity` toggle and, when on, a stepper from 1 to 99 labelled with the quantity. The sheet SHALL end with `Remove from my cart`, which closes it once the entry is removed, and `Done`. Failures SHALL show the alert `Couldn’t update cart`.
 
 #### Scenario: Specify quantity
 - **WHEN** the user turns on `Specify quantity` for an entry with no quantity
 - **THEN** the cart quantity becomes 1
 
+#### Scenario: Unspecify quantity
+- **WHEN** the user turns off `Specify quantity` for an entry with quantity 3
+- **THEN** the cart quantity becomes unspecified and the row shows no `N×`
+
 #### Scenario: Request gone
-- **WHEN** the grocery behind the entry no longer exists
+- **WHEN** the grocery behind the entry was cleared, archived or deleted
 - **THEN** the sheet says `The original request is no longer available. Your cart entry is saved.`
 
-### Requirement: Saved carts from other homes
-Every home and list that has my cart edits or checkouts SHALL remain reachable as a saved cart, even when that home is no longer available, without recreating the home. My cart SHALL link `Carts from other homes` when other saved carts have entries or history. The `Saved carts` list SHALL name each by its home, or `Saved Home` when the name cannot be resolved.
+### Requirement: Buy anyway from the Cart item sheet
+When the entry has purchase notices, the `Cart item` sheet SHALL list each `Already purchased` notice and a `Buy anyway` button that captures only this entry for the selected store and opens the `Check out` sheet over it.
 
-#### Scenario: Home deleted
-- **WHEN** a home with items in my cart is deleted by its owner
-- **THEN** the cart is still listed under Saved carts and its entries can be removed
+#### Scenario: Buy anyway
+- **WHEN** the user taps `Buy anyway` on an entry with an `Already purchased` notice
+- **THEN** a `Check out` sheet opens for that one entry
+
+### Requirement: Cart item controls wait for pending changes
+In the `Cart item` sheet, the quantity controls SHALL be disabled while a quantity change is pending; `Buy anyway` while a quantity change or checkout capture is pending; `Remove from my cart` while a removal or quantity change is pending; and `Done` and swipe-to-dismiss while a removal, quantity change or checkout capture is pending.
+
+#### Scenario: Quantity saving
+- **WHEN** the user steps the quantity from 2 to 3 and the save has not returned
+- **THEN** the stepper, toggle, `Remove from my cart` and `Done` are disabled until it returns
