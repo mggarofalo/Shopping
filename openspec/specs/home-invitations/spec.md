@@ -2,19 +2,30 @@
 
 ## Purpose
 
-Covers sharing a home: provisioning its single private share, creating named single-use invitation links as the owner, and receiving and accepting invitations as the recipient.
+Covers sharing a home: provisioning its single private share, the owner's named single-use invitation links, and receiving and joining an invitation as the recipient. Behaviour here is proven by local tests and simulated replicas; live sharing between two real iCloud accounts is not yet proven on physical devices.
 
 ## Requirements
 
 ### Requirement: One private share per home
-An owner home SHALL be shared through one private CloudKit share, created only when first needed and reused afterwards. Concurrent requests for the same home SHALL join one request. A new share SHALL have no public permission and SHALL be titled with the home name. Only owners SHALL share, and never while the home is being deleted.
+An owner home SHALL be shared through one private CloudKit share, created only when an invitation first needs it and reused afterwards. Concurrent requests for the same home SHALL join one request. A new share SHALL have no public permission and SHALL be titled with the home name at creation; the title SHALL NOT be updated when the home is renamed.
 
 #### Scenario: Second invitation
 - **WHEN** the owner creates a second invitation for a home that is already shared
-- **THEN** the existing share is reused
+- **THEN** the existing share is reused and no second share is created
+
+#### Scenario: Renamed after sharing
+- **WHEN** the owner renames a shared home from `Home` to `Garofalo Home`
+- **THEN** the share's title stays `Home`
+
+### Requirement: Only the owner prepares a share
+Only the owner of a home listed with owner access SHALL prepare its share, and never while a home deletion is in progress. A share returned by CloudKit without the owner as current user SHALL be rejected.
+
+#### Scenario: Deletion in progress
+- **WHEN** an invitation is created while a home deletion is running
+- **THEN** it fails with `Only the home’s owner can prepare or manage sharing.`
 
 ### Requirement: Share creation is recorded and never replaced
-The app SHALL record that it is attempting to create a share before calling CloudKit, and SHALL never replace a recorded share identity. After an error it SHALL look once for a share that was created anyway, and SHALL otherwise retry only when the user asks.
+The app SHALL record that it is attempting to create a share before calling CloudKit, and SHALL never replace a recorded share identity. After a creation error it SHALL look once for a share that was created anyway. An interrupted attempt with no share found SHALL be retried only when the owner asks.
 
 #### Scenario: Lost callback
 - **WHEN** CloudKit creates the share but the app loses the callback
@@ -22,13 +33,17 @@ The app SHALL record that it is attempting to create a share before calling Clou
 
 #### Scenario: Interrupted attempt
 - **WHEN** a share attempt was interrupted and no share is found
-- **THEN** the app says `Sharing preparation was interrupted. Retry preparing sharing for this same home.`
+- **THEN** the command fails with `Sharing preparation was interrupted. Retry preparing sharing for this same home.` and the invitation's button reads `Retry sharing preparation`
+
+#### Scenario: Recorded share not yet visible
+- **WHEN** a share identity is recorded but the share cannot be found yet
+- **THEN** the command fails with `The existing share is still being recovered. Wait for iCloud and check again.`
 
 ### Requirement: Shared data is validated first
-Before sharing, the app SHALL check every object reachable from the home. Only households, lists, stores, categories, people, items, needs, clear operations and household cart records SHALL be shared. Objects from another home or store, a second list, or zero or duplicate UUIDs SHALL stop sharing. An existing share with public permission SHALL make invitations unavailable.
+Before sharing, the app SHALL check every object reachable from the home, including archived data. Only households, lists, stores, categories, people, items, needs, clear operations and household cart records SHALL be shared. Any other object, an object from another home, store or list, or a zero or duplicate UUID SHALL stop sharing and keep the data.
 
 #### Scenario: Cart record reachable
-- **WHEN** a private cart record is linked into a home's object graph
+- **WHEN** a private cart record or legacy cart review is linked into a home's object graph
 - **THEN** sharing stops with `Sharing stopped to protect private cart data. Your groceries and carts are retained.`
 
 #### Scenario: Unknown data type
@@ -39,29 +54,80 @@ Before sharing, the app SHALL check every object reachable from the home. Only h
 - **WHEN** the home's list has not arrived yet
 - **THEN** sharing stops with `This home is still loading. Wait for iCloud, then try sharing again.`
 
+#### Scenario: Object from another home
+- **WHEN** a reachable object belongs to another home or store, or a need belongs to another list
+- **THEN** sharing stops with `Some saved data belongs to a different home. Sharing is unavailable; your groceries are retained.`
+
+#### Scenario: Conflicting identities
+- **WHEN** a reachable object has the all-zero UUID, or two objects of one type other than household cart records share a UUID
+- **THEN** sharing stops with `This home’s saved identities conflict. Sharing is unavailable; your groceries are retained.`
+
+#### Scenario: Public share returned
+- **WHEN** CloudKit returns a new share with public permission
+- **THEN** preparation fails with `This home has unexpected public sharing permissions. Its invitations are unavailable.`
+
 ### Requirement: Later objects join the existing share
-Objects inserted into a shared owner home after the share exists SHALL be associated with that share in the background, coalescing passes. An object already in a different share SHALL be reported, not moved. Pending association SHALL survive relaunch, and an account change SHALL stop it without losing the record.
+Objects inserted into a shared owner home after the share exists SHALL be associated with that share in the background, coalescing passes. An object already in a different share SHALL be reported, not moved. Pending association SHALL survive relaunch, an account change SHALL stop it without losing the record, and `Check status` SHALL retry it.
 
 #### Scenario: New grocery in a shared home
 - **WHEN** the owner adds a grocery to a shared home
-- **THEN** the grocery is associated with the home's share and reaches members
+- **THEN** the grocery is associated with the home's share
 
-### Requirement: Only owners on iOS 18 create invitations
-Home details SHALL show an `Invitations` section with `Invite someone` only to the owner, with the footer `Each invitation is for one person.` On iOS 17 the section SHALL show `Inviting someone requires iOS 18 or later.` and change nothing. Members and read-only members SHALL NOT see invitation controls.
+#### Scenario: Association fails
+- **WHEN** an association pass fails
+- **THEN** the pending association is retained and Sharing status shows `Couldn’t prepare sharing`
+
+### Requirement: Invitations section for the owner
+Home details SHALL show an `Invitations` section only while the latest membership read gives owner access (or, before the first read, the Homes list does) and members are shown. It SHALL list each non-terminal named invitation with its name and status, each pending participant with no named record, and an invite control. Contributors and read-only members SHALL NOT see the section.
+
+#### Scenario: Owner
+- **WHEN** the owner opens Home details on iOS 18
+- **THEN** the section shows `Invite someone` (`shopping.home.invite`) and the footer `Each invitation is for one person.`
 
 #### Scenario: Contributor
 - **WHEN** a contributor opens Home details
-- **THEN** no `Invite someone` button is shown
+- **THEN** there is no `Invitations` section and no `Invite someone` button
+
+#### Scenario: iOS 17 owner
+- **WHEN** an owner on iOS 17 opens Home details
+- **THEN** the section shows `Inviting someone requires iOS 18 or later.` in place of `Invite someone`
+
+### Requirement: Older unnamed invitations stay manageable
+A pending participant with no named record SHALL appear in the Invitations section as `Unnamed invitation` with `Review`, and its page SHALL let the owner name it, share it again and cancel it. An unfinished invitation attempt from an older build SHALL appear as `Invitation pending` with `Continue invitation` and `Cancel invitation`.
+
+#### Scenario: Review an unnamed invitation
+- **WHEN** the owner taps an `Unnamed invitation`
+- **THEN** its page says `This invitation hasn’t been named.` with `Name invitation`, `Share invitation again` and `Cancel invitation`
+
+#### Scenario: Name an older invitation
+- **WHEN** the owner names an unnamed pending invitation `Sam`
+- **THEN** it appears as a named invitation `Sam` with the same participant and link
 
 ### Requirement: Invitations are named first
-`Invite someone` SHALL open a form asking `Who are you inviting?` with a `Name` field and `Create invitation`, disabled while the name is blank. The name SHALL be saved privately before any CloudKit work, with whitespace collapsed and case kept. The name SHALL label the invitation only and SHALL NOT restrict who can use the link.
+`Invite someone` SHALL open a form titled `Invite someone` that asks for a name before any CloudKit work. The name SHALL be saved privately with runs of whitespace collapsed to one space and case kept, then the link SHALL be created straight away; closing the form SHALL open the new invitation's page. Name matching SHALL ignore case and whitespace runs. A typed draft SHALL survive closing and reopening the form.
+
+#### Scenario: Blank name
+- **WHEN** the `Name` field (`shopping.home.invitation.name`) under `Who are you inviting?` is blank
+- **THEN** `Create invitation` (`shopping.home.invitation.create`) is disabled and the footer adds `Enter a name to continue.`
+
+#### Scenario: Footer
+- **WHEN** the form is open
+- **THEN** the footer says `Give this invitation a name so you can find it later. This name doesn’t restrict who can use the link.`
 
 #### Scenario: Duplicate name
 - **WHEN** an active invitation `Ana Lee` exists and the owner types `ana  lee`
-- **THEN** the form lists it under `Existing invitations` with `Open existing invitation` and Create is disabled
+- **THEN** the form lists it under `Existing invitations` with `Open existing invitation`, and `Create invitation` is disabled
+
+#### Scenario: Creation fails
+- **WHEN** the link cannot be created after the name was saved
+- **THEN** the invitation remains with status `Draft`, and retrying uses the same invitation
+
+#### Scenario: Rename to a taken name
+- **WHEN** the owner renames an invitation to the name of another active invitation
+- **THEN** the form shows `There is already an invitation with this name. Open it or use a distinguishing name.`
 
 ### Requirement: Each invitation is one single-use link
-Creating an invitation SHALL add one anonymous one-time participant with read-write access to the home's share, after recording the binding privately. The add SHALL succeed only if the share's members and change tag still match what the app read. The link SHALL be shareable only while its participant is pending.
+Creating a link SHALL add one anonymous participant with read-write access to the home's share, after recording the binding privately. The add SHALL succeed only if the share's members and change tag still match what the app read. The link SHALL be shareable only while its participant is pending and no removal covers it.
 
 #### Scenario: Uncertain add
 - **WHEN** the add call fails but the participant appears on refresh
@@ -69,62 +135,160 @@ Creating an invitation SHALL add one anonymous one-time participant with read-wr
 
 #### Scenario: Participant never appears
 - **WHEN** a submitted add never shows its participant
-- **THEN** the invitation stays uncertain on every retry until the owner cancels it
+- **THEN** the command fails with `iCloud has not confirmed this invitation. Check it again before creating another.` on every retry until the owner cancels it
+
+#### Scenario: Already accepted
+- **WHEN** the owner shares again an invitation whose participant has accepted
+- **THEN** the command fails with `This invitation has already been accepted. Create a new invitation for another person.`
 
 ### Requirement: Invitation status
-The invitation page SHALL show its name and one status: `Joined`, `Multiple links need review`, `Cancelling invitation…`, `Invitation cancelled`, `Invitation closed`, `Draft`, `Ready to share`, `Waiting to join` or `Check invitation`. Joined and closed invitations SHALL leave the Invitations list.
+An invitation's page SHALL show its name as the title and one status (`shopping.home.invitation.status.<id>`), chosen in this order: `Joined`, `Multiple links need review`, `Cancelling invitation…`, `Invitation cancelled`, `Invitation closed`, `Draft`, `Ready to share` (pending, never handed off), `Waiting to join` (pending, handed off) or `Check invitation`.
+
+#### Scenario: Ready
+- **WHEN** a link has been created and not yet shared
+- **THEN** the status reads `Ready to share`
+
+#### Scenario: Joined
+- **WHEN** the invited person has accepted
+- **THEN** the status reads `Joined` and the page shows `Joined as <member label>`
+
+### Requirement: Terminal invitations leave the list
+An invitation SHALL become terminal, and leave the Invitations list, when every link it bound has been accepted or has a recorded removal, or when its draft is removed. A terminal invitation's page SHALL offer no share, create or cancel action.
 
 #### Scenario: Accepted
-- **WHEN** the invited person joins and the owner refreshes
+- **WHEN** the invited person joins and the owner refreshes Home details
 - **THEN** the invitation reads `Joined` and leaves the Invitations list
 
+#### Scenario: Cancelled
+- **WHEN** the owner confirms cancelling an invitation
+- **THEN** it leaves the Invitations list, and its page reads `Cancelling invitation…` until the participant is gone, then `Invitation cancelled`
+
+### Requirement: Invitation page actions
+While an invitation is neither joined nor terminal, its page SHALL offer on iOS 18 one primary action: `Share invitation` or `Share again` when shareable; otherwise `Create invitation`, `Check invitation` or `Retry sharing preparation`, unless a cancellation is in progress. A bound invitation SHALL end only through `Cancel invitation`; a draft SHALL be removed with `Remove draft`. `Edit invitation name` SHALL rename the label only.
+
+#### Scenario: iOS 17
+- **WHEN** the owner opens an invitation on iOS 17
+- **THEN** the page says `Sharing invitation links requires iOS 18 or later.`
+
+#### Scenario: Remove a draft
+- **WHEN** the owner taps `Remove draft` on an invitation with no link
+- **THEN** the draft is discarded, its name becomes free to reuse, and the page closes
+
+#### Scenario: Rename keeps the link
+- **WHEN** the owner renames a bound invitation from `Ana` to `Ana Lee`
+- **THEN** the same participant and link remain and the page title reads `Ana Lee`
+
+### Requirement: One Home details command at a time
+Membership and invitation commands on Home details SHALL share one lock, so only one runs at a time, with a progress label, and only one sheet or confirmation SHALL be presented. A failure SHALL stay with the kind of command that produced it.
+
+#### Scenario: Creating
+- **WHEN** the owner creates an invitation
+- **THEN** progress reads `Saving invitation…` and then `Creating invitation…`, and other Home commands are disabled until it ends
+
+### Requirement: Two links under one name
+When one named invitation is bound to more than one participant, the page SHALL explain the conflict and give each link its own `Link <n>` section with its state and per-link `Share this link` (pending only) and `Cancel this link`.
+
+#### Scenario: Conflict text
+- **WHEN** an invitation is bound to two participants
+- **THEN** the status reads `Multiple links need review` and the page says `More than one invitation was prepared with this name. Review each link and use distinct names.`
+
+#### Scenario: One of two links accepted
+- **WHEN** one of two links under `Ana` is accepted
+- **THEN** that link reads `Joined as <label>` and the other can still be cancelled on its own
+
 ### Requirement: Sharing the link
-`Share invitation` (or `Share again`) SHALL open the system share sheet with `Join my home on Milk and Bananas.` and the link, with the footer `Anyone with this link can join. One person per link.` Completing the share sheet SHALL record a handoff; cancelling it SHALL record nothing.
+`Share invitation` or `Share again` SHALL open the system share sheet with the message `Join my home on Milk and Bananas.`, the link, and the subject and link title `Milk and Bananas invitation`; Copy and Add to Reading List SHALL receive only the link. Completing the share sheet SHALL record a handoff; cancelling it SHALL record nothing; a share-sheet error SHALL be shown on the page.
+
+#### Scenario: Footer
+- **WHEN** an unjoined invitation's page is open
+- **THEN** its footer reads `Anyone with this link can join. One person per link.`
 
 #### Scenario: Handoff
 - **WHEN** the owner shares a ready invitation through Messages
-- **THEN** the status becomes `Waiting to join` and the page says `Sharing activity doesn’t confirm delivery or that someone read the invitation.`
+- **THEN** the status becomes `Waiting to join` and the page shows `Last share activity` with the date and `Sharing activity doesn’t confirm delivery or that someone read the invitation.`
+
+#### Scenario: Share sheet cancelled
+- **WHEN** the owner closes the share sheet without sending
+- **THEN** the status stays `Ready to share`
 
 ### Requirement: Invitation records converge across owner devices
-Named invitation records SHALL be an append-only, owner-private history (named, renamed, bound, handoff, accepted, discarded) that merges across the owner's devices. Renaming SHALL change only the label. A draft with no participant SHALL be removable with `Remove draft`; a bound invitation SHALL be ended only with `Cancel invitation`.
+Named invitation records SHALL be an append-only, owner-private history (named, renamed, bound, handoff, accepted, discarded) that merges across the owner's devices, with the latest name winning.
 
 #### Scenario: Two owner devices
 - **WHEN** the owner names an invitation on the iPhone and opens Home details on an iPad
 - **THEN** the same named invitation appears with its status
 
-#### Scenario: Older unnamed invitation
-- **WHEN** a pending participant has no named record
-- **THEN** it appears as `Unnamed invitation` and can be named, shared again or cancelled
-
 ### Requirement: Receiving an invitation
-Opening an invitation link, at cold or warm launch, SHALL save it to an app-wide inbox before the account is known. The inbox SHALL accept one invitation at a time, only for the verified account and its shared store. A home SHALL be ready only when exactly one imported household with its list maps to the accepted share. Accepting SHALL NOT select the home; the user SHALL choose `Open` or `Not Now`. Receiving the same invitation again SHALL reuse its entry.
+Opening an invitation link, at cold or warm launch, SHALL save it to an app-wide inbox before the account is known. The inbox SHALL accept one invitation at a time, only for the verified account and its shared store, and SHALL take the home name from the share's title. Receiving the same invitation again SHALL reuse its entry and request Open again. A home SHALL be ready only when exactly one imported household with its list maps to the accepted share.
+
+#### Scenario: Link cannot be saved
+- **WHEN** the link cannot be saved to the inbox
+- **THEN** the app says `This invitation could not be saved or does not belong to this app. Reopen the original link to try again.`
 
 #### Scenario: Relaunch mid-join
 - **WHEN** the app is killed while joining
-- **THEN** the invitation shows `Couldn’t Join` with `Retry` after relaunch, and is not accepted again automatically
+- **THEN** after relaunch the invitation shows `Couldn’t Join` with `Try again.` and `Retry`, and is not accepted again automatically
 
-### Requirement: Invitation sheet for the recipient
-The recipient's `Invitation` sheet SHALL show progress (`Joining <name>…`, `Loading <name>…`, `Opening <name>…`), `<name> is ready` with `Open`, or a problem with a way to retry, and SHALL close with `Not Now`. A ready invitation that was put off SHALL show a banner with `Open`.
+#### Scenario: Link opened again
+- **WHEN** the recipient reopens a link for a home that has already been imported
+- **THEN** the same entry offers Open again without a second acceptance
+
+### Requirement: Opening a joined home
+A newly opened link SHALL request navigation: when its home becomes ready the app SHALL open it automatically, unless the recipient chose `Not Now`, made a newer home choice or changed account. Only the most recent such invitation SHALL open automatically; earlier ones SHALL wait for an explicit `Open`. A deferred ready invitation SHALL show a banner (`shopping.home.invitationReady`) with `Open`.
+
+#### Scenario: Link opened, home imports
+- **WHEN** the recipient opens a link and the home finishes importing
+- **THEN** the sheet shows `Opening <name>…` and the app opens that home without another tap
+
+#### Scenario: Not Now
+- **WHEN** the recipient taps `Not Now` and the home later finishes importing
+- **THEN** the current home stays open and the banner reads `<name> is ready` with `Open`
+
+#### Scenario: Open fails
+- **WHEN** opening the ready home fails
+- **THEN** the app says `Couldn’t open home. Try again.`
+
+### Requirement: Invitation sheet progress
+The recipient's `Invitation` sheet SHALL show one state title (`shopping.invitation.state`) for a healthy join: `Joining <name>…` or `Loading <name>…` with progress, `Opening <name>…`, or `<name> is ready` with `Open`. A missing share title SHALL read `Home`. The sheet SHALL close with `Not Now` (`shopping.invitation.notNow`), or `Close` while a home replacement is running.
 
 #### Scenario: Ready
-- **WHEN** the joined home has finished importing
+- **WHEN** the joined home has finished importing after `Not Now`
 - **THEN** the sheet shows `<name> is ready` with `Open`
+
+#### Scenario: No title
+- **WHEN** the share has no title
+- **THEN** the sheet shows `Joining Home…`
+
+### Requirement: Invitation sheet problems
+The sheet SHALL show a problem state with a way forward: `Couldn’t Join` with `Retry` (`shopping.invitation.retry`), and `Details` for an acceptance failure; `Sign In to iCloud`; `Couldn’t Load Home` with `Check Again` (`shopping.invitation.checkAgain`); `Couldn’t Open Home`; `Invite Unavailable`; or `Invitation unavailable` when the entry is gone. Acceptance failures SHALL wait for an explicit `Retry`.
 
 #### Scenario: Link no longer valid
 - **WHEN** iCloud cannot find the invitation
-- **THEN** the sheet shows `Couldn’t Join` and its details say `iCloud could not find this invitation. Ask the owner for a new link.`
+- **THEN** the sheet shows `Couldn’t Join` and `Details` says `iCloud could not find this invitation. Ask the owner for a new link.`
+
+#### Scenario: Offline
+- **WHEN** acceptance fails because the network is unavailable
+- **THEN** `Details` says `iCloud could not be reached. Check your connection and try again.`
+
+#### Scenario: Signed out
+- **WHEN** joining failed and no iCloud account is verified
+- **THEN** the sheet shows `Sign In to iCloud` with `Sign in in iPhone Settings, then return here.` and `Retry`
 
 #### Scenario: Import problem
 - **WHEN** the home was accepted but its groceries could not be loaded
-- **THEN** the sheet shows `Couldn’t Load Home` with `Check Again`
+- **THEN** the sheet shows `Couldn’t Load Home` with `Check your connection and try again.` and `Check Again`
+
+#### Scenario: Dismissed before joining
+- **WHEN** an invitation that never started joining was dismissed
+- **THEN** the sheet shows `Invite Unavailable` with `Ask for a new invite.`
+
+#### Scenario: Retry fails
+- **WHEN** `Retry` or `Check Again` throws
+- **THEN** the sheet shows `Couldn’t Join` with `Try again.`
 
 ### Requirement: No join while a leave is unfinished
-Joining SHALL be refused while a leave of the same share zone is unresolved, and while private membership history is incomplete.
+Joining SHALL be refused while a leave of the same share zone is unresolved, and while private membership history is incomplete. The refusal SHALL be shown as an acceptance failure, and opening the home SHALL record no access grant.
 
 #### Scenario: Rejoin too soon
 - **WHEN** a member whose leave is still being confirmed opens a new invitation to the same home
-- **THEN** joining is refused with `Finish leaving this home before joining it again. Your personal cart and history are retained.`
-
-#### Scenario: History still arriving
-- **WHEN** private membership records referenced by the home have not arrived
-- **THEN** joining is refused with `Saved membership information is still arriving. Check again before joining this home.`
+- **THEN** joining is refused, the sheet shows `Couldn’t Join`, and `Details` says `The invitation could not be completed. Check your iCloud account and try again.`
