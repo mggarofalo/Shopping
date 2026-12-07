@@ -24,6 +24,15 @@ main
         └── docs/shopping-28-plane-guidance
 ```
 
+## OpenSpec
+
+Specs live in `openspec/specs/<capability>/spec.md`; proposed changes in `openspec/changes/<change>/`. `openspec/config.yaml` holds the rules every change follows. The OpenSpec skills (`/openspec-propose`, `/openspec-apply-change`, `/openspec-archive-change`, …) are in `.claude/skills/` and `.agents/skills/`; the `openspec` CLI does the same from a shell.
+
+- **Spec before code.** A `feat` or `fix` issue that changes behaviour starts with an OpenSpec change (proposal, delta specs, design if needed, tasks) committed on the issue branch before the implementation. Pure refactoring, docs, tooling, CI and dependency bumps don't need one.
+- **Naming.** One change per issue, named after its issue branch without the type prefix (branch `feat/shopping-42-export-csv` gives change `shopping-42-export-csv`), so change and branch line up.
+- **Validate.** `openspec validate <change> --strict` passes before the issue is squash-merged or a PR is opened.
+- **Archive on the branch.** When every task is done, run `openspec archive <change> -y` as the last commit on the issue branch, before the squash-merge into its milestone or epic branch, so code and specs land in one commit. Never archive in a separate branch after merge.
+
 ## Product constraints
 
 The MVP has one shared household grocery-demand list, projected through store filters. It does not create per-store trip lists or use a Finish/Reopen workflow.
