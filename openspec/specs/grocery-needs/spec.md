@@ -2,141 +2,259 @@
 
 ## Purpose
 
-Covers the data rules for grocery needs on the shared list: remembered and one-time needs, quantity, urgency, notes and person, lifecycle and revisions, adding and re-adding, remembering a one-time need, removal and undo, and safety against duplicate or ambiguous imported records.
+Covers the data rules for grocery needs on the shared list: remembered and one-time needs, new-need defaults, quantity, urgency, notes and person, lifecycle and revisions, adding and re-adding, saving from the item editor, remembering a one-time need, removal and undo, and household demand evidence. Duplicate and ambiguous imported records are in need-identity-safety; store availability is in store-eligibility; screen layout and copy not tied to a need rule are in grocery-list and catalog.
 
 ## Requirements
 
 ### Requirement: Remembered and one-time needs
-A grocery need SHALL be either remembered or one-time, stored as its kind when it is created. A remembered need SHALL link to a catalog item and take its name, category and purchase rules from that item. A one-time need SHALL have no catalog item and SHALL own its title, category and purchase rules. A one-time need SHALL NOT create catalog items, suggestions, templates or learned defaults, and SHALL stay one-time unless the user explicitly remembers it. Equal names SHALL NOT merge needs.
+A grocery need SHALL be either remembered or one-time, and every creation path SHALL store its kind when it inserts the need. A remembered need SHALL link to a catalog item and take its name, category and purchase rules from that item. A one-time need SHALL have no catalog item and SHALL own its title, category and purchase rules. Equal names SHALL NOT merge needs.
+
+#### Scenario: Equal names stay separate
+- **WHEN** the list has a one-time `Milk` and the user adds the catalog item `Milk`
+- **THEN** both needs stay on the list as separate rows
+
+### Requirement: One-time needs teach nothing
+A one-time need SHALL NOT create catalog items, suggestions, templates or learned defaults, and SHALL stay one-time unless the user explicitly remembers it. Removing and restoring a one-time need SHALL NOT change this.
 
 #### Scenario: One-time need stays out of Catalog
-- **WHEN** the user adds a one-time `Birthday candles`
-- **THEN** the grocery appears on the list and no catalog item named `Birthday candles` exists
+- **WHEN** the user adds a one-time `Birthday candles`, removes it and restores it
+- **THEN** the grocery is on the list and no catalog item or suggestion named `Birthday candles` exists
+
+### Requirement: Unresolved needs are never treated as one-time
+A need whose stored kind is neither remembered nor one-time, or a remembered need whose catalog item has not arrived, SHALL be unresolved. It SHALL NOT use one-time purchase rules, SHALL NOT be offered `Remember this item`, and SHALL follow the unresolved rules in store-eligibility.
+
+#### Scenario: Unknown imported kind
+- **WHEN** an imported need has an unknown kind, no catalog item and one-time store fields set
+- **THEN** it appears only when no store is selected and its one-time stores are ignored
 
 ### Requirement: New need defaults
-A new need SHALL get a fresh occurrence UUID, no quantity, empty notes, urgency `Normal`, no person, revision 0 and an active lifecycle.
+A new need SHALL get a fresh occurrence UUID, revision 0, an active lifecycle, no legacy cart flag and urgency `Normal` unless its creation path asks for `Urgent`. A need created in the item editor (`Add item`) SHALL take the editor's quantity, notes, urgency and person.
 
-#### Scenario: Fresh need
-- **WHEN** a remembered need is created from Catalog
-- **THEN** it has no quantity, urgency Normal and no person
+#### Scenario: Fresh need from the editor
+- **WHEN** the user adds `Milk` in the editor without a quantity, person or urgency
+- **THEN** the new need has no quantity, urgency Normal and no person
 
-### Requirement: Quantity
-A need's quantity SHALL be either unset or a whole number from 1 to 99. Commands SHALL reject other values with `invalidQuantity`. Quantity text SHALL be valid when it is blank or contains only ASCII digits whose value is 1 to 99, leading zeros included.
+### Requirement: Catalog adds seed the need from the item
+A need created by choosing a catalog suggestion in the editor, by Add to Groceries or by Add to list in Catalog SHALL have no quantity, SHALL copy the catalog item's notes into its purchase notes, and SHALL be assigned to the person chosen on that screen, if any. Add to Groceries opened while `Urgent only` is on SHALL create the need as `Urgent`.
+
+#### Scenario: Catalog notes seed purchase notes
+- **WHEN** the catalog item `Coffee` has notes `Decaf only` and the user adds it from Add to Groceries
+- **THEN** the new need's purchase notes are `Decaf only`
+
+#### Scenario: Urgent-only add
+- **WHEN** `Urgent only` is on and the user adds `Bread` from Add to Groceries
+- **THEN** the new `Bread` need is Urgent
+
+### Requirement: Quantity values
+A need's quantity SHALL be either unset or a whole number from 1 to 99. Commands SHALL reject other values with `invalidQuantity` before writing anything, and the editor SHALL then say `Enter a quantity from 1 to 99, or clear it.`
 
 #### Scenario: Out of range
 - **WHEN** a command sets quantity 100
 - **THEN** it fails with `invalidQuantity` and the need is unchanged
 
+### Requirement: Quantity field
+The quantity field (identifier `shopping.grocery.quantity`, placeholder `Optional`) SHALL accept text only when it is empty or contains only ASCII digits whose value is 1 to 99, leading zeros included; spaces are not empty. Other text SHALL show `Use a number from 1 to 99, or leave blank.` and SHALL disable Save. A non-empty field SHALL show `Clear quantity` (identifier `shopping.grocery.quantity.clear`).
+
+#### Scenario: Leading zeros
+- **WHEN** the user types `07` in the quantity field and saves
+- **THEN** the need's quantity is 7
+
 #### Scenario: Clearing quantity
-- **WHEN** the user clears the quantity field and saves
+- **WHEN** the user taps `Clear quantity` and saves
 - **THEN** the need has no quantity
 
+#### Scenario: Invalid text
+- **WHEN** the user types `100`
+- **THEN** the field shows `Use a number from 1 to 99, or leave blank.` and Save is disabled
+
 ### Requirement: Urgency belongs to the need
-A need's urgency SHALL be `Normal` or `Urgent`. Urgency SHALL be stored on the need and never on the catalog item, so a new occurrence of the same item SHALL start `Normal` unless the caller asks for `Urgent`.
+A need's urgency SHALL be `Normal` or `Urgent`. Urgency SHALL be stored on the need and never on the catalog item, so a new occurrence of the same item SHALL start `Normal` unless its creation path asks for `Urgent`. Focusing an existing need from a suggestion SHALL NOT change its urgency.
 
 #### Scenario: Urgency not remembered
-- **WHEN** an Urgent need for `Milk` is cleared and `Milk` is added again
+- **WHEN** an Urgent need for `Milk` is removed and `Milk` is added again
 - **THEN** the new need is Normal
 
-### Requirement: Purchase notes and person
-A need SHALL have its own trimmed purchase notes, separate from the catalog item's notes. A need MAY be assigned to one active person in the same home. Assignment SHALL belong to the occurrence: a new occurrence SHALL NOT inherit the earlier assignee.
+#### Scenario: Focusing keeps urgency
+- **WHEN** `Milk` is Urgent on the list and the user chooses the `Milk` suggestion in Add item
+- **THEN** the existing `Milk` need opens in the editor and is still Urgent
+
+### Requirement: Purchase notes
+A need SHALL have its own purchase notes, trimmed of leading and trailing whitespace and newlines, separate from the catalog item's notes. Editing a need's notes SHALL NOT change the catalog item's notes.
+
+#### Scenario: Notes stay on the need
+- **WHEN** the user sets the `Milk` need's notes to `  2% only  ` and saves
+- **THEN** the need's notes are `2% only` and the catalog item's notes are unchanged
+
+### Requirement: Person assignment
+A need MAY be assigned to one person in the same home. A new assignment SHALL name an active person; a save MAY keep the need's current person after that person is archived. Assignment SHALL belong to the occurrence: a new occurrence SHALL NOT inherit the earlier assignee.
 
 #### Scenario: Assignment not inherited
-- **WHEN** a need assigned to Alex is cleared and the same item is added again
+- **WHEN** a need assigned to Alex is removed and the same item is added again
 - **THEN** the new need has no person
 
-### Requirement: Need lifecycle and revisions
-A need SHALL be active, cleared (archived by an operation that can be undone) or archived (not undoable). Every edit SHALL require an active need and increase its revision by 1. Clearing SHALL require the exact revision the caller captured and room for two more increments, so that undo can also advance. A revision that cannot advance SHALL refuse the change. Commands SHALL report any lifecycle or revision mismatch as `scopeChanged` and SHALL write nothing.
+#### Scenario: Archived person kept
+- **WHEN** a need is assigned to Alex, Alex is archived, and the user edits the need's quantity and saves
+- **THEN** the save succeeds and the need is still assigned to Alex
+
+### Requirement: Need lifecycle
+A need SHALL be in exactly one of three states: active, cleared (taken off the list by an undoable clear operation that it names) or archived (off the list with no operation to undo). Only active needs SHALL appear on the list. An older record stored as active but still naming a clear operation SHALL read as active and lose that operation on its next change.
+
+#### Scenario: Cleared need leaves the list
+- **WHEN** the user removes `Milk`
+- **THEN** the `Milk` need is cleared under the removal's operation and no longer appears on the list
+
+### Requirement: Revisions guard every change
+Every edit SHALL require an active need and increase its revision by 1. Clearing SHALL require an active need at the exact revision the caller captured and room for two more increments, so that undo can also advance. A revision that cannot advance SHALL refuse the change. Commands SHALL report a lifecycle or revision mismatch as `scopeChanged` and SHALL write nothing.
 
 #### Scenario: Stale revision
 - **WHEN** the user removes a need using revision 4 but another device already advanced it to 5
 - **THEN** the remove fails with `scopeChanged` and no clear operation is recorded
 
+#### Scenario: Exhausted revision
+- **WHEN** a need's revision is one below the largest 64-bit value and the user removes it
+- **THEN** the remove fails and no clear operation is recorded
+
 ### Requirement: One active remembered need per catalog item
-A normal add of a catalog item SHALL reuse the item's existing active need instead of creating a second one. After the need is cleared, adding the item SHALL create a new occurrence with a new UUID, fresh need defaults and the item's saved purchase rules. An archived catalog item SHALL NOT create new demand (`itemArchived`). With personal carts set up, a need fulfilled by a household checkout SHALL NOT count as active for this rule.
+Choosing a catalog item through a suggestion, Add to Groceries or Add to list SHALL reuse the item's active need instead of creating a second one. After that need is removed, adding the item SHALL create a new occurrence with a new UUID and the item's saved purchase rules. An archived catalog item SHALL NOT create new demand. With personal carts set up, a need fulfilled by any shopper's household checkout SHALL NOT count as active for this rule.
 
 #### Scenario: Re-add while active
-- **WHEN** `Milk` is already on the list and the user chooses `Milk` in Add to Groceries
+- **WHEN** `Milk` is already on the list and the user chooses `Milk` in Add item
 - **THEN** no new need is created and the existing `Milk` need opens in the editor
 
-#### Scenario: Re-add after clearing
-- **WHEN** `Milk` was cleared and the user adds `Milk` again
-- **THEN** a new need with a new UUID appears and an undo of the old clear cannot replace it
+#### Scenario: Re-add after removal
+- **WHEN** `Milk` was removed and the user adds `Milk` again
+- **THEN** a new need with a new UUID appears and an undo of the old removal cannot replace it
+
+### Requirement: Suggestion choice is checked against the current view
+Choosing a suggestion SHALL write only when the item's revision and any existing active need are still the ones the suggestion showed, and the item still belongs to the home, is allowed at the selected store and matches the current store filters, search text and category. With `Urgent only` on, only an Urgent existing need SHALL be focused and no need SHALL be created. Otherwise the choice SHALL fail with `scopeChanged`.
+
+#### Scenario: Item edited elsewhere
+- **WHEN** another device renames or archives `Milk` after the suggestion appeared and the user chooses it
+- **THEN** nothing is added and the editor says `The item or household changed. Your draft has been kept; close it and reopen the current item.`
 
 ### Requirement: Create a remembered grocery
-Creating a remembered grocery from the editor SHALL create the catalog item and its need in one save, or neither. When the normalised name matches an existing catalog item, archived ones included, the save SHALL fail with a name collision unless the user explicitly chooses `Create distinct item`.
+Creating a remembered grocery from the editor SHALL create the catalog item and its need in one save, or neither. The catalog item SHALL be `Any store` when no store is chosen. Its name SHALL be trimmed and SHALL NOT be blank.
+
+#### Scenario: Atomic creation
+- **WHEN** the save of a new remembered `Oat milk` is refused by the store
+- **THEN** neither a catalog item nor a need named `Oat milk` exists, before or after relaunch
+
+### Requirement: Catalog name collisions
+When the normalised name of a new catalog item, or a changed name of an existing one, matches another catalog item in the home, archived ones included, the save SHALL fail with a name collision. Normalising SHALL fold case, diacritics, character width and runs of whitespace. The user MAY then tap `Create distinct item` (identifier `shopping.grocery.createDistinct`) to save anyway.
 
 #### Scenario: Name collision
 - **WHEN** the catalog has `Greek Yogurt` and the user saves a new remembered `greek  yogurt`
 - **THEN** nothing is saved and the editor says `A remembered item already has this name. Choose an existing match above or explicitly create a distinct item.`
 
+#### Scenario: Create distinct item
+- **WHEN** the collision message is showing and the user taps `Create distinct item`
+- **THEN** a second catalog item with the typed name is created together with its need, and `Greek Yogurt` is unchanged
+
 ### Requirement: Create a one-time grocery
-Adding a one-time grocery SHALL trim its title and reject a blank title with `invalidName`. Its stores SHALL belong to the home with at least one active store unless `Any store` is set or no store is chosen. Its category and person SHALL be active.
+Adding a one-time grocery SHALL trim its title and reject a blank title with `invalidName`. Its stores SHALL belong to the home, with at least one active store unless `Any store` is set or no store is chosen. Its category and person SHALL be active. The one-time `Any store` flag SHALL be stored as chosen.
 
 #### Scenario: Blank title
-- **WHEN** the user saves a one-time grocery named `"   "`
-- **THEN** the save fails and the editor says `Enter an item name.`
+- **WHEN** the user enters a one-time grocery named `"   "`
+- **THEN** Save is disabled, and a command given that title fails with `invalidName`
 
-### Requirement: Save edits atomically
-Saving a remembered need SHALL update the catalog item (name, item notes, category, purchase rules) and the need (quantity, purchase notes, urgency, person) in one save, increasing both revisions. Saving a one-time need SHALL change only the need. A rejected save SHALL leave both the catalog item and the need unchanged. An archived category SHALL be accepted only when it is the item's current category.
+#### Scenario: Category archived meanwhile
+- **WHEN** the chosen category is archived before the user saves a new one-time grocery
+- **THEN** nothing is saved and the editor says `This category is unavailable. Choose another category or Uncategorized.`
+
+### Requirement: Save a remembered need atomically
+Saving a remembered need SHALL update the catalog item (name, item notes, category, purchase rules) and the need (title, quantity, purchase notes, urgency, person) in one save, increasing both revisions, or change neither. The need SHALL be its item's only active need. An archived category SHALL be accepted only when it is the item's current category. The catalog item need not be active.
 
 #### Scenario: Denied composite save
-- **WHEN** a remembered save fails because the chosen store was archived meanwhile
+- **WHEN** a remembered save fails because the chosen category was archived meanwhile
 - **THEN** neither the catalog item nor the need changes
 
-### Requirement: Remember a one-time need
-The user SHALL be able to turn a one-time need into a remembered one only through an explicit `Remember` action, choosing `Create new` or `Use existing`. `Use existing` SHALL link the need to the chosen catalog item without changing that item. When the chosen item already has an active need, the command SHALL fail with an active-need conflict and keep both needs unchanged.
+#### Scenario: Purchase rules of another home
+- **WHEN** a save names a store that belongs to another home
+- **THEN** the save fails with `scopeChanged` and nothing changes
+
+### Requirement: Save a one-time need
+Saving a one-time need SHALL change only the need: title, category, stores, `Any store`, quantity, notes, urgency and person. The same title, store, category and person rules as creation SHALL apply, except that the need's current category and person MAY be kept after they are archived.
+
+#### Scenario: One-time edit
+- **WHEN** the user renames one-time `Candles` to `Birthday candles` and saves
+- **THEN** the need's title changes and no catalog item is created
+
+### Requirement: Start remembering a one-time need
+The editor of an existing one-time need SHALL offer `Remember this item` (identifier `shopping.grocery.promotion.start`), which reveals a `Remember this item` section with `Create new` and `Use existing` and changes the Save button to `Remember`. Nothing SHALL change until the user taps `Remember`. `Keep as one-time` (identifier `shopping.grocery.promotion.keepOneTime`) SHALL leave this mode.
+
+#### Scenario: Cancel promotion
+- **WHEN** the user taps `Remember this item`, then `Keep as one-time`, then cancels the editor
+- **THEN** the need is still one-time and no catalog item was created
+
+### Requirement: Remember as a new catalog item
+`Create new` SHALL create a catalog item from the edited name, item notes, category and purchase rules, subject to the name-collision rule, and link the same need to it in one save. The need SHALL keep its UUID, SHALL lose its own category and stores, and SHALL keep the edited quantity, notes, urgency and person.
 
 #### Scenario: Create new
 - **WHEN** the user remembers one-time `Birthday candles` with `Create new`
 - **THEN** a catalog item is created from the edited name, category, purchase rules and item notes, and the same need becomes remembered with its quantity, notes and urgency kept
 
+#### Scenario: Collision during Create new
+- **WHEN** the user chooses `Create new` for `milk` and the catalog already has `Milk`
+- **THEN** the editor shows the collision message with `Use existing Milk` and `Create distinct item`
+
+### Requirement: Remember as an existing catalog item
+`Use existing` SHALL link the need to the chosen active catalog item without changing that item, keeping the need's UUID and its edited quantity, notes, urgency and person. When the chosen item already has an active need, it SHALL fail with an active-need conflict, keep both needs unchanged and offer `View existing item`. An archived item SHALL fail with `itemArchived`.
+
 #### Scenario: Use existing with active demand
 - **WHEN** the user remembers one-time `milk` as the existing `Milk`, which is already on the list
 - **THEN** nothing changes and the editor says `That Catalog item is already on the current list. Both items were kept; you can view the existing item or choose another Catalog item.`
 
+#### Scenario: Archived item
+- **WHEN** the chosen catalog item is archived before the user taps `Remember`
+- **THEN** nothing changes and the editor says `This item is archived in Catalog. Restore it there before adding it again.`
+
 ### Requirement: Remove with recovery
-Removing a need SHALL clear it under a new clear operation that records the need's captured revision, without asking for confirmation. Removing SHALL NOT delete catalog data. The clear operation SHALL survive relaunch.
+Removing a need from its row, its editor (`Remove item`) or Catalog SHALL clear it without confirmation under a new clear operation that records the captured revision and appears in Recently cleared. Removing SHALL NOT delete catalog data. The clear operation SHALL survive relaunch. Removal SHALL fail with `scopeChanged` when the need is no longer active in the selected home's list.
 
 #### Scenario: Remove keeps catalog
 - **WHEN** the user removes the `Milk` need
 - **THEN** `Milk` leaves the list and stays in Catalog
 
+#### Scenario: Remove from Groceries offers Undo
+- **WHEN** the user removes `Milk` from its editor
+- **THEN** a toast says `Item removed` with `Undo` (identifier `shopping.grocery.undoRemove`)
+
 ### Requirement: Undo restores only untouched needs
-Undoing a clear operation SHALL restore a captured need only when that operation cleared it, its revision is still the captured revision + 1, it is still in the same home and list, and, for a remembered need, no other active need for the same item exists. Undo SHALL return the number restored. It SHALL fail with `scopeChanged` for another home or list, and SHALL change nothing when the operation's snapshot is missing.
+Undoing a clear operation SHALL restore a captured need only when that operation cleared it, its revision is still the captured revision + 1, it is still in the operation's home and list, and, for a remembered need, no other active need for the same item exists. Restoring SHALL increase the revision by 1 again. Undo SHALL return the number restored and SHALL skip the others silently.
 
 #### Scenario: Undo after re-add
-- **WHEN** the user removes `Milk`, adds `Milk` again, then undoes the removal
-- **THEN** nothing is restored and only the newer `Milk` need is active
+- **WHEN** the user removes `Milk` from Catalog, adds `Milk` again, then taps Undo
+- **THEN** nothing is restored, only the newer `Milk` need is active, and Catalog says `The grocery changed after removal and could not be restored. Review the current list.`
 
 #### Scenario: Undo after relaunch
 - **WHEN** the user removes a one-time grocery, quits the app, relaunches and restores it from Recently cleared
-- **THEN** the same one-time grocery returns with its title, category, stores, quantity and notes
+- **THEN** the same one-time grocery returns with its title, category, stores, quantity and notes, and the toast says `Restored 1 item`
 
-### Requirement: Ambiguous identities fail closed
-Commands and projections SHALL refuse to act when a need, catalog item or store ID is the all-zero UUID or matches more than one record, reporting `invalidOccurrenceIdentity`, `invalidCatalogIdentity` or `invalidStoreIdentity` instead of writing to an arbitrary record.
+### Requirement: Undo refuses the wrong scope
+Undo SHALL fail with `scopeChanged` when the operation belongs to another home or list than the selected one. It SHALL fail with `incompleteRecoveryData` and change nothing when the operation's snapshot is missing. It SHALL restore nothing when the operation does not exist.
 
-#### Scenario: Duplicate occurrence ID
-- **WHEN** two imported needs share one UUID and the user edits that need
-- **THEN** the edit fails and neither copy changes
-
-### Requirement: Duplicate active needs are exposed, not merged
-When imports leave more than one active remembered need for the same catalog item, the app SHALL report each candidate's ID, quantity, urgency, notes and revision without changing any of them. Quantities SHALL NOT be summed. A normal add for that item SHALL fail with `activeRememberedNeedDuplicates`.
-
-#### Scenario: Divergent duplicates
-- **WHEN** two active `Milk` needs exist with quantities 2 and 3
-- **THEN** both remain with quantities 2 and 3 across relaunch
-
-### Requirement: Identical imported copies are reconciled
-On iCloud account stores, after persistent history is processed, the app SHALL delete extra physical copies of a need that share one UUID, keeping the copy with the lowest CloudKit record name, only when every attribute and relationship is equal, every copy has a distinct record in one zone, and the latest CloudKit import and export both finished successfully after every copy's last change. Otherwise it SHALL leave all copies and retry later.
-
-#### Scenario: Copies still differ
-- **WHEN** two copies of one need differ in notes
-- **THEN** both copies are kept
+#### Scenario: Undo in another home
+- **WHEN** the user removes `Milk` in Home A, switches to Home B and taps Undo on the Groceries toast
+- **THEN** nothing is restored and a toast says `Return to the household where you removed the item to undo it.`
 
 ### Requirement: Demand evidence is recorded with each change
-Each need insert, and each change to its revision, quantity, notes, urgency, lifecycle, title, kind, item, list, one-time rules or person, SHALL write a household demand record in the same save. A catalog rule change or store archive SHALL write demand records for the affected active needs. A new remembered need SHALL record which earlier archived or fulfilled occurrences of the same item it replaces.
+With personal carts set up, a save SHALL write a household demand record for each need it inserts and each need whose revision, quantity, notes, urgency, archived state, title, kind, item, list, one-time `Any store`, one-time stores or person changed, except in a save that deletes a home. A one-time category change alone SHALL NOT. Before personal carts are set up, no demand record SHALL be written.
 
 #### Scenario: Quantity change
 - **WHEN** the user changes a need's quantity from 2 to 3
-- **THEN** the same save writes a demand record carrying the new revision
+- **THEN** the same save writes a demand record carrying the need's values
+
+#### Scenario: Before personal carts
+- **WHEN** personal carts are not set up and the user changes a quantity
+- **THEN** no demand record is written
+
+### Requirement: Rule changes and re-adds record demand
+With personal carts set up, a real change to a catalog item's `Any store` flag or stores, or to a store's archived state, SHALL write demand records for the affected active needs in the same save; reassigning an equal value SHALL NOT. A new need for a catalog item SHALL record which earlier archived or fulfilled needs for the same item and list it replaces.
+
+#### Scenario: Store archived
+- **WHEN** Costco is archived and `Paper towels` may only be bought at Costco
+- **THEN** the same save writes a demand record for the active `Paper towels` need
+
+#### Scenario: Replacement after checkout
+- **WHEN** `Milk` was checked out and the user adds `Milk` again
+- **THEN** the new need's demand record names the checked-out `Milk` need as replaced

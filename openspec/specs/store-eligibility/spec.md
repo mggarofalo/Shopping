@@ -2,26 +2,33 @@
 
 ## Purpose
 
-Covers purchase rules and how a selected store, include and exclude filters, text and urgency decide which items appear, including Only buy here and Can buy here and the one-line store summary. Purchase rules record where the household is willing to buy an item, not retailer stock.
+Covers purchase rules and how a selected store, include and exclude filters, text, category and urgency decide which groceries and catalog items appear, including `Only buy here` and `Can buy here`, store counts, the store list that can be shared, the one-line store summary and the purchase-rules editor. Purchase rules record where the household is willing to buy an item, not retailer stock. How the store picker, filters sheet and row symbols look is in grocery-list.
 
 ## Requirements
 
 ### Requirement: Purchase rules
-Every catalog item and one-time grocery SHALL carry purchase rules: an `Any store` flag and a set of explicit stores. They SHALL record where the household is willing to buy an item, not what a retailer stocks. The item's active stores SHALL be its explicit stores that are active and valid in the home. An item SHALL allow any store when its identity is resolved and either `Any store` is set or it has no explicit stores; an explicit set of only archived stores SHALL NOT count as empty.
+Every catalog item and one-time grocery SHALL carry purchase rules: an `Any store` flag and a set of explicit stores. They SHALL record where the household is willing to buy an item, not what a retailer stocks. An item's active stores SHALL be its explicit stores that are active in the home. A resolved item SHALL allow any store when `Any store` is set or it has no explicit stores.
 
 #### Scenario: No explicit stores
-- **WHEN** an older saved item has `Any store` false and no explicit stores
+- **WHEN** an older saved item has `Any store` off and no explicit stores
 - **THEN** it is treated as `Any store`
+
+### Requirement: Archived-only restrictions stay restricted
+An explicit store set whose stores are all archived SHALL NOT count as empty: the item SHALL allow no store and SHALL NOT become `Any store`. Restoring the store SHALL restore the same restriction without recreating it.
 
 #### Scenario: Archived-only restriction
 - **WHEN** an item is restricted to Costco and Costco is archived
 - **THEN** the item allows no store, and does not become `Any store`
 
+#### Scenario: Store restored
+- **WHEN** Costco is restored
+- **THEN** the item is available at Costco again with `Only buy here`
+
 ### Requirement: Availability at a selected store
 For an active selected store S, an item SHALL be available when it allows any store or its active stores include S. An archived store SHALL NOT be a shopping destination. An available item SHALL be `Only buy here` when it is not `Any store` and its active stores are exactly S, and `Can buy here` otherwise.
 
 #### Scenario: Only buy here
-- **WHEN** Costco is selected and an item is restricted to Costco alone
+- **WHEN** Costco is selected and an item is restricted to Costco and the archived Publix
 - **THEN** the item is available and marked `Only buy here`
 
 #### Scenario: Can buy here
@@ -37,7 +44,7 @@ For an active selected store S, an item SHALL be available when it allows any st
 - **THEN** the item is not shown
 
 ### Requirement: Items with no destination stay visible in All
-An item with explicit restrictions but no active stores SHALL be unavailable at every store and still visible when no store is selected, without a warning label. A remembered grocery whose catalog item is missing or unresolved SHALL be visible when no store is selected and SHALL never be available at a store.
+An item with explicit restrictions but no active stores SHALL be unavailable at every store and still visible when no store is selected, without a warning label. A grocery with unresolved identity (a remembered grocery whose catalog item is missing, or an unknown kind) SHALL be visible when no store is selected and SHALL never be available at a store or match an include filter.
 
 #### Scenario: Only store archived
 - **WHEN** a grocery may only be bought at Costco, Costco is archived, and no store is selected
@@ -69,8 +76,12 @@ A non-empty include set SHALL match an item only when one of its active explicit
 - **WHEN** the filter excludes Costco and an item is `Any store` with no explicit stores
 - **THEN** the item is shown, including when Costco is the selected store
 
+#### Scenario: Any store with a saved store
+- **WHEN** the filter excludes Costco and an item is `Any store` and also names Costco
+- **THEN** the item is hidden
+
 ### Requirement: Text matching
-Text search SHALL match the catalog item name or the one-time grocery title as a substring after folding case, diacritics and character width and collapsing whitespace. Search SHALL NOT match notes.
+Text search SHALL match the catalog item name or the one-time grocery title as a substring after folding case, diacritics and character width and collapsing runs of whitespace. Empty search text SHALL match everything. Search SHALL NOT match notes.
 
 #### Scenario: Diacritic-insensitive search
 - **WHEN** the user searches `jalapeno`
@@ -80,31 +91,103 @@ Text search SHALL match the catalog item name or the one-time grocery title as a
 - **WHEN** the user searches `organic` and the only match is in an item's notes
 - **THEN** no item matches
 
+### Requirement: Category filter
+On Groceries, a category filter SHALL match a remembered grocery by its catalog item's category and a one-time grocery by its own category; uncategorized groceries SHALL NOT match. In Catalog, a set of selected categories SHALL match an item in any one of them. Archived catalog items SHALL be left out of Catalog filtering unless archived items are requested.
+
+#### Scenario: One-time category
+- **WHEN** the category filter is Bakery and a one-time `Birthday cake` is in Bakery
+- **THEN** `Birthday cake` is shown
+
+### Requirement: Store counts
+For each active store, the app SHALL count outstanding groceries that are `Only buy here` and `Can buy here` there, over every active need before text, category, urgency, include and exclude filters. It SHALL leave out needs in my cart, needs carrying a live legacy cart flag, needs with unresolved identity or a store from another home, and IDs whose copies disagree. Stores with nothing SHALL count zero.
+
+#### Scenario: Counts by rule
+- **WHEN** `Paper towels` may only be bought at Costco and `Milk` is `Any store`
+- **THEN** Costco counts 1 `Only buy here` and 1 `Can buy here`, and Publix counts 0 and 1
+
+#### Scenario: Carted needs leave the counts
+- **WHEN** I move `Milk` to my cart
+- **THEN** every store's `Can buy here` count drops by 1
+
+### Requirement: Shareable store list
+With an active store selected, the groceries offered by `Share store list` SHALL be those counted for that store under Store counts, `Only buy here` and `Can buy here` together. With no store selected, or an archived one, nothing SHALL be shareable.
+
+#### Scenario: Shareable set
+- **WHEN** Costco is selected, search is `milk`, and `Milk` (`Any store`) and `Paper towels` (Costco only) are outstanding
+- **THEN** both are shareable
+
 ### Requirement: Store summary text
-Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for an unresolved identity or a restricted item with no store names to show; `Any Store`, followed by any explicit store names, for an item that allows any store; otherwise the store names in order. An archived store SHALL be labelled `<name> (archived)`. Rows SHALL NOT show `Needs store`. The full summary SHALL remain available to VoiceOver and in the editor.
+Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for an unresolved identity or a restricted item with no store names to show; `Any Store`, followed by any explicit store names, for an item that allows any store; otherwise the store names. Names SHALL be sorted alphabetically, and an archived store SHALL read `<name> (archived)`. Rows SHALL NOT show `Needs store`. The full summary SHALL stay in the row's VoiceOver value.
 
 #### Scenario: Archived store in the summary
 - **WHEN** an item is restricted to Costco, which is archived
 - **THEN** its row reads `Costco (archived)`
 
 #### Scenario: Any store with saved stores
-- **WHEN** an item is `Any store` and also names Costco and Publix
+- **WHEN** an item is `Any store` and also names Publix and Costco
 - **THEN** its row reads `Any Store, Costco, Publix`
 
 ### Requirement: Store summary truncation
-When the full summary does not fit, the row SHALL show the complete leading store names that fit and the number omitted, as `+N`, adding `(includes archived)` when an omitted store is archived.
+When the full summary does not fit, the row SHALL show the leading store names that fit in full, then the number omitted as `+N`, adding `(includes archived)` when an omitted store is archived. `Any Store` SHALL always stay first when it applies.
 
 #### Scenario: Narrow row
-- **WHEN** an item names Costco, Publix and Aldi and only one name fits
-- **THEN** the row reads `Costco, +2`
+- **WHEN** an item names Aldi, Costco and Publix and only one name fits
+- **THEN** the row reads `Aldi, +2`
 
-### Requirement: Purchase-rule editing
-New catalog items and one-time groceries with no stores chosen SHALL be `Any store`. Choosing the first store in the editor SHALL restrict the item; removing the last store SHALL return it to `Any store`. A save SHALL accept explicit stores only when they belong to the home and at least one is active, unless `Any store` is set. Editing purchase rules SHALL change where the same grocery appears; it SHALL NOT change its quantity or cart state or create a store-specific copy.
+#### Scenario: Archived name omitted
+- **WHEN** an item names Aldi and the archived Costco and only one name fits
+- **THEN** the row reads `Aldi, +1 (includes archived)`
+
+### Requirement: Purchase-rules editor
+Editors SHALL offer a `Where to buy` section with `Add store` (identifier `shopping.tags.addStore`), an `Any store` pill (identifier `shopping.purchase.anyStore`) and one pill per active store (identifier `shopping.purchase.store.<store UUID>`), read by VoiceOver as `Selected` or `Not selected`. An archived store SHALL appear only while chosen, as `<name> · Archived`. `Any store` SHALL read as selected when it is on or no store is chosen.
+
+#### Scenario: Archived store in the editor
+- **WHEN** the user edits an item restricted to the archived Costco
+- **THEN** the editor shows a selected `Costco · Archived` pill and no other archived stores
+
+### Requirement: Choosing stores in the editor
+Choosing the first store SHALL turn `Any store` off and restrict the item; removing the last store SHALL return it to `Any store`. With stores chosen, tapping `Any store` SHALL toggle it while keeping the stores. A store added through `Add store` SHALL be chosen.
+
+#### Scenario: Any store kept with stores
+- **WHEN** Costco is chosen and the user turns on `Any store`
+- **THEN** the editor says `Can buy at any store; the saved stores remain available if you turn this off.`
+
+#### Scenario: Last store removed
+- **WHEN** Costco is the only chosen store and the user deselects it
+- **THEN** the `Any store` pill reads `Selected`
+
+### Requirement: Editor hints for unusable stores
+When a chosen store is not valid in this home, the editor SHALL say `Remove unavailable stores, then choose where to buy.` and offer `Remove unavailable stores`. When `Any store` is off and every chosen store is archived, it SHALL say `Choose an active store or turn on Any store.` Neither hint SHALL disable Save.
+
+#### Scenario: Only archived stores chosen
+- **WHEN** an item is restricted only to the archived Costco
+- **THEN** the editor says `Choose an active store or turn on Any store.`
+
+### Requirement: Editor default from the selected store
+A new item opened while a store is selected SHALL start restricted to that store with `Any store` off. A new item opened with no store selected SHALL start `Any store`. Opening an existing item SHALL show its saved rules, whatever store is selected.
+
+#### Scenario: Store default
+- **WHEN** Costco is selected and the user adds `New Costco oats`
+- **THEN** Costco is selected in the editor and `Any store` is not
+
+#### Scenario: Existing item keeps its rules
+- **WHEN** Costco is selected and the user opens the existing `Any store` item `Bananas`
+- **THEN** `Any store` is selected and Costco is not
+
+### Requirement: Saving purchase rules
+A save SHALL accept explicit stores only when every one belongs to the home and, unless `Any store` is set, at least one is active; otherwise it SHALL fail with `scopeChanged`. A remembered save naming a store that no longer exists SHALL fail with `storeNotFound`. A catalog item saved with no stores SHALL store `Any store` on.
+
+#### Scenario: Only archived stores chosen
+- **WHEN** a grocery editor save names only archived stores and `Any store` is off
+- **THEN** nothing is saved and the editor says `The item or household changed. Your draft has been kept; close it and reopen the current item.`
+
+#### Scenario: Deleted store
+- **WHEN** a remembered save names a store that was deleted meanwhile
+- **THEN** nothing is saved and the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
+
+### Requirement: Rule edits move the same grocery
+Editing purchase rules SHALL change where the same grocery appears. It SHALL NOT change its quantity or cart state or create a store-specific copy.
 
 #### Scenario: Rule edit moves the same grocery
 - **WHEN** a grocery restricted to Costco is edited to Publix while Costco is selected
 - **THEN** the same grocery leaves the Costco view and appears in the Publix view with its quantity unchanged
-
-#### Scenario: Only archived stores chosen
-- **WHEN** a grocery editor save names only archived stores and `Any store` is off
-- **THEN** the save fails with `A selected store is unavailable. Choose an active store or Any store and try again.`
