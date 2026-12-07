@@ -1,0 +1,44 @@
+schema: spec-driven
+
+context: |
+  Shopping is a single-developer household grocery app for iPhone with a
+  watchOS companion, distributed through TestFlight.
+
+  Specs describe behaviour the app has today, proven by local tests and
+  simulated replicas. Live household sharing between two real accounts is not
+  yet proven on physical devices; a spec or proposal must not cite simulator or
+  two-context evidence as proof of CloudKit sharing.
+
+  Shipped Core Data model versions (ShoppingV1 … ShoppingV7) and the
+  production CloudKit schema are immutable: a data change adds a new model
+  version and never resets or rewrites a released one.
+
+  Name each OpenSpec change after its issue branch without the type prefix
+  (branch `feat/shopping-<n>-<slug>` gives change `shopping-<n>-<slug>`), so
+  change and branch line up.
+
+  Branching, milestone integration, commits, test plans, the UI references
+  (docs/ui-layout.md) and the responsiveness contract (docs/ui-responsiveness.md)
+  are in AGENTS.md; they are binding and not repeated here.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - Say whether the change adds a Core Data model version, a migration or a CloudKit schema change, and whether older builds on another device can still read the data.
+    - Say whether the change affects the Watch app or Siri actions as well as the iPhone app.
+  specs:
+    - Use a flat layout, `specs/<capability>/spec.md`, named for a durable behaviour (e.g. `personal-checkout`), never for a layer, PR or task.
+    - Reuse the vocabulary of docs/domain-model.md, ADR 0002 and the UI copy (Grocery List, In cart, My cart, Any store, Only buy here, Can buy here, Urgent) instead of coining new names.
+    - Quote user-visible text exactly, and name the accessibility identifier when a UI test depends on it.
+  design:
+    - Name the target that owns each new piece (Shopping, ShoppingWatch, or the shared persistence code) and the main-actor/background boundary it runs on.
+    - Say which test plan proves each behaviour (ShoppingFast unit tests, ShoppingAcceptance or ShoppingFull UI tests, or a physical-device check in docs/device-validation.md).
+  tasks:
+    - Put refactoring tasks (behaviour unchanged, tests still green) before tasks that change behaviour.
+    - Put tests in the same task as the behaviour they cover.
+    - For a data-model change, put the new model version and its migration test against the retained fixtures before the code that uses it.
+
+operations:
+  archive:
+    guidance:
+      - Archive on the change's issue branch as the last commit before it is squash-merged into its milestone branch, after every task is done, so code and specs land in one commit.
