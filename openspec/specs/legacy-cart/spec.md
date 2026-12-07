@@ -2,16 +2,23 @@
 
 ## Purpose
 
-Covers the device-local cart used before personal carts are set up (a home kept on this device rather than in an iCloud account): the In cart screen, Clear carted checkout and its undo, the retirement of those commands once personal carts run, and the explicit review that turns old cart flags into personal cart entries or discards them.
+Covers the device-local cart used before personal carts are set up (personal-cart defines when they are: account mode; the device-local home uses this cart): the In cart screen, Clear carted checkout and its undo, the retirement of those commands once personal carts run, and the explicit review that turns old cart flags into personal cart entries or discards them.
 
 ## Requirements
 
 ### Requirement: Device-local cart before personal carts
-Before personal carts are set up, the cart SHALL be a flag on each shared grocery in the device's store. `In cart (N)` on Groceries SHALL count the carted groceries matching the current Groceries store, filters and search, and SHALL open a screen titled `In cart` with the same store picker, filters, search (prompt `Search groceries`) and read-only home label, grouped by category like Groceries.
+Before personal carts are set up, the cart SHALL be a flag on each shared grocery in the device's store.
 
 #### Scenario: Move to cart in a local home
 - **WHEN** a device without personal carts moves `Eggs` to the cart
 - **THEN** `Eggs` leaves Groceries and appears in In cart
+
+### Requirement: In cart screen
+`In cart (N)` on Groceries SHALL count the carted groceries matching the current Groceries store, filters and search, and SHALL open a screen titled `In cart` with the same store picker but without store counts (each store's accessibility value is `Selected. ` for the selected store and empty otherwise), the same filters, search (prompt `Search groceries`) and read-only home label, grouped by category like Groceries.
+
+#### Scenario: In cart screen
+- **WHEN** the user taps `In cart (2)` on Groceries
+- **THEN** a screen titled `In cart` opens with the store picker, filters, search and home label
 
 ### Requirement: In cart rows
 In cart rows SHALL be Groceries rows: the swipe SHALL offer `Remove from cart` and `Remove`, tapping SHALL open the item editor, and quantity changes SHALL save to the grocery. A failed cart or quantity change SHALL show the alert `Couldn’t update groceries in cart` with the error.
@@ -39,7 +46,7 @@ Moving a grocery into the cart SHALL stamp it with the current time, or 1 millis
 - **THEN** `Bread`'s stamp is 1 millisecond after that grocery's stamp
 
 ### Requirement: Clear carted with a captured preview
-While a carted grocery is visible, In cart SHALL show a round checkmark button labelled `Checkout N items` or `Checkout 1 item` (identifier `shopping.checkout.start`), disabled while a capture or confirm runs. Tapping it SHALL capture only the visible carted groceries with their revisions and open a `Checkout` sheet listing them under `Items (N)` in category order. A capture SHALL fail if a captured record has a duplicate or foreign identity.
+While a carted grocery is visible, In cart SHALL show a round checkmark button labelled `Checkout N items` or `Checkout 1 item` (identifier `shopping.checkout.start`), disabled while a capture or confirm runs. Tapping it SHALL capture only the visible carted groceries with their revisions and open a `Checkout` sheet listing them under `Items (N)` in category order.
 
 #### Scenario: Preview lists only visible groceries
 - **WHEN** `Milk` and `Soap` are carted, the selected store is `Safeway` and `Soap` is restricted to `Costco`
@@ -49,6 +56,13 @@ While a carted grocery is visible, In cart SHALL show a round checkmark button l
 - **WHEN** the user switches home while the Checkout sheet is open
 - **THEN** the sheet says `Return to the household and list where this preview was created to continue.` and confirm is disabled
 
+### Requirement: Clear carted capture validation
+A capture SHALL fail if any carted grocery in the list has a duplicate or all-zero UUID, or if any carted grocery it considers has a foreign or duplicate item, store, category or person, even when filters hide it. A failed capture SHALL open no sheet and show the alert `Couldn’t update groceries in cart` with the error.
+
+#### Scenario: Clear carted capture validation
+- **WHEN** a carted grocery hidden by filters has a duplicate UUID and the user taps `Checkout 1 item`
+- **THEN** no sheet opens and the alert `Couldn’t update groceries in cart` shows the error
+
 ### Requirement: Checkout sheet controls
 Each preview row SHALL show the title, `One-time` for a one-time grocery and the quantity, with identifier `shopping.checkout.row.<grocery UUID>` and accessibility label `<title>, Quantity <n>, One-time`, omitting missing parts. The sheet SHALL have `Cancel` (identifier `shopping.checkout.cancel`) and a confirm button labelled like the start button (identifier `shopping.checkout.confirm`). While confirming, Cancel and swipe-to-dismiss SHALL be disabled.
 
@@ -57,11 +71,15 @@ Each preview row SHALL show the title, `One-time` for a one-time grocery and the
 - **THEN** its row is read as `Batteries, Quantity 2, One-time`
 
 ### Requirement: Confirm Clear carted
-Confirming SHALL record one clear operation and clear each captured grocery that is still in the list, still carted and still at its captured revision, skipping the rest, without deleting catalog data. The result toast SHALL offer `Undo` (identifier `shopping.checkout.undo`) and SHALL show even if the user changed home meanwhile. Confirming the same capture again SHALL clear nothing more.
+Confirming SHALL record one clear operation and clear each captured grocery that is still in the list, still carted and still at its captured revision, skipping the rest, without deleting catalog data. The result toast SHALL offer `Undo` (identifier `shopping.checkout.undo`).
 
 #### Scenario: All cleared
 - **WHEN** the user confirms a preview of three groceries that have not changed
 - **THEN** all three leave In cart and the toast reads `Checked out 3 items`
+
+#### Scenario: One item
+- **WHEN** the user confirms a preview of one grocery that has not changed
+- **THEN** the toast reads `Checked out 1 items` (the toast has no singular form)
 
 #### Scenario: Change after preview
 - **WHEN** one of three previewed groceries is edited on another device before confirm
@@ -70,6 +88,13 @@ Confirming SHALL record one clear operation and clear each captured grocery that
 #### Scenario: Confirm fails
 - **WHEN** saving the clear fails
 - **THEN** the sheet stays open with a `Couldn’t checkout` section showing the error and `Retry` (identifier `shopping.checkout.retry`)
+
+### Requirement: Clear operations and replays
+The clear operation SHALL be recorded even when every captured grocery is skipped, so it appears in `Recently cleared`. Confirming the same capture again SHALL clear nothing more; a different capture reusing the same operation ID SHALL fail with the scope-changed error.
+
+#### Scenario: Clear operations and replays
+- **WHEN** every captured grocery changed before confirm
+- **THEN** the operation is still recorded and appears in `Recently cleared`
 
 ### Requirement: Undo Clear carted
 Tapping `Undo` on the checkout toast SHALL restore each cleared grocery that has not changed since and has no newer active need for the same catalog item; restored groceries return to In cart. Undo SHALL act only while the same home and list are selected; otherwise it SHALL do nothing and show nothing. A failure SHALL show the alert `Couldn’t update groceries in cart` with the error.
@@ -86,12 +111,19 @@ Tapping `Undo` on the checkout toast SHALL restore each cleared grocery that has
 - **WHEN** the user taps `Undo` after every cleared grocery was re-added or already restored
 - **THEN** the toast reads `Nothing restored. These groceries were already restored or have newer changes.`
 
-#### Scenario: Undo from another home
-- **WHEN** the user switches home and taps `Undo` on the checkout toast
+#### Scenario: Toast after a home switch
+- **WHEN** the user switches home while the checkout toast is showing
+- **THEN** the toast and its `Undo` are gone
+
+### Requirement: Undo after a list change
+This check SHALL in practice guard only a list change in the same home, because a home switch rebuilds the tabs and discards the toast (app-shell).
+
+#### Scenario: Undo after a list change
+- **WHEN** the selected list changes in the same home and the user taps `Undo`
 - **THEN** nothing is restored and no message is shown
 
 ### Requirement: Legacy cart commands retire with personal carts
-Once a personal cart service runs for a store, every legacy cart command SHALL fail with the `legacyCartRetired` error: carting, uncarting, preparing or confirming Clear carted, a read filtered by cart status, and adding a catalog item straight to the cart.
+Once a personal cart service runs for a store, every legacy cart command SHALL fail with the `legacyCartRetired` error: carting, uncarting, preparing or confirming Clear carted, and a read filtered by cart status.
 
 #### Scenario: Cart command after setup
 - **WHEN** code calls the legacy carting command after personal carts are set up
@@ -109,11 +141,18 @@ After personal carts are set up, the legacy cart flag and stamp SHALL remain unt
 - **THEN** the existing grocery is focused, its flag is unchanged and its old entry is still pending review
 
 ### Requirement: Old cart entries are captured for review
-Each time the personal store opens, every active grocery with the old cart flag SHALL get one review entry, created only if missing, keyed by source store and grocery, holding its title, old quantity, one-time flag, cart stamp and its last clear's recovery data. No owner SHALL be inferred from the flag, a Person or the device. Decisions already recorded on review entries SHALL be carried into the private cart. A capture failure SHALL fail the store open.
+Each time the personal store opens, every active grocery with the old cart flag SHALL get one review entry, created only if missing, keyed by source store and grocery, holding its title, old quantity, one-time flag, cart stamp and its last clear's recovery data.
 
 #### Scenario: Unattributed after setup
 - **WHEN** a device with three carted groceries sets up personal carts
 - **THEN** My cart is empty and `Review old cart entries` lists the three groceries
+
+### Requirement: Review entries carry no owner
+No owner SHALL be inferred from the flag, a Person or the device. Decisions already recorded on review entries SHALL be carried into this account's private records: recorded discards always, recorded claims only when this account made them. A capture failure SHALL fail the store open.
+
+#### Scenario: Review entries carry no owner
+- **WHEN** an account that did not make a recorded claim opens the personal store
+- **THEN** the claim is not carried; recorded discards are
 
 ### Requirement: Pending old cart entries
 An old cart entry SHALL be pending while it has no decision and its grocery is still active and carted in the selected home. My cart in the selected home SHALL link `Review old cart entries` (identifier `shopping.personalCart.legacyReview`) while any entry is pending.
@@ -164,7 +203,7 @@ Once one decision is recorded, the other SHALL fail; repeating the same decision
 - **THEN** it fails with `Your account changed. Reopen your cart after account setup.`
 
 ### Requirement: Earlier clear history stays recoverable
-`Old cart entries` and the purchase history SHALL link `Earlier cleared groceries` (identifier `shopping.personalCart.earlierHistory`) to `Recently cleared` while the selected home and list have a valid clear operation (a unique ID, in that list's home and store), including after the last old entry is decided. Restoring them SHALL return demand to the shared list without creating personal cart ownership, and SHALL NOT replace a newer occurrence.
+`Old cart entries` SHALL link `Earlier cleared groceries` (identifier `shopping.personalCart.earlierHistory`) to `Recently cleared` under the same rule as `My purchases` (purchase-history Earlier cleared groceries link), including after the last old entry is decided. Restoring them SHALL return demand to the shared list without creating personal cart ownership, and SHALL NOT replace a newer occurrence.
 
 #### Scenario: Restore earlier clear
 - **WHEN** the user restores an earlier clear after setting up personal carts
@@ -177,3 +216,10 @@ Once one decision is recorded, the other SHALL fail; repeating the same decision
 #### Scenario: Duplicate clear operation
 - **WHEN** the only clear operation for the list was imported twice with the same ID
 - **THEN** `Earlier cleared groceries` is not shown
+
+### Requirement: Legacy cart haptics
+Carting or uncarting a row SHALL play a light haptic, a row `Remove` a warning haptic, and a Clear carted that cleared at least one grocery a success haptic.
+
+#### Scenario: Checkout clears groceries
+- **WHEN** a confirmed Clear carted clears two groceries
+- **THEN** the device plays a success haptic

@@ -32,7 +32,7 @@ The screen SHALL be titled `Groceries` and offer `Recently cleared`, `In cart (N
 - **THEN** Add to Groceries opens limited by Costco and the current search and filters
 
 ### Requirement: Conditional toolbar controls
-The toolbar SHALL show `Suggest saved items for <category>` (`shopping.category.fill`) only while the category filter names an active category and on-device suggestions are available, and `Share store list` (`shopping.grocery.shareStore`) only while a store is selected.
+The toolbar SHALL show the category fill control of category-intelligence (`Suggest saved items for <category>`) under that spec's conditions, and `Share store list` (`shopping.grocery.shareStore`) only while a store is selected.
 
 #### Scenario: No store selected
 - **WHEN** no store is selected
@@ -54,7 +54,7 @@ Groceries SHALL group rows by category: active categories in Settings order, the
 - **THEN** it is listed under `Unavailable category` and the grocery is not changed
 
 ### Requirement: Row content
-Each row SHALL show the name, which is the catalog item's current name for a remembered need and the need's title otherwise. It SHALL show the assigned person in parentheses after the name, the urgent symbol, the purchase-rule summary, `One-time` for one-time needs, the need's purchase notes (not the item's notes) and `N×` only when a quantity is set. Other shoppers' carts SHALL appear as `In cart: <names>`, using `Another shopper` for an unnamed one.
+Each row SHALL show the name, which is the catalog item's current name for a remembered need and the need's title otherwise. It SHALL show the assigned person in parentheses after the name, the urgent symbol, the purchase-rule summary, `One-time` for one-time needs, the need's purchase notes (not the item's notes) and `N×` only when a quantity is set. Other shoppers' carts SHALL appear as cart-presence describes: `In cart: Another shopper`, once per shopper, since no shopper's name is known.
 
 #### Scenario: Assigned person
 - **WHEN** `Milk` is assigned to Alex
@@ -65,7 +65,7 @@ Each row SHALL show the name, which is the catalog item's current name for a rem
 - **THEN** the grocery row reads `Yogurt`
 
 ### Requirement: Row accessibility
-The row's edit control (`shopping.grocery.row.<need id>`) SHALL be labelled `Edit <name>`. Its value SHALL join, in order, whichever apply: `Urgent`, `One-time`, `In cart`, the selected-store rule, the store summary, `Quantity N`, `For <person>`, the notes and `In cart: <names>`.
+The row's edit control (`shopping.grocery.row.<need id>`) SHALL be labelled `Edit <name>`. Its value SHALL join, in order, whichever apply: `Urgent`, `One-time`, `In cart`, the selected-store rule, the store summary, `Quantity N`, `For <person>`, the notes and the cart-presence text.
 
 #### Scenario: Urgent assigned grocery
 - **WHEN** an urgent `Milk` for Alex with quantity 2 may be bought anywhere and no store is selected
@@ -150,12 +150,23 @@ VoiceOver SHALL offer the row actions `In cart <name>` and `Remove <name>`. Rows
 - **WHEN** the user removes an item and switches home
 - **THEN** the toast and its `Undo` are discarded, and the removal can still be restored from that home's cleared history
 
+#### Scenario: Undo fails
+- **WHEN** the user taps `Undo` and the restore throws
+- **THEN** the alert `Couldn’t undo remove` appears and the toast with `Undo` stays
+
 #### Scenario: Undo after a re-add
 - **WHEN** the user removes `Milk`, adds `Milk` again and taps `Undo`
 - **THEN** the toast closes, nothing is restored and no message explains it
 
+### Requirement: Undo failure keeps the toast
+If Undo throws, an alert titled `Couldn’t undo remove` SHALL show the error's system text and the `Item removed` toast SHALL stay. A refused or failed `Undo` SHALL play no haptic.
+
+#### Scenario: Undo failure keeps the toast
+- **WHEN** the user taps `Undo` and the restore throws
+- **THEN** the alert `Couldn’t undo remove` appears and the toast stays
+
 ### Requirement: Quick quantity editor
-Tapping a row's `N×` (`shopping.checklist.quantity.edit.<need id>`, labelled `Edit quantity for <name>`) SHALL open a `Quantity` sheet with the item name, a numeric field (placeholder `Optional`), `Clear quantity`, `Cancel` and `Done`. A row without a quantity SHALL have no quantity control.
+Tapping a row's `N×` (`shopping.checklist.quantity.edit.<need id>`, labelled `Edit quantity for <name>`) SHALL open a `Quantity` sheet with the item name (`shopping.quantity.itemName`), a numeric field (placeholder `Optional`, `shopping.quantity.input`), `Clear quantity` (`shopping.quantity.clear`), `Cancel` (`shopping.quantity.cancel`) and `Done` (`shopping.quantity.save`).
 
 #### Scenario: Concurrent change
 - **WHEN** another device edits the need while the quantity sheet is open
@@ -165,8 +176,15 @@ Tapping a row's `N×` (`shopping.checklist.quantity.edit.<need id>`, labelled `E
 - **WHEN** the user clears the field and taps `Done`
 - **THEN** the row no longer shows a quantity
 
+### Requirement: Quick quantity waits for its write
+`Done` SHALL be disabled while a quantity write for that grocery is pending. A row without a quantity SHALL have no quantity control.
+
+#### Scenario: Quick quantity waits for its write
+- **WHEN** a quantity write for `Eggs` is still saving and the user reopens its quantity sheet
+- **THEN** `Done` is disabled until the write finishes
+
 ### Requirement: Quick quantity validation and saving
-Invalid text SHALL show `Use a number from 1 to 99, or leave blank.` and disable `Done`. `Done` with a blank field SHALL clear the quantity, and with an unchanged value SHALL write nothing. A failed write SHALL raise an alert titled `Couldn’t change quantity`.
+Text that grocery-needs' quantity rule rejects SHALL show `Use a number from 1 to 99, or leave blank.` and disable `Done`. `Done` with a blank field SHALL clear the quantity, and with an unchanged value SHALL write nothing. A failed write SHALL raise an alert titled `Couldn’t change quantity`.
 
 #### Scenario: Out of range
 - **WHEN** the field holds `100`
@@ -178,6 +196,10 @@ After an add or edit, the app SHALL wait until the editor or Add sheet has close
 #### Scenario: Category move
 - **WHEN** the user edits `Yogurt` from Dairy to Snacks
 - **THEN** the toast reads `Yogurt moved to Snacks.`
+
+#### Scenario: Moved to no category
+- **WHEN** an edit moves a grocery to no category, or to a category that is no longer active
+- **THEN** the toast reads `<name> moved to Uncategorized.`
 
 #### Scenario: Hidden by filters
 - **WHEN** `Urgent only` is on and the user adds a Normal one-time item
@@ -213,14 +235,14 @@ Groceries SHALL update without a manual refresh when groceries, catalog items, s
 - **THEN** the removal is still listed and can be restored
 
 ### Requirement: Cleared history with personal carts
-With personal carts set up, the `Recently cleared` control SHALL open My purchases instead. My purchases SHALL link `Earlier cleared groceries` (`shopping.personalCart.earlierHistory`) to the cleared list only when such history exists.
+With personal carts set up, the `Recently cleared` control SHALL open My purchases instead, which links to the cleared list under purchase-history's Earlier cleared groceries link rule, including for rows removed after setup.
 
 #### Scenario: Earlier history
-- **WHEN** the list was cleared before personal carts were set up
+- **WHEN** the list was cleared before personal carts were set up, or a row was removed after
 - **THEN** My purchases links `Earlier cleared groceries`
 
 ### Requirement: Restore from Recently cleared
-Tapping an operation SHALL restore its groceries that were not changed or replaced since, and report the result. The row SHALL be disabled while its restore runs. A failed restore SHALL raise an alert titled `Couldn’t restore groceries`.
+Tapping an operation SHALL restore its groceries that were not changed or replaced since, and report the result. The skipped count SHALL be the number of groceries the operation captured minus the number restored, so groceries a checkout captured but skipped at confirm are also reported as skipped. The row SHALL be disabled while its restore runs.
 
 #### Scenario: Full restore
 - **WHEN** the user restores an operation that cleared 3 unchanged groceries
@@ -230,12 +252,23 @@ Tapping an operation SHALL restore its groceries that were not changed or replac
 - **WHEN** one of 3 cleared groceries was re-added since
 - **THEN** the toast reads `Restored 2; skipped 1 with newer changes.`
 
+#### Scenario: Checkout that skipped some at confirm
+- **WHEN** a Clear carted captured 3 groceries, cleared 2, and the user restores it with nothing changed
+- **THEN** the toast reads `Restored 2; skipped 1 with newer changes.`
+
 #### Scenario: Nothing to restore
 - **WHEN** the user restores an operation a second time
 - **THEN** a notice reads `Nothing restored. These groceries were already restored or have newer changes.`
 
+### Requirement: Restore failures
+A failed restore, including an unreadable snapshot, SHALL raise an alert titled `Couldn’t restore groceries`; when the list is not loaded its text SHALL be `This household is not available yet. Try again when loading finishes.` A restore whose home or list changed before it finished SHALL show no result.
+
+#### Scenario: Restore failures
+- **WHEN** the user taps an operation before the list has loaded
+- **THEN** an alert `Couldn’t restore groceries` says `This household is not available yet. Try again when loading finishes.`
+
 ### Requirement: One Groceries sheet at a time
-The Add, editor, filters, share and category-fill sheets SHALL be presented one at a time. A request for the same kind of sheet SHALL replace it in place; a request for another kind SHALL wait until the current sheet has closed. A one-time editor requested from Add to Groceries SHALL open right after that sheet closes, before other queued sheets.
+The Add, editor, filters, share and category-fill sheets SHALL be presented one at a time. A request for the same kind of sheet SHALL replace it in place; a request for another kind SHALL wait until the current sheet has closed. A one-time editor requested from Add to Groceries SHALL open right after that sheet closes, before other queued sheets. Only the latest waiting request SHALL be kept; an earlier waiting request SHALL be dropped.
 
 #### Scenario: Editor after Add sheet
 - **WHEN** the user taps `Add One-Time Item` in Add to Groceries

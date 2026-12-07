@@ -14,11 +14,18 @@ Commands and projections SHALL refuse to act when a need, catalog item, store, p
 - **THEN** the edit fails and neither copy changes
 
 #### Scenario: Conflicting records in the editor
-- **WHEN** a save fails with an ambiguous catalog or occurrence identity
+- **WHEN** a save fails with an ambiguous catalog or occurrence identity (an ambiguous store shows the store-unavailable message instead)
 - **THEN** the editor says `This item has conflicting saved records. Your draft has been kept and nothing was changed.`
 
+### Requirement: Identity exceptions
+Exceptions: a one-time save naming a duplicated or missing store SHALL fail with `scopeChanged`; catalog and store reads SHALL silently leave out records with the all-zero UUID.
+
+#### Scenario: Identity exceptions
+- **WHEN** a one-time save names a store whose ID matches two records
+- **THEN** it fails with `scopeChanged`
+
 ### Requirement: One ambiguous need blocks the list read
-The grocery projection SHALL fail when any active need in the home shares its UUID with another record, so the Groceries read SHALL report `Couldn’t load groceries` until the copies are reconciled or removed. Store counts and the shareable store list SHALL be withheld for that read.
+The grocery projection SHALL fail when any active need in the home that is outstanding for this shopper has the all-zero UUID or shares its UUID with another such need, so the Groceries read SHALL report `Couldn’t load groceries` until the copies are reconciled or removed. Store counts and the shareable store list SHALL be withheld for that read.
 
 #### Scenario: Projection refuses
 - **WHEN** two imported needs that differ in notes share one UUID
@@ -54,14 +61,14 @@ On the owner's private iCloud store, the app SHALL delete extra physical copies 
 - **THEN** both copies are kept
 
 ### Requirement: Reconciliation needs a resolved need
-A copy SHALL be eligible only when its list is its home's grocery list in the same store, its urgency is `normal` or `urgent`, and it is either a remembered need whose catalog item belongs to that home or a one-time need with no catalog item. Otherwise all copies SHALL be kept.
+A copy SHALL be eligible only when its list is its home's grocery list in the same store, its urgency is `normal` or `urgent`, and it is either a remembered need whose catalog item belongs to that home or a one-time need with no catalog item. Copies with the all-zero UUID SHALL never be reconciled. Otherwise all copies SHALL be kept.
 
 #### Scenario: Unresolved catalog item
 - **WHEN** two identical copies of a remembered need exist but its catalog item has not arrived
 - **THEN** both copies are kept
 
 ### Requirement: Reconciliation waits for settled sync
-Copies SHALL be deleted only when the most recent import and the most recent export for the store both finished successfully and both started after every copy's last recorded change. Missing history, missing or failed sync events, and running operations SHALL defer cleanup. The app SHALL retry at startup, after each persistent-history pass and after each successful sync.
+Copies SHALL be deleted only when, among the 200 most recent sync events for the store, the most recent import and the most recent export both finished successfully and both started after every copy's last recorded change. Missing history, missing or failed sync events, and running operations SHALL defer cleanup. The app SHALL retry at startup, after each persistent-history pass and after each successful sync.
 
 #### Scenario: Sync not settled
 - **WHEN** two identical copies exist but the latest export failed

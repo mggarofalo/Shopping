@@ -7,7 +7,7 @@ Covers the iPhone app's frame: the app's name and orientations, the three tabs, 
 ## Requirements
 
 ### Requirement: App identity and device support
-The app SHALL appear on the Home Screen as `Milk & Bananas` and use the spoken name `Milk and Bananas`. It SHALL run on iPhone with iOS 17 or later, in portrait, landscape left and landscape right.
+The app SHALL appear on the Home Screen as `Milk & Bananas` and use the spoken name `Milk and Bananas`, declared as both `CFBundleSpokenName` and `INAlternativeAppNames`. Siri phrases that use this name are in siri-actions. It SHALL run on iPhone with iOS 17 or later, in portrait, landscape left and landscape right.
 
 #### Scenario: Rotation
 - **WHEN** the user turns the iPhone to landscape
@@ -86,7 +86,7 @@ Settings SHALL show a `Siri & Shortcuts` section with the system Shortcuts link 
 - **THEN** the footer reads `Say “Add an item in Milk and Bananas,” then say its name. New items open in the app for you to review and save.`
 
 ### Requirement: Haptic events
-The app SHALL use three haptic events for command feedback: a light impact for small changes, a success notification for completed work and a warning notification for removals and refused undos. Each screen's spec says when it plays them.
+The app SHALL use three haptic events for command feedback: a light impact for small changes, a success notification for completed work and a warning notification for removals, deletions and a refused category undo. Each screen's spec says when it plays them; screens whose spec names no haptic play none, and so do the Watch, My cart, saved carts and Siri.
 
 #### Scenario: Removal
 - **WHEN** a command that plays the warning event completes
@@ -136,8 +136,8 @@ The toast system SHALL post each new or changed message once as an accessibility
 An actionless toast that has the same coalescing key as the newest toast SHALL replace it with a counted summary and restart its dismissal timer. Toasts with an action SHALL never coalesce.
 
 #### Scenario: Several cart adds
-- **WHEN** the user moves three groceries to the cart in quick succession
-- **THEN** one toast remains, reading `3 items moved to In cart.`
+- **WHEN** three actionless toasts with the same coalescing key appear in quick succession
+- **THEN** one counted toast remains, such as grocery-list's `3 items moved to In cart.`
 
 ### Requirement: Toasts stay clear of bottom bars
 A screen with its own bottom toolbar or bottom bar SHALL show toasts above that bar, and the app-wide toast area SHALL yield to it while that screen is visible. Other screens SHALL show toasts above the tab bar. Only the toast card SHALL take touches.

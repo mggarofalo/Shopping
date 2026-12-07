@@ -25,18 +25,29 @@ The sheet SHALL list active catalog items allowed by the captured store filters 
 - **THEN** no saved item is listed unless its name contains both `mil` and `eggs`
 
 ### Requirement: Result rows
-Each row SHALL show the name, `On grocery list` or `In cart` when the item has one active grocery, and the names of its active stores (`Any Store` when unrestricted, `Unresolved purchase rules` when it is restricted and no active store remains). The VoiceOver label SHALL be `Add <name>` or `Edit <name>`, and the identifier `shopping.grocery.catalogResult.<item UUID>`.
+Each row SHALL show the name, `On grocery list` or `In cart` when the item has one active grocery, and its store summary built from active stores only, sorted: the store names, `Any Store` followed by `, ` and any names when it allows any store, or `Unresolved purchase rules` when it is restricted and no active store remains. Archived stores SHALL NOT be named.
 
 #### Scenario: In cart
 - **WHEN** `Milk` is in the shopper's cart
 - **THEN** its row shows `In cart` and is labelled `Edit Milk`
 
+#### Scenario: Item with duplicate groceries
+- **WHEN** an item has two active groceries and the user chooses it
+- **THEN** the alert `Couldn’t add item` shows the system's error text and nothing changes
+
 #### Scenario: Archived-only restriction
 - **WHEN** an item is restricted only to an archived store and no store is selected
 - **THEN** its row reads `Unresolved purchase rules`
 
+### Requirement: Items with duplicate groceries
+An item with more than one active grocery SHALL be listed as `Add <name>` with no status. The VoiceOver label SHALL be `Add <name>` or `Edit <name>`, and the identifier `shopping.grocery.catalogResult.<item UUID>`.
+
+#### Scenario: Items with duplicate groceries
+- **WHEN** an item has two active groceries
+- **THEN** its row reads `Add <name>` with no status
+
 ### Requirement: Choosing an item
-Choosing an item with no active grocery SHALL add one with the item's notes, urgency `Normal` and the chosen person, and close the sheet. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second. The choice SHALL be refused if the item or its grocery changed so that it no longer matches what the row showed. A refusal SHALL show the alert `Couldn’t add item` and keep the sheet open.
+Choosing an item with no active grocery SHALL add one with the item's notes, urgency `Normal` and the chosen person, and close the sheet. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second.
 
 #### Scenario: Existing grocery focused
 - **WHEN** the user chooses `Milk`, which is already on the list
@@ -45,6 +56,13 @@ Choosing an item with no active grocery SHALL add one with the item's notes, urg
 #### Scenario: Item changed meanwhile
 - **WHEN** another device renamed the item before the tap was applied
 - **THEN** the alert says `The household or selected details changed. Review your draft and try again.`
+
+### Requirement: Choice checked against the row
+If the item's active grocery is not the one the row showed, the choice SHALL open the current grocery without writing and without applying the person. The choice SHALL be refused when the item changed, no longer matches the store, filters, search or category, the home changed, or the grocery the row showed is gone. A refusal SHALL show the alert `Couldn’t add item` and keep the sheet open.
+
+#### Scenario: Choice checked against the row
+- **WHEN** the row showed no grocery for `Milk` but another device added one before the tap
+- **THEN** the sheet closes and the new `Milk` grocery opens without a write
 
 ### Requirement: Assign a person
 When the home has an active person, the sheet SHALL offer a `For` picker (`shopping.grocery.catalogPerson`) under `Person`, starting at `No person`. The person SHALL be given to a new grocery. If the user has changed the picker, choosing an item already on the list SHALL also replace that grocery's person with the choice, including `No person`.
@@ -95,3 +113,10 @@ The sheet SHALL always offer `Add One-Time Item` (`shopping.grocery.addOneTime`)
 #### Scenario: One-time from search
 - **WHEN** the user searches `candles` and taps `Add One-Time Item`
 - **THEN** the editor opens as a one-time item named `candles` and nothing is saved yet
+
+### Requirement: Add to Groceries haptics
+Applying a result, whether it adds, renews or opens an existing grocery, SHALL play a success haptic.
+
+#### Scenario: Add an item
+- **WHEN** the user taps `Add Milk`
+- **THEN** the device plays a success haptic

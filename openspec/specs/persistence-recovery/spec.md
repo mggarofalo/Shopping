@@ -42,7 +42,7 @@ The device SHALL save one launch mode under `shopping.deviceHomeMode`: `local`, 
 
 #### Scenario: Fresh install
 - **WHEN** no launch mode and neither older setting is saved
-- **THEN** the app opens in local mode and saves `local`
+- **THEN** the app opens in local mode and saves `local`, then, if the local store is empty and an iCloud account is available, switches to account mode as described in home-lifecycle
 
 #### Scenario: Saving account mode
 - **WHEN** the app saves `account`
@@ -100,12 +100,20 @@ Opening account mode SHALL finish an approved import that was interrupted and SH
 - **WHEN** the app was quit after saving an approved import but before copying the store
 - **THEN** the next launch finishes the copy from the same source before opening the account stores
 
+#### Scenario: Copy of the device-local home cannot be verified
+- **WHEN** an approved copy of the device-local home is resumed and its copied groceries fail verification
+- **THEN** activation fails with `The copied groceries could not be verified. Your original home has been retained and has not been replaced.`
+
+#### Scenario: Copy source changed
+- **WHEN** an unverified copy record of the device-local home exists and its source is missing, unidentifiable or changed
+- **THEN** activation fails with `The original home could not be identified. Your groceries have not been replaced.`, not the import messages below
+
 #### Scenario: Missing source
-- **WHEN** an approved import's source store is missing
+- **WHEN** an approved import's source store is missing and no copy record exists
 - **THEN** activation fails with `The local grocery store is unavailable. It has not been replaced.`
 
 #### Scenario: Unidentifiable source
-- **WHEN** the source store has no valid store UUID
+- **WHEN** the source store has no valid store UUID and no copy record exists
 - **THEN** activation fails with `The local grocery store could not be identified safely.`
 
 #### Scenario: Source with cloud metadata
@@ -172,7 +180,7 @@ The app SHALL fail when any configured store fails to load, even if another load
 - **THEN** the account stores open
 
 ### Requirement: Store transitions retire the old screens first
-Before switching stores (account change, opening the device-local home, connecting back to the account, entering account mode, retry, or failing after a mounted store breaks), the app SHALL retire the current presentation's command authority, clear sharing-status checks, leave status and the starter replacement offer, detach invitations from the account and show `Opening groceries…`. Old stores SHALL detach only after the old views disappear and pending device-local store work finishes.
+Before switching stores (account change, opening the device-local home, connecting back to the account, entering account mode, retry, or failing after a mounted store breaks), the app SHALL retire the current presentation's command authority, clear sharing-status checks, leave and deletion status (including a deletion error and a running deletion) and the starter replacement offer, detach invitations from the account and show `Opening groceries…`.
 
 #### Scenario: Busy writer during a switch
 - **WHEN** an account switch starts while sync holds the store writer
@@ -181,6 +189,13 @@ Before switching stores (account change, opening the device-local home, connecti
 #### Scenario: Detach clears per-store state
 - **WHEN** the old stores detach
 - **THEN** their CloudKit sync observations, history processing and pending share-association count are cleared
+
+### Requirement: Old stores detach last
+Old stores SHALL detach only after the old views disappear and pending device-local store work finishes.
+
+#### Scenario: Old stores detach last
+- **WHEN** a device-local store save is pending when the app switches to account mode
+- **THEN** the old store detaches only after that save finishes and the old views are gone
 
 ### Requirement: Commands from a retired screen are refused
 A command captured under a retired presentation SHALL be refused with `Your home or account changed. Reopen this action in its original home.` and SHALL write nothing.
@@ -204,7 +219,7 @@ In account mode an insert SHALL require a store that accepts changes, and an upd
 - **THEN** the save is refused and nothing in the command is written
 
 ### Requirement: Foreground refresh
-When the app becomes active with a store open and no transition running, it SHALL, without resetting data, re-read replacement recovery and deletion statuses, check invitations, refresh the personal cart, process history, rediscover homes and retry share associations. In account mode it SHALL also refresh the iCloud account, rebind invitations, refresh leave statuses, re-read home access and resume pending cart publications. `Check Again` on home entry screens SHALL do the same.
+When the app becomes active with a store open and no transition running, it SHALL, without resetting data, re-read deletion statuses, check invitations, refresh the personal cart, process history, rediscover homes and retry share associations.
 
 #### Scenario: Return to foreground
 - **WHEN** the user returns to the app after another device added a grocery to the open home
@@ -213,6 +228,20 @@ When the app becomes active with a store open and no transition running, it SHAL
 #### Scenario: Old account's navigation cannot be retired
 - **WHEN** the foreground refresh cannot retire invitation navigation bound to a previous account
 - **THEN** the app shows `Groceries unavailable`
+
+### Requirement: Account refresh on foreground
+When an iCloud account check has been set up (in account mode, and in local mode after invitation setup started), it SHALL also refresh the iCloud account and rebind invitations. Leave statuses, home access and pending cart publications SHALL be refreshed in either case. `Check Again` on home entry screens SHALL do the same.
+
+#### Scenario: Account refresh on foreground
+- **WHEN** the app is in local mode after invitation setup started and returns to the foreground
+- **THEN** it refreshes the iCloud account and rebinds invitations
+
+### Requirement: Replacement recovery on foreground
+It SHALL read starter replacement recovery once per verified account: after one successful read for that account it SHALL skip it, a failed read SHALL be retried next time, and with no verified account or while a replacement runs it SHALL skip it.
+
+#### Scenario: Replacement recovery on foreground
+- **WHEN** a replacement-recovery read succeeded for the verified account and the app returns to the foreground
+- **THEN** the replacement journal is not read again
 
 ### Requirement: Persistent history for iCloud stores
 For account stores only, the app SHALL process history per store: merge transactions not written by `app.commands` into the visible context, then save that store's checkpoint beside the store. It SHALL run after stores open, on foreground, on remote-change notifications, and after a successful CloudKit import or export while a need reconciliation is pending. Overlapping requests SHALL share one pass. History SHALL never be purged. Local stores SHALL have no history processing.
@@ -226,7 +255,7 @@ For account stores only, the app SHALL process history per store: merge transact
 - **THEN** both callers wait for the running pass, which repeats once to include the new change
 
 ### Requirement: History checkpoints replay rather than skip
-An expired checkpoint, or one that cannot be read, SHALL cause a full replay of that store's history. A checkpoint SHALL be saved only after its transactions are merged, so a failed save replays the same transactions on the next pass. Any history failure SHALL retire the open stores into `Groceries unavailable`.
+An expired checkpoint, or one that cannot be read, SHALL cause a full replay of that store's history. A checkpoint SHALL be saved only after its transactions are merged, so a failed save replays the same transactions on the next pass. Any history failure SHALL retire the open stores into `Groceries unavailable`. A home-discovery or account failure in the work that follows a history pass (below) SHALL count as a history failure.
 
 #### Scenario: Checkpoint save fails
 - **WHEN** saving the checkpoint fails after a merge
@@ -237,7 +266,7 @@ An expired checkpoint, or one that cannot be read, SHALL cause a full replay of 
 - **THEN** the stores are retired and `Groceries unavailable` appears
 
 ### Requirement: Work after a history pass
-After each history pass the app SHALL rediscover homes and refresh the personal cart. When the imported transactions change anything other than home-access records, it SHALL also re-read home access and resume pending cart work.
+After each history pass the app SHALL rediscover homes and refresh the personal cart; if that rediscovery fails, the stores SHALL be retired as for a history failure, while a discovery failure outside a history pass only shows `Couldn’t load homes` on the waiting screen. When the imported transactions change anything other than home-access records, it SHALL also re-read home access and resume pending cart work.
 
 #### Scenario: Imported cart change
 - **WHEN** a history pass imports a household cart change from another device
@@ -251,7 +280,7 @@ When the iCloud account changes, signs out or becomes restricted, the app SHALL 
 - **THEN** the app shows `Opening groceries…` and opens that account's stores, without the previous account's selected home
 
 ### Requirement: Same-account and temporary account events keep the home
-An account status notification for the same account, or a temporary account or network failure while a saved account binding exists, SHALL keep the mounted home, cart, pending checkout and drafts.
+An account status notification for the same account, or a temporary account or network failure while a saved account binding exists, SHALL keep the mounted home, cart, pending checkout and drafts. The exceptions are in shopper-account: an answer with a default or empty record name, or a same-account binding that cannot be saved, stops the session and closes the stores into `Groceries unavailable`.
 
 #### Scenario: Network failure
 - **WHEN** the account check fails because the network is down

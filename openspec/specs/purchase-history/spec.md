@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Covers what a shopper can see and undo after a personal checkout on iPhone: the `My purchases` screen, publication status, `Undo this purchase` and its rules, and why a household retraction never refills a private cart. Checkout itself and the outbox that publishes undo retractions are in `personal-checkout`; the Watch's `Recently cleared` screen is in `watch-app`; legacy clear history is in `legacy-cart`.
+Covers what a shopper can see and undo after a personal checkout on iPhone: the `My purchases` screen, publication status, `Undo this purchase` and its rules, and why a household retraction never refills a private cart. Checkout itself and the outbox that publishes undo retractions are in `personal-checkout`; the Watch's `Recently cleared` screen is in `watch-cart`; legacy clear history is in `legacy-cart`.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ With personal carts set up, `Recently cleared` on Groceries SHALL open `My purch
 - **THEN** the `My purchases` screen opens
 
 ### Requirement: Purchase history list
-`My purchases` SHALL list the shopper's own checkouts for that home and list, newest first, one section per checkout headed by its date in the long date style. Each section SHALL list the titles of the accepted groceries in captured order, marking each restored one `Undone`. The screen SHALL show `No purchases yet` when there are no checkouts.
+`My purchases` SHALL list the shopper's own checkouts for that home and list, newest first, one section per checkout headed by its date in the long date style. Each section SHALL list the titles of the accepted groceries in the order the capture stored them, which is not defined, marking each restored one `Undone`. The screen SHALL show `No purchases yet` when there are no checkouts.
 
 #### Scenario: Two checkouts
 - **WHEN** the shopper checked out `Milk` yesterday and `Bread` today
@@ -32,11 +32,15 @@ A section SHALL end with `Purchase undone` when the checkout accepted at least o
 - **THEN** the section shows `Purchase undone` and `Granola` is back in My cart
 
 ### Requirement: Earlier cleared groceries link
-`My purchases` SHALL show `Earlier cleared groceries` (identifier `shopping.personalCart.earlierHistory`) when the selected home has legacy clear history; it SHALL open the legacy `Recently cleared` list.
+`My purchases` SHALL show `Earlier cleared groceries` (identifier `shopping.personalCart.earlierHistory`) while the selected home and list have a valid clear operation (unique ID, same home and store): from a legacy checkout, or from any row `Remove`, including removals after personal carts were set up. It SHALL open the legacy `Recently cleared` list, which is where such a removal is restored. grocery-list, grocery-needs and legacy-cart refer to this rule.
 
 #### Scenario: Legacy history after setup
 - **WHEN** the home had cleared groceries before personal carts were set up
 - **THEN** My purchases shows `Earlier cleared groceries`, and tapping it opens `Recently cleared`
+
+#### Scenario: Removal after setup
+- **WHEN** personal carts are set up and the user removes `Bread` from Groceries with `Remove`
+- **THEN** My purchases shows `Earlier cleared groceries`, and `Bread` can be restored from `Recently cleared`
 
 ### Requirement: History shows unpublished work
 A checkout SHALL count as published once its receipts and those of every undo of it are recorded as written; otherwise it is pending, or held while lost access or a pending membership verification stops publication. My purchases SHALL show `Saved purchase awaiting home processing` in the section of every pending or held checkout.
@@ -44,6 +48,10 @@ A checkout SHALL count as published once its receipts and those of every undo of
 #### Scenario: Pending publication
 - **WHEN** a checkout was made offline
 - **THEN** its history section shows `Saved purchase awaiting home processing`
+
+#### Scenario: Deleted home
+- **WHEN** a checkout was not yet published when the owner deleted the home on this account
+- **THEN** its section shows `Saved purchase awaiting home processing` permanently
 
 #### Scenario: Published later
 - **WHEN** the shopper's access is verified and the outbox publishes the receipt
@@ -59,6 +67,13 @@ A checkout SHALL count as published once its receipts and those of every undo of
 #### Scenario: Partial undo
 - **WHEN** a checkout of `Milk` and `Eggs` is undone after `Milk`'s quantity was changed
 - **THEN** only `Eggs` is restored, `Eggs` is marked `Undone`, and the checkout still offers `Undo this purchase`
+
+### Requirement: Restores are rechecked on every read
+The match SHALL be checked again on every read: a later demand edit or a replacement occurrence SHALL hide the restored entry again as purchased.
+
+#### Scenario: Restores are rechecked on every read
+- **WHEN** after an undo returned `Milk` to My cart, someone changes `Milk`'s quantity
+- **THEN** `Milk` leaves My cart again as purchased
 
 ### Requirement: Undo keeps other purchases and requests
 An undo SHALL work only on the shopper's own checkouts and SHALL never create a grocery or catalog item, revive a superseded grocery, or cancel another shopper's receipt. Every undo SHALL save a private restore record, even when nothing is restored.

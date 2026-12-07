@@ -7,15 +7,22 @@ Covers who belongs to a shared home: the Members list and its labels, what each 
 ## Requirements
 
 ### Requirement: Members come from a fresh read of the share
-Home details SHALL list members under `Members` (`shopping.home.membersHeading`) from a fresh server read of the home's share. A participant SHALL be a contributor when it has read-write permission and the home is editable, and read-only otherwise. Removed participants SHALL be omitted, pending participants SHALL be listed under Invitations, and members SHALL be ordered by CloudKit participant ID.
+Home details SHALL list members under `Members` (`shopping.home.membersHeading`) from a fresh server read of the home's share. A listed participant's role SHALL be `Contributor` when its share permission is read-write and read-only otherwise; the viewer's own access additionally requires the home to be editable, so the viewer's own row can read `Contributor` while their access is read-only.
 
 #### Scenario: Unshared home
 - **WHEN** an owner opens details of a home that has never been shared
-- **THEN** Members shows one row, `You`, with no role line
+- **THEN** Members shows one row, `You`, with the detail `Owner`
 
 #### Scenario: Pending participant
 - **WHEN** a share has one accepted contributor and one pending participant
 - **THEN** Members lists the owner and the contributor, and the pending participant appears only under Invitations
+
+### Requirement: Who is listed in Members
+Removed participants SHALL be omitted, pending participants SHALL be listed under Invitations (participants whose acceptance is unknown stay in Members), and members SHALL be ordered by CloudKit participant ID.
+
+#### Scenario: Who is listed in Members
+- **WHEN** a participant's acceptance is unknown
+- **THEN** it is listed in Members, not under Invitations
 
 ### Requirement: Unsupported shares are refused
 The app SHALL accept a share only when it has no public permission and the current user is an accepted owner or private user whose role matches the store it was read from. Otherwise it SHALL keep the home's data and hide members and member actions. A share whose participant IDs are empty or repeated, or that has other than one owner, SHALL also be refused.
@@ -62,11 +69,18 @@ Owners SHALL invite, rename, remove members, cancel invitations and delete the h
 - **THEN** there is no `Leave Home` button
 
 ### Requirement: Member actions menu
-A member row SHALL have an actions menu (`shopping.home.memberActions.<participantID>`, labelled `Actions for <title>`) only for an owner viewing another, non-owner member. It SHALL offer `Cancel invitation` for a pending participant or `Remove contributor` (`shopping.home.remove.<participantID>`) for an accepted one, and on iOS 18 `Share invitation again` (`shopping.home.resend.<participantID>`) for a pending contributor with a link and no recorded removal.
+A member row SHALL have an actions menu (`shopping.home.memberActions.<participantID>`, labelled `Actions for <title>`) only for an owner viewing another, non-owner member. Because pending participants are listed under Invitations, the menu SHALL offer `Remove contributor` (`shopping.home.remove.<participantID>`), whatever the member's role.
 
 #### Scenario: Owner's own row
 - **WHEN** the owner views Members
 - **THEN** their own row has no actions menu
+
+### Requirement: Legacy pending attempt menu
+When an older pending attempt from the legacy invitation journal names a listed member, the menu SHALL instead offer `Continue invitation`, `Retry sharing preparation` or `Check members again`, and `Cancel invitation`. Cancelling and re-sharing a pending participant SHALL otherwise happen on its invitation page (home-invitations).
+
+#### Scenario: Legacy pending attempt menu
+- **WHEN** an older pending attempt from the legacy journal names a listed member
+- **THEN** that member's menu offers `Continue invitation`, `Retry sharing preparation` or `Check members again`, and `Cancel invitation`
 
 ### Requirement: Remove a member or cancel an invitation
 Removing or cancelling SHALL need confirmation, and the owner and current user SHALL never be targets. On confirm (`shopping.home.confirmRemoval`) the removal SHALL be recorded privately first, then applied to the share only if its members and change tag still match. A participant with a recorded removal SHALL never be shared again.
@@ -88,11 +102,22 @@ Removing or cancelling SHALL need confirmation, and the owner and current user S
 - **THEN** nothing is recorded and the invitation remains
 
 ### Requirement: Unconfirmed removals retry on request
-A recorded removal whose participant is still on the share SHALL show `Sharing changes pending` to the owner, with `Retry recorded removals` (`shopping.home.retryRemovals`) when it needs another attempt and `Check members again` otherwise. Removals SHALL be retried only on request. A participant seen again after a completed removal SHALL reopen it. A failed removal SHALL show its error, then refresh without repeating the change.
+A recorded removal whose participant is still on the share SHALL show `Sharing changes pending` to the owner, with `Retry recorded removals` (`shopping.home.retryRemovals`) when it needs another attempt and `Check members again` otherwise. A failed removal SHALL show its error, then refresh without repeating the change.
 
 #### Scenario: Removal not yet observed
 - **WHEN** a removal was sent but the next read still shows the participant
 - **THEN** Home details shows `Sharing changes pending` with `Retry recorded removals`
+
+#### Scenario: Removed participant reappears
+- **WHEN** a participant whose removal had completed is seen on the share again
+- **THEN** the removal is reopened and applied again on the next members refresh
+
+### Requirement: Unattempted removals apply on refresh
+A recorded removal not yet attempted (new, imported from another owner device, or reopened because its participant was seen again after a completed removal) SHALL be applied on the next members refresh without a tap. Only a removal already attempted but not observed SHALL wait for `Retry recorded removals`.
+
+#### Scenario: Unattempted removals apply on refresh
+- **WHEN** a removal recorded on another owner device arrives
+- **THEN** it is applied on the next members refresh without a tap
 
 ### Requirement: Home details stay current
 Home details SHALL refresh members on appear, on pull-to-refresh and when the app becomes active, coalescing concurrent reads so an older read cannot overwrite a newer command's result. While members are not from a current read it SHALL offer `Check members again`. A refresh failure SHALL appear in the Sharing section with `Check again`.
@@ -115,6 +140,10 @@ Losing ownership or access, an unsupported share, a membership change or an acco
 ### Requirement: CloudKit error messages
 Sharing commands on Home details SHALL describe CloudKit failures by kind, and SHALL fall back to `iCloud couldn’t complete this sharing action (error <code>). Try again.` for other codes, `This home’s saved sharing information could not be read or updated (error <code>). Try again.` for local data errors and `This home action couldn’t be completed. Try again.` otherwise.
 
+#### Scenario: Not the owner
+- **WHEN** a member who is not the owner attempts an invitation command
+- **THEN** the error reads `Only this home’s owner can manage invitations.`
+
 #### Scenario: Storage full
 - **WHEN** a sharing action fails because iCloud storage is full
 - **THEN** the error reads `Your iCloud storage is full. Free up space in iPhone Settings, then try again.`
@@ -135,6 +164,20 @@ Sharing commands on Home details SHALL describe CloudKit failures by kind, and S
 - **WHEN** iCloud reports an unknown item or missing zone
 - **THEN** the error reads `iCloud couldn’t find this home’s sharing information. Check members again.`
 
+### Requirement: Membership error messages
+The CloudKit messages above and the membership errors in this and the next requirement SHALL also be used for home deletion (home-lifecycle). Membership errors SHALL read: `Enter a name for the person you’re inviting.` (no invitation name); `Only this home’s owner can manage invitations.`; `Your home or iCloud account changed. Return to the original home to continue.`; `Creating invitation links requires iOS 18 or later.`; `Sharing is not ready yet. Check again before inviting someone.`
+
+#### Scenario: Sharing not ready
+- **WHEN** an invitation command finds that sharing is not ready
+- **THEN** the error reads `Sharing is not ready yet. Check again before inviting someone.`
+
+### Requirement: More membership error messages
+The remaining membership errors SHALL read: `The home’s membership changed. Review it before continuing.`; `The invitation link is not available yet. Check the same invitation again.`; `This invitation is no longer available. Refresh this home’s members.`; `The saved invitation could not be verified. Your home and its members have been retained.`; `This invitation attempt was cancelled. It will not be sent again.`; `There are no other members or invitations to remove.` 
+
+#### Scenario: Nobody left to remove
+- **WHEN** the owner removes members when no one else is left
+- **THEN** the error reads `There are no other members or invitations to remove.`
+
 ### Requirement: Leave a home
 An accepted, non-owner member SHALL be able to leave with `Leave Home` (`shopping.home.leave`) after confirming. Leaving SHALL record the leave and block the home's effects in one private save, then purge that exact shared zone at most once. The personal cart and history SHALL be kept, no other home SHALL be selected automatically, and Home details SHALL then show the leave's stage (`shopping.home.leaveStatus`).
 
@@ -151,11 +194,19 @@ An accepted, non-owner member SHALL be able to leave with `Leave Home` (`shoppin
 - **THEN** the leave fails with `This shared zone contains another home. Leaving it is unavailable.`
 
 #### Scenario: Uncertain outcome
-- **WHEN** iCloud does not confirm the leave
+- **WHEN** the leave cannot be shown complete after submission: the recording save returns no confirmation, the purge returns no zone or a different zone, or home data is still present after the purge
 - **THEN** the error reads `Leaving this home is still being verified. Your cart and history are retained.`
 
+#### Scenario: iCloud error during the leave
+- **WHEN** the purge or membership call fails with a CloudKit error
+- **THEN** the error uses the CloudKit error messages above, such as `iCloud is busy. Try again in a moment.`
+
+#### Scenario: Another leave of the same zone unfinished
+- **WHEN** the member tries to leave while an earlier leave of the same shared zone is unresolved
+- **THEN** the leave fails with `Finish leaving this home before joining it again. Your personal cart and history are retained.`
+
 ### Requirement: Unfinished leaves are only checked
-A submitted leave SHALL only be checked afterwards, completing when the shared zone is gone and no local home data remains; it SHALL never be purged again. A recorded but unsubmitted leave SHALL be finished only on the device and store where it started, with a verified account.
+A submitted leave SHALL only be checked afterwards, completing when the shared zone is gone and no local home data remains; it SHALL never be purged again. A recorded but unsubmitted leave SHALL be finished only on the device and store where it started, with a verified account. A submitted leave from another device SHALL NOT be checked on this one.
 
 #### Scenario: Crash during leave
 - **WHEN** the app is killed after the leave is submitted
@@ -185,7 +236,7 @@ Homes SHALL show a `Leaving homes` section listing each unfinished leave by home
 - **THEN** the section shows `Saved leave status could not be checked. Your personal cart and history remain saved.`
 
 ### Requirement: Rejoining needs an explicit grant
-After a loss of access or a leave, the app SHALL resume publishing household effects for that home only after an explicit `Open` that records a grant covering the current blocks. A native access refresh SHALL never create a grant. Effects captured before the leave or loss SHALL NOT be published after rejoining, and a read-only rejoin SHALL NOT restore publication.
+After a loss of access or a leave, the app SHALL resume publishing household effects for that home only after an explicit `Open` that records a grant covering the current blocks. A native access refresh SHALL never create a grant. A read-only rejoin SHALL NOT restore publication. Effects captured before the leave or loss follow personal-checkout's Effects from an earlier membership are not sent.
 
 #### Scenario: Re-invited member
 - **WHEN** a member who left accepts a new invitation and opens the home

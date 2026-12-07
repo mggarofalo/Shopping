@@ -21,7 +21,7 @@ The control SHALL open a `Stores` sheet listing active stores in Settings order,
 - **THEN** the sheet closes and Costco is selected
 
 ### Requirement: Store picker counts
-Each store SHALL show its `Only buy here` and `Can buy here` counts over every outstanding need not in my cart, ignoring search and filters, and skipping needs whose catalog item or stores are unresolved. Its accessibility value SHALL be `<N> only buy here, <M> can buy here`, prefixed `Selected. ` for the selected store.
+On Groceries, each store SHALL show its `Only buy here` and `Can buy here` counts, which store-eligibility's Store counts defines; the legacy `In cart` picker shows none (legacy-cart). Its accessibility value SHALL be `<N> only buy here, <M> can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts ignore search
 - **WHEN** the user searches `milk` and opens the store picker
@@ -79,7 +79,7 @@ Groceries SHALL offer a search field with the prompt `Search groceries`, always 
 - **THEN** the cart screen shows the same search text and is narrowed by it
 
 ### Requirement: Share a store's list as text
-With a store selected, `Share store list` SHALL open the system share sheet with the names of every outstanding need not in my cart that is available at that store, ignoring search, category, urgency, include and exclude filters. The text SHALL hold one name per line in list order, with no headings, quantities, notes or de-duplication, and line breaks inside a name SHALL become spaces.
+With a store selected, `Share store list` SHALL open the system share sheet with the names of store-eligibility's shareable set for that store. The text SHALL hold one name per line in list order, with no headings, quantities, notes or de-duplication. Each name SHALL be split at line breaks, each piece trimmed and empty pieces dropped, then joined with spaces; a name that ends up empty SHALL be left out.
 
 #### Scenario: Filters ignored
 - **WHEN** Costco is selected, the search is `milk`, and Costco has `Milk` and `Eggs` outstanding

@@ -25,7 +25,7 @@ A store, category or person with a zero UUID, or with a UUID shared by more than
 - **THEN** the reorder is rejected and no display order changes
 
 ### Requirement: Names are trimmed and never merged
-Create and rename SHALL trim leading and trailing whitespace and newlines, and SHALL reject a name that is empty after trimming with `invalidName`. Names SHALL NOT be unique: two stores, categories or people MAY share a name, and the app SHALL NOT merge them. Rename SHALL change only the name of the same record and SHALL work on archived records.
+Create and rename SHALL trim leading and trailing whitespace and newlines, and SHALL reject a name that is empty after trimming with `invalidName`. Names SHALL NOT be unique: two stores, categories or people MAY share a name, and the app SHALL NOT merge them.
 
 #### Scenario: Trimmed rename
 - **WHEN** the user renames a store to `"  Costco \n"`
@@ -34,6 +34,13 @@ Create and rename SHALL trim leading and trailing whitespace and newlines, and S
 #### Scenario: Blank rename
 - **WHEN** a rename passes `" \n "` as the name
 - **THEN** the command fails with `invalidName` and the old name stays
+
+### Requirement: Category suggestion Create reuses a name
+The one exception is a category suggestion's `Create`, which reuses a single active category with the same normalised name and fails when two match (category-intelligence). Rename SHALL change only the name of the same record and SHALL work on archived records.
+
+#### Scenario: Category suggestion Create reuses a name
+- **WHEN** an active category `Bakery` exists and a category suggestion's `Create` proposes `bakery`
+- **THEN** the existing `Bakery` is used and no category is created
 
 ### Requirement: Display order
 Management screens, filters and pickers SHALL list records by display order ascending, breaking ties by UUID ascending. A new store or person SHALL be placed after the last active record: the highest active display order plus 1, or 0 when none is active. A new category SHALL be placed after every category, archived ones included. A new home SHALL have no stores, categories or people.
@@ -71,14 +78,14 @@ Archive SHALL set the archived flag and keep every catalog item, one-time grocer
 - **THEN** the active order is Third, Second, First
 
 ### Requirement: Archived stores are not shopping destinations
-Only active stores SHALL count toward where an item can be bought (see `store-eligibility`). An item restricted only to archived stores SHALL have no active destination and SHALL NOT become `Any store`. Restoring the store SHALL bring the saved restriction back without recreating it. The purchase-rule picker SHALL offer active stores, plus any archived store already selected for the item, labelled `<name> · Archived`.
+Only active stores SHALL count toward where an item can be bought (see `store-eligibility`). An item restricted only to archived stores SHALL have no active destination and SHALL NOT become `Any store`. Restoring the store SHALL bring the saved restriction back without recreating it. The purchase-rule picker is specified in store-eligibility.
 
 #### Scenario: Only store archived
 - **WHEN** an item may only be bought at Costco and the user archives Costco
 - **THEN** the item is available at no store, keeps its Costco restriction, and is available at Costco again after Costco is restored
 
 ### Requirement: Archived categories and people are not newly assignable
-An archived category SHALL NOT be assigned to a catalog item or one-time grocery that does not already use it; an edit that keeps the existing archived category SHALL succeed. An archived person SHALL NOT be newly assigned to a grocery; a grocery already assigned to that person SHALL keep the assignment. Person assignment SHALL belong to one grocery occurrence.
+An archived category SHALL NOT be assigned to a catalog item or one-time grocery that does not already use it; an edit that keeps the existing archived category SHALL succeed. The exception is merging a category, or deleting it by moving its items, into an archived category, which moves those items into it. An archived person SHALL NOT be newly assigned to a grocery; a grocery already assigned to that person SHALL keep the assignment. Person assignment SHALL belong to one grocery occurrence.
 
 #### Scenario: Archived category kept on edit
 - **WHEN** a catalog item uses the archived category `Bakery` and the user edits its notes
@@ -115,6 +122,10 @@ Delete SHALL permanently remove a store only when no catalog item and no one-tim
 - **WHEN** a grocery is assigned to the person after the dialog appeared and the user taps `Delete person`
 - **THEN** the person is archived and an alert titled `People updated` says `A grocery was assigned to <name>, so they were archived instead of permanently deleted.`
 
+#### Scenario: Delete an archived person who is still assigned
+- **WHEN** the user deletes an archived person who is assigned to groceries, and taps `Archive person`
+- **THEN** the dialog was titled `Archive <name>?`, the person stays archived and unchanged, and a warning haptic plays
+
 #### Scenario: Delete an archived store that is still in use
 - **WHEN** the user deletes an archived store that a catalog item refers to, and taps `Archive store`
 - **THEN** the store stays archived and its revision does not change
@@ -142,14 +153,14 @@ A category with no catalog items and no one-time groceries, archived ones includ
 - **THEN** nothing is deleted and a notice toast reads `Category changed. Delete again to choose what happens to its items.`
 
 ### Requirement: Merge categories
-When the home has more than one category, `Merge Into` SHALL offer every other category, with archived ones labelled `<name> (Archived)`. Choosing one SHALL move the source's items and one-time groceries into it and delete the source, without confirmation. A write SHALL change nothing if the source or its references changed after the app read them.
+When the home has more than one category, `Merge Into` SHALL offer every other category, with archived ones labelled `<name> (Archived)`. Choosing one SHALL move the source's items and one-time groceries into it and delete the source, without confirmation. A write SHALL change nothing (`scopeChanged`) if the source's revision, name, display order, archived flag, references or set of archived one-time groceries changed after the app read them, or if any reference is at the maximum revision.
 
 #### Scenario: Merge
 - **WHEN** the user merges `Soda`, which has items, into `Drinks`
 - **THEN** Soda's items move to Drinks, Soda is removed, and a toast reads `Soda merged into Drinks` with `Undo`
 
 ### Requirement: Merge feedback and grocery revisions
-The merge toast SHALL read `<source> merged into <destination>`, or `<source> deleted` when the source had no references, and SHALL offer `Undo`. Moving a one-time grocery's category SHALL NOT increase that grocery's revision, so an earlier captured clear still applies.
+The merge toast SHALL read `<source> merged into <destination>`, or `<source> deleted` when the source had no references, and SHALL offer `Undo`. Moving a one-time grocery's category SHALL NOT increase that grocery's revision, so an earlier captured clear still applies. Each moved catalog item's revision SHALL increase, on the merge and again on its undo, so earlier captured catalog actions and suggestions for those items are skipped as changed.
 
 #### Scenario: Merge an empty category
 - **WHEN** the user merges the unused `Soda` into `Drinks`
@@ -160,7 +171,7 @@ The merge toast SHALL read `<source> merged into <destination>`, or `<source> de
 - **THEN** the captured clear still clears it
 
 ### Requirement: Undo a category delete or merge
-The delete or merge toast SHALL offer `Undo` (identifier `shopping.categories.undoDelete`) for 10 seconds while the same home stays open. Undo SHALL recreate the category with the same UUID, name, archived flag and display order. If another category of the same archived state now holds that position, it and every later one SHALL move down by one. Undo SHALL move back only the items and one-time groceries that are still in the destination and unchanged since the move.
+The delete or merge toast SHALL offer `Undo` (identifier `shopping.categories.undoDelete`) for as long as app-shell keeps an action toast, while the same home stays open. Undo SHALL recreate the category with the same UUID, name, archived flag and display order. Undo SHALL move back only the items and one-time groceries that are still in the destination and unchanged since the move.
 
 #### Scenario: Newer edit kept
 - **WHEN** the user merges `Soda` into `Drinks`, then edits one moved item, then taps `Undo`
@@ -170,6 +181,17 @@ The delete or merge toast SHALL offer `Undo` (identifier `shopping.categories.un
 - **WHEN** categories are Bakery 0, Drinks 1, Produce 2, the user deletes the unused Drinks, reorders to Produce, Bakery, then taps `Undo`
 - **THEN** the order is Produce, Drinks, Bakery
 
+#### Scenario: Destination deleted before Undo
+- **WHEN** the user merges `Soda` into `Drinks`, deletes `Drinks`, then taps `Undo`
+- **THEN** `Soda` is recreated, every reference counts as changed, and the toast reads `Category restored. Some newer item changes were kept.`
+
 #### Scenario: Category already exists
 - **WHEN** a category with the same UUID already exists at Undo time
 - **THEN** nothing changes and a failure toast reads `Couldn’t undo. A newer category change was kept.`
+
+### Requirement: Undo restores the position
+If another category of the same archived state now holds that position, it and every later one SHALL move down by one.
+
+#### Scenario: Undo restores the position
+- **WHEN** another category now holds the restored category's position
+- **THEN** it and every later category move down by one

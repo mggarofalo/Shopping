@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Covers purchase rules and how a selected store, include and exclude filters, text, category and urgency decide which groceries and catalog items appear, including `Only buy here` and `Can buy here`, store counts, the store list that can be shared, the one-line store summary and the purchase-rules editor. Purchase rules record where the household is willing to buy an item, not retailer stock. How the store picker, filters sheet and row symbols look is in grocery-list.
+Covers purchase rules and how a selected store, include and exclude filters, text, category and urgency decide which groceries and catalog items appear, including `Only buy here` and `Can buy here`, store counts, the store list that can be shared, the one-line store summary and the purchase-rules editor. Purchase rules record where the household is willing to buy an item, not retailer stock. How the store picker and filters sheet look is in grocery-list-filters; row symbols are in grocery-list. Each editor's starting purchase rules are in grocery-item-editor, catalog-editor and add-to-groceries. This spec owns the store-count and shareable-set rules that grocery-list-filters and watch-app present.
 
 ## Requirements
 
@@ -117,7 +117,7 @@ With an active store selected, the groceries offered by `Share store list` SHALL
 - **THEN** both are shareable
 
 ### Requirement: Store summary text
-Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for an unresolved identity or a restricted item with no store names to show; `Any Store`, followed by any explicit store names, for an item that allows any store; otherwise the store names. Names SHALL be sorted alphabetically, and an archived store SHALL read `<name> (archived)`. Rows SHALL NOT show `Needs store`. The full summary SHALL stay in the row's VoiceOver value.
+Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for an unresolved identity or a restricted item with no store names to show; `Any Store`, followed by any explicit store names, for an item that allows any store; otherwise the store names. Names SHALL be sorted in plain string order, which is case-sensitive and includes the suffix, and an archived store SHALL read `<name> (archived)`. Rows SHALL NOT show `Needs store`.
 
 #### Scenario: Archived store in the summary
 - **WHEN** an item is restricted to Costco, which is archived
@@ -126,6 +126,13 @@ Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for
 #### Scenario: Any store with saved stores
 - **WHEN** an item is `Any store` and also names Publix and Costco
 - **THEN** its row reads `Any Store, Costco, Publix`
+
+### Requirement: Where the summary is read
+On grocery rows the full summary SHALL stay in the row's VoiceOver value; Catalog rows read it in their label (catalog). `Add to Groceries` names only active stores (add-to-groceries); Siri has its own form (siri-actions).
+
+#### Scenario: Where the summary is read
+- **WHEN** VoiceOver focuses a grocery row
+- **THEN** the full store summary is in the row's value
 
 ### Requirement: Store summary truncation
 When the full summary does not fit, the row SHALL show the leading store names that fit in full, then the number omitted as `+N`, adding `(includes archived)` when an omitted store is archived. `Any Store` SHALL always stay first when it applies.
@@ -163,19 +170,8 @@ When a chosen store is not valid in this home, the editor SHALL say `Remove unav
 - **WHEN** an item is restricted only to the archived Costco
 - **THEN** the editor says `Choose an active store or turn on Any store.`
 
-### Requirement: Editor default from the selected store
-A new item opened while a store is selected SHALL start restricted to that store with `Any store` off. A new item opened with no store selected SHALL start `Any store`. Opening an existing item SHALL show its saved rules, whatever store is selected.
-
-#### Scenario: Store default
-- **WHEN** Costco is selected and the user adds `New Costco oats`
-- **THEN** Costco is selected in the editor and `Any store` is not
-
-#### Scenario: Existing item keeps its rules
-- **WHEN** Costco is selected and the user opens the existing `Any store` item `Bananas`
-- **THEN** `Any store` is selected and Costco is not
-
 ### Requirement: Saving purchase rules
-A save SHALL accept explicit stores only when every one belongs to the home and, unless `Any store` is set, at least one is active; otherwise it SHALL fail with `scopeChanged`. A remembered save naming a store that no longer exists SHALL fail with `storeNotFound`. A catalog item saved with no stores SHALL store `Any store` on.
+A save SHALL accept explicit stores only when every one belongs to the home and, unless `Any store` is set, at least one is active; otherwise it SHALL fail with `scopeChanged`. A remembered save naming a store that no longer exists SHALL fail with `storeNotFound`.
 
 #### Scenario: Only archived stores chosen
 - **WHEN** a grocery editor save names only archived stores and `Any store` is off
@@ -184,6 +180,13 @@ A save SHALL accept explicit stores only when every one belongs to the home and,
 #### Scenario: Deleted store
 - **WHEN** a remembered save names a store that was deleted meanwhile
 - **THEN** nothing is saved and the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
+
+### Requirement: Any store flag on save
+Creating a catalog item, or saving a remembered grocery, with no stores SHALL store `Any store` on. Saving an existing item from the Catalog editor, or remembering a one-time grocery as a new item, SHALL store the flag as given; an item with no explicit stores SHALL still be treated as `Any store`.
+
+#### Scenario: Any store flag on save
+- **WHEN** the user removes the last store from an existing item in the Catalog editor and saves
+- **THEN** the item stores `Any store` off with no stores and is still treated as `Any store`
 
 ### Requirement: Rule edits move the same grocery
 Editing purchase rules SHALL change where the same grocery appears. It SHALL NOT change its quantity or cart state or create a store-specific copy.

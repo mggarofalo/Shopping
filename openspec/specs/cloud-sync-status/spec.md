@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Covers how the app observes CloudKit mirroring for its open stores: which events it records, how recorded and live events combine, when changes are published, how failures are classed and the combined status text. The iPhone and the Watch share this observation. How the iPhone presents it in `Sharing details` belongs to sharing-status; the Watch's sync details belong to watch-app.
+Covers how the app observes CloudKit mirroring for its open stores: which events it records, how recorded and live events combine, when changes are published, how failures are classed and the combined status text. The iPhone and the Watch share this observation. How the iPhone presents it in `Sharing details` belongs to sharing-status; the Watch's sync details belong to watch-sync.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ On attach the app SHALL read up to the 200 most recently started recorded events
 - **THEN** the export still reports its failure
 
 ### Requirement: Publication timing
-Changes SHALL be published 750 ms after the last event, coalescing a burst into one update. Any failure SHALL be published immediately.
+Changes SHALL be published 750 ms after the last event, coalescing a burst into one update. While any store and operation's latest completion is a failure, every change, including a later start or success, SHALL be published immediately. The events read when monitoring starts SHALL be published as one update.
 
 #### Scenario: Burst of activity
 - **WHEN** several sync events arrive within 750 ms and none fails
@@ -40,7 +40,7 @@ Changes SHALL be published 750 ms after the last event, coalescing a burst into 
 - **THEN** the status is published without waiting
 
 ### Requirement: Failure classes
-A failed event SHALL be classed from its CloudKit error, its underlying errors (up to five levels) and its per-item partial errors as network, service, account, quota, permission, configuration or unknown. Mixed partial errors SHALL resolve in the order configuration, account, permission, quota, network, service. The status SHALL show only the class reason, never the raw error.
+A failed event SHALL be classed from its CloudKit error, its underlying errors (up to five levels) and its per-item partial errors as network, service, account, quota, permission, configuration or unknown. Mixed partial errors within one event SHALL resolve in the order configuration, account, permission, quota, network, service.
 
 #### Scenario: Network
 - **WHEN** an event fails with network unavailable or network failure
@@ -74,6 +74,13 @@ A failed event SHALL be classed from its CloudKit error, its underlying errors (
 - **WHEN** an export fails with partial errors for quota exceeded and network failure
 - **THEN** the failure is classed as quota
 
+### Requirement: Most recent failure is shown
+Between failed operations, the most recently started failure SHALL be the one shown. (The `Sharing details` notice ranks failures across stores in its own order; see sharing-status.) The status SHALL show only the class reason, never the raw error.
+
+#### Scenario: Most recent failure is shown
+- **WHEN** an upload failed and a later-started download also failed
+- **THEN** the status reports the download failure
+
 ### Requirement: Combined status text
 The combined status text SHALL be the first that applies, in this order: a failure, as `iCloud <setup|download|upload> failed. <reason>` for the most recently started failed operation; work in progress; a completed upload or download; unfinished earlier activity only; otherwise waiting.
 
@@ -98,7 +105,7 @@ The combined status text SHALL be the first that applies, in this order: a failu
 - **THEN** the status reads `iCloud upload failed. iCloud is unreachable. Check this device’s internet connection; saved data remains available.`
 
 ### Requirement: Success never hides a failure or proves delivery
-A successful setup, or success on another store or operation, SHALL NOT hide a failure. A successful setup SHALL NOT count as an upload or download. No observation SHALL be presented as proof that another device received a change.
+A successful setup, or success on another store or operation, SHALL NOT hide a failure. A failure SHALL be cleared only by a completion on the same store and operation that started later than it; with equal start times the failure SHALL stay. A successful setup SHALL NOT count as an upload or download. No observation SHALL be presented as proof that another device received a change.
 
 #### Scenario: Setup success after an upload failure
 - **WHEN** an upload failed and a later setup event succeeds

@@ -102,7 +102,7 @@ The sheet, titled with the category name, SHALL show `Finding saved items…` an
 - **THEN** the item is not offered
 
 ### Requirement: Category fill empty and failed states
-With no candidates the sheet SHALL show `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.` A load failure SHALL show `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`
+With no candidates the sheet SHALL show `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.` A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`; after it is dismissed the sheet shows the `No Saved Items to Add` empty state. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.
 
 #### Scenario: Nothing to add
 - **WHEN** every saved item in the category is already on the list
@@ -116,7 +116,7 @@ Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be
 - **THEN** the confirm button reads `Add` and is disabled
 
 ### Requirement: Category fill skips and completion
-An item that changed, whose category changed, or that is already on the list SHALL be skipped. While adding, the sheet SHALL NOT be swiped away. When every chosen item is added, the sheet SHALL close with the toast `Added 1 item` or `Added N items`.
+An item that changed, whose category changed, or that is already on the list SHALL be skipped. While adding, the sheet SHALL NOT be swiped away. When every chosen item is added, the sheet SHALL close with the toast `Added 1 item` or `Added N items`. A partial add SHALL also show that Groceries toast for the items added, together with the alert below. An add refused because the home changed SHALL show `Couldn’t Add Items` with `The household changed. Open the suggestions again.`
 
 #### Scenario: All added
 - **WHEN** the user chooses Butter and Cheese and taps `Add 2`
@@ -129,3 +129,10 @@ An item that changed, whose category changed, or that is already on the list SHA
 #### Scenario: None added
 - **WHEN** every chosen item changed or is already on the list
 - **THEN** the sheet shows `Couldn’t Add Items` with `Those items changed or are already on the list. Nothing was added.` and reloads
+
+### Requirement: Category intelligence haptics
+Tapping a suggestion's `Use` SHALL play a light haptic and a successful `Create` a success haptic. In the category fill sheet, toggling a candidate SHALL play a light haptic, and adding at least one item, including a partial add, a success haptic.
+
+#### Scenario: Use a suggestion
+- **WHEN** the user taps `Use` on a suggested category
+- **THEN** the device plays a light haptic

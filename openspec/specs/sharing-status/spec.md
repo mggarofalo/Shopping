@@ -24,6 +24,10 @@ Home details SHALL show a `Sharing` section with a passive label (`shopping.home
 ### Requirement: Sharing status screen
 The `Sharing status` screen SHALL show a `Recent activity` section with the last successful iCloud activity in this account's stores (`shopping.sharing.lastActivity`) and a `Check status` button (`shopping.sharing.check`), then one section per notice (`shopping.sharing.notice.<id>`) with its title, its message when not empty, and its action. A local-only home SHALL show no notices and no last activity. Wording SHALL NOT claim that changes reached other devices.
 
+#### Scenario: Invitation ready hidden by another invitation
+- **WHEN** one invitation's home is ready and another invitation is still joining
+- **THEN** no invitation notice is shown
+
 #### Scenario: Local home
 - **WHEN** the device-local home is open
 - **THEN** the screen shows no notices and no last activity
@@ -36,15 +40,29 @@ The `Sharing status` screen SHALL show a `Recent activity` section with the last
 - **WHEN** the screen is opened from the details of a home that is not the selected one
 - **THEN** its home notice reflects that home's access
 
+### Requirement: Notice order
+Notices SHALL appear in the order account, home, invitation, iCloud failure, saved work (or local check), preparation, leaving.
+
+#### Scenario: Notice order
+- **WHEN** an account notice and an iCloud failure notice both apply
+- **THEN** the account notice is listed first
+
 ### Requirement: Notice actions
-A notice's action SHALL be `Open Settings` (`shopping.sharing.settings`), `Homes` (`shopping.sharing.homes`) or `Open invitation` (`shopping.sharing.invitation`). `Open invitation` SHALL appear only while an undismissed invitation exists, and SHALL open that invitation's sheet.
+A notice's action SHALL be `Open Settings` (`shopping.sharing.settings`), `Homes` (`shopping.sharing.homes`) or `Open invitation` (`shopping.sharing.invitation`). `Open invitation` SHALL appear only while an undismissed invitation exists, and SHALL open the first listed invitation not being dismissed, which may not be the one behind the notice; an attention notice caused by an inbox problem with no listed invitation has no action.
 
 #### Scenario: Open Settings
 - **WHEN** the user taps `Open Settings`
 - **THEN** the app's page in iPhone Settings opens
 
+### Requirement: Open Settings hint
+`Open Settings` SHALL have the hint `Opens this app’s settings. Apple Account settings are available from the main Settings screen.`
+
+#### Scenario: Open Settings hint
+- **WHEN** VoiceOver focuses `Open Settings`
+- **THEN** it reads the hint `Opens this app’s settings. Apple Account settings are available from the main Settings screen.`
+
 ### Requirement: VoiceOver announcements
-While the screen is visible, a change in the joined notice titles SHALL be announced once; the first set of titles and repeats of the same titles SHALL NOT be announced. When a check finishes with a problem, the problem text SHALL be announced.
+While the screen is visible, a change in the joined notice titles SHALL be announced once; the first set of titles, repeats of the same titles and a change to no notices SHALL NOT be announced. When a check finishes with a problem, the problem text SHALL be announced.
 
 #### Scenario: New notice
 - **WHEN** a quota failure appears while the screen is open
@@ -89,14 +107,14 @@ The screen SHALL show at most one home notice, for a read-only, unavailable, unv
 - **THEN** the screen shows `Loading home` with `Check again in a moment.`
 
 ### Requirement: Invitation notices
-The screen SHALL show `Invitation ready` when an invitation's home is ready and `Invitation needs attention` when an invitation failed or could not load, each with `Open invitation`. Joining or loading invitations SHALL produce no notice.
+The screen SHALL show one invitation notice for all invitations, chosen in the priority attention, joining, loading, ready: `Invitation needs attention` when any invitation failed or could not load, or the invitation inbox or an import reported a problem; otherwise no notice while any invitation is joining (including one only queued) or loading; otherwise `Invitation ready` when an invitation's home is ready. Each notice offers `Open invitation` under the rule in Notice actions.
 
 #### Scenario: Failed invitation
 - **WHEN** an invitation failed to join
 - **THEN** the screen shows `Invitation needs attention` with `Open invitation`
 
 ### Requirement: iCloud failure notice
-The screen SHALL show at most one `iCloud needs attention` notice, for the most important failure across this account's stores in the order account, quota, permission, configuration, network, service, unknown. Network and service failures SHALL be suppressed while using a cached account, and permission failures while the home is unavailable.
+The screen SHALL show at most one `iCloud needs attention` notice, for the most important failure across this account's stores in the order account, quota, permission, configuration, network, service, unknown. This cross-store order differs from the within-event order in cloud-sync-status. Network and service failures SHALL be suppressed while using a cached account, and permission failures while the home is unavailable.
 
 #### Scenario: Quota and network together
 - **WHEN** iCloud reports both a quota failure and a network failure
@@ -127,7 +145,7 @@ The screen SHALL show at most one `iCloud needs attention` notice, for the most 
 - **THEN** the screen shows `iCloud unavailable` and no `iCloud needs attention`
 
 ### Requirement: Saved work notices
-The screen SHALL show `Couldn’t check saved changes` (`Check status to retry.`) when resuming carts, discovering homes or reading saved work failed, hidden while a check problem is shown. Otherwise, when no pending operation is held, it SHALL show `Saved changes need checking` (`Check status to try again.`) for incomplete saved work, or `Saved changes waiting` (`Check status to retry.`) for pending checkout or undo publications. Held work SHALL produce no saved-work notice.
+The screen SHALL show `Couldn’t check saved changes` (`Check status to retry.`) when resuming carts, discovering homes or reading saved work failed, hidden while a check problem is shown. Otherwise, when no pending operation is held, it SHALL show `Saved changes need checking` (`Check status to try again.`) for incomplete saved work, or `Saved changes waiting` (`Check status to retry.`) for pending checkout or undo publications when the held count is known to be zero.
 
 #### Scenario: Pending checkout
 - **WHEN** an offline checkout has not yet been published and none of it is held
@@ -136,6 +154,13 @@ The screen SHALL show `Couldn’t check saved changes` (`Check status to retry.`
 #### Scenario: Held checkout
 - **WHEN** a pending checkout is held because the home is read-only
 - **THEN** the screen shows no saved-work notice
+
+### Requirement: Unknown held count
+While the held count is unknown, pending publications SHALL produce no `Saved changes waiting` notice. Held work SHALL produce no saved-work notice.
+
+#### Scenario: Unknown held count
+- **WHEN** checkouts are waiting to publish and the held count could not be read
+- **THEN** no `Saved changes waiting` notice is shown
 
 ### Requirement: Preparation and leave notices
 The screen SHALL show `Couldn’t prepare sharing` (`Check status to retry.`) when share association failed, and `Leaving home needs confirmation` with `Homes` when any leave for the account is unfinished, even one for another home.
@@ -164,7 +189,7 @@ The screen SHALL show `Couldn’t prepare sharing` (`Check status to retry.`) wh
 - **THEN** no result text appears and the notices reflect the new reading
 
 ### Requirement: Opening the screen only reads
-Opening the Sharing status screen SHALL re-read the home's saved work without refreshing the account, retrying invitations, access, publications or associations.
+Opening the Sharing status screen SHALL re-read the home's saved work without refreshing the account, retrying invitations, access, publications or associations. This read SHALL show the same result texts as `Check status` when it overlaps a running check, fails or times out.
 
 #### Scenario: Screen appears
 - **WHEN** the user opens Sharing status

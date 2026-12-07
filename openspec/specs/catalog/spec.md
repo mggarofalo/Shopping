@@ -25,7 +25,7 @@ The Catalog tab SHALL list the home's active items under category headings: acti
 - **THEN** the item appears without the user leaving the tab
 
 ### Requirement: Catalog row content
-Each row SHALL show the name, the item notes when not blank, the store summary of `store-eligibility`, and `Archived` for an archived item. VoiceOver SHALL read the name, store summary, notes and `Archived` as one label. Rows SHALL carry the identifier `shopping.catalog.item.<item UUID>` and the list `shopping.catalog.list`.
+Each row SHALL show the name, the item notes when not blank, the store summary of `store-eligibility`, and `Archived` for an archived item. VoiceOver SHALL read the name, store summary, notes and `Archived` as one label; the row's value is only `Recently added` after a save. In selection mode a row SHALL only toggle selection, with no swipe, context-menu or accessibility actions. Rows SHALL carry the identifier `shopping.catalog.item.<item UUID>` and the list `shopping.catalog.list`.
 
 #### Scenario: Row with notes
 - **WHEN** `Coffee` has notes `Whole bean` and is restricted to Costco
@@ -114,6 +114,14 @@ An item with no active grocery SHALL offer `Add to list`. It SHALL create a groc
 - **WHEN** a stale `Add to list` runs for an item that is already needed
 - **THEN** the toast reads `Already on the grocery list` and nothing changes
 
+#### Scenario: Item gone since the row was drawn
+- **WHEN** a stale `Add to list` runs for an item that was deleted
+- **THEN** the notice toast reads `This catalog item is no longer available.`
+
+#### Scenario: Item archived since the row was drawn
+- **WHEN** a stale `Add to list` runs for an item that was archived
+- **THEN** the notice toast reads `Restore this catalog item before adding it.`
+
 ### Requirement: Remove from list in Catalog
 An item with one active grocery SHALL offer `Remove from list`. It SHALL clear the grocery the row captured, keep the catalog item, stay in Catalog and show `Removed from grocery list` with `Undo` (`shopping.catalog.undoRemove`) for 10 seconds. A grocery that changed since the row was read SHALL NOT be removed.
 
@@ -144,7 +152,7 @@ Archiving a catalog item SHALL remove it from the active Catalog, suggestions an
 - **THEN** the `Milk` grocery stays on the list and in its store views
 
 ### Requirement: Delete catalog items only without history
-Deleting SHALL permanently remove a catalog item only when no grocery, current or past, refers to it. Otherwise an active item SHALL be archived and an archived item SHALL be kept. The app SHALL show which will happen before acting. The command SHALL change nothing if the item was edited, archived or restored since that preview.
+Deleting SHALL permanently remove a catalog item only when no grocery, current or past, refers to it. Otherwise an active item SHALL be archived and an archived item SHALL be kept. The app SHALL show which will happen before acting.
 
 #### Scenario: No history
 - **WHEN** the user deletes an item that was never on the list
@@ -161,6 +169,13 @@ Deleting SHALL permanently remove a catalog item only when no grocery, current o
 #### Scenario: Grocery appears after preview
 - **WHEN** a grocery began using the item after the delete preview and the user confirms
 - **THEN** the item is archived and the alert `Catalog item archived` says `A grocery began using this item, so it was archived instead of permanently deleted.`
+
+### Requirement: Stale delete is refused
+The command SHALL change nothing if the item was edited, archived or restored since that preview, raising `Couldn’t update Catalog` with `The household or selected details changed. Review your draft and try again.`, or `This catalog item is no longer available. Your draft has been kept.` when the item is gone.
+
+#### Scenario: Stale delete is refused
+- **WHEN** the user previews deleting `Milk` and another device renames it before the user confirms
+- **THEN** nothing changes and `Couldn’t update Catalog` says `The household or selected details changed. Review your draft and try again.`
 
 ### Requirement: Catalog selection mode
 `Select` (`shopping.catalog.select`, disabled with no visible items) or a row's context `Select` SHALL start selection mode with the title `N Selected`, `Select All` / `Deselect All` (`shopping.catalog.selectAll`), `Done` (`shopping.catalog.done`) and a bottom bar of Delete, Archive, Restore and Add (`shopping.catalog.batchDelete`, `.batchArchive`, `.batchRestore`, `.batchAdd`).
@@ -181,28 +196,28 @@ Delete SHALL need a selection; Archive and Add SHALL need a selected active item
 - **THEN** the title reads `1 Selected`
 
 ### Requirement: Batch archive, restore and delete
-Archive and Restore SHALL apply at once. Delete SHALL first ask `Delete selected catalog items?`, listing the counts that `will be permanently deleted`, `will be archived` and `will be retained because it is already in that state or must remain recoverable`, ending `Changes made after this review will be skipped.`, with `Delete` and `Cancel`.
+Archive and Restore SHALL apply at once. Delete SHALL first ask `Delete selected catalog items?`, reading `No selected records are still available. Changes made after this review will be skipped.` when nothing selected is left, and otherwise listing the counts that `will be permanently deleted`, `will be archived` and `will be retained because it is already in that state or must remain recoverable`, ending `Changes made after this review will be skipped.`, with `Delete` and `Cancel`.
 
 #### Scenario: Immediate archive
 - **WHEN** the user selects two active items and taps Archive
 - **THEN** both are archived without a dialog
 
 ### Requirement: Batch results
-Items edited or removed since the preview SHALL be skipped. The result SHALL appear as a toast built from `Deleted N`, `Archived N`, `Archived N still in use instead of deleting`, `Restored N`, `Retained N`, `Skipped N changed` and `Skipped N unavailable`, and selection mode SHALL end.
+Batches SHALL follow metadata-management's Batch actions capture rule, and the result SHALL use its Batch result wording, shown as a toast rather than an alert; selection mode SHALL end.
 
 #### Scenario: Batch delete
 - **WHEN** the user deletes one never-used item and one item with grocery history
 - **THEN** the first is removed, the second is archived, and the toast reads `Deleted 1. Archived 1 still in use instead of deleting.`
 
 ### Requirement: Batch add to list
-Add SHALL first ask `Add selected items to list?` with `Add to list` and `Cancel`, listing the counts that `will be added`, `already on the list will be kept`, `in the cart will be needed again` (before personal carts only), `archived will be skipped`, ending `Changes made after this review will be skipped.`
+Add SHALL first ask `Add selected items to list?` with `Add to list` and `Cancel`, listing the counts that `will be added`, `already on the list will be kept`, `in the cart will be needed again` (before personal carts only), `archived will be skipped`, ending `Changes made after this review will be skipped.`, or reading `No selected items are available. Changes made after this review will be skipped.` when nothing can be added.
 
 #### Scenario: Review first
 - **WHEN** the user selects items and taps Add
 - **THEN** nothing is added until the user confirms
 
 ### Requirement: Batch add results
-Items changed since the review SHALL be skipped. The toast SHALL report `Added N`, `Needed again N`, `Already on list N` and the skipped counts, with `View` for the first added or renewed grocery, and selection mode SHALL end. If any selected item has duplicate active groceries, nothing SHALL be added and an alert titled `Couldn’t update Catalog` SHALL show the system's error text.
+Items changed since the review SHALL be skipped. The toast SHALL join, in order and with full stops, `Added N`, `Needed again N`, `Already on list N`, `Skipped N archived`, `Skipped N changed` and `Skipped N unavailable`, or read `No catalog items were added.`, with `View` for the first added or renewed grocery, and selection mode SHALL end.
 
 #### Scenario: Batch add
 - **WHEN** the user selects three active items, one already on the list, and taps Add
@@ -212,9 +227,34 @@ Items changed since the review SHALL be skipped. The toast SHALL report `Added N
 - **WHEN** a selected item's grocery is in the cart of a home without personal carts and the user confirms
 - **THEN** that grocery returns to the list with urgency `Normal` and no person
 
+### Requirement: Batch add refuses duplicate groceries
+If any selected item has duplicate active groceries, nothing SHALL be added and an alert titled `Couldn’t update Catalog` SHALL show the system's error text.
+
+#### Scenario: Batch add refuses duplicate groceries
+- **WHEN** a selected item has two active groceries and the user confirms Add
+- **THEN** nothing is added and `Couldn’t update Catalog` shows the system's error text
+
 ### Requirement: Catalog actions stay in their home
-An action started in one home SHALL NOT write after the user has changed home. Archive and delete SHALL report `Return to the household where you started this change.`, list removal SHALL report `The household changed. Select the item again.`, undo SHALL report `Return to the household where you removed the item to undo it.`, and a confirmed add SHALL report `The household changed. Select the items again.`
+An action started in one home SHALL NOT write after the user has changed home. A confirmed single delete SHALL report `Return to the household where you started this change.`, list removal `The household changed. Select the item again.` and a confirmed add `The household changed. Select the items again.` Batch archive, restore and delete started in another home SHALL end selection mode and write nothing, with no message.
 
 #### Scenario: Undo after switching home
-- **WHEN** the user removes a grocery in Catalog, switches home and taps `Undo`
+- **WHEN** the user removes a grocery in Catalog and switches home while the toast is showing
+- **THEN** the toast and its `Undo` are gone and nothing is restored
+
+#### Scenario: Batch after switching home
+- **WHEN** a batch delete review is open and the user switches home
+- **THEN** selection mode ends, nothing is written and no message appears
+
+### Requirement: Catalog Undo after a home switch
+An Undo run without its list SHALL report `Return to the household where you removed the item to undo it.`; a home switch discards the Undo toast itself (app-shell).
+
+#### Scenario: Catalog Undo after a home switch
+- **WHEN** an Undo command runs for a removal whose list is no longer the selected one
 - **THEN** nothing is restored and the app says `Return to the household where you removed the item to undo it.`
+
+### Requirement: Catalog haptics
+After a committed write in the same home, Catalog SHALL play a warning haptic for a single or batch Delete (including one that archived instead) and for `Remove from list`; a success haptic for batch Archive or Restore, and for an add, `Need again`, batch Add or the editor's `Save and Add to List` that added or renewed something, otherwise a light haptic. Row Archive and Restore and `Undo`, including a refused Undo, SHALL play none.
+
+#### Scenario: Remove from list
+- **WHEN** the user taps `Remove from list` on `Eggs`
+- **THEN** the device plays a warning haptic

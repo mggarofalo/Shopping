@@ -7,7 +7,7 @@ Covers what the app tells iOS about groceries the user adds on its own screens, 
 ## Requirements
 
 ### Requirement: In-app adds are donated
-On iOS 27 and later, in builds made with Xcode 27, the app SHALL donate the voice-add action for each grocery the user adds on its own screens: from `Add to Groceries`, from a new grocery in the editor including its suggestions, from category suggestions, and from the Catalog tab. A Catalog tab add in which any item failed SHALL donate nothing. Opening an existing grocery instead of adding one SHALL NOT donate.
+On iOS 27 and later, in builds made with Xcode 27, the app SHALL donate the voice-add action for each grocery the user adds on its own screens: from `Add to Groceries`, from a new grocery in the editor including its suggestions, from category suggestions, and from the Catalog tab.
 
 #### Scenario: Add from the Add sheet
 - **WHEN** the user adds `Milk` from `Add to Groceries`
@@ -20,6 +20,13 @@ On iOS 27 and later, in builds made with Xcode 27, the app SHALL donate the voic
 #### Scenario: Partly failed batch
 - **WHEN** the user adds three items from Catalog and one changed since selection
 - **THEN** nothing is donated
+
+### Requirement: Which in-app adds are donated
+A Catalog tab add SHALL donate the newly added items it can name from the visible rows; items renewed with `Need again` SHALL be donated only when every such item was renewed. An add from the editor or `Add to Groceries` SHALL be donated only once the saved grocery appears on Groceries in the same home and list, with no editor open. Opening an existing grocery instead of adding one SHALL NOT donate.
+
+#### Scenario: Which in-app adds are donated
+- **WHEN** the user adds `Eggs` and renews `Milk` with `Need again` from the Catalog tab, and the renewal of `Milk` fails
+- **THEN** `Eggs` is donated and `Milk` is not
 
 ### Requirement: Need again on a suggestion is donated
 `Need again` on a suggestion in the new grocery editor SHALL donate, even when it only moves that grocery out of the cart.

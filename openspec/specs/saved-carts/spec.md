@@ -25,7 +25,7 @@ In the selected home, My cart SHALL link `Carts from other homes` (identifier `s
 - **THEN** it offers `Saved personal carts`
 
 ### Requirement: Saved carts list
-The `Saved carts` list SHALL show one row per home with a cart icon, the home's label and a summary: up to three of its entry titles, in no defined order, joined by `, `, or `Purchase history` when the cart has no entries. Each row's accessibility label SHALL be `Saved personal cart, <home label>, <summary>`. A read failure SHALL show its error text in the list.
+The `Saved carts` list SHALL show one row per home with a cart icon, the home's label and a summary: up to three of its entry titles, in no defined order, joined by `, `, or `Purchase history` when the cart has no entries (including a home where I only added and removed entries). Rows SHALL be ordered by home UUID, then list UUID. Each row's accessibility label SHALL be `Saved personal cart, <home label>, <summary>`. A read failure SHALL show its error text in the list.
 
 #### Scenario: Summary
 - **WHEN** a saved cart holds `Bread`, `Eggs`, `Milk` and `Tea`
@@ -36,14 +36,14 @@ The `Saved carts` list SHALL show one row per home with a cart icon, the home's 
 - **THEN** its row summary reads `Purchase history`
 
 ### Requirement: Saved cart detail
-Opening a saved cart row SHALL show `Opening saved cart…` and then that home's cart on the My cart screen, with its own search and filters, a `Saved cart home` header (identifier `shopping.personalCart.savedHome`) whose value is the home label, and a `My purchases` toolbar link to that home's purchase history. Review and other-home links SHALL appear only when that home is the selected one.
+Opening a saved cart row SHALL show `Opening saved cart…` and then that home's cart on the My cart screen, with its own search (prompt `Search groceries`) and no store selection or filters, so `Check out` captures for `All stores`, a `Saved cart home` header (identifier `shopping.personalCart.savedHome`) whose value is the home label, and a `My purchases` toolbar link to that home's purchase history. Review and other-home links SHALL appear only when that home is the selected one.
 
 #### Scenario: Remove after home disappears
 - **WHEN** the user opens a saved cart whose home was deleted, taps `Granola` and taps `Remove from my cart`
 - **THEN** the saved cart shows `Your cart is empty in this view`
 
 ### Requirement: Saved cart home names
-A saved cart SHALL be named by the home's current name when exactly one valid home root and list match it, by the name recorded when its owner deleted it when exactly one deletion record matches, and `Saved Home` otherwise, including when the name is blank. Names SHALL be resolved against all known homes, so the same cart always gets the same label.
+Deletion records SHALL be checked first, at any stage: a saved cart SHALL be named by the recorded home name when exactly one deletion record matches it, and `Saved Home` when more than one matches or the recorded name is blank, even if the home still exists.
 
 #### Scenario: Deleted home
 - **WHEN** the owner deleted `Beach House`, where I still have saved cart entries
@@ -56,3 +56,10 @@ A saved cart SHALL be named by the home's current name when exactly one valid ho
 #### Scenario: Two homes with one name
 - **WHEN** I own a home named `Home` and am a member of another home named `Home`
 - **THEN** their saved carts are labelled `Home · Owner` and `Home · Member`
+
+### Requirement: Saved cart names without a deletion record
+With no matching deletion record, it SHALL be named by the home's current name when exactly one valid home root and list match it, and `Saved Home` otherwise. Same-name labels follow home-lifecycle; an unresolved `Saved Home` gets a generated tag. Names SHALL be resolved against all known homes, so the same cart always gets the same label.
+
+#### Scenario: Saved cart names without a deletion record
+- **WHEN** no deletion record matches and exactly one valid home root and list match
+- **THEN** the saved cart is labelled with the home's current name

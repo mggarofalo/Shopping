@@ -51,7 +51,7 @@ A queued edit SHALL be saved only in the account, home access and store where it
 - **THEN** it is not saved and the Watch says `The shopping scope changed. Review the cart again.`
 
 ### Requirement: Failed saves are checked once, never retried
-When a save fails, the Watch SHALL read its store once to learn whether the change was written, and SHALL NOT submit it again. If the change is there, no error SHALL be shown. If it is not, the Watch SHALL show the save's error. Later queued edits to the same item SHALL be dropped; edits to other items SHALL continue.
+When a save fails, the Watch SHALL read its store once to learn whether the change was written, and SHALL NOT submit it again. If the change is there, no error SHALL be shown. If it is not, the Watch SHALL show the save's error, unless later queued edits to the same item were dropped: then it SHALL show `Later changes to this item were not applied. Check your cart before trying again.` under `Check your cart` instead of the error.
 
 #### Scenario: Failed add
 - **WHEN** an add fails and the read shows no cart entry
@@ -65,8 +65,19 @@ When a save fails, the Watch SHALL read its store once to learn whether the chan
 - **WHEN** a save reports an error but the read shows the change
 - **THEN** the change stays and no alert remains
 
+#### Scenario: Failed add with a dropped edit
+- **WHEN** an add fails, the read shows no entry, and a quantity change was queued behind it
+- **THEN** the alert is titled `Check your cart` and reads `Later changes to this item were not applied. Check your cart before trying again.`, not the add's error
+
+### Requirement: Queued edits after a failed save
+Later queued edits to the same item SHALL be dropped; edits to other items SHALL continue.
+
+#### Scenario: Queued edits after a failed save
+- **WHEN** a save of `Milk` fails while a `Bread` edit is queued
+- **THEN** the `Bread` edit continues
+
 ### Requirement: Unconfirmed edits
-When the read after a failed save also fails, the edit SHALL stay shown as unconfirmed and the item's Add, Remove and quantity controls SHALL be disabled until any later read succeeds. The Watch SHALL say `Your cart update could not be confirmed. It may already be saved. Check the cart before trying again.` and offer `Check cart`, which reads again.
+When the read after a failed save also fails, the edit SHALL stay shown as unconfirmed and the item's Add, Remove and quantity controls SHALL be disabled until any later read succeeds. The Watch SHALL say `Your cart update could not be confirmed. It may already be saved. Check the cart before trying again.`, followed by ` Later changes to this item were not applied. Check your cart before trying again.` when queued edits were dropped, and offer `Check cart`, which reads again.
 
 #### Scenario: Check cart resolves it
 - **WHEN** the shopper taps `Check cart` and the read succeeds
@@ -80,6 +91,13 @@ When the read after a failed save also fails, the edit SHALL stay shown as uncon
 - **WHEN** the checkout preview or a non-empty `Recently cleared` is open with an unconfirmed edit
 - **THEN** it reads `A cart update could not be confirmed.` with `Check cart` (identifier `watch.cartEdits.check`)
 
+### Requirement: Unconfirmed removes
+An unconfirmed Remove SHALL instead show as a grocery row still saving (clock, `Saving your cart`), or no row when the grocery would not return to the list, with its controls disabled.
+
+#### Scenario: Unconfirmed removes
+- **WHEN** a Remove fails and the check read also fails
+- **THEN** the grocery row shows the clock and `Saving your cart`, with its controls disabled
+
 ### Requirement: Actions wait for cart saves
 Checkout, its confirmation, Buy anyway, Restore and store switching SHALL be disabled while any cart edit is saving or unconfirmed, or while another of these actions is running. Add and Remove from the card and swipe SHALL be disabled while one of these actions is running.
 
@@ -91,8 +109,15 @@ Checkout, its confirmation, Buy anyway, Restore and store switching SHALL be dis
 - **WHEN** the shopper uses a row's VoiceOver Add action while a checkout is running
 - **THEN** nothing is added and the Watch says `Another cart action is still finishing. Try again when it completes.`
 
+### Requirement: Refusal messages for waiting actions
+If one of these actions is still requested while edits are saving, the Watch SHALL say `Your cart updates are still finishing. Try again when they complete.` under `Still finishing`; while an edit is unconfirmed, `A cart update could not be confirmed. Check the cart before trying this action.` under `Check your cart`. This requirement is the one rule for store switching too; watch-app refers to it.
+
+#### Scenario: Refusal messages for waiting actions
+- **WHEN** a checkout request reaches the session while an edit is unconfirmed
+- **THEN** the alert `Check your cart` says `A cart update could not be confirmed. Check the cart before trying this action.`
+
 ### Requirement: Notices
-The Watch SHALL report problems and outcomes in an alert with `OK`, adding `Check cart` when an edit is unconfirmed. The title SHALL be `Cart changed` (information), `Still finishing` (refused because something is running), `Check your cart` (unconfirmed or dropped edits) or `Couldn’t update Shopping` (failure).
+The Watch SHALL report problems and outcomes in an alert with `OK`, adding `Check cart` when an edit is unconfirmed. The title SHALL be `Still finishing` (refused because something is running), `Check your cart` (unconfirmed or dropped edits) or `Couldn’t update Shopping` (failure).
 
 #### Scenario: Unconfirmed edit alert
 - **WHEN** an edit is unconfirmed
@@ -106,7 +131,7 @@ A failure SHALL stay until the shopper dismisses it, starts a new command, or th
 - **THEN** the `Couldn’t update Shopping` alert remains
 
 #### Scenario: Store changes
-- **WHEN** a `Cart changed` or `Still finishing` notice is up and the selected store changes
+- **WHEN** a `Still finishing` notice is up and the selected store changes
 - **THEN** the notice clears
 
 ### Requirement: Checkout availability
@@ -117,7 +142,7 @@ A failure SHALL stay until the shopper dismisses it, starts a new command, or th
 - **THEN** `Check out` is disabled
 
 ### Requirement: Checkout preview
-Tapping `Check out` SHALL capture the entries that are ready for checkout and open a preview showing `Check out 1 item?` or `Check out N items?`, `Your cart · <store>`, each captured name and quantity, `Only these captured items will be cleared. Changed items stay in your cart.`, `Clear 1 item` or `Clear N items` (identifier `watch.checkout.confirm`) and `Cancel`. When the capture cannot be made, no preview SHALL open and the reason SHALL be shown as a failure.
+Tapping `Check out` SHALL capture the entries that are ready for checkout and open a preview sheet titled `Check out` showing `Check out 1 item?` or `Check out N items?`, `Your cart · <store>`, each captured name and quantity, `Only these captured items will be cleared. Changed items stay in your cart.`, `Clear 1 item` or `Clear N items` (identifier `watch.checkout.confirm`) and `Cancel`, which is disabled while the checkout runs.
 
 #### Scenario: Entry changed before capture
 - **WHEN** a ready entry changed on another device after the Watch last read it
@@ -131,8 +156,23 @@ Tapping `Check out` SHALL capture the entries that are ready for checkout and op
 - **WHEN** the shopper taps `Cancel`
 - **THEN** nothing changes
 
+#### Scenario: Entry no longer available
+- **WHEN** a ready entry has neither a live request nor a purchase notice when `Check out` is tapped
+- **THEN** no preview opens and the Watch says `This item is no longer available. Your saved cart is retained.`
+
+#### Scenario: Store not active
+- **WHEN** the selected store was archived or deleted after the last read
+- **THEN** no preview opens and the Watch says `The shopping scope changed. Review the cart again.`
+
+### Requirement: Failed captures
+When the capture cannot be made, no preview SHALL open and the reason SHALL be shown as a failure.
+
+#### Scenario: Failed captures
+- **WHEN** the capture throws
+- **THEN** no preview opens and the reason shows under `Couldn’t update Shopping`
+
 ### Requirement: Checkout result
-Confirming SHALL check out only the captured entries, without waiting for a network or the iPhone, and show `Checkout saved` with `N purchased.`, adding ` Household update will sync later.` when this device cannot publish the purchase yet. Captured entries that changed SHALL stay and be listed under `Left unchanged`. Purchased rows SHALL leave the cart at once.
+Confirming SHALL check out only the captured entries, without waiting for a network or the iPhone, and show a sheet titled `Result` with `Done`, reading `Checkout saved` with `N purchased.`, adding ` Household update will sync later.` when this device cannot publish the purchase yet. Captured entries that changed SHALL stay and be listed under `Left unchanged`. Purchased rows SHALL leave the cart at once.
 
 #### Scenario: Partial checkout
 - **WHEN** three items were captured and the iPhone changed one before confirmation
@@ -168,7 +208,7 @@ A cart entry that someone else already purchased SHALL show `Already purchased b
 - **THEN** the first entry reads `2 purchased · Sync pending`
 
 ### Requirement: Restore cleared items
-`Restore items` SHALL be enabled when the home accepts changes, the checkout purchased something that is not all restored, and no edit or action is in flight. It SHALL confirm with `Restore your cleared items?` and `Newer changes will be kept. Other shoppers’ carts are unchanged.`, then show `Restore saved` with `N restored; M skipped.` (adding ` Household update will sync later.` when it cannot be published yet), listing skipped names under `Left unchanged`.
+`Restore items` SHALL be enabled when the home accepts changes, the checkout purchased something that is not all restored, and no edit or action is in flight. It SHALL confirm with `Restore your cleared items?` and `Newer changes will be kept. Other shoppers’ carts are unchanged.`, offering `Restore items` and `Cancel`, then show `Restore saved` with `N restored; M skipped.` (adding ` Household update will sync later.` when it cannot be published yet) and skipped names under `Left unchanged`.
 
 #### Scenario: Changed since checkout
 - **WHEN** the shopper restores a checkout of two items, one of which was added to the cart again since
@@ -181,3 +221,10 @@ A cart entry that someone else already purchased SHALL show `Already purchased b
 #### Scenario: Read-only home
 - **WHEN** the home is read-only
 - **THEN** the history is listed and `Restore items` is disabled
+
+### Requirement: Restore follows the iPhone rules
+Which items return SHALL follow purchase-history's Undo only restores matching groceries.
+
+#### Scenario: Restore follows the iPhone rules
+- **WHEN** an item was added to the cart again since checkout
+- **THEN** it is skipped by Restore as by `Undo this purchase` on iPhone

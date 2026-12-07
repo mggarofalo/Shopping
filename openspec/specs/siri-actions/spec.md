@@ -18,7 +18,7 @@ The app SHALL advertise exactly two App Shortcuts: `Add item` (symbol `plus`) an
 - **THEN** the app does not register its shortcuts again
 
 ### Requirement: Shortcut phrases name the app
-Every phrase SHALL include the app's name and no item name, and the app SHALL declare `Milk and Bananas` as its spoken name. `Add item` SHALL use `Add an item in <app>`, `Add an item to <app>`, `Add to my grocery list in <app>`, `Add to my shopping list in <app>` and `Add groceries in <app>`. `Search catalog` SHALL use `Search my catalog in <app>` and `Open the catalog in <app>`.
+Every phrase SHALL include the app's name, using the spoken name defined in app-shell, and no item name. `Add item` SHALL use `Add an item in <app>`, `Add an item to <app>`, `Add to my grocery list in <app>`, `Add to my shopping list in <app>` and `Add groceries in <app>`. `Search catalog` SHALL use `Search my catalog in <app>` and `Open the catalog in <app>`.
 
 #### Scenario: Spoken phrase
 - **WHEN** the user says `Add to my shopping list in Milk and Bananas`
@@ -32,11 +32,18 @@ Every phrase SHALL include the app's name and no item name, and the app SHALL de
 - **THEN** iOS asks the user to unlock before the action runs
 
 ### Requirement: Add item inputs
-`Add item` SHALL accept an optional `Item name` and an optional `Catalog item`. When neither is given, it SHALL ask `What would you like to add?`. Its Shortcuts summary SHALL read `Add <catalog item> to groceries` when a catalog item is set, and `Add <item name> to groceries` otherwise. Repeated spaces and line breaks in a name SHALL collapse to single spaces. A blank name with no catalog item SHALL add nothing and fail without an app-written message.
+`Add item` SHALL accept an optional `Item name` and an optional `Catalog item`. When neither input is given, it SHALL then ask `What would you like to add?`. Its Shortcuts summary SHALL read `Add <catalog item> to groceries` when a catalog item is set, and `Add <item name> to groceries` otherwise. Repeated spaces and line breaks in a name SHALL collapse to single spaces. A blank name with no catalog item SHALL add nothing and fail without an app-written message.
 
 #### Scenario: No input
 - **WHEN** a shortcut runs `Add item` with no name and no catalog item
 - **THEN** it asks `What would you like to add?` and uses the answer as the name
+
+### Requirement: Add item description and order
+Its Shortcuts description SHALL read `Add a remembered item to your selected Home, or create a new item in the app.` It SHALL wait for the home first and fail with the home failures below before asking anything.
+
+#### Scenario: Add item description and order
+- **WHEN** the user opens `Add item` in Shortcuts
+- **THEN** its description reads `Add a remembered item to your selected Home, or create a new item in the app.`
 
 ### Requirement: Catalog matching
 Both add actions SHALL match a name against the active remembered catalog items of the open home, ignoring case, diacritics, character width and extra whitespace. Exact matches SHALL outrank substring matches. Results SHALL be ordered by normalised name, then by item identifier.
@@ -64,11 +71,18 @@ A single match, exact or substring, SHALL be added without a question. More than
 - **THEN** the action fails with `Several catalog items match. Please try a more specific item name.` and adds nothing
 
 ### Requirement: Choosing between catalog items
-When 2 to 20 items match, the action SHALL ask `Which catalog item do you mean?`. Each choice SHALL be titled `<name>, option <number>` and subtitled `<category> · <purchase rules>`. An item with no category SHALL show `Uncategorized`. Purchase rules SHALL show `Any Store`, or the saved store names in order, with ` (archived)` after an archived store.
+When 2 to 20 items match, the action SHALL ask `Which catalog item do you mean?`. Each choice SHALL be titled `<name>, option <number>` and subtitled `<category> · <purchase rules>`. An item with no category SHALL show `Uncategorized`.
 
 #### Scenario: Several matches
 - **WHEN** the catalog has `Whole milk` and `Oat milk` and the user asks to add `milk`
 - **THEN** Siri asks `Which catalog item do you mean?` with `Oat milk, option 1` and `Whole milk, option 2`
+
+### Requirement: Siri purchase-rules subtitle
+Purchase rules SHALL read `Any Store` for an item that allows any store or has no saved stores, followed by `, ` and its saved store names when it has any; otherwise the saved store names. Names SHALL be sorted in code-point order (so case-sensitively), each archived store followed by ` (archived)`. Unlike list rows, a restricted item with no stores SHALL read `Any Store` here, not `Unresolved purchase rules`, with ` (archived)` after an archived store.
+
+#### Scenario: Siri purchase-rules subtitle
+- **WHEN** Siri lists `Paper towels`, restricted to `costco` and `Aldi`
+- **THEN** its subtitle names `Aldi, costco` in that order
 
 ### Requirement: Saved shortcut catalog items
 A saved shortcut's catalog item SHALL follow the item through renames and SHALL resolve only in the home it was made in. It SHALL NOT resolve once the item is archived. A search for catalog items SHALL use the catalog matching rules, and the app SHALL offer no catalog item suggestions. When both a name and a catalog item are given, the name SHALL be one that matches that item under the matching rules.
@@ -95,6 +109,13 @@ A successful add SHALL create one grocery with the catalog item's name and notes
 #### Scenario: Item in a cart
 - **WHEN** `Milk` is in the cart with quantity 4 and marked `Urgent`, and the user asks to add `milk`
 - **THEN** Siri replies `Milk is already on your grocery list.` and the quantity, urgency, notes and cart state stay as they were
+
+### Requirement: Already-on-list rule
+"Already on your grocery list" SHALL use the household rule for purchases, which treats the shopper's own checkout as unpurchased while its publication is held; the reminder lookup instead uses the shopper's own view. So when the shopper's own held checkout covers the item, `Add item` replies `<name> is already on your grocery list.` and `Add grocery by voice` then fails with `Your Home or account changed. Please start the action again.`
+
+#### Scenario: Already-on-list rule
+- **WHEN** the shopper's own checkout of `Milk` is held and they ask `Add item` for `Milk`
+- **THEN** Siri replies `Milk is already on your grocery list.`
 
 ### Requirement: One-time groceries are reported
 When no catalog item has exactly the spoken name, and a one-time grocery on the list does, the action SHALL reply `<title> is already on your grocery list.` A one-time grocery SHALL be matched only on its whole name, and an exact catalog name SHALL outrank it. Substring catalog matches SHALL NOT outrank it. A one-time grocery SHALL never become a catalog suggestion.
@@ -129,6 +150,10 @@ An unknown name SHALL create nothing from Siri. The action SHALL ask `No catalog
 - **WHEN** the user declines to continue
 - **THEN** no editor is queued and nothing is saved
 
+#### Scenario: Another request already pending
+- **WHEN** a quick action or another handoff is pending and the user asks `Add item` for `Space pears`
+- **THEN** Siri asks to continue and, once the user continues, fails with `Finish or cancel the pending action in Milk & Bananas first.`; a voice add with the app in front fails at once with that message. Nothing is queued
+
 ### Requirement: Handoff prompt and reply per action
 `Add item` SHALL ask to continue even when the app is already in front, then reply `Review <name> in the app, then save and add it.` `Add grocery by voice` SHALL ask only when the app is not in front, then reply `Review <name> in Milk & Bananas, then save and add it.` and return no reminder.
 
@@ -152,7 +177,7 @@ While the editor for an unknown name is queued or open, another add of the same 
 - **THEN** Siri offers to continue in the app again
 
 ### Requirement: Voice add on iOS 27
-On iOS 27 and later, in builds made with Xcode 27, the app SHALL support the system create-reminder action as `Add grocery by voice`, taking a free-form `Item name` and an optional `List`. It SHALL run in the background and bring the app forward only for an unknown name. It SHALL use the same matching, choice, reply and capture rules as `Add item`.
+On iOS 27 and later, in builds made with Xcode 27, the app SHALL support the system create-reminder action as `Add grocery by voice`, taking a free-form `Item name`, an optional `List` and an optional `Catalog choice`, which carries the item chosen when Siri asked `Which catalog item do you mean?`. It SHALL run in the background and bring the app forward only for an unknown name. It SHALL use the same matching, choice, reply and capture rules as `Add item`.
 
 #### Scenario: Known item in the background
 - **WHEN** a voice add names a catalog item while the app is in the background
@@ -195,7 +220,7 @@ After adding or finding a grocery, `Add grocery by voice` SHALL return it as a r
 - **THEN** no reminder is returned
 
 ### Requirement: Bounded waits
-Siri and Shortcuts adds and lookups SHALL wait at most 15 seconds for the home to open, then fail with `Your Home is still opening. Open Milk & Bananas and try again.` Each store read or write SHALL wait at most 10 seconds, then fail with `Milk & Bananas didn’t respond in time. Open the app to check your grocery list.` Work abandoned by a timeout MAY still finish; repeating the add SHALL NOT create a second grocery for the same item.
+Siri and Shortcuts adds and lookups SHALL wait at most 15 seconds for the stores to open, then fail with `Your Home is still opening. Open Milk & Bananas and try again.` Each store read or write SHALL wait at most 10 seconds, then fail with `Milk & Bananas didn’t respond in time. Open the app to check your grocery list.` Work abandoned by a timeout MAY still finish; repeating the add SHALL NOT create a second grocery for the same item.
 
 #### Scenario: Home still opening
 - **WHEN** the home is not ready after 15 seconds
@@ -205,8 +230,15 @@ Siri and Shortcuts adds and lookups SHALL wait at most 15 seconds for the home t
 - **WHEN** the store does not answer a Siri add within 10 seconds
 - **THEN** Siri replies `Milk & Bananas didn’t respond in time. Open the app to check your grocery list.`
 
+### Requirement: No waiting after the stores open
+Once the stores are open, a request with no open home, including while homes are still being discovered (`Loading Homes…`), SHALL fail at once with `Open Milk & Bananas and choose an available Home, then try again.`
+
+#### Scenario: No waiting after the stores open
+- **WHEN** the stores are open and the app is still on `Loading Homes…` when Siri adds an item
+- **THEN** Siri replies at once `Open Milk & Bananas and choose an available Home, then try again.`
+
 ### Requirement: Spoken failures for the home
-When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, it SHALL fail with `Your Home or account changed. Please start the action again.`
+When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, it SHALL fail with `Your Home or account changed. Please start the action again.`; the other requirements that name this message refer to this one. An account change detected by the store read before the home is retired SHALL instead be spoken as the cart's own `Your account changed. Reopen your cart after account setup.`
 
 #### Scenario: No home
 - **WHEN** no home has been created or chosen

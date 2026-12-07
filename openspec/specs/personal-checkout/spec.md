@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Covers checking out a personal cart on iPhone: the `Check out (N)` and `Buy anyway` entry points, the captured preview and its confirmation, how a purchase receipt fulfils shared demand, and the outbox that publishes receipts and retractions to the household after the private save. Undo and the `My purchases` history are in `purchase-history`. The Watch's own checkout screens are in `watch-app`; Already purchased notices on cart rows and the `Cart item` sheet's other controls are in `personal-cart`; the legacy `Checkout N items` flow is in `legacy-cart`.
+Covers checking out a personal cart on iPhone: the `Check out (N)` and `Buy anyway` entry points, the captured preview and its confirmation, how a purchase receipt fulfils shared demand, and the outbox that publishes receipts and retractions to the household after the private save. Undo and the `My purchases` history are in `purchase-history`. The Watch's own checkout screens are in `watch-cart`; Already purchased notices on cart rows and the `Cart item` sheet's other controls are in `personal-cart`; the legacy `Checkout N items` flow is in `legacy-cart`.
 
 ## Requirements
 
@@ -30,6 +30,10 @@ When a cart entry has a purchase notice, the `Cart item` sheet SHALL offer `Buy 
 #### Scenario: Buy anyway opens one capture
 - **WHEN** `Granola` shows `Already purchased` in its item sheet and the user taps `Buy anyway`
 - **THEN** the `Check out` sheet opens listing only `Granola`, with `Confirm` disabled
+
+#### Scenario: After confirming Buy anyway
+- **WHEN** the user confirms that checkout
+- **THEN** the `Check out` sheet closes and the `Cart item` sheet stays open, still showing `Granola` as captured, until the user closes it
 
 ### Requirement: Prepare a checkout capture
 Preparing a checkout SHALL write nothing. For each chosen entry it SHALL capture the entry with its generation, cart edit evidence and purchase notices, the grocery's household demand evidence, purchase-rule evidence and revision. The capture SHALL also record the selected store and its name and the shopper's current home-membership authority, and its ID SHALL be the operation ID used to confirm it.
@@ -82,7 +86,7 @@ While a confirmation is running, `Cancel` and `Confirm` SHALL be disabled and sw
 - **THEN** neither `Cancel` nor a swipe down closes the sheet
 
 ### Requirement: Purchase notices need explicit acknowledgement
-Each purchase notice on a captured entry SHALL appear as a toggle `Already purchased. Buy anyway` (or `Already purchased by <name>. Buy anyway` when the purchaser's name is known), off by default. `Confirm` SHALL be enabled only when every displayed notice's toggle is on and at least one entry was captured. Confirm SHALL acknowledge only the notices that were displayed.
+Each purchase notice on a captured entry SHALL appear as a toggle `Already purchased. Buy anyway`, off by default; the purchaser's name is never known, so it is never shown. `Confirm` SHALL be enabled only when every displayed notice's toggle is on and at least one entry was captured. Confirm SHALL acknowledge only the notices that were displayed.
 
 #### Scenario: Notice must be acknowledged
 - **WHEN** a captured entry has an Already purchased notice
@@ -177,7 +181,7 @@ Store renames and reordering, catalog renames with unchanged purchase rules, ite
 - **THEN** the item stays off every member's Groceries list
 
 ### Requirement: Requesting a purchased item again
-Re-adding a catalog item whose grocery was purchased and published SHALL create a replacement grocery with a new identity that records the grocery it replaces, inheriting neither the old receipt nor the old cart entry. When the shopper's own checkout of it is not yet published, re-adding SHALL renew the same grocery instead; the new demand evidence returns it to the list, and the later receipt SHALL NOT fulfil it.
+Re-adding a catalog item whose grocery was purchased and published SHALL create a replacement grocery with a new identity that records the grocery it replaces, inheriting neither the old receipt nor the old cart entry.
 
 #### Scenario: Request re-added after a published purchase
 - **WHEN** `Granola` was checked out and published, and someone adds `Granola` again
@@ -185,7 +189,18 @@ Re-adding a catalog item whose grocery was purchased and published SHALL create 
 
 #### Scenario: Re-added before publication
 - **WHEN** the shopper checks out `Granola` offline and then adds `Granola` again from the catalog
-- **THEN** the same `Granola` grocery returns to Groceries, and after the receipt is published it is still outstanding
+- **THEN** a new `Granola` grocery appears on the list, and the later receipt fulfils only the old one
+
+#### Scenario: Re-added while publication is held
+- **WHEN** the shopper's checkout of `Granola` is held because their access is not yet verified, and they tap `Add to list` on `Granola` in Catalog
+- **THEN** nothing is written and the app says `Already on the grocery list`
+
+### Requirement: Re-adding before publication
+When the shopper's own checkout of it is not yet published but may still be published (for example offline, or in an unshared owner home), re-adding SHALL also create a replacement grocery. While that checkout's publication is held, the old grocery is still active for the household, so re-adding SHALL write nothing: Catalog shows `Already on the grocery list` and `Add to Groceries` focuses the existing grocery.
+
+#### Scenario: Re-adding before publication
+- **WHEN** the shopper checks out offline in an unshared home and re-adds the item
+- **THEN** a replacement grocery is created
 
 ### Requirement: Checkout hides only matching entries
 A checkout SHALL hide a cart entry only while the entry's current generation and full edit evidence equal those captured. An unseen quantity edit, or a remove followed by a new add, that arrives later SHALL bring the entry back with its surviving quantity and an `Already purchased` notice from the shopper's own receipt. An unseen removal SHALL keep the entry removed.
@@ -195,7 +210,7 @@ A checkout SHALL hide a cart entry only while the entry's current generation and
 - **THEN** the entry reappears with the Watch quantity and an `Already purchased` notice
 
 ### Requirement: Publication to the household
-Checkout and undo SHALL save their private intent and return without waiting for the household. A background outbox SHALL then write one household purchase receipt per accepted grocery, or one retraction of the restored receipts, followed by a private completion marker. An undo that restored nothing SHALL write no retraction but SHALL still be marked complete. Receipt IDs SHALL derive from the checkout and grocery IDs, so no receipt is written twice.
+Checkout and undo SHALL save their private intent and return without waiting for the household. A background outbox SHALL then write one household purchase receipt per accepted grocery, or one retraction of the restored receipts, followed by a private completion marker. Receipt IDs SHALL derive from the checkout and grocery IDs, so no receipt is written twice.
 
 #### Scenario: Crash after intent
 - **WHEN** the app is killed after saving a checkout intent but before publishing
@@ -204,6 +219,13 @@ Checkout and undo SHALL save their private intent and return without waiting for
 #### Scenario: Crash before intent
 - **WHEN** the app is killed before the checkout intent is saved
 - **THEN** after relaunch the entry is still in My cart and My purchases has no new checkout
+
+### Requirement: Empty undo completion
+An undo that restored nothing SHALL write no retraction and SHALL be marked complete once the home permits publication; until then the checkout's history shows `Saved purchase awaiting home processing`, permanently for a deleted home or an earlier membership.
+
+#### Scenario: Empty undo completion
+- **WHEN** an undo restored nothing in a home that permits publication
+- **THEN** it writes no retraction and is marked complete
 
 ### Requirement: Outbox triggers
 An outbox pass SHALL be requested after each checkout and undo; requests SHALL coalesce so that at most one pass waits while another runs. The full outbox, including cart presence, SHALL be retried at launch, when the app returns to the foreground, and when imported history changes home access.

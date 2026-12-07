@@ -43,9 +43,27 @@ The app SHALL save the last verified binding per container and environment. Only
 - **WHEN** the app relaunches after a sign-out invalidated the binding, before a new lookup answers
 - **THEN** a cart session request fails with `Your iCloud account changed. Reconnect before opening a personal cart.`
 
+#### Scenario: Same account binding cannot be saved
+- **WHEN** a lookup returns the same account but the refreshed binding cannot be written
+- **THEN** the binding file is unchanged, the open home closes into `Groceries unavailable`, and setup says `The saved account binding could not be read or saved. Your grocery data is retained.`
+
 #### Scenario: Different account cannot be saved
 - **WHEN** a lookup authenticates a different account but its binding cannot be written to disk
 - **THEN** the old binding is invalidated and the state is `The saved account binding could not be read or saved. Your grocery data is retained.`
+
+### Requirement: Invalidation that cannot be written
+If the invalidated binding cannot be written, the binding file SHALL be removed instead, so after relaunch the account is unresolved (`Connect to iCloud to set up your personal cart.`) rather than changed.
+
+#### Scenario: Invalidation that cannot be written
+- **WHEN** iCloud reports no account and the invalidated binding cannot be written
+- **THEN** the binding file is removed, and after relaunch a session request fails with `Connect to iCloud to set up your personal cart.`
+
+### Requirement: Answers that stop the session
+An `available` answer with the default or an empty record name, or a same-account binding that cannot be saved, SHALL leave the saved binding on disk unchanged but stop the current session: setup reads `The iCloud account could not be identified.` or `The saved account binding could not be read or saved. Your grocery data is retained.`, and open account stores close into `Groceries unavailable`.
+
+#### Scenario: Answers that stop the session
+- **WHEN** a lookup returns `available` with the default record name while a valid binding is saved
+- **THEN** the binding file is unchanged, the open stores close into `Groceries unavailable`, and setup says `The iCloud account could not be identified.`
 
 ### Requirement: Indeterminate account answers
 Indeterminate answers (`couldNotDetermine`, `temporarilyUnavailable`, an unknown status, or a network, server or authentication error) SHALL keep using a saved binding that is still valid, and SHALL NOT revive an invalidated one. Without a valid saved binding, a session request SHALL fail with `Your iCloud account is temporarily unavailable. Try again later.` Before any lookup has run, it SHALL fail with `Connect to iCloud to set up your personal cart.`
@@ -86,6 +104,10 @@ Every cart read and command SHALL fail, writing nothing to either account, when 
 #### Scenario: Account switched mid-session
 - **WHEN** the user signs in to another iCloud account and taps a cart action from the old screen
 - **THEN** the command fails with `Your account changed. Reopen your cart after account setup.` and nothing is written to either account
+
+#### Scenario: Command after sign-out
+- **WHEN** the user signs out of iCloud and a cart command runs before the screen closes
+- **THEN** it fails with the session's own sentence, such as `Sign in to iCloud to set up your personal cart.`, and nothing is written
 
 #### Scenario: Another shopper's token
 - **WHEN** a command is given a cart token whose binding belongs to another account

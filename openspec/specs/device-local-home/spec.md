@@ -81,14 +81,14 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 
 #### Scenario: Uncertain confirmation
 - **WHEN** confirming a local deletion throws
-- **THEN** the screen shows `Couldn’t confirm deletion. Check status.`, `Deletion needs attention.` or `Deleting home…` (identifier `shopping.home.deletionStatus`), and `Check Deletion` (identifier `shopping.home.checkDeletion`)
+- **THEN** the screen shows `Couldn’t confirm deletion. Check status.` (identifier `shopping.home.deletionError`) together with the stage text, `Deletion needs attention.` or `Deleting home…` (identifier `shopping.home.deletionStatus`), and `Check Deletion` (identifier `shopping.home.checkDeletion`); if the check finds the deletion completed, only the error shows
 
 #### Scenario: Other errors
 - **WHEN** preparing or checking a local deletion fails
 - **THEN** the screen shows `Couldn’t prepare deletion. Try again.` or `Couldn’t check deletion. Try again.` (identifier `shopping.home.deletionError`)
 
 ### Requirement: Copy the local home to iCloud
-`Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
+`Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
 
 #### Scenario: Copy keeps source
 - **WHEN** the user taps `Use iCloud` on `My Home`
@@ -99,12 +99,26 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **THEN** the copy has the name, stores, categories, people and all catalog items, and only the unarchived groceries
 
 #### Scenario: Progress
-- **WHEN** the copy is running
-- **THEN** `Home Settings` shows `Copying home…` (identifier `shopping.home.copyingToICloud`)
+- **WHEN** the copy is running, or `Use iCloud` or `Open iCloud Homes` is switching the app to the account
+- **THEN** `Home Settings` shows `Copying home…` (identifier `shopping.home.copyingToICloud`), even when `Open iCloud Homes` copies nothing
 
 #### Scenario: Copy refused
 - **WHEN** the local home cannot be captured because it changed or its records are inconsistent
 - **THEN** nothing is copied and `Home Settings` shows `This home action couldn’t be completed. Try again.`
+
+### Requirement: What the copy contains
+Copied groceries SHALL be in no cart and have no clear history.
+
+#### Scenario: What the copy contains
+- **WHEN** the local home has a carted grocery and a clear operation and the user taps `Use iCloud`
+- **THEN** the copied grocery is in no cart and the iCloud home has no clear history
+
+### Requirement: Copy failure after the switch
+If the copy fails after the switch to account mode, it SHALL stay journalled with no error shown, and SHALL resume only when `Use iCloud` is tapped again on the local home.
+
+#### Scenario: Copy failure after the switch
+- **WHEN** the copy fails after the app switched to account mode
+- **THEN** no error is shown, the copy stays journalled, and `Use iCloud` on the local home resumes it
 
 ### Requirement: One copy per local home
 A second `Use iCloud` for the same local home SHALL reuse the journalled copy instead of capturing a new one. Only after the copied iCloud home is deleted SHALL one new copy be allowed.
@@ -116,6 +130,10 @@ A second `Use iCloud` for the same local home SHALL reuse the journalled copy in
 #### Scenario: Already copied
 - **WHEN** the device-local home is open and its copy still exists
 - **THEN** the button reads `Open iCloud Homes` (identifier `shopping.home.openICloud`) with the footer `Your home stays on this iPhone.`, and tapping it reconnects to the account
+
+#### Scenario: Another account signed in
+- **WHEN** the device-local home is open and a different verified iCloud account is signed in from the one it was kept for
+- **THEN** the button reads `Open iCloud Homes` with the footer `Your home stays on this iPhone.`, and tapping it reconnects to that account without copying anything
 
 #### Scenario: Copied home deleted
 - **WHEN** the owner deletes the iCloud copy and taps `Use iCloud` on the local home again
@@ -158,6 +176,10 @@ When an invitation accepted while the local home was open is about to open, and 
 - **WHEN** the user confirms `Replace Home`
 - **THEN** the invited home opens and the local starter is removed
 
+#### Scenario: Progress
+- **WHEN** a confirmed replacement is running
+- **THEN** the sheet shows a progress row (identifier `shopping.replacement.progress`) reading `Opening <invited home>…`, then `Removing <starter name>…` while the starter is removed, then `Replacement complete`
+
 #### Scenario: Replacement fails
 - **WHEN** the replacement throws
 - **THEN** the sheet shows `Couldn’t finish replacement. Review its status in Homes.`
@@ -182,7 +204,7 @@ If the user's home choice or account changes before deletion is prepared, the st
 - **THEN** the section shows `Couldn’t finish. Keep your Homes and check again.`
 
 ### Requirement: Replacement notice
-While a replacement needs attention and is not running, the root screen SHALL show a top bar (identifier `shopping.replacement.notice`) that opens Homes.
+While a replacement needs attention and is not running, and a replacement, retry or recovery check has failed in this run of the app, the root screen SHALL show a top bar (identifier `shopping.replacement.notice`) that opens Homes. An interrupted replacement found at launch, or after a successful recovery check, SHALL appear only in Homes.
 
 #### Scenario: Notice text
 - **WHEN** a replacement of `My Home` failed and the starter was kept

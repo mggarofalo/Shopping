@@ -53,6 +53,13 @@ Delivery SHALL wait until the app is active, the home's tabs are shown and no sh
 - **WHEN** the user taps `Cancel` on the waiting banner
 - **THEN** the request is dropped and the screen does not change
 
+### Requirement: Delivery only on the tabs
+The banner and the `Couldn’t open action` alert SHALL exist only once a home's tabs are shown: on entry, loading and failure screens a pending request shows nothing and cannot be cancelled, and a failure raised there SHALL be shown when the tabs appear.
+
+#### Scenario: Delivery only on the tabs
+- **WHEN** a quick action fails while the app shows `Loading Homes…`
+- **THEN** no alert appears until a home's tabs are shown, then `Couldn’t open action` appears
+
 ### Requirement: Failed quick actions are shown
 When a quick action cannot be queued, the app SHALL show the alert `Couldn’t open action` with the reason and `OK`.
 

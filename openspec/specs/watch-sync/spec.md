@@ -28,7 +28,7 @@ When iCloud cannot answer (no network, a server or authentication error, or a te
 - **THEN** the shopper can add, change, remove, check out and restore
 
 ### Requirement: Account change
-When the signed-in account changes, signs out or becomes restricted, the Watch SHALL discard unsaved edits, clear the screen, sheets and notices, and close the previous account's stores while leaving them on disk. It SHALL NOT show the previous account's cart to another account.
+When the signed-in account changes, signs out or becomes restricted, the Watch SHALL discard unsaved edits, clear the screen to `Loading groceries` and close sheets and notices until the reread finishes, and close the previous account's stores while leaving them on disk. It SHALL NOT show the previous account's cart to another account.
 
 #### Scenario: Queued add after switch
 - **WHEN** an add is queued and the account changes before it saves
@@ -39,7 +39,7 @@ When the signed-in account changes, signs out or becomes restricted, the Watch S
 - **THEN** the Watch shows `Set up Shopping` with `Saved shopping data could not be opened. Relaunch Shopping to retry; your data is retained.` until relaunched
 
 ### Requirement: Home access changes reset the screen
-The Watch SHALL treat a home as accepting this shopper's changes unless its saved access record or the last finished iCloud check says it is read-only, lost or deleted. A pending, failed or missing check SHALL NOT block shopping. When this changes, the Watch SHALL discard unsaved edits, close sheets and notices and reread.
+The Watch SHALL treat a home as accepting this shopper's changes unless its saved access record or the last finished iCloud check says it is read-only, lost or deleted. A pending, failed or missing check SHALL NOT block shopping. When this changes, the Watch SHALL discard unsaved edits, close sheets and notices, show `Loading groceries` and reread.
 
 #### Scenario: Verification still pending
 - **WHEN** iCloud has not yet confirmed the shopper's access
@@ -50,7 +50,7 @@ The Watch SHALL treat a home as accepting this shopper's changes unless its save
 - **THEN** the preview closes, groceries empty and the cart remains
 
 ### Requirement: Access checks run in the background
-The Watch SHALL check home access with iCloud when the store opens, when the app becomes active and after imports that affect access, and then publish saved changes. These checks SHALL NOT delay reads, store switching or commands. A failed check SHALL add `Saved cart available. Home access could not be verified; shared changes are waiting.` to sync details.
+The Watch SHALL check home access with iCloud when the store opens, when the app becomes active, after imports that affect access and whenever an account check confirms the same verified account, and then publish saved changes. These checks SHALL NOT delay reads, store switching or commands. A failed check SHALL add `Saved cart available. Home access could not be verified; shared changes are waiting.` to sync details.
 
 #### Scenario: Slow check
 - **WHEN** the access check has not returned
@@ -78,7 +78,7 @@ While household purchase or demand records are still arriving, the Watch MAY wit
 - **THEN** the cart is still listed and editable
 
 ### Requirement: Background publication
-Saving on the Watch SHALL NOT wait for household publication. Purchases and restores SHALL be queued durably and published later, including after relaunch. The Watch SHALL publish its advisory cart presence for changed items about 2 seconds after the first change, without restarting that delay for later taps.
+Saving on the Watch SHALL NOT wait for household publication. Purchases and restores SHALL be queued durably and published later, including after relaunch. The Watch SHALL publish its advisory cart presence on the schedule in cart-presence.
 
 #### Scenario: Checkout offline
 - **WHEN** the shopper checks out offline and relaunches
@@ -99,7 +99,7 @@ The groceries, `Stores` and `In cart` screens SHALL offer a sync button (identif
 - **THEN** the title is `Waiting for iCloud`
 
 ### Requirement: Sync details
-Tapping the button SHALL open `Sync` with the title, the current messages without duplicates, and `Done` (identifiers `watch.sync.details`, `watch.sync.done`). Attention messages SHALL come before the iCloud activity sentence, except that a failure sentence comes first.
+Tapping the button SHALL open `Sync` with the title, the current messages without duplicates, and `Done` (identifiers `watch.sync.details`, `watch.sync.done`). Attention messages SHALL come before the iCloud activity sentence, except that a failure sentence comes first. Sync details SHALL hold at most one history-refresh or invitation-outcome message: a newer one replaces the older, and the current one, including a rejection, stays until the account changes or the app relaunches.
 
 #### Scenario: Nothing observed
 - **WHEN** no iCloud activity has been observed and nothing needs attention
@@ -125,8 +125,12 @@ Tapping the button SHALL open `Sync` with the title, the current messages withou
 - **WHEN** an upload failed and the account is a saved one
 - **THEN** the failure sentence is listed first, followed by the saved account message
 
+#### Scenario: Newer message replaces the older
+- **WHEN** a history refresh failed and an invitation is then accepted
+- **THEN** the details show only `Invitation accepted. Waiting for your household to arrive.`
+
 #### Scenario: Message stays until the account changes
-- **WHEN** a history refresh failed or an invitation was accepted and later syncs succeed
+- **WHEN** a history refresh failed, or an invitation was accepted or rejected, and later syncs succeed
 - **THEN** its message stays and the button keeps reading `Sync needs attention` until the account changes or the app relaunches
 
 ### Requirement: Invitation acceptance
@@ -141,5 +145,9 @@ When watchOS hands the app a household invitation, the Watch SHALL accept it onl
 - **THEN** it is not accepted and sync details say `Finish leaving this home before joining it again. Your personal cart and history are retained.`
 
 #### Scenario: Rejected invitation
-- **WHEN** the invitation fails any check
+- **WHEN** the invitation fails any check other than the membership checks in the next scenario and `Still leaving the home`
 - **THEN** it is not accepted and sync details begin `The household invitation could not be accepted.`
+
+#### Scenario: Membership information still arriving
+- **WHEN** the join check, before or after acceptance, finds that saved membership information has not fully arrived
+- **THEN** sync details say only `Saved membership information is still arriving. Check again before joining this home.`, with no prefix

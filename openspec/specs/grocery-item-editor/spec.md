@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Covers the grocery item editor sheet (`Add item` and `Edit item`): how it opens, its fields, when it can save, catalog suggestions, remembering a one-time item, its error messages, removal and saved drafts. The data rules each save follows are in `grocery-needs`.
+Covers the grocery item editor sheet (`Add item` and `Edit item`): how it opens, its fields, when it can save, catalog suggestions, remembering a one-time item, its error messages, removal and how it keys and restores drafts. Draft scope, lifetime and the device-local rule are in `editor-drafts`. The data rules each save follows are in `grocery-needs`.
 
 ## Requirements
 
@@ -43,7 +43,7 @@ A new item's purchase rules SHALL start restricted to the store selected on Groc
 - **THEN** the editor shows Publix, not Costco
 
 ### Requirement: Category and person choices
-`Category` SHALL offer `Uncategorized`, the active categories and `Add category`; a grocery already in an archived category SHALL show it as `<name> · Archived`. `Person` SHALL offer `No person` and the active people. The grocery's current archived person SHALL remain selectable as `<name> (archived)`. Any other archived or missing choice SHALL show `This person is no longer available. Choose another person or No person.` and block saving.
+`Category` SHALL offer `Uncategorized`, the active categories, `Add category` and, except under `Use existing`, the `Suggest` control of category-intelligence; a grocery already in an archived category SHALL show it as `<name> · Archived`. `Person` SHALL offer `No person` and the active people.
 
 #### Scenario: Assignee archived meanwhile
 - **WHEN** the person chosen for a new item is archived while the editor is open
@@ -53,8 +53,15 @@ A new item's purchase rules SHALL start restricted to the store selected on Groc
 - **WHEN** the user edits a grocery whose assignee was archived
 - **THEN** the person stays selected as `<name> (archived)` and `Save` is enabled
 
+### Requirement: Person picker labels
+Any archived person shown in the picker SHALL read `<name> (archived)` and a missing one `Person unavailable`; only the grocery's current archived person SHALL remain choosable. Any other archived or missing choice SHALL show `This person is no longer available. Choose another person or No person.` and block saving.
+
+#### Scenario: Person picker labels
+- **WHEN** the grocery's person was deleted on another device
+- **THEN** the picker shows `Person unavailable` and Save is disabled
+
 ### Requirement: Save enablement
-`Save` (`shopping.grocery.save`) SHALL be enabled only when the name is not blank, the quantity is blank or 1 to 99, the person choice is valid, and the home, list and grocery the editor opened for are still current. Invalid quantity text SHALL show `Use a number from 1 to 99, or leave blank.`
+`Save` (`shopping.grocery.save`) SHALL be enabled only when the name is not blank (under `Use existing`, when an item is chosen instead), the quantity field passes grocery-needs' Quantity field rule, the person choice is valid, and the home, list and grocery the editor opened for are still current, including the grocery's kind when a restored draft recorded it.
 
 #### Scenario: Blank name
 - **WHEN** the name holds only spaces
@@ -64,6 +71,13 @@ A new item's purchase rules SHALL start restricted to the store selected on Groc
 - **WHEN** the quantity field holds `120`
 - **THEN** the footer shows the range message and `Save` is disabled
 
+### Requirement: Draft for a grocery whose kind changed
+A restored draft whose kind no longer matches the grocery SHALL leave the editor unavailable with `This item or household is no longer available. Your draft has been kept; close it and try again.`
+
+#### Scenario: Draft for a grocery whose kind changed
+- **WHEN** a restored draft was for a one-time grocery that has since been remembered on another device
+- **THEN** the editor says `This item or household is no longer available. Your draft has been kept; close it and try again.` and Save is disabled
+
 ### Requirement: Grocery or home no longer available
 When the editor's home, list or grocery stops being current, the editor SHALL show `This item or household is no longer available. Your draft has been kept; close it and try again.` and disable `Save` and `Remove item`.
 
@@ -72,7 +86,7 @@ When the editor's home, list or grocery stops being current, the editor SHALL sh
 - **THEN** the message appears and nothing can be saved
 
 ### Requirement: One write at a time
-While a save, removal or suggestion is being written, the form, `Cancel` and swipe-dismiss SHALL be disabled, and a save SHALL show the progress label `Saving item`. After a write commits, the editor SHALL accept no further writes and close, even if the home changed during the write. A committed save SHALL play a success haptic while its home is still selected.
+While a save, removal or suggestion is being written, the form, `Cancel` and swipe-dismiss SHALL be disabled, and a save SHALL show the progress label `Saving item`. After a write commits, the editor SHALL accept no further writes and close, even if the home changed during the write. A committed save or `Remember` SHALL play a success haptic while its home is still selected. `Remove item` from the editor SHALL play no haptic, unlike a row's `Remove`.
 
 #### Scenario: Double tap
 - **WHEN** the user taps `Save` twice quickly on a new item
@@ -100,7 +114,7 @@ Suggestions SHALL pass the store, include, exclude, category, search and `Urgent
 - **THEN** it is not suggested
 
 ### Requirement: Suggestion rows
-Each suggestion SHALL show its name, `<category> · <store summary>`, and `On grocery list` or `In cart` when it applies. It SHALL be labelled `Need again <name>` with no active grocery (`shopping.grocery.suggestion.<item id>`) and `Edit current <name>` otherwise (`shopping.grocery.activeMatch.<need id>`).
+Each suggestion SHALL show its name, `<category> · <store summary>` (where `<category>` is `Uncategorized` when the item has none and `Unavailable category` when its category is not valid in this home), and `On grocery list` or `In cart` when it applies. It SHALL be labelled `Need again <name>` with no active grocery (`shopping.grocery.suggestion.<item id>`) and `Edit current <name>` otherwise (`shopping.grocery.activeMatch.<need id>`).
 
 #### Scenario: Item already needed
 - **WHEN** a suggested item is on the list
@@ -175,7 +189,7 @@ When a save would give a catalog item the same name as another item, the editor 
 - **THEN** the editor switches to `Use existing` with `Milk` chosen
 
 ### Requirement: Editor errors keep the draft
-A failed save, suggestion or removal SHALL keep the editor open with the draft and show a message for its cause.
+A failed save, suggestion or removal SHALL keep the editor open with the draft and show a message for its cause. This is the complete list of the editor's messages; the rules that produce them are in grocery-needs.
 
 #### Scenario: Quantity out of range
 - **WHEN** a save is rejected for its quantity
@@ -186,16 +200,24 @@ A failed save, suggestion or removal SHALL keep the editor open with the draft a
 - **THEN** the editor says `Enter an item name.`
 
 #### Scenario: Store unavailable
-- **WHEN** a chosen store is unavailable at save time
+- **WHEN** a remembered item's chosen store was deleted, or has conflicting records, at save time
 - **THEN** the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
+
+#### Scenario: One-time store unavailable
+- **WHEN** a one-time grocery's chosen store was deleted, or every chosen store is archived with `Any store` off, at save time
+- **THEN** the editor says `The item or household changed. Your draft has been kept; close it and reopen the current item.`
 
 #### Scenario: Category unavailable
 - **WHEN** the chosen category is archived before the save commits
 - **THEN** the editor says `This category is unavailable. Choose another category or Uncategorized.`
 
 #### Scenario: Item archived
-- **WHEN** the catalog item was archived meanwhile
+- **WHEN** the catalog item chosen under `Use existing` was archived before `Remember` commits
 - **THEN** the editor says `This item is archived in Catalog. Restore it there before adding it again.`
+
+#### Scenario: Saving a grocery whose item is archived
+- **WHEN** the user edits and saves a remembered grocery whose catalog item was archived meanwhile
+- **THEN** the save succeeds (grocery-needs)
 
 #### Scenario: Conflicting records
 - **WHEN** the item or grocery has duplicate or invalid saved records
@@ -223,23 +245,9 @@ A failed save, suggestion or removal SHALL keep the editor open with the draft a
 - **WHEN** the user changes the notes and taps `Cancel`, then reopens the grocery
 - **THEN** the saved notes are shown
 
-### Requirement: Drafts in iCloud homes
-In an iCloud home, editor values SHALL be saved on the device as they change and again when the editor leaves the screen, per home and per grocery, with one shared draft for new items. `Cancel` and a committed write SHALL discard the draft; a swipe-dismiss SHALL keep it.
-
-#### Scenario: Relaunch keeps draft
-- **WHEN** the user types a quantity, quits and relaunches, then reopens the same grocery
-- **THEN** the typed quantity is in the editor
-
 ### Requirement: Draft restore
-Opening an editor with a saved draft SHALL restore it over the grocery's current values and over any prefilled name, person or store. Invalid quantity text SHALL be restored as the last valid quantity. A promotion SHALL be restored only if the grocery is still one-time.
+The grocery editor SHALL keep one draft per grocery and one shared draft for all new items, saved as values change and again when the editor leaves the screen; where drafts are kept and when they end is in `editor-drafts`. Opening an editor with a saved draft SHALL restore it over the grocery's current values and over any prefilled name, person or store. Invalid quantity text SHALL be restored as the last valid quantity. A promotion SHALL be restored only if the grocery is still one-time.
 
 #### Scenario: New-item draft replaces the prefill
 - **WHEN** the user swipes away a new item named `Balloons`, then taps `Add One-Time Item` for `candles`
 - **THEN** the editor opens with `Balloons`
-
-### Requirement: No drafts in the device-local home
-The device-local home SHALL keep no editor drafts.
-
-#### Scenario: Abandoned edit
-- **WHEN** in the device-local home the user edits notes, swipes the editor away and reopens it
-- **THEN** the saved notes are shown

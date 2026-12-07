@@ -14,7 +14,7 @@ The Watch app (display name `Milk & Bananas`, watchOS 10 or later) SHALL run wit
 - **THEN** it shows the saved home, stores, groceries and cart from its own store
 
 ### Requirement: Loading and setup screens
-The Watch SHALL show `Loading groceries` until its first read finishes. When it has no usable account store or no home to show, it SHALL show `Set up Shopping`, a message and `Try again`. This screen SHALL NOT offer the sync status button.
+The Watch SHALL show `Loading groceries` until its first successful read. When it has no usable account store or no home to show, it SHALL show `Set up Shopping`, a message and `Try again`.
 
 #### Scenario: Household not synced yet
 - **WHEN** the account store opens and holds no home and no saved cart
@@ -40,8 +40,30 @@ The Watch SHALL show `Loading groceries` until its first read finishes. When it 
 - **WHEN** the saved store cannot be opened for a reason that has no account message
 - **THEN** the message is `Saved shopping data could not be opened. Relaunch Shopping to retry; your data is retained.`
 
+#### Scenario: Account changed during setup
+- **WHEN** the account check reports a different account from the saved binding
+- **THEN** the message is `Your iCloud account changed. Reconnect before opening a personal cart.`
+
+#### Scenario: First read fails
+- **WHEN** the first read after launch throws
+- **THEN** `Loading groceries` stays, the alert `Couldn’t update Shopping` shows the error with `OK`, and no `Try again` is offered until a later read
+
+### Requirement: Failed reads keep the screen
+A failed read SHALL leave the current screen in place, so a read that fails before the first success keeps `Loading groceries` up (with the `Couldn’t update Shopping` alert from watch-cart) until a later reread succeeds.
+
+#### Scenario: Failed reads keep the screen
+- **WHEN** a reread fails after groceries were shown
+- **THEN** the groceries stay and the alert `Couldn’t update Shopping` shows the error
+
+### Requirement: Setup messages from account errors
+When the account or store cannot be resolved, the message SHALL be the account error's sentence from `shopper-account` or a personal-cart error's sentence, and otherwise the fallback below. This screen SHALL NOT offer the sync status button.
+
+#### Scenario: Setup messages from account errors
+- **WHEN** the account cannot be identified
+- **THEN** `Set up Shopping` shows `The iCloud account could not be identified.`
+
 ### Requirement: One home at a time
-The Watch SHALL show one home and SHALL offer no way to change it. On first use it SHALL take the home with the lowest UUID among those with a grocery list, and save that choice per account. Later launches SHALL keep the saved home, even when other homes arrive. The Watch SHALL NOT follow the iPhone's current home.
+The Watch SHALL show one home and SHALL offer no way to change it. On first use it SHALL take the home with the lowest UUID among those with a grocery list, and save that choice per account. With no such home and no saved choice, it SHALL take the retained cart or checkout history with the lowest home UUID, shown as `Saved Home`. Later launches SHALL keep the saved home, even when other homes arrive. The Watch SHALL NOT follow the iPhone's current home.
 
 #### Scenario: Another home arrives
 - **WHEN** the Watch has saved a home and a second home with a lower UUID then syncs
@@ -81,15 +103,19 @@ The Watch SHALL list the home's active stores in Settings order in a `Stores` sc
 - **WHEN** no store is selected and the cart has entries
 - **THEN** `Stores` offers `Your cart`, which lists every cart entry, and `Recently cleared`
 
+#### Scenario: Cart links with a store selected
+- **WHEN** a store is selected and `In cart` would list at least one entry for it
+- **THEN** `Stores` offers `Your cart`; `Recently cleared` is offered whether or not the cart is empty
+
 ### Requirement: Store switching waits for cart saves
-Store buttons SHALL be disabled while a cart edit is saving or unconfirmed, or while a store change, checkout, Buy anyway or restore is running.
+Store buttons SHALL follow the rule in watch-cart `Actions wait for cart saves`.
 
 #### Scenario: Switch during a save
 - **WHEN** an add is still saving and the shopper opens `Stores`
 - **THEN** the store buttons are disabled until the save finishes
 
 ### Requirement: Store counts
-Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), over every outstanding grocery not in the shopper's own cart, whatever store is selected. Needs with unresolved purchase rules SHALL NOT be counted. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
+Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), as defined by store-eligibility's Store counts, whatever store is selected. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts stable across stores
 - **WHEN** the shopper switches from Costco to Publix with no cart change
@@ -100,7 +126,7 @@ Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) a
 - **THEN** every store's `Can buy here` count drops by one
 
 ### Requirement: Groceries screen
-With a store selected, the Watch SHALL show a first list row with the store name (identifier `watch.store.switch`, label `Change store, <name>`), which opens `Stores`, and the sync status button. This row SHALL scroll with the list. `View cart` (identifier `watch.cart.open`, label `View cart, 1 item` or `View cart, N items`) and `Check out` SHALL stay at the bottom of the screen.
+With a store selected, the list SHALL begin with the home label, followed by a row with the store name (identifier `watch.store.switch`, label `Change store, <name>`), which opens `Stores`, and the sync status button. Both rows SHALL scroll with the list. `View cart` (identifier `watch.cart.open`, label `View cart, 1 item` or `View cart, N items`) and `Check out` SHALL stay at the bottom of the screen.
 
 #### Scenario: Scrolled list
 - **WHEN** the shopper scrolls down a long list
@@ -183,7 +209,7 @@ A cart row's card SHALL offer `Remove from your cart` (identifier `watch.item.re
 - **THEN** the bottom reads `Update unconfirmed`
 
 ### Requirement: Card quantity control
-The card SHALL show a quantity control headed `Your cart quantity` for a cart row and `Quantity to buy` for a grocery row. The value SHALL be 1 to 99 or unspecified, shown as `—`. Increase from unspecified SHALL give 1. Decrease SHALL be disabled at 1 and when unspecified, Increase at 99. `Clear quantity` SHALL set it to unspecified. The buttons SHALL read `Decrease your quantity` and `Increase your quantity`.
+The card SHALL show a quantity control headed `Your cart quantity` for a cart row and `Quantity to buy` for a grocery row. The value SHALL be 1 to 99 or unspecified, shown as `—`. Increase from unspecified SHALL give 1. Decrease SHALL be disabled at 1 and when unspecified, Increase at 99.
 
 #### Scenario: Draft starts from the need
 - **WHEN** the card opens for a grocery with quantity 3
@@ -196,6 +222,13 @@ The card SHALL show a quantity control headed `Your cart quantity` for a cart ro
 #### Scenario: Add with a cleared quantity
 - **WHEN** the shopper taps `Clear quantity` and then `Add to cart` on a need with quantity 3
 - **THEN** the cart entry has no quantity
+
+### Requirement: Card quantity accessibility
+`Clear quantity` SHALL appear only when a quantity is set and SHALL set it to unspecified. The buttons SHALL read `Decrease your quantity` and `Increase your quantity`, with the accessibility value N or `Not specified`; the value between them SHALL read N or `Quantity not specified` to VoiceOver.
+
+#### Scenario: Card quantity accessibility
+- **WHEN** VoiceOver focuses the quantity value with no quantity set
+- **THEN** it reads `Quantity not specified`
 
 ### Requirement: Other shoppers on the card
 When another shopper's cart holds the need, the card SHALL show `Other shoppers` with `Another shopper: N in cart` or `Another shopper has this in their cart` for each, and `Presence may be out of date.` These lines SHALL be read-only.
