@@ -1,0 +1,97 @@
+# add-to-groceries Specification
+
+## Purpose
+
+Covers the `Add to Groceries` sheet: searching the remembered catalog from the Groceries tab, adding or opening an item, assigning a person, creating a new item, and starting a one-time grocery.
+
+## Requirements
+
+### Requirement: Opening the sheet
+The Groceries `Add item` button SHALL open `Add to Groceries` with a `Search catalog` field, already focused, holding the Groceries search text, and a `Cancel` button (`shopping.grocery.catalogCancel`). The sheet SHALL keep the store, include and exclude stores, category, search text and `Urgent only` that Groceries had when it opened.
+
+#### Scenario: Search carried over
+- **WHEN** Groceries is searching `yog` and the user taps `Add item`
+- **THEN** the sheet opens with `yog` in its search field
+
+### Requirement: Results
+The sheet SHALL list active catalog items allowed by the captured store filters and category, grouped and sorted like the Catalog tab, whose names contain both the captured Groceries search text and the sheet's own search text. Under `Urgent only` it SHALL list only items whose active grocery is `Urgent`. With no result it SHALL show the system's no-search-results view.
+
+#### Scenario: Store scope
+- **WHEN** Costco is selected in Groceries
+- **THEN** items restricted only to other stores are not listed
+
+#### Scenario: Both searches apply
+- **WHEN** the sheet opened with `mil` and the user replaces it with `eggs`
+- **THEN** no saved item is listed unless its name contains both `mil` and `eggs`
+
+### Requirement: Result rows
+Each row SHALL show the name, `On grocery list` or `In cart` when the item has one active grocery, and the names of its active stores (`Any Store` when unrestricted, `Unresolved purchase rules` when it is restricted and no active store remains). The VoiceOver label SHALL be `Add <name>` or `Edit <name>`, and the identifier `shopping.grocery.catalogResult.<item UUID>`.
+
+#### Scenario: In cart
+- **WHEN** `Milk` is in the shopper's cart
+- **THEN** its row shows `In cart` and is labelled `Edit Milk`
+
+#### Scenario: Archived-only restriction
+- **WHEN** an item is restricted only to an archived store and no store is selected
+- **THEN** its row reads `Unresolved purchase rules`
+
+### Requirement: Choosing an item
+Choosing an item with no active grocery SHALL add one with the item's notes, urgency `Normal` and the chosen person, and close the sheet. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second. The choice SHALL be refused if the item or its grocery changed so that it no longer matches what the row showed. A refusal SHALL show the alert `Couldn’t add item` and keep the sheet open.
+
+#### Scenario: Existing grocery focused
+- **WHEN** the user chooses `Milk`, which is already on the list
+- **THEN** the sheet closes and the existing `Milk` grocery opens in the editor
+
+#### Scenario: Item changed meanwhile
+- **WHEN** another device renamed the item before the tap was applied
+- **THEN** the alert says `The household or selected details changed. Review your draft and try again.`
+
+### Requirement: Assign a person
+When the home has an active person, the sheet SHALL offer a `For` picker (`shopping.grocery.catalogPerson`) under `Person`, starting at `No person`. The person SHALL be given to a new grocery. If the user has changed the picker, choosing an item already on the list SHALL also replace that grocery's person with the choice, including `No person`.
+
+#### Scenario: Reassign an existing grocery
+- **WHEN** the user picks `Sam` in `For` and chooses `Milk`, already on the list
+- **THEN** the `Milk` grocery is assigned to Sam and opens in the editor
+
+### Requirement: Chosen person becomes unavailable
+If the chosen person becomes unavailable, the picker SHALL show `Person unavailable` with `This person is no longer available. Choose another person or No person.`, and items, `Create` and `Add One-Time Item` SHALL be disabled.
+
+#### Scenario: Person archived
+- **WHEN** the chosen person is archived on another device
+- **THEN** the picker shows `Person unavailable` and no item can be chosen
+
+### Requirement: Create a new item from the search
+When the search text is not blank and contains the captured Groceries search text, the sheet SHALL offer `Create “<name>”` (`shopping.grocery.catalogAddNew`), where the name has extra spaces removed and its first letter capitalised. It SHALL open the catalog editor with that name, the captured category, and the captured selected and included stores minus excluded ones, or `Any store` when none remain. The editor SHALL offer `Save and Add to List` and not `Save`.
+
+#### Scenario: Create from search
+- **WHEN** Costco is selected and the user searches `  sparkling   water` and taps `Create “Sparkling water”`
+- **THEN** the editor opens with the name `Sparkling water` restricted to Costco
+
+#### Scenario: System creation
+- **WHEN** a Siri handoff asks the app to create `Space pears`
+- **THEN** `Add to Groceries` opens with the new-item editor already showing `Space pears`
+
+### Requirement: Adding the created item
+After the editor saves, the new grocery SHALL get the chosen person, and urgency `Urgent` when the sheet is under `Urgent only`, otherwise `Normal`.
+
+#### Scenario: Urgent view
+- **WHEN** `Urgent only` is on and the user creates and adds `Ice`
+- **THEN** the `Ice` grocery is `Urgent`
+
+### Requirement: The created item must match the sheet
+The saved item SHALL still have to match the captured store filters and category, the captured Groceries search text and the sheet's search text. If it does not, the item SHALL stay saved, nothing SHALL be added, and the editor SHALL say `Saved to Catalog, but couldn’t add to the list. Skipped 1 unavailable at this store.` A saved item already on the list SHALL be opened instead of added.
+
+#### Scenario: Renamed before saving
+- **WHEN** the user searches `sparkling watr`, taps Create, corrects the name to `Sparkling water` and saves
+- **THEN** the catalog item is saved, no grocery is added, and the editor shows the `Skipped 1 unavailable at this store.` message
+
+#### Scenario: Chosen item is already in the cart
+- **WHEN** in a home without personal carts, the editor is switched to an existing item whose grocery is in the cart and saved
+- **THEN** the editor says `Saved to Catalog, but couldn’t add to the list. This item is already in the cart. Choose it from the search results to view it.`
+
+### Requirement: Start a one-time grocery
+The sheet SHALL always offer `Add One-Time Item` (`shopping.grocery.addOneTime`) under `One-time`. It SHALL close the sheet and open the grocery editor as a one-time item with the search text as its name and the chosen person, creating no catalog item.
+
+#### Scenario: One-time from search
+- **WHEN** the user searches `candles` and taps `Add One-Time Item`
+- **THEN** the editor opens as a one-time item named `candles` and nothing is saved yet

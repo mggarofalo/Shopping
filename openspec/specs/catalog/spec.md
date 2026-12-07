@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Covers the Catalog tab and the Add to Groceries browser: remembered items and their reusable details, search and filters, the catalog editor, archive and delete rules, adding to and removing from the list, and batch actions.
+Covers the Catalog tab: the list of remembered items, search and filters, row actions, adding to and removing from the grocery list, archive and delete rules, and batch actions. The item editor is in `catalog-editor`. The `Add to Groceries` sheet is in `add-to-groceries`.
 
 ## Requirements
 
@@ -14,22 +14,54 @@ A catalog item SHALL remember its name, item notes, optional category and purcha
 - **THEN** the new grocery is still restricted to Costco
 
 ### Requirement: Catalog tab listing
-The Catalog tab SHALL list the home's items grouped like Groceries: active categories in Settings order, then archived categories, then `Unavailable category`, then `Uncategorized`; within a section items SHALL sort by name, then UUID. Rows SHALL show the name, notes, the store summary and, for archived items, `Archived`. Changing home SHALL reset Catalog's filters and selection.
+The Catalog tab SHALL list the home's active items under category headings: active categories in Settings order, then archived categories, then `Unavailable category`, then `Uncategorized`. Empty headings SHALL be omitted. Within a heading, items SHALL sort by name as the system sorts file names, then by UUID. The list SHALL refresh when the stored data changes, including changes imported from another device.
+
+#### Scenario: Grouped list
+- **WHEN** Settings orders Produce before Dairy and the catalog has `Milk` in Dairy, `Basil` in Produce and `Foil` with no category
+- **THEN** the headings are Produce, Dairy and Uncategorized in that order
+
+#### Scenario: Item added elsewhere
+- **WHEN** another device adds a catalog item and the change is imported while Catalog is open
+- **THEN** the item appears without the user leaving the tab
+
+### Requirement: Catalog row content
+Each row SHALL show the name, the item notes when not blank, the store summary of `store-eligibility`, and `Archived` for an archived item. VoiceOver SHALL read the name, store summary, notes and `Archived` as one label. Rows SHALL carry the identifier `shopping.catalog.item.<item UUID>` and the list `shopping.catalog.list`.
+
+#### Scenario: Row with notes
+- **WHEN** `Coffee` has notes `Whole bean` and is restricted to Costco
+- **THEN** its row shows `Coffee`, `Whole bean` and `Costco`
+
+### Requirement: Catalog load states
+While the first read runs, Catalog SHALL show `Loading catalog…` (`shopping.catalog.loading`). A failed read SHALL show `Couldn’t load catalog` with `Try Again` (`shopping.catalog.loadFailed`) and an alert titled `Couldn’t update Catalog`. Two stored items sharing one UUID SHALL fail the whole read, with the alert text `Some shared items have conflicting identities. Your draft has been kept.`
 
 #### Scenario: Empty catalog
-- **WHEN** a new home has no catalog items
+- **WHEN** a home has no active catalog items and nothing narrows the list
 - **THEN** Catalog shows `No remembered items` with `Save items here to reuse their purchase rules.` and a `New catalog item` button
 
 #### Scenario: Everything filtered out
-- **WHEN** search, store or filters hide every item
-- **THEN** Catalog shows `No matching items` with `Your filters may hide saved items.` and `Reset filters`
+- **WHEN** search text, the selected store or filters hide every item
+- **THEN** Catalog shows `No matching items` with `Your filters may hide saved items.` and `Reset filters`, which clears the search text, store and filters
 
 #### Scenario: Load failure
 - **WHEN** Catalog cannot be read
 - **THEN** it shows `Couldn’t load catalog` with `Try Again`
 
-### Requirement: Catalog search, store and filters
-Catalog search (`Search catalog`) SHALL match item names only. The `Store` menu SHALL narrow items by availability at the selected store before other filters apply. The `Catalog filters` sheet SHALL offer `Include stores`, `Exclude stores`, multiple `Categories` and an `Archived` toggle. Uncategorized items SHALL NOT match a non-empty category filter. The `Filters N` count SHALL count included stores, excluded stores, categories and `Archived`, but not the selected store.
+### Requirement: Catalog search and store
+Catalog search (`Search catalog`) SHALL match item names only, using the text matching of `store-eligibility`. The `Store` menu (`shopping.catalog.store.menu`) SHALL list active stores, show the chosen store's name, and keep only items available there. A `Clear selected store` button (`shopping.catalog.store.clear`) SHALL remove the choice.
+
+#### Scenario: Store narrows the catalog
+- **WHEN** the user chooses Costco
+- **THEN** Catalog shows `Any store` items and items restricted to Costco, and hides items restricted only to other stores
+
+### Requirement: Catalog filters
+The `Filters` button (`shopping.catalog.filters`) SHALL open `Catalog filters` with `Include stores` and `Exclude stores` (active stores), `Categories` (active categories, several allowed), an `Archived` button (`shopping.catalog.archived`), `Reset` (`shopping.catalog.reset`) and `Done`.
+
+#### Scenario: Open filters
+- **WHEN** the user taps `Filters`
+- **THEN** `Catalog filters` offers store, category and `Archived` choices
+
+### Requirement: Active filter count and chips
+The button SHALL read `Filters N`, counting included stores, excluded stores, categories and `Archived`, but not the selected store. `Reset` SHALL clear the filters and selected store, and SHALL be disabled when N is 0. Each active filter SHALL also show as a removable chip (`Includes: <store>`, `Excludes: <store>`, the category name, `Archived`) with the VoiceOver label `Remove filter: <chip>`.
 
 #### Scenario: Several categories
 - **WHEN** the user chooses Dairy and Bakery
@@ -39,131 +71,150 @@ Catalog search (`Search catalog`) SHALL match item names only. The `Store` menu 
 - **WHEN** the user turns on `Archived`
 - **THEN** Catalog shows only archived items and hides active ones
 
-### Requirement: Create and edit catalog items
-The editor SHALL be titled `New catalog item` or `Edit catalog item` and offer `Item name`, `Item notes`, `Category` and `Where to buy`. A new item SHALL start with Catalog's search text as its name and `Any store`. While the user types, the editor SHALL list `Existing items` (archived ones included) whose normalised name contains the text, each with `Edit <name>` or `Edit <name> (archived)`.
+### Requirement: Catalog filter lifetime
+Catalog search and filters SHALL NOT be saved: they SHALL start empty at launch and reset when the home changes. A filtered store or category that stops being active SHALL be dropped from the filters.
 
-#### Scenario: Exact collision
-- **WHEN** the catalog has archived `Oat Milk` and the user types `oat milk` in a new item
-- **THEN** Save is disabled until `Create a distinct item` is turned on, and the toggle turns off again if the name changes
+#### Scenario: Store archived while selected
+- **WHEN** the selected store is archived on another device
+- **THEN** Catalog clears the store choice
 
-#### Scenario: New item shown
-- **WHEN** the user saves a new catalog item
-- **THEN** Catalog resets its filters, scrolls to the item and VoiceOver announces `Added <name> to Catalog`
+### Requirement: Catalog search from a system action
+A `Search catalog` system action SHALL open the Catalog tab, end selection mode, reset the filters, and put its query in the search field.
 
-### Requirement: Save and add to list
-The editor SHALL offer `Save and Add to List`, disabled for an archived item. After saving, it SHALL add the item to the grocery list, or open the existing grocery in Groceries when the item is already needed.
+#### Scenario: Query delivered
+- **WHEN** a catalog search for `milk` is delivered while `Archived` is on
+- **THEN** Catalog shows active items matching `milk`
 
-#### Scenario: Already needed
-- **WHEN** the user taps `Save and Add to List` for an item already on the list
-- **THEN** the item is saved, no second grocery is created, and Groceries shows the existing grocery
+### Requirement: Open an item and row actions
+Tapping a row SHALL open the item in the catalog editor, and `New catalog item` (`shopping.catalog.add`) SHALL open an empty editor. Trailing swipe SHALL offer the list action, `Archive` or `Restore`, and `Delete`, without full-swipe. The context menu SHALL offer `Select`, then the same actions.
 
-#### Scenario: Add fails after save
-- **WHEN** the save succeeds but the add fails
-- **THEN** the editor stays open with `Saved to Catalog, but couldn’t add to the list. <reason>`
+#### Scenario: Active row
+- **WHEN** the user swipes an active item that is not on the list
+- **THEN** `Add to list`, `Archive` and `Delete` are offered
 
-### Requirement: Catalog editor errors
-Editor errors SHALL keep the draft and explain the problem in the editor.
+### Requirement: Row action accessibility and availability
+VoiceOver SHALL offer actions `Archive` or `Restore`, `Add <name> to list` or `Remove <name> from list`, and `Delete <name>`. The list action SHALL be offered only for active items, and only after Catalog has read which items are on the list.
 
-#### Scenario: Store unavailable
-- **WHEN** a save names no active store and `Any store` is off
-- **THEN** the editor says `Choose an active store or turn on Any store. Check for unavailable stores.`
+#### Scenario: Archived row
+- **WHEN** the user swipes an archived item
+- **THEN** the actions are `Restore` and `Delete`
 
-#### Scenario: Category unavailable
-- **WHEN** the chosen category was archived meanwhile
-- **THEN** the editor says `Choose an available category or Uncategorized.`
+#### Scenario: List membership unreadable
+- **WHEN** the items load but their list membership cannot be read
+- **THEN** an alert titled `Couldn’t update Catalog` appears, no list action is offered, and items can still be opened, archived and deleted
 
-#### Scenario: Scope changed
-- **WHEN** the home or the item changed during the save
-- **THEN** the editor says `The household or selected details changed. Review your draft and try again.`
+### Requirement: Add to list from Catalog
+An item with no active grocery SHALL offer `Add to list`. It SHALL create a grocery with the item's name, its notes as purchase notes, urgency `Normal`, no quantity and no person, whatever store Catalog has selected. The app SHALL stay on Catalog and show the toast `Added 1.` with `View` (`shopping.catalog.viewNeed`), which switches to Groceries and opens that grocery. With personal carts, a need already fulfilled by a household checkout SHALL NOT count as on the list.
 
-#### Scenario: Item gone
-- **WHEN** the edited item was deleted on another device
-- **THEN** the editor says `This catalog item is no longer available. Your draft has been kept.`
+#### Scenario: Add and view
+- **WHEN** the user adds `Eggs` from Catalog and taps `View`
+- **THEN** Groceries opens the `Eggs` grocery in its editor
 
-### Requirement: Catalog editor drafts
-Catalog editor drafts SHALL be saved per home and item and restored when the editor reopens, including after relaunch. `Cancel` and a completed save SHALL discard them.
+#### Scenario: Already on the list
+- **WHEN** a stale `Add to list` runs for an item that is already needed
+- **THEN** the toast reads `Already on the grocery list` and nothing changes
 
-#### Scenario: Draft after relaunch
-- **WHEN** the user edits notes, the app is quit, and the editor is opened again for that item
-- **THEN** the edited notes are restored
+### Requirement: Remove from list in Catalog
+An item with one active grocery SHALL offer `Remove from list`. It SHALL clear the grocery the row captured, keep the catalog item, stay in Catalog and show `Removed from grocery list` with `Undo` (`shopping.catalog.undoRemove`) for 10 seconds. A grocery that changed since the row was read SHALL NOT be removed.
+
+#### Scenario: Remove and undo
+- **WHEN** the user removes `Eggs` from the list in Catalog and taps `Undo`
+- **THEN** the same `Eggs` grocery returns and the user is still in Catalog
+
+#### Scenario: Undo blocked
+- **WHEN** the grocery changed after removal and the user taps `Undo`
+- **THEN** an alert says `The grocery changed after removal and could not be restored. Review the current list.`
+
+#### Scenario: Stale removal
+- **WHEN** the grocery was edited after Catalog read it and the user taps `Remove from list`
+- **THEN** an alert says `The household or selected details changed. Review your draft and try again.` and the grocery stays
+
+### Requirement: Duplicate groceries block the list action
+An item with more than one active grocery SHALL offer `Review duplicates` instead of `Add to list` or `Remove from list`. Choosing it SHALL only show an alert titled `Couldn’t update Catalog` that says `This item has multiple grocery entries. Review them in Groceries before removing it here.`
+
+#### Scenario: Duplicates
+- **WHEN** a sync left two active `Milk` groceries and the user taps `Review duplicates` on `Milk`
+- **THEN** the alert appears and both groceries stay unchanged
 
 ### Requirement: Archive and restore catalog items
-Archiving a catalog item SHALL remove it from the active Catalog, suggestions and Add to Groceries, and SHALL leave its existing grocery active with its purchase rules. An archived item SHALL NOT create new demand. Swipe and context-menu Archive or Restore SHALL apply immediately; restoring an item with no unsaved edits from the editor SHALL also apply at once.
+Archiving a catalog item SHALL remove it from the active Catalog, suggestions and `Add to Groceries`, and SHALL leave its existing grocery active with its purchase rules. An archived item SHALL NOT create new demand. `Archive` and `Restore` from a row SHALL apply at once, without confirmation.
 
 #### Scenario: Archive keeps the grocery
 - **WHEN** `Milk` is on the list and the user archives `Milk` in Catalog
 - **THEN** the `Milk` grocery stays on the list and in its store views
 
-#### Scenario: Archive from the editor
-- **WHEN** the user taps `Archive item` in the editor
-- **THEN** the alert `Archive this catalog item?` says `Current groceries and saved purchase rules are preserved. Unsaved edits in this form will be discarded.`
-
 ### Requirement: Delete catalog items only without history
-Deleting SHALL permanently remove a catalog item only when no grocery, current or past, refers to it. Otherwise an active item SHALL be archived and an archived item SHALL be kept. The app SHALL preview which will happen, and the command SHALL fail with `scopeChanged` if the item changed since the preview.
+Deleting SHALL permanently remove a catalog item only when no grocery, current or past, refers to it. Otherwise an active item SHALL be archived and an archived item SHALL be kept. The app SHALL show which will happen before acting. The command SHALL change nothing if the item was edited, archived or restored since that preview.
 
 #### Scenario: No history
 - **WHEN** the user deletes an item that was never on the list
-- **THEN** the alert `Delete <name>?` says `This item has no grocery history and will be permanently removed from Catalog.`
+- **THEN** the alert `Delete <name>?` says `This item has no grocery history and will be permanently removed from Catalog.` with `Delete item` and `Cancel`
 
 #### Scenario: Item with history
 - **WHEN** the user deletes `Milk`, which was bought last week
-- **THEN** the alert `Archive Milk?` says `A grocery still uses this catalog item. Archiving keeps that grocery and its saved details available for recovery.`
+- **THEN** the alert `Archive Milk?` says `A grocery still uses this catalog item. Archiving keeps that grocery and its saved details available for recovery.` with `Archive item` and `Cancel`
 
 #### Scenario: Archived item with history
 - **WHEN** the user deletes an archived item that has grocery history
-- **THEN** the alert `Can’t delete <name>` says `A grocery still uses this archived item, so its saved details must remain available for recovery.`
+- **THEN** the alert `Can’t delete <name>` says `A grocery still uses this archived item, so its saved details must remain available for recovery.` with `OK`
 
 #### Scenario: Grocery appears after preview
-- **WHEN** a grocery began using the item after the delete preview
+- **WHEN** a grocery began using the item after the delete preview and the user confirms
 - **THEN** the item is archived and the alert `Catalog item archived` says `A grocery began using this item, so it was archived instead of permanently deleted.`
 
-### Requirement: Add to list from Catalog
-Each active Catalog row SHALL offer `Add to list` when the item has no active grocery. Add SHALL create a grocery with the item's name, its notes as purchase notes and urgency `Normal`, and show a toast with `View`, which opens the grocery in Groceries.
+### Requirement: Catalog selection mode
+`Select` (`shopping.catalog.select`, disabled with no visible items) or a row's context `Select` SHALL start selection mode with the title `N Selected`, `Select All` / `Deselect All` (`shopping.catalog.selectAll`), `Done` (`shopping.catalog.done`) and a bottom bar of Delete, Archive, Restore and Add (`shopping.catalog.batchDelete`, `.batchArchive`, `.batchRestore`, `.batchAdd`).
 
-#### Scenario: Already on the list
-- **WHEN** a stale Add runs for an item that is already needed
-- **THEN** the toast reads `Already on the grocery list` and the user stays in Catalog
+#### Scenario: Start from a row
+- **WHEN** the user chooses `Select` from a row's context menu
+- **THEN** selection mode starts with that row selected and the title `1 Selected`
 
-### Requirement: Remove from list in Catalog
-Each active Catalog row SHALL offer `Remove from list` when the item has one active grocery. Remove SHALL clear the captured grocery, keep the catalog item, stay in Catalog and show `Removed from grocery list` with `Undo`. When the item has more than one active grocery, the row SHALL offer `Review duplicates` instead.
+### Requirement: Selection mode enablement and exit
+Delete SHALL need a selection; Archive and Add SHALL need a selected active item; Restore SHALL need a selected archived item. Items hidden by search or filters SHALL leave the selection. Leaving the tab or changing home SHALL end selection mode.
 
-#### Scenario: Remove and undo
-- **WHEN** the user swipes `Remove from list` on `Eggs` in Catalog and taps Undo
-- **THEN** the same `Eggs` grocery returns and the user is still in Catalog
+#### Scenario: Active view
+- **WHEN** two active items are selected
+- **THEN** Delete, Archive and Add are enabled and Restore is disabled
 
-#### Scenario: Undo blocked
-- **WHEN** the grocery changed after removal and the user taps Undo
-- **THEN** the app says `The grocery changed after removal and could not be restored. Review the current list.`
+#### Scenario: Filter hides a selected item
+- **WHEN** a search hides one of two selected items
+- **THEN** the title reads `1 Selected`
 
-#### Scenario: Duplicates
-- **WHEN** the user taps `Review duplicates`
-- **THEN** an alert says `This item has multiple grocery entries. Review them in Groceries before removing it here.`
+### Requirement: Batch archive, restore and delete
+Archive and Restore SHALL apply at once. Delete SHALL first ask `Delete selected catalog items?`, listing the counts that `will be permanently deleted`, `will be archived` and `will be retained because it is already in that state or must remain recoverable`, ending `Changes made after this review will be skipped.`, with `Delete` and `Cancel`.
 
-### Requirement: Catalog selection and batch actions
-Catalog SHALL support selection mode with `Select`, `Select All` / `Deselect All` and `Done`, and a bottom bar with Delete, Archive, Restore and Add. Archive and Restore SHALL apply immediately; Delete and Add SHALL confirm first with a summary. Every batch SHALL skip items changed or removed since the preview and report them. A batch Add SHALL fail entirely when any selected item has duplicate active groceries.
+#### Scenario: Immediate archive
+- **WHEN** the user selects two active items and taps Archive
+- **THEN** both are archived without a dialog
 
-#### Scenario: Batch add
-- **WHEN** the user selects four items (two new, one already on the list, one archived) and taps Add
-- **THEN** the dialog `Add selected items to list?` says `2 will be added. 1 already on the list will be kept. 1 archived will be skipped. Changes made after this review will be skipped.`, and confirming adds two groceries
+### Requirement: Batch results
+Items edited or removed since the preview SHALL be skipped. The result SHALL appear as a toast built from `Deleted N`, `Archived N`, `Archived N still in use instead of deleting`, `Restored N`, `Retained N`, `Skipped N changed` and `Skipped N unavailable`, and selection mode SHALL end.
 
 #### Scenario: Batch delete
-- **WHEN** the user selects items and taps Delete
-- **THEN** the dialog `Delete selected catalog items?` summarises what will be deleted, archived or retained
+- **WHEN** the user deletes one never-used item and one item with grocery history
+- **THEN** the first is removed, the second is archived, and the toast reads `Deleted 1. Archived 1 still in use instead of deleting.`
 
-### Requirement: Add to Groceries browser
-The Groceries `Add item` button SHALL open `Add to Groceries`, a catalog search that starts with the Groceries search text and shows active items allowed by the current store, filters and `Urgent only` (under `Urgent only`, only items whose active grocery is Urgent). Each row SHALL show `On grocery list` or `In cart` when it applies. Choosing an item SHALL add it, or open its existing grocery in the editor, and SHALL NOT create a second grocery. A `For` picker SHALL assign an active person.
+### Requirement: Batch add to list
+Add SHALL first ask `Add selected items to list?` with `Add to list` and `Cancel`, listing the counts that `will be added`, `already on the list will be kept`, `in the cart will be needed again` (before personal carts only), `archived will be skipped`, ending `Changes made after this review will be skipped.`
 
-#### Scenario: Existing grocery focused
-- **WHEN** the user chooses `Milk`, which is already on the list
-- **THEN** the sheet closes and the existing `Milk` grocery opens in the editor
+#### Scenario: Review first
+- **WHEN** the user selects items and taps Add
+- **THEN** nothing is added until the user confirms
 
-#### Scenario: One-time from search
-- **WHEN** the user taps `Add One-Time Item` after searching `candles`
-- **THEN** the one-time editor opens with `candles` and no catalog item is created
+### Requirement: Batch add results
+Items changed since the review SHALL be skipped. The toast SHALL report `Added N`, `Needed again N`, `Already on list N` and the skipped counts, with `View` for the first added or renewed grocery, and selection mode SHALL end. If any selected item has duplicate active groceries, nothing SHALL be added and an alert titled `Couldn’t update Catalog` SHALL show the system's error text.
 
-### Requirement: Create from Add to Groceries
-When the search text is not blank, `Create “<name>”` SHALL open the catalog editor prefilled with the name (whitespace collapsed, first letter capitalised), the Groceries category, and the selected and included stores minus excluded ones (or `Any store` when none remain), offering only Save and Add.
+#### Scenario: Batch add
+- **WHEN** the user selects three active items, one already on the list, and taps Add
+- **THEN** the dialog says `2 will be added. 1 already on the list will be kept. Changes made after this review will be skipped.`, and confirming adds two groceries
 
-#### Scenario: Create from search
-- **WHEN** Costco is selected and the user searches `  sparkling   water` and taps Create
-- **THEN** the editor opens with name `Sparkling water` restricted to Costco
+#### Scenario: Renew a carted item before personal carts
+- **WHEN** a selected item's grocery is in the cart of a home without personal carts and the user confirms
+- **THEN** that grocery returns to the list with urgency `Normal` and no person
+
+### Requirement: Catalog actions stay in their home
+An action started in one home SHALL NOT write after the user has changed home. Archive and delete SHALL report `Return to the household where you started this change.`, list removal SHALL report `The household changed. Select the item again.`, undo SHALL report `Return to the household where you removed the item to undo it.`, and a confirmed add SHALL report `The household changed. Select the items again.`
+
+#### Scenario: Undo after switching home
+- **WHEN** the user removes a grocery in Catalog, switches home and taps `Undo`
+- **THEN** nothing is restored and the app says `Return to the household where you removed the item to undo it.`
