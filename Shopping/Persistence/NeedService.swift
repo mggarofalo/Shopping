@@ -148,9 +148,12 @@ enum StoreEligibility: Equatable {
     case needsStore
 }
 
+/// What removing a store or person does.
 enum StoreRemovalAction: Equatable {
     case delete
     case archive
+    /// Already archived and still referenced: nothing can change.
+    case keepArchived
 }
 
 enum CatalogRemovalAction: Equatable, Sendable {
@@ -1121,7 +1124,8 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
-            return self.personIsReferenced(person) ? .archive : .delete
+            guard self.personIsReferenced(person) else { return .delete }
+            return person.isArchived ? .keepArchived : .archive
         }
     }
 
@@ -1137,8 +1141,9 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
+            // A reviewed archive or keep-archived never becomes a permanent delete.
             let outcome = try self.remove(
-                person, reviewedAsArchive: confirmedAction == .archive, in: context
+                person, reviewedAsArchive: confirmedAction == .archive || confirmedAction == .keepArchived, in: context
             )
             return outcome == .deleted ? .delete : .archive
         }
@@ -1316,7 +1321,8 @@ final class NeedService: @unchecked Sendable {
             let store = try self.validatedStoreForManagement(
                 storeID: storeID, household: household, in: context
             )
-            return self.storeHasReferences(store) ? .archive : .delete
+            guard self.storeHasReferences(store) else { return .delete }
+            return store.isArchived ? .keepArchived : .archive
         }
     }
 
@@ -1334,8 +1340,9 @@ final class NeedService: @unchecked Sendable {
             let store = try self.validatedStoreForManagement(
                 storeID: storeID, household: household, in: context
             )
+            // A reviewed archive or keep-archived never becomes a permanent delete.
             let outcome = try self.remove(
-                store, reviewedAsArchive: confirmedAction == .archive, in: context
+                store, reviewedAsArchive: confirmedAction == .archive || confirmedAction == .keepArchived, in: context
             )
             return outcome == .deleted ? .delete : .archive
         }

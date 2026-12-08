@@ -184,14 +184,16 @@ struct StoreManagementView: View {
                 set: { if !$0 { clearRemoval() } }
             )
         ) {
-            if removalAction == .archive {
-                Button("Archive store", action: remove)
-            } else {
-                Button("Delete store", role: .destructive, action: remove)
+            switch removalAction {
+            case .archive: Button("Archive store", action: remove)
+            case .delete: Button("Delete store", role: .destructive, action: remove)
+            case .keepArchived, nil: EmptyView()
             }
-            Button("Cancel", role: .cancel, action: clearRemoval)
+            Button(removalAction == .keepArchived ? "OK" : "Cancel", role: .cancel, action: clearRemoval)
         } message: {
-            if requestedDeletion && removalAction == .archive {
+            if removalAction == .keepArchived {
+                Text("Saved items or groceries still use this archived store, so it must stay archived to keep their purchase rules recoverable.")
+            } else if requestedDeletion && removalAction == .archive {
                 Text("This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.")
             } else if removalAction == .archive {
                 Text("Archiving hides this store from active choices and preserves saved purchase rules for recovery.")
@@ -396,7 +398,7 @@ struct StoreManagementView: View {
 
     private var removalTitle: String {
         let name = removingStore?.name ?? "store"
-        if requestedDeletion && removalAction == .archive { return "Can’t delete \(name)" }
+        if removalAction == .keepArchived || (requestedDeletion && removalAction == .archive) { return "Can’t delete \(name)" }
         return removalAction == .archive ? "Archive \(name)?" : "Delete \(name)?"
     }
 

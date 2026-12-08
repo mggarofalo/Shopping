@@ -654,6 +654,18 @@ final class StoreManagementTests: XCTestCase {
             .archive
         )
         XCTAssertEqual(try service.storeEligibility(itemID: itemID), .needsStore)
+        XCTAssertEqual(
+            try service.storeRemovalAction(
+                storeID: referenced, householdID: selection.householdID, listID: selection.listID),
+            .keepArchived, "An archived, referenced store can only stay archived"
+        )
+        XCTAssertEqual(
+            try service.removeStore(
+                storeID: referenced, householdID: selection.householdID, listID: selection.listID,
+                confirmedAction: .keepArchived),
+            .archive, "Keep archived never deletes"
+        )
+        XCTAssertTrue(try storeIsArchived(referenced, persistence: persistence))
         let snapshot = try membershipSnapshot(
             itemID: itemID, oneTimeNeedID: oneTimeNeedID, persistence: persistence)
         XCTAssertEqual(snapshot.itemStoreIDs, [referenced])

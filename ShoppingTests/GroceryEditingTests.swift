@@ -669,6 +669,12 @@ final class GroceryEditingTests: XCTestCase {
         )
         XCTAssertTrue(try personArchived(personID, persistence: persistence))
         XCTAssertEqual(try snapshot(created.needID, persistence: persistence).personID, personID)
+        XCTAssertEqual(
+            try service.personRemovalAction(
+                personID: personID, householdID: selection.householdID, listID: selection.listID
+            ),
+            .keepArchived, "An archived, assigned person can only stay archived"
+        )
 
         _ = try service.removeNeed(
             needID: created.needID, householdID: selection.householdID,
