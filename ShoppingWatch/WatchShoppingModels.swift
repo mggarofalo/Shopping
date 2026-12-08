@@ -88,7 +88,6 @@ enum WatchPurchaseRule: Equatable {
 
 struct WatchCartPresence: Identifiable, Equatable {
     let id: String
-    let shopperName: String
     let quantity: Int?
 }
 

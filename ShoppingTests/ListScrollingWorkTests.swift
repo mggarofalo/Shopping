@@ -95,6 +95,11 @@ final class ListScrollingWorkTests: XCTestCase {
         need.item?.stores = [stores[0]]
         XCTAssertNotEqual(rowContext.model(for: need).storeLabels, original.storeLabels)
         XCTAssertNotEqual(rowContext.model(for: need, personalCarted: true), rowContext.model(for: need))
+        // SHOPPING-359: other shoppers are counted, never named or repeated.
+        XCTAssertNil(rowContext.model(for: need).presenceText)
+        XCTAssertEqual(rowContext.model(for: need, otherCartCount: 1).presenceText, "In cart: Another shopper")
+        XCTAssertEqual(rowContext.model(for: need, otherCartCount: 2).presenceText, "In cart: 2 other shoppers")
+        XCTAssertNotEqual(rowContext.model(for: need, otherCartCount: 2), rowContext.model(for: need, otherCartCount: 1))
         let otherScope = GroceryRowContext(commandScope: UUID(), people: people, selectedStoreID: nil, activeStores: stores)
         XCTAssertNotEqual(otherScope.model(for: need), rowContext.model(for: need),
                           "A new presentation must rebuild rows with its own commands")

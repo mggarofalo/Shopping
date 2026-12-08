@@ -34,7 +34,7 @@ struct PersonalCheckoutView: View {
                                 get: { acknowledged.contains(notice.receiptID) },
                                 set: { if $0 { acknowledged.insert(notice.receiptID) } else { acknowledged.remove(notice.receiptID) } }
                             )) {
-                                Text(notice.purchaserName.map { "Already purchased by \($0). Buy anyway" } ?? "Already purchased. Buy anyway")
+                                Text("Already purchased. Buy anyway")
                             }
                         }
                     }

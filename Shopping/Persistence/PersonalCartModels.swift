@@ -12,7 +12,6 @@ struct PersonalCartEntryToken: Codable, Equatable, Hashable, Sendable {
 
 struct PersonalPurchaseNotice: Codable, Equatable, Sendable {
     let receiptID: UUID
-    let purchaserName: String?
 }
 
 struct PersonalCartEntrySnapshot: Identifiable, Codable, Equatable, Sendable {
@@ -99,7 +98,6 @@ struct PersonalCartPresenceSnapshot: Equatable, Sendable {
     let needID: UUID
     let shopperID: UUID
     let quantity: Int64?
-    let name: String?
 }
 
 enum PersonalCartError: Error, Equatable, LocalizedError {

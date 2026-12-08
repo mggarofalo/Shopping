@@ -75,7 +75,7 @@ final class PersonalCartService: @unchecked Sendable {
                     !values.contains { event.evidence.isStrictSubset(of: $0.evidence) }
                 }
                 guard !tips.contains(where: \.removed), let winner = tips.max(by: { $0.id.uuidString < $1.id.uuidString }) else { return nil }
-                return PersonalCartPresenceSnapshot(needID: winner.needID, shopperID: winner.shopperID, quantity: winner.quantity, name: nil)
+                return PersonalCartPresenceSnapshot(needID: winner.needID, shopperID: winner.shopperID, quantity: winner.quantity)
             }
         }
     }

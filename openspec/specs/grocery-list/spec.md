@@ -54,7 +54,7 @@ Groceries SHALL group rows by category: active categories in Settings order, the
 - **THEN** it is listed under `Unavailable category` and the grocery is not changed
 
 ### Requirement: Row content
-Each row SHALL show the name, which is the catalog item's current name for a remembered need and the need's title otherwise. It SHALL show the assigned person in parentheses after the name, the urgent symbol, the purchase-rule summary, `One-time` for one-time needs, the need's purchase notes (not the item's notes) and `N×` only when a quantity is set. Other shoppers' carts SHALL appear as cart-presence describes: `In cart: Another shopper`, once per shopper, since no shopper's name is known.
+Each row SHALL show the name, which is the catalog item's current name for a remembered need and the need's title otherwise. It SHALL show the assigned person in parentheses after the name, the urgent symbol, the purchase-rule summary, `One-time` for one-time needs, the need's purchase notes (not the item's notes) and `N×` only when a quantity is set. Other shoppers' carts SHALL appear as cart-presence describes, without names.
 
 #### Scenario: Assigned person
 - **WHEN** `Milk` is assigned to Alex

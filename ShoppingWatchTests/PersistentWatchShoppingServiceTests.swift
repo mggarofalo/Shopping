@@ -630,6 +630,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         let service = adapter(f)
         let snapshot = try await service.load(storeID: f.storeID)
         let row = try XCTUnwrap(snapshot.cartSections.first?.items.first)
+        XCTAssertEqual(row.purchasedNotice, "Already purchased.", "SHOPPING-359: no purchaser is named")
         try purchase("charlie")
         do { _ = try await service.execute(.buyAnyway(token: row.commandToken)); XCTFail("New receipt requires new acknowledgement") }
         catch { XCTAssertEqual(error as? PersonalCartError, .purchasedNoticeRequired) }

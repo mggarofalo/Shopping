@@ -897,8 +897,7 @@ struct GroceriesView: View {
             need: need,
             model: context.model(for: need,
                 personalCarted: personalCart.map { $0.contains(need.id) },
-                presenceNames: personalCart?.presence.filter { $0.needID == need.id }
-                    .map { $0.name ?? "Another shopper" } ?? [],
+                otherCartCount: personalCart?.presence.filter { $0.needID == need.id }.count ?? 0,
                 cartActionAvailable: !(personalCart?.isCartTransitionPending(need.id) ?? false) &&
                     !pendingCartActionNeedIDs.contains(need.id),
                 quantityActionAvailable: !pendingNeedQuantityIDs.contains(need.id)),

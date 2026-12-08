@@ -613,12 +613,10 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                 row.listReturn = WatchListReturn(quantity: need.quantity.flatMap(Int.init(exactly:)))
             }
             row.otherCarts = presence.filter { $0.needID == entry.needID }.map {
-                WatchCartPresence(id: $0.shopperID.uuidString, shopperName: $0.name ?? "Another shopper", quantity: $0.quantity.flatMap(Int.init(exactly:)))
+                WatchCartPresence(id: $0.shopperID.uuidString, quantity: $0.quantity.flatMap(Int.init(exactly:)))
             }
-            if !entry.purchaseNotices.isEmpty {
-                let names = Set(entry.purchaseNotices.map { $0.purchaserName ?? "another shopper" }).sorted().joined(separator: ", ")
-                row.purchasedNotice = "Already purchased by \(names)."
-            }
+            // The notice may be the shopper's own purchase from another device (SHOPPING-359).
+            if !entry.purchaseNotices.isEmpty { row.purchasedNotice = "Already purchased." }
             row.canAdd = !inCart && writable && eligible(entry)
             row.canRemove = inCart
             row.canChangeQuantity = inCart

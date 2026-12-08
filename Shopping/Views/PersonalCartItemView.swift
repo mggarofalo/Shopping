@@ -38,7 +38,7 @@ struct PersonalCartItemView: View {
                 if !current.purchaseNotices.isEmpty {
                     Section {
                         ForEach(current.purchaseNotices, id: \.receiptID) { notice in
-                            Text(notice.purchaserName.map { "Already purchased by \($0)" } ?? "Already purchased")
+                            Text("Already purchased")
                         }
                         Button("Buy anyway") { prepare() }
                             .disabled(quantityPending || isPreparingCheckout)

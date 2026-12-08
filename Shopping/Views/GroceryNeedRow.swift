@@ -179,7 +179,7 @@ struct GroceryNeedRow: View, Equatable {
 
     private var accessibilityValue: String {
         model.accessibilityDetails
-            + (model.presenceNames.isEmpty ? "" : ", In cart: " + model.presenceNames.joined(separator: ", "))
+            + (model.presenceText.map { ", \($0)" } ?? "")
     }
 
     private var cartActionTitle: String {
@@ -243,8 +243,8 @@ struct GroceryNeedRow: View, Equatable {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if !model.notes.isEmpty { Text(model.notes).font(.caption).foregroundStyle(Color.grocerySecondary) }
-            if !model.presenceNames.isEmpty {
-                Text("In cart: " + model.presenceNames.joined(separator: ", "))
+            if let presence = model.presenceText {
+                Text(presence)
                     .font(.caption).foregroundStyle(Color.grocerySecondary)
                     .accessibilityHidden(true)
             }
