@@ -191,11 +191,42 @@ struct CatalogActionTests {
         let runtime = ShoppingApplicationRuntime(bootstrap: PersistenceBootstrap(preloadedPreviewEnvironment: environment))
         let context = try await CatalogActionContext(runtime: runtime, ready: runtime.ready())
         let token = try await context.capture(try await context.items())
-        await #expect(throws: PersistencePermissionError.updateDenied) {
+        // SHOPPING-355: a read-only member hears why, not a generic failure.
+        await #expect(throws: ShoppingActionError.readOnly) {
             try await context.add(itemID: itemID, using: token)
         }
         #expect(try service.allActiveNeedIDs(householdID: ids.householdID).isEmpty)
         #expect(try await context.items().map(\.id) == [itemID])
+    }
+
+    /// SHOPPING-355: every store or account error reaches Siri as a spoken failure.
+    @Test func storeErrorsBecomeSpokenFailures() {
+        #expect(ShoppingActionError(storeFailure: PersistencePermissionError.insertDenied) == .readOnly)
+        #expect(ShoppingActionError(storeFailure: PersistencePermissionError.unresolvedStore) == .unavailable)
+        #expect(ShoppingActionError(storeFailure: PersonalCartError.accountChanged) == .scopeChanged)
+        #expect(ShoppingActionError(storeFailure: ShopperSessionError.accountChanged) == .scopeChanged)
+        #expect(ShoppingActionError(storeFailure: NeedServiceError.scopeChanged) == .scopeChanged)
+        #expect(ShoppingActionError(storeFailure: NeedServiceError.invalidName) == .unavailable)
+        #expect(ShoppingActionError(storeFailure: CocoaError(.fileReadCorruptFile)) == .unavailable)
+        #expect(ShoppingActionError(storeFailure: ShoppingActionError.timedOut) == .timedOut)
+        #expect(ShoppingActionError(storeFailure: CocoaError(.fileReadCorruptFile), opening: true) == .storeUnavailable)
+        #expect(ShoppingActionError(storeFailure: ShopperSessionError.noAccount, opening: true) == .storeUnavailable)
+    }
+
+    @Test func storeThatFailedToOpenIsSpoken() async {
+        let runtime = ShoppingApplicationRuntime(bootstrap: PersistenceBootstrap(configuration: {
+            throw CocoaError(.fileReadCorruptFile)
+        }), donationSink: nil)
+        await #expect(throws: ShoppingActionError.storeUnavailable) { try await runtime.ready() }
+    }
+
+    @Test func blankNameAddsNothingAndAsksForAName() async throws {
+        let (environment, context) = try await fixture()
+        _ = try create("Rice", in: environment)
+        await #expect(throws: ShoppingActionError.missingName) {
+            try await CatalogAddDialogue(context: context, name: " \n\t ")
+        }
+        #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).isEmpty)
     }
 
     @Test func busyStoreFailsTheSystemActionWithinItsBound() async throws {

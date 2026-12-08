@@ -35,8 +35,10 @@ struct AddGroceryIntent: ForegroundContinuableIntent {
     private func add() async throws -> IntentDialog {
         let runtime = ShoppingApplicationRuntime.shared
         let context = try await CatalogActionContext(runtime: runtime, ready: runtime.ready())
+        // A blank name is a missing one: ask rather than fail.
+        let given = name.flatMap { CatalogAddDialogue.collapsed($0).isEmpty ? nil : $0 }
         let spoken: String?
-        if catalogItem != nil || name != nil { spoken = name }
+        if catalogItem != nil || given != nil { spoken = given }
         else { spoken = try await $name.requestValue("What would you like to add?") }
         let dialogue = try await CatalogAddDialogue(context: context, name: spoken, entityID: catalogItem?.id)
         if let need = dialogue.existingOneTime {

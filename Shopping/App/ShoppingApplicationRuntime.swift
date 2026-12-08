@@ -30,7 +30,7 @@ final class ShoppingApplicationRuntime {
                 if ready.householdID != nil, ready.listID != nil { return ready }
                 // On a cold launch the stores open before discovery picks the home.
                 guard bootstrap.homeEntry.isLoadingHomes else { throw ShoppingActionError.homeUnavailable }
-            case .failed(let error): throw error
+            case .failed(let error): throw ShoppingActionError(storeFailure: error, opening: true)
             case .loading: await bootstrap.runLoadingTransition()
             }
             try await Task.sleep(for: .milliseconds(100))
@@ -50,6 +50,21 @@ final class ShoppingApplicationRuntime {
 
 enum ShoppingActionError: LocalizedError, Equatable {
     case homeUnavailable, loading, busy, creationOpen, scopeChanged, timedOut, unavailable
+    case readOnly, storeUnavailable, missingName
+
+    /// The one translation of store and account errors into something Siri can say.
+    /// `opening` marks a failure to open the stores rather than a failed read or write.
+    init(storeFailure error: Error, opening: Bool = false) {
+        if let spoken = error as? ShoppingActionError { self = spoken; return }
+        let accountChanged = error is ShopperSessionError || error as? PersonalCartError == .accountChanged
+        if (accountChanged || error as? NeedServiceError == .scopeChanged) && !opening {
+            self = .scopeChanged
+        } else if let denied = error as? PersistencePermissionError, denied != .unresolvedStore {
+            self = .readOnly
+        } else {
+            self = opening ? .storeUnavailable : .unavailable
+        }
+    }
 
     var errorDescription: String? {
         switch self {
@@ -60,6 +75,9 @@ enum ShoppingActionError: LocalizedError, Equatable {
         case .scopeChanged: return "Your Home or account changed. Please start the action again."
         case .timedOut: return "Milk & Bananas didn’t respond in time. Open the app to check your grocery list."
         case .unavailable: return "Milk & Bananas couldn’t update that item. Open the app to review your grocery list."
+        case .readOnly: return "You can’t change this Home. Ask the owner for editing access."
+        case .storeUnavailable: return "Milk & Bananas couldn’t open your grocery list. Open the app to see what went wrong."
+        case .missingName: return "Say the name of an item to add, then try again."
         }
     }
 }

@@ -113,7 +113,7 @@ struct CatalogActionContext {
         return try await onStore { try $0.oneTimeGroceryActionNeeds(householdID: householdID, listID: listID) }
     }
 
-    /// Persistence errors have no spoken text; report them as a user-facing failure.
+    /// Persistence errors have no spoken text; report them as a spoken failure.
     private func onStore<Value: Sendable>(
         _ work: @escaping @Sendable (NeedService) throws -> Value
     ) async throws -> Value {
@@ -124,8 +124,10 @@ struct CatalogActionContext {
             value = try await ShoppingActionDeadline.run(within: storeTimeout, onTimeout: .timedOut) {
                 try await BlockingStoreWork.run { try work(service) }
             }
-        } catch let error as NeedServiceError {
-            throw error == .scopeChanged ? ShoppingActionError.scopeChanged : ShoppingActionError.unavailable
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw ShoppingActionError(storeFailure: error)
         }
         try validate()
         return value

@@ -32,11 +32,15 @@ Every phrase SHALL include the app's name, using the spoken name defined in app-
 - **THEN** iOS asks the user to unlock before the action runs
 
 ### Requirement: Add item inputs
-`Add item` SHALL accept an optional `Item name` and an optional `Catalog item`. When neither input is given, it SHALL then ask `What would you like to add?`. Its Shortcuts summary SHALL read `Add <catalog item> to groceries` when a catalog item is set, and `Add <item name> to groceries` otherwise. Repeated spaces and line breaks in a name SHALL collapse to single spaces. A blank name with no catalog item SHALL add nothing and fail without an app-written message.
+`Add item` SHALL accept an optional `Item name` and an optional `Catalog item`. When no catalog item is given and the name is missing or blank, it SHALL then ask `What would you like to add?`. Its Shortcuts summary SHALL read `Add <catalog item> to groceries` when a catalog item is set, and `Add <item name> to groceries` otherwise. Repeated spaces and line breaks in a name SHALL collapse to single spaces.
 
 #### Scenario: No input
 - **WHEN** a shortcut runs `Add item` with no name and no catalog item
 - **THEN** it asks `What would you like to add?` and uses the answer as the name
+
+#### Scenario: Blank name
+- **WHEN** a shortcut runs `Add item` with the name `   ` and no catalog item
+- **THEN** it asks `What would you like to add?`
 
 ### Requirement: Add item description and order
 Its Shortcuts description SHALL read `Add a remembered item to your selected Home, or create a new item in the app.` It SHALL wait for the home first and fail with the home failures below before asking anything.
@@ -231,14 +235,18 @@ Siri and Shortcuts adds and lookups SHALL wait at most 15 seconds for the stores
 - **THEN** Siri replies `Milk & Bananas didn’t respond in time. Open the app to check your grocery list.`
 
 ### Requirement: Spoken failures for the home
-When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, it SHALL fail with `Your Home or account changed. Please start the action again.`; the other requirements that name this message refer to this one. An account change detected by the store read before the home is retired SHALL instead be spoken as the cart's own `Your account changed. Reopen your cart after account setup.`
+When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, including an account change caught by a store read, it SHALL fail with `Your Home or account changed. Please start the action again.`; the other requirements that name this message refer to this one.
 
 #### Scenario: No home
 - **WHEN** no home has been created or chosen
 - **THEN** Siri replies `Open Milk & Bananas and choose an available Home, then try again.`
 
+#### Scenario: Account changed during a read
+- **WHEN** the iCloud account changes while Siri reads the catalog
+- **THEN** Siri replies `Your Home or account changed. Please start the action again.`
+
 ### Requirement: Other failures never report success
-When the grocery rules reject a read or write for another reason, the action SHALL fail with `Milk & Bananas couldn’t update that item. Open the app to review your grocery list.` A denied write or a store that failed to open SHALL fail the action with no Siri-specific message.
+When the grocery rules or the store reject a read or write for another reason, the action SHALL fail with `Milk & Bananas couldn’t update that item. Open the app to review your grocery list.`
 
 #### Scenario: Duplicate groceries
 - **WHEN** a matching catalog item has two active groceries
@@ -246,7 +254,7 @@ When the grocery rules reject a read or write for another reason, the action SHA
 
 #### Scenario: Write denied
 - **WHEN** the home does not allow this person to write
-- **THEN** the action fails and no grocery is created
+- **THEN** the action fails with `You can’t change this Home. Ask the owner for editing access.` and no grocery is created
 
 ### Requirement: Siri logs omit grocery text
 `Add item` and `Add grocery by voice` SHALL log their start and outcome at notice level, and their failures at error level, under subsystem `com.mggarofalo.shopping`, category `Siri`. Failures, including failed donations, SHALL be named only by error type, domain and code. Logs SHALL NOT contain grocery names.
@@ -273,3 +281,18 @@ Once the stores are open, a request SHALL keep waiting, within the 15-second bou
 #### Scenario: No home after loading
 - **WHEN** loading ends on `Create a Home` while Siri waits
 - **THEN** Siri replies at once `Open Milk & Bananas and choose an available Home, then try again.`
+
+### Requirement: Spoken failures for names, access and stores
+A blank name with no catalog item, after `Add item` has asked for it or in `Add grocery by voice`, SHALL add nothing and fail with `Say the name of an item to add, then try again.` A write the Home refuses because the member can only view it SHALL fail with `You can’t change this Home. Ask the owner for editing access.` A store that failed to open SHALL fail with `Milk & Bananas couldn’t open your grocery list. Open the app to see what went wrong.`
+
+#### Scenario: Read-only member
+- **WHEN** a member who can only view the Home asks Siri to add `Rice`
+- **THEN** Siri replies `You can’t change this Home. Ask the owner for editing access.` and no grocery is created
+
+#### Scenario: Store failed to open
+- **WHEN** the grocery store fails to open while Siri waits for the home
+- **THEN** Siri replies `Milk & Bananas couldn’t open your grocery list. Open the app to see what went wrong.`
+
+#### Scenario: Blank voice name
+- **WHEN** `Add grocery by voice` receives the name `  `
+- **THEN** Siri replies `Say the name of an item to add, then try again.` and nothing is added

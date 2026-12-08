@@ -12,12 +12,12 @@ struct CatalogAddDialogue {
 
     init(context: CatalogActionContext, name: String?, entityID: String? = nil) async throws {
         self.context = context
-        self.name = (name ?? "").split(whereSeparator: \Character.isWhitespace).joined(separator: " ")
+        self.name = Self.collapsed(name ?? "")
         if let entityID {
             candidates = [try await context.resolve(entityID: entityID, matching: name)]
             existingOneTime = nil
         } else {
-            guard !self.name.isEmpty else { throw NeedServiceError.invalidName }
+            guard !self.name.isEmpty else { throw ShoppingActionError.missingName }
             let matches = CatalogActionMatcher.matches(self.name, in: try await context.items())
             let normalized = CatalogProjection.normalizedName(self.name)
             // An exact name outranks substring catalog matches, as it does within the catalog.
@@ -32,6 +32,11 @@ struct CatalogAddDialogue {
         }
         guard candidates.count <= 20 else { throw CatalogActionError.tooManyMatches }
         token = candidates.isEmpty ? nil : try await context.capture(candidates)
+    }
+
+    /// Repeated spaces and line breaks collapse to single spaces.
+    static func collapsed(_ name: String) -> String {
+        name.split(whereSeparator: \Character.isWhitespace).joined(separator: " ")
     }
 
     func add(entityID: String) async throws -> (item: CatalogActionItem, needID: UUID, added: Bool) {
