@@ -281,7 +281,6 @@ struct GroceryCatalogAddView: View {
         CatalogAddScopeConstraint(
             purchaseFilter: purchaseFilter,
             categoryID: scope.categoryID,
-            textFilters: [scope.textFilter, searchText],
             urgentOnly: scope.urgentOnly,
             newNeedUrgency: scope.urgentOnly ? .urgent : .normal
         )
@@ -368,6 +367,9 @@ struct GroceryCatalogAddView: View {
             }.value
             guard preview.needAgainCount == 0 else {
                 return "This item is already in the cart. Choose it from the search results to view it."
+            }
+            guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
+                return "It doesn’t match the filters Groceries is showing."
             }
             let applied = try await Task.detached(priority: .userInitiated) {
                 try service.applyCatalogAdd(preview.token, renewCarted: false,

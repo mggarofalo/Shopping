@@ -258,6 +258,7 @@ enum CatalogIndividualAddStep: Equatable {
         case .needAgain: self = .confirmNeedAgain
         case .archived: self = .refuse("Restore this catalog item before adding it.")
         case .ineligible: self = .refuse("This item is not available for the selected store.")
+        case .outsideFilters: self = .refuse("It doesn’t match the current filters.")
         }
     }
 }

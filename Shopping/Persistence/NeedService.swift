@@ -266,6 +266,9 @@ enum CatalogAddDisposition: String, Codable, Equatable, Sendable {
     case needAgain
     case archived
     case ineligible
+    /// The item can be bought at the selected store but falls outside the caller's
+    /// other captured filters (`CatalogAddScopeConstraint`).
+    case outsideFilters
 }
 
 enum CatalogAddDestination: Sendable { case list, cart }
@@ -273,7 +276,6 @@ enum CatalogAddDestination: Sendable { case list, cart }
 struct CatalogAddScopeConstraint: Equatable, Sendable {
     let purchaseFilter: PurchaseFilter
     let categoryID: UUID?
-    let textFilters: [String]
     let urgentOnly: Bool
     let newNeedUrgency: NeedUrgency
 }
@@ -635,7 +637,7 @@ final class NeedService: @unchecked Sendable {
                             matches: scopeConstraint,
                             activeStoreIDs: activeStoreIDs
                           ) {
-                    disposition = .ineligible
+                    disposition = .outsideFilters
                     ineligibleCount += 1
                 } else if let need, self.legacyCartFlagIsLive(need) {
                     disposition = .needAgain
@@ -766,7 +768,7 @@ final class NeedService: @unchecked Sendable {
                     }
                 case .archived:
                     archived += 1
-                case .ineligible:
+                case .ineligible, .outsideFilters:
                     ineligible += 1
                 }
             }
@@ -3162,10 +3164,8 @@ final class NeedService: @unchecked Sendable {
             anyStore: item.anyStore
         )
         guard constraint.purchaseFilter.matches(purchaseRules, activeStoreIDs: activeStoreIDs),
-              constraint.categoryID == nil || item.category?.id == constraint.categoryID,
-              constraint.textFilters.allSatisfy({
-                CatalogProjection.textMatches(item.name, query: $0)
-              }) else { return false }
+              constraint.categoryID == nil || item.category?.id == constraint.categoryID
+        else { return false }
         guard constraint.urgentOnly else { return true }
         return need.map { $0.urgency == NeedUrgency.urgent.rawValue }
             ?? (constraint.newNeedUrgency == .urgent)

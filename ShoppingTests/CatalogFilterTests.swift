@@ -35,7 +35,6 @@ final class CatalogFilterTests: XCTestCase {
         let constraint = CatalogAddScopeConstraint(
             purchaseFilter: PurchaseFilter(),
             categoryID: nil,
-            textFilters: [searchText],
             urgentOnly: false,
             newNeedUrgency: .normal
         )
