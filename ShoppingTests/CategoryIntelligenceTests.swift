@@ -343,6 +343,45 @@ struct CategoryIntelligenceTests {
         #expect(try service.allActiveNeedIDs(householdID: environment.ids.householdID).isEmpty)
     }
 
+    @Test("Category fill under Urgent only adds Urgent groceries")
+    @MainActor
+    func categoryFillUnderUrgentOnlyAddsUrgent() throws {
+        let environment = try ShoppingPreviewFixtures.make(.empty)
+        let service = environment.service
+        let categoryID = try service.createCategory(
+            name: "Dairy", householdID: environment.ids.householdID
+        )
+        let itemID = try service.createItem(
+            name: "Butter", categoryID: categoryID, householdID: environment.ids.householdID
+        )
+        let snapshot = try CategoryFillCandidateLoader().load(
+            from: environment.persistence.container.viewContext,
+            selection: environment.selection,
+            categoryID: categoryID,
+            purchaseFilter: PurchaseFilter()
+        )
+        let candidate = try #require(snapshot.candidates.first { $0.itemID == itemID })
+        let result = try service.applyCatalogSuggestion(
+            itemID: itemID, itemRevision: candidate.itemRevision,
+            expectedNeedID: nil, expectedNeedRevision: nil,
+            listID: environment.ids.listID, householdID: environment.ids.householdID,
+            purchaseFilter: PurchaseFilter(), categoryID: categoryID,
+            expectedCategoryRevision: snapshot.categoryRevision, textFilter: "",
+            urgentOnly: false, renewCarted: false, newNeedUrgency: .urgent
+        )
+        guard case .added(let needID) = result else {
+            Issue.record("Expected an added grocery, got \(result)")
+            return
+        }
+        let context = environment.persistence.container.viewContext
+        context.reset()
+        let request = Need.fetchRequest()
+        request.predicate = NSPredicate(format: "id == %@", needID as CVarArg)
+        let need = try #require(try context.fetch(request).first)
+        // SHOPPING-373 (user decision "Add as Urgent"): the added item stays in the Urgent only view.
+        #expect(need.urgency == NeedUrgency.urgent.rawValue)
+    }
+
     @Test("Generated category creation atomically reuses an active name")
     func generatedCategoryCreationReusesExistingName() throws {
         let environment = try ShoppingPreviewFixtures.make(.empty)

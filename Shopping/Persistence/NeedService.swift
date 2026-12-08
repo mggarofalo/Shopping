@@ -2370,7 +2370,8 @@ final class NeedService: @unchecked Sendable {
         urgentOnly: Bool,
         renewCarted: Bool,
         personID: UUID? = nil,
-        applyPersonToFocusedNeed: Bool = false
+        applyPersonToFocusedNeed: Bool = false,
+        newNeedUrgency: NeedUrgency = .normal
     ) throws -> CatalogSuggestionSelectionResult {
         try write { context in
             let household = try self.validatedCommandHousehold(
@@ -2446,7 +2447,7 @@ final class NeedService: @unchecked Sendable {
             let need = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
             need.item = item
             need.notes = item.notes
-            need.urgency = NeedUrgency.normal.rawValue
+            need.urgency = newNeedUrgency.rawValue
             need.person = selectedPerson
             return .added(need.id)
         }

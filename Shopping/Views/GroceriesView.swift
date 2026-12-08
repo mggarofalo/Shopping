@@ -231,7 +231,8 @@ struct GroceriesView: View {
                 CategoryFillSuggestionsView(
                     categoryID: category.id,
                     categoryName: category.name,
-                    purchaseFilter: currentPurchaseFilter
+                    purchaseFilter: currentPurchaseFilter,
+                    newNeedUrgency: navigation.urgentOnly ? .urgent : .normal
                 ) { titles in
                     let count = titles.count
                     toastCenter?.show(

@@ -12,6 +12,8 @@ struct CategoryFillSuggestionsView: View {
     let categoryID: UUID
     let categoryName: String
     let purchaseFilter: PurchaseFilter
+    /// Urgent under Groceries' `Urgent only`, so the added items stay in view.
+    let newNeedUrgency: NeedUrgency
     /// Receives the names put on the list.
     let onAdded: ([String]) -> Void
 
@@ -153,6 +155,7 @@ struct CategoryFillSuggestionsView: View {
         isAdding = true
         let selected = candidates.filter { selectedItemIDs.contains($0.itemID) }
         let purchaseFilter = self.purchaseFilter, categoryID = self.categoryID
+        let newNeedUrgency = self.newNeedUrgency
         Task {
             defer { isAdding = false }
             let counts = await Task.detached(priority: .userInitiated) { () -> ([String], Int) in
@@ -164,7 +167,7 @@ struct CategoryFillSuggestionsView: View {
                             expectedNeedRevision: nil, listID: listID, householdID: householdID,
                             purchaseFilter: purchaseFilter, categoryID: categoryID,
                             expectedCategoryRevision: categoryRevision, textFilter: "",
-                            urgentOnly: false, renewCarted: false) {
+                            urgentOnly: false, renewCarted: false, newNeedUrgency: newNeedUrgency) {
                         case .added: added.append(candidate.name)
                         case .renewed, .focusExisting: skipped += 1
                         }
