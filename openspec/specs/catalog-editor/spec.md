@@ -50,7 +50,7 @@ When the typed name equals another item's name, ignoring case, diacritics, width
 
 #### Scenario: Home changed during the save
 - **WHEN** the user switches home while a save is being written
-- **THEN** the save stands, the editor stays open showing `This household is unavailable. Your draft is still here.`, and no toast or haptic follows
+- **THEN** the save stands, the editor closes, nothing is added to the list, and no toast or haptic follows
 
 #### Scenario: Item deleted elsewhere
 - **WHEN** the edited item is deleted on another device while the editor is open

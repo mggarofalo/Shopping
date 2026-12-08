@@ -274,7 +274,12 @@ struct CatalogEditorView: View {
                 self.itemID = savedItemID
                 retainDraft()
                 if !addToList { clearDraft() }
-                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                // The save stands, so the editor ends even when the home changed meanwhile;
+                // it only skips the add, toast and haptic that belong to the old home.
+                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else {
+                    finishEditing()
+                    return
+                }
                 let result = CatalogSaveResult(itemID: savedItemID,
                     itemName: values.name.trimmingCharacters(in: .whitespacesAndNewlines),
                     wasCreated: itemID == nil)
