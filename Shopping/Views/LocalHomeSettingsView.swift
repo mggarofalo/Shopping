@@ -129,7 +129,7 @@ struct LocalHomeSettingsView: View {
                     unavailableMessage: "This home is not currently writable. Your draft is retained.",
                     available: canRename, busy: model.busy,
                     onSave: { Task { await renameLocalHome() } },
-                    onCancel: { showingNameEditor = false })
+                    onCancel: { showingNameEditor = false }, draftIdentity: "local-home-name")
                 if let renameError = model.message(.homeName) { Text(renameError).foregroundStyle(.red).padding() }
             }
         }

@@ -7,7 +7,7 @@ Owns the draft rules for every editor: how unsaved editor values survive a home 
 ## Requirements
 
 ### Requirement: Drafts are scoped to one home
-In account mode, the grocery, catalog, store, category, person, home-name and invitation-name editors SHALL save their unsaved values to `shopping.editorDraft.v2.<home namespace>.<editor>`, where the namespace is a SHA-256 digest of the account binding, container, environment, store, home root, household ID and list ID. Only editable values SHALL be saved, never managed objects or command tokens. Drafts under the earlier `v1` prefix SHALL be deleted at launch.
+Every editor (grocery, catalog, store, category, person, home name, invitation name) SHALL save its unsaved values to `shopping.editorDraft.v2.<home namespace>.<editor>`: for an iCloud home a SHA-256 digest of account binding, container, environment, store, home root, household and list IDs; for the device-local home `local:<household ID>:<list ID>`. Only editable values SHALL be saved, never managed objects or command tokens. Drafts under the earlier `v1` prefix SHALL be deleted at launch.
 
 #### Scenario: Switch while editing
 - **WHEN** the user switches from one iCloud home to another while renaming a store, then returns to the first home
@@ -15,18 +15,11 @@ In account mode, the grocery, catalog, store, category, person, home-name and in
 
 #### Scenario: Device-local home
 - **WHEN** the user quits the app while adding a grocery in the device-local home and relaunches
-- **THEN** the add-grocery editor starts empty
+- **THEN** the add-grocery editor restores the unsaved grocery
 
 #### Scenario: Another home
 - **WHEN** the user leaves an unsaved new grocery in Home A and opens the add-grocery editor in Home B
 - **THEN** Home B's editor starts empty
-
-### Requirement: No drafts in the device-local home
-A device-local home, in local or retained-local mode, has no home scope, so its editors SHALL keep no drafts.
-
-#### Scenario: No drafts in the device-local home
-- **WHEN** the user swipes away the grocery editor with unsaved notes in the device-local home and opens it again
-- **THEN** the saved notes are shown
 
 ### Requirement: Drafts survive relaunch
 A draft SHALL survive the app being quit, and the editor SHALL restore it when the user opens the same editor again in the same home. The app SHALL NOT reopen an editor by itself after relaunch.

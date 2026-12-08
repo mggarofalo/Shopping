@@ -21,7 +21,7 @@ struct CatalogEditorView: View {
     @Environment(\.persistenceSelection) private var selection
     @Environment(\.homeEditorDraftStore) private var draftStore
     @Environment(\.persistencePresentation) private var presentation
-    @State private var draftScope: ActiveHomeScope?
+    @State private var draftScope: (any EditorDraftScope)?
     @State private var draftLease: HomeEditorDraftStore.Lease?
     /// The values this editor opened with; a draft is restored only over the same values.
     @State private var draftBase: CatalogEditorDraft?
@@ -335,7 +335,7 @@ struct CatalogEditorView: View {
     private func restoreDraft() {
         guard !draftLoaded else { return }
         draftLoaded = true
-        draftScope = selection.homeScope
+        draftScope = selection.draftScope
         guard let draftScope, let draftStore else { return }
         let lease = draftStore.open(scope: draftScope, editor: draftKey), base = draftValues
         draftLease = lease

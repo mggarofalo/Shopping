@@ -51,7 +51,7 @@ When the local home is open, its details link SHALL open `Home Settings`. Only o
 - **THEN** `Name`, `Delete Home` and the iCloud button are disabled
 
 ### Requirement: Rename the local home
-Tapping `Name` SHALL open the `Rename home` sheet. Renaming SHALL apply only to the exact local home `Home Settings` was opened for, and SHALL be refused once that screen's presentation has been replaced.
+Tapping `Name` SHALL open the `Rename home` sheet, which keeps a home-name draft under `editor-drafts`. Renaming SHALL apply only to the exact local home `Home Settings` was opened for, and SHALL be refused once that screen's presentation has been replaced.
 
 #### Scenario: Rename
 - **WHEN** the user enters `Cabin` in `Home name` (identifier `shopping.home.nameEditor`) and taps `Save home name`

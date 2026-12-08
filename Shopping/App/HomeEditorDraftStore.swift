@@ -1,10 +1,36 @@
 import SwiftUI
 
+/// The home a draft belongs to, so a draft never opens in another home.
+protocol EditorDraftScope: Sendable {
+    var draftNamespace: String { get }
+}
+
+extension ActiveHomeScope: EditorDraftScope {
+    var draftNamespace: String { preferenceNamespace }
+}
+
+/// The device-local home has no account scope; its household and list identify it,
+/// as they do for its Siri entity identifiers (SHOPPING-370).
+struct LocalHomeDraftScope: EditorDraftScope, Equatable {
+    let householdID: UUID
+    let listID: UUID
+    var draftNamespace: String { "local:\(householdID):\(listID)" }
+}
+
+extension PersistenceSelection {
+    /// Where this selection's editor drafts are kept: the account home, or else the device-local home.
+    var draftScope: (any EditorDraftScope)? {
+        if let homeScope { return homeScope }
+        guard let householdID, let listID else { return nil }
+        return LocalHomeDraftScope(householdID: householdID, listID: listID)
+    }
+}
+
 /// Only editable values are retained; managed objects and command/checkout tokens never are.
 @MainActor
 final class HomeEditorDraftStore {
     struct Lease {
-        let scope: ActiveHomeScope
+        let scope: any EditorDraftScope
         let editor: String
         fileprivate let id: UUID
     }
@@ -27,13 +53,13 @@ final class HomeEditorDraftStore {
         }
     }
 
-    func open(scope: ActiveHomeScope, editor: String) -> Lease {
+    func open(scope: any EditorDraftScope, editor: String) -> Lease {
         let lease = Lease(scope: scope, editor: editor, id: UUID())
         leases[key(scope: scope, editor: editor)] = lease.id
         return lease
     }
 
-    func currentLease(scope: ActiveHomeScope?, editor: String) -> Lease? {
+    func currentLease(scope: (any EditorDraftScope)?, editor: String) -> Lease? {
         guard let scope, let id = leases[key(scope: scope, editor: editor)] else { return nil }
         return Lease(scope: scope, editor: editor, id: id)
     }
@@ -65,16 +91,16 @@ final class HomeEditorDraftStore {
         remove(scope: lease.scope, editor: lease.editor)
     }
 
-    func load<T: Decodable>(_ type: T.Type, scope: ActiveHomeScope, editor: String) throws -> T? {
+    func load<T: Decodable>(_ type: T.Type, scope: any EditorDraftScope, editor: String) throws -> T? {
         guard let data = defaults.data(forKey: key(scope: scope, editor: editor)) else { return nil }
         return try JSONDecoder().decode(type, from: data)
     }
 
-    func save<T: Encodable>(_ value: T, scope: ActiveHomeScope, editor: String) throws {
+    func save<T: Encodable>(_ value: T, scope: any EditorDraftScope, editor: String) throws {
         defaults.set(try JSONEncoder().encode(value), forKey: key(scope: scope, editor: editor))
     }
 
-    func remove(scope: ActiveHomeScope, editor: String) {
+    func remove(scope: any EditorDraftScope, editor: String) {
         let root = key(scope: scope, editor: editor)
         removeValues(root: root)
         leases = leases.filter { $0.key != root && !$0.key.hasPrefix(root + ".") }
@@ -87,8 +113,8 @@ final class HomeEditorDraftStore {
         }
     }
 
-    private func key(scope: ActiveHomeScope, editor: String) -> String {
-        Self.prefix + "\(scope.preferenceNamespace).\(editor)"
+    private func key(scope: any EditorDraftScope, editor: String) -> String {
+        Self.prefix + "\(scope.draftNamespace).\(editor)"
     }
 }
 

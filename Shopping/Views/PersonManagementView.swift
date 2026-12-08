@@ -295,7 +295,7 @@ struct PersonManagementView: View {
 
     private func save(_ session: PersonEditorSession) {
         guard !isSaving, session.scope.matches(canonicalList: canonicalList), let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.homeScope,
+        let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "person." + (session.person?.id.uuidString ?? "new"))
         isSaving = true
         let name = editorName, personID = session.person?.id

@@ -356,7 +356,7 @@ struct StoreManagementView: View {
     private func save(_ session: StoreEditorSession) {
         guard !isSaving, StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
               let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.homeScope,
+        let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "store." + (session.store?.id.uuidString ?? "new"))
         isSaving = true
         let name = editorName, storeID = session.store?.id

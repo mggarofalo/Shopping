@@ -8,7 +8,7 @@ private struct RetainedHomeNameDraft: ViewModifier {
     @Environment(\.persistenceSelection) private var selection
     @Environment(\.persistencePresentation) private var presentation
     @Environment(\.homeEditorDraftStore) private var store
-    @State private var originalScope: ActiveHomeScope?
+    @State private var originalScope: (any EditorDraftScope)?
     @State private var originalEditor: String?
     @State private var lease: HomeEditorDraftStore.Lease?
     /// The name this editor opened with; a draft is restored only over the same name.
@@ -21,7 +21,7 @@ private struct RetainedHomeNameDraft: ViewModifier {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                originalScope = selection.homeScope
+                originalScope = selection.draftScope
                 originalEditor = editor
                 guard let originalScope, let originalEditor, let store else { return }
                 let opened = store.open(scope: originalScope, editor: originalEditor)

@@ -603,6 +603,25 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertTrue(new.restores(into: nil))
     }
 
+    /// SHOPPING-370: the device-local home keeps drafts too, separate from every account home.
+    func testDeviceLocalHomeKeepsItsOwnDrafts() throws {
+        let (_, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let householdID = UUID(), listID = UUID()
+        let local = try XCTUnwrap(PersistenceSelection(householdID: householdID, listID: listID).draftScope)
+        XCTAssertEqual(local.draftNamespace, "local:\(householdID):\(listID)")
+        XCTAssertNil(PersistenceSelection(householdID: nil, listID: nil).draftScope)
+        let account = ActiveHomeScope(session: try session(), graph: home().graph)
+        XCTAssertEqual(PersistenceSelection(householdID: householdID, listID: listID, homeScope: account).draftScope?.draftNamespace,
+                       account.preferenceNamespace, "Account homes keep their existing drafts")
+
+        let store = HomeEditorDraftStore(defaults: defaults)
+        try store.save("Unsaved", base: "", lease: store.open(scope: local, editor: "grocery.new"))
+        let relaunched = HomeEditorDraftStore(defaults: defaults)
+        XCTAssertNil(try relaunched.restore(String.self, base: "", lease: relaunched.open(scope: account, editor: "grocery.new")))
+        XCTAssertEqual(try relaunched.restore(String.self, base: "", lease: relaunched.open(scope: local, editor: "grocery.new")), "Unsaved")
+    }
+
     func testDraftsWithoutOpenedValuesAreDeletedAtLaunch() throws {
         let (_, defaults, suite) = fixture()
         defer { defaults.removePersistentDomain(forName: suite) }
