@@ -6,6 +6,7 @@ struct PersistenceRootView: View {
     @State private var sheets = HomeRootSheetQueue()
     @State private var isCreatingFirstHome = false
     @State private var rootError: String?
+    @State private var failedDeviceLocalHomeName: String?
 
     var body: some View {
         Group {
@@ -18,7 +19,13 @@ struct PersistenceRootView: View {
                 readyBody(ready)
             case .failed(let error):
                 NavigationStack {
-                    PersistenceRecoveryView(error: error, retry: bootstrap.retry)
+                    PersistenceRecoveryView(error: error, retry: bootstrap.retry,
+                        deviceLocalHomeName: failedDeviceLocalHomeName,
+                        openDeviceLocalHome: bootstrap.openDeviceLocalHomeAfterAccountFailure)
+                }
+                .task {
+                    failedDeviceLocalHomeName = nil
+                    failedDeviceLocalHomeName = await bootstrap.deviceLocalHomeNameAfterAccountFailure()
                 }
             }
         }
@@ -183,6 +190,10 @@ struct PersistenceRootView: View {
         NavigationStack {
             ContentUnavailableView {
                 Label("Home unavailable", systemImage: "house")
+            } description: {
+                if bootstrap.homeEntry.root == .accountUnavailable {
+                    Text("Sign in to iCloud in iPhone Settings, then check again.")
+                }
             } actions: {
                 Button("Homes") { present(.homes) }
                 Button("Check Again") { bootstrap.applicationDidEnterForeground() }

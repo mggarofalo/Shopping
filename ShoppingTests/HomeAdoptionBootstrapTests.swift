@@ -288,6 +288,46 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         await bootstrap.runLoadingTransition()
     }
 
+    func testSignedOutAccountLaunchOffersKeptDeviceHomeAndRelaunchesIntoIt() async throws {
+        let fixture = try fixture()
+        try await keepLocalAndRetire(fixture, openRetained: false)
+        XCTAssertEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
+        let signedOut = try ShopperSessionProvider(containerIdentifier: "iCloud.test.adoption-bootstrap",
+            environment: "Development", cacheDirectory: fixture.directory.appendingPathComponent("Bindings"),
+            lookup: .init(status: { .noAccount }, recordName: { "account-A" }))
+
+        let relaunched = bootstrap(fixture, provider: signedOut)
+        relaunched.restoreSavedHomeMode()
+        relaunched.start()
+        await relaunched.runLoadingTransition()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while case .loading = relaunched.state, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .failed(let failure) = relaunched.state else { return XCTFail("A signed-out account must not open") }
+        XCTAssertEqual(failure as? ShopperSessionError, .noAccount)
+        XCTAssertEqual(PersistenceRecoveryPresentation(failure).title, "iCloud account unavailable")
+        let offered = await relaunched.deviceLocalHomeNameAfterAccountFailure()
+        XCTAssertEqual(offered, "Original home")
+
+        relaunched.openDeviceLocalHomeAfterAccountFailure()
+        await relaunched.runLoadingTransition()
+        let opened = try await waitForReady(relaunched)
+        XCTAssertEqual(opened.householdID, fixture.homeID)
+        XCTAssertTrue(relaunched.isShowingRetainedLocalHome)
+        XCTAssertNil(opened.personalCart)
+        XCTAssertEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .retainedLocal)
+
+        relaunched.retireAndFail(ShopperSessionError.temporarilyUnavailable)
+        await relaunched.runLoadingTransition()
+        let again = bootstrap(fixture, provider: signedOut)
+        again.restoreSavedHomeMode()
+        again.start()
+        let restored = try await waitForReady(again)
+        XCTAssertEqual(restored.householdID, fixture.homeID, "A relaunch without an account opens the kept home")
+        XCTAssertTrue(again.isShowingRetainedLocalHome)
+    }
+
     func testPreMigrationRetainedRouteFlagRelaunchesIntoRetainedHome() async throws {
         let fixture = try fixture()
         try await keepLocalAndRetire(fixture, openRetained: true)

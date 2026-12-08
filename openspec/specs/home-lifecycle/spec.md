@@ -33,8 +33,8 @@ Until a home is open, the app SHALL show exactly one entry screen, titled `Shopp
 - **THEN** the screen shows `Home unavailable` with `Homes` and `Check Again`
 
 #### Scenario: Account unavailable
-- **WHEN** the account store is open but no account session exists when the home loads (a launch with no account at all fails earlier, into `Groceries unavailable` in persistence-recovery)
-- **THEN** the screen shows `Home unavailable` with `Homes` and `Check Again`, and no sign-in guidance
+- **WHEN** the account store is open but no account session exists when the home loads (a launch with no account at all fails earlier, into the account failure screen in persistence-recovery)
+- **THEN** the screen shows `Home unavailable` with `Homes` and `Check Again`, and `Sign in to iCloud in iPhone Settings, then check again.`
 
 #### Scenario: Discovery failed
 - **WHEN** reading the list of homes fails

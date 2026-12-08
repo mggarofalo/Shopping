@@ -1564,6 +1564,35 @@ final class PersistenceBootstrap: ObservableObject {
         beginTransition { [weak self] in self?.load() }
     }
 
+    /// The kept device-local home's name while account mode has failed because
+    /// of the iCloud account, so the failure screen can offer it. Nil when no
+    /// valid kept home exists or the failure is not an account failure.
+    func deviceLocalHomeNameAfterAccountFailure() async -> String? {
+        guard personalMode, transition == nil, case .failed(let error) = state,
+              PersistenceRecoveryPresentation(error).isAccountFailure,
+              let base = try? await resolvedAccountDirectory() else { return nil }
+        return try? await Task.detached(priority: .userInitiated) {
+            guard let record = try Self.readDeviceLocalHome(base: base), record.sourceURL != nil else { return nil }
+            try Self.validateDeviceLocalHome(record, base: base)
+            return (try? Self.currentDeviceLocalName(record)) ?? record.homeName
+        }.value
+    }
+
+    /// Leaves a failed account mode for the kept device-local home and saves
+    /// that route, so a relaunch without a usable account opens it too.
+    /// start() validates the record again before mounting it.
+    func openDeviceLocalHomeAfterAccountFailure() {
+        guard personalMode, !accountLoadInProgress, transition == nil, case .failed(let error) = state,
+              PersistenceRecoveryPresentation(error).isAccountFailure else { return }
+        personalConfiguration = nil
+        preferredAdoptedHome = nil
+        retainedCopySelection = nil
+        deviceLocalHome = nil
+        homeModeStore.save(.retainedLocal)
+        deviceHomeMode = .local
+        beginTransition { [weak self] in self?.start() }
+    }
+
     func connectBackToAccount() async throws {
         guard !accountLoadInProgress, transition == nil, isShowingRetainedLocalHome,
               deviceLocalHome != nil else { throw HomeAdoptionJournal.Failure.staleProposal }
