@@ -40,4 +40,19 @@ final class WatchSyncStatusTests: XCTestCase {
         XCTAssertEqual(status.details.components(separatedBy: messages[0]).count, 2)
         XCTAssertEqual(status.title, "Sync needs attention")
     }
+
+    @MainActor
+    func testSetupScreenShowsInvitationOutcomeAndCloudFailure() {
+        var cloud = CloudSyncStatus()
+        let waiting = "Waiting for your household to sync from iCloud. Accept a household invitation or finish setup on your iPhone."
+        XCTAssertEqual(WatchPersistenceBootstrap.householdWaitingMessage(syncMessage: nil, cloud: cloud), waiting)
+        let accepted = "Invitation accepted. Waiting for your household to arrive."
+        XCTAssertEqual(WatchPersistenceBootstrap.householdWaitingMessage(syncMessage: accepted, cloud: cloud), accepted,
+                       "With no home, Set up Shopping is the only place the outcome can show")
+        cloud.record(.init(store: "shared", operation: .download, started: Date(timeIntervalSince1970: 1), ended: Date(), failure: .quota))
+        XCTAssertEqual(WatchPersistenceBootstrap.householdWaitingMessage(syncMessage: nil, cloud: cloud), cloud.message)
+        let refused = "Finish leaving this home before joining it again. Your personal cart and history are retained."
+        XCTAssertEqual(WatchPersistenceBootstrap.householdWaitingMessage(syncMessage: refused, cloud: cloud),
+                       refused + "\n\n" + cloud.message)
+    }
 }

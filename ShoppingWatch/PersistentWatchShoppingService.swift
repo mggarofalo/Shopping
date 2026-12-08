@@ -126,6 +126,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         catch {
             let message = (error as? ShopperSessionError)?.errorDescription
                 ?? (error as? PersonalCartError)?.errorDescription
+                ?? bootstrap?.storeOpenFailureMessage
                 ?? "Saved shopping data could not be opened. Relaunch Shopping to retry; your data is retained."
             return WatchShoppingSnapshot(availability: .setupRequired(message))
         }

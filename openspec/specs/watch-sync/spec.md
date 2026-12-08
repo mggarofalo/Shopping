@@ -134,7 +134,7 @@ Tapping the button SHALL open `Sync` with the title, the current messages withou
 - **THEN** its message stays and the button keeps reading `Sync needs attention` until the account changes or the app relaunches
 
 ### Requirement: Invitation acceptance
-When watchOS hands the app a household invitation, the Watch SHALL accept it only with a freshly confirmed account, a matching container, no public permission, a private-user role with read-write or read-only permission, a pending or accepted status, and the account's shared store. The outcome SHALL be reported only in sync details, so it is visible only once a home is shown.
+When watchOS hands the app a household invitation, the Watch SHALL accept it only with a freshly confirmed account, a matching container, no public permission, a private-user role with read-write or read-only permission, a pending or accepted status, and the account's shared store. The outcome SHALL be reported in sync details and, while no home is shown, on `Set up Shopping`.
 
 #### Scenario: Accepted
 - **WHEN** a valid invitation is accepted
@@ -151,3 +151,7 @@ When watchOS hands the app a household invitation, the Watch SHALL accept it onl
 #### Scenario: Membership information still arriving
 - **WHEN** the join check, before or after acceptance, finds that saved membership information has not fully arrived
 - **THEN** sync details say only `Saved membership information is still arriving. Check again before joining this home.`, with no prefix
+
+#### Scenario: Outcome before the home arrives
+- **WHEN** an invitation is accepted or refused while the Watch shows `Set up Shopping`
+- **THEN** `Set up Shopping` shows the same message

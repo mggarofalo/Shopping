@@ -36,6 +36,14 @@ The Watch SHALL show `Loading groceries` until its first read finishes. If that 
 - **WHEN** iCloud reports the account as restricted
 - **THEN** the message is `This device cannot access the iCloud account.`
 
+#### Scenario: Invitation outcome before any home arrives
+- **WHEN** no home has arrived and an invitation was accepted or refused
+- **THEN** the message is the sync details message, for example `Invitation accepted. Waiting for your household to arrive.`, followed by the iCloud failure sentence if there is one
+
+#### Scenario: Previous account store still open
+- **WHEN** the account changed and the previous account's store could not be closed
+- **THEN** the message is `The previous account store could not be closed. Relaunch Shopping to retry.`
+
 #### Scenario: Store cannot open
 - **WHEN** the saved store cannot be opened for a reason that has no account message
 - **THEN** the message is `Saved shopping data could not be opened. Relaunch Shopping to retry; your data is retained.`

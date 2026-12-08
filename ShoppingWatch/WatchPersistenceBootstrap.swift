@@ -116,9 +116,21 @@ final class WatchPersistenceBootstrap {
     }
 
     var householdWaitingMessage: String {
-        if cloudSync.status.hasFailure { return cloudSync.status.message }
+        Self.householdWaitingMessage(syncMessage: syncMessage, cloud: cloudSync.status)
+    }
+
+    /// `Set up Shopping` has no sync button, so with no home it is the only place
+    /// an invitation or history message can appear.
+    static func householdWaitingMessage(syncMessage: String?, cloud: CloudSyncStatus) -> String {
+        let messages = [syncMessage, cloud.hasFailure ? cloud.message : nil].compactMap { $0 }
+        guard messages.isEmpty else { return messages.joined(separator: "\n\n") }
         return "Waiting for your household to sync from iCloud. Accept a household invitation or finish setup on your iPhone."
     }
+
+    static let storeCloseFailureMessage = "The previous account store could not be closed. Relaunch Shopping to retry."
+
+    /// Why no store can open, when the reason is more specific than a generic failure.
+    var storeOpenFailureMessage: String? { detachmentError == nil ? nil : Self.storeCloseFailureMessage }
 
     func runtime() async throws -> Runtime {
         if let detachmentError { throw detachmentError }
@@ -126,7 +138,7 @@ final class WatchPersistenceBootstrap {
             do { try await retirement.value }
             catch {
                 detachmentError = error
-                syncMessage = "The previous account store could not be closed. Relaunch Shopping to retry."
+                syncMessage = Self.storeCloseFailureMessage
                 throw error
             }
             self.retirement = nil
