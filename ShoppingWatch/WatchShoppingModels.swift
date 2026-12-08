@@ -113,6 +113,8 @@ struct WatchShoppingSnapshot: Equatable {
     // Observed status, not inferred from phone reachability. Offline does not disable commands.
     var statusMessage: String?
     var syncStatus = WatchSyncStatus()
+    /// Why the groceries list is empty when no store's groceries can be shown.
+    var groceriesUnavailableReason: String?
 
     var selectedStore: WatchStore? { stores.first { $0.id == selectedStoreID } }
     var cartCount: Int { cartSections.reduce(0) { $0 + $1.items.count } }

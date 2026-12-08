@@ -127,7 +127,7 @@ Store buttons SHALL follow the rule in watch-cart `Actions wait for cart saves`.
 - **THEN** the store buttons are disabled until the save finishes
 
 ### Requirement: Store counts
-Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), as defined by store-eligibility's Store counts, whatever store is selected. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
+Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), as defined by store-eligibility's Store counts, whatever store is selected, counting only needs the groceries list may show. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts stable across stores
 - **WHEN** the shopper switches from Costco to Publix with no cart change
@@ -136,6 +136,10 @@ Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) a
 #### Scenario: Own cart reduces the count
 - **WHEN** the shopper adds an Any store grocery to the cart
 - **THEN** every store's `Can buy here` count drops by one
+
+#### Scenario: Read-only home
+- **WHEN** the shopper's access to the home becomes read-only
+- **THEN** every store shows `0 only buy here, 0 can buy here`
 
 ### Requirement: Groceries screen
 With a store selected, the list SHALL begin with the home label, followed by a row with the store name (identifier `watch.store.switch`, label `Change store, <name>`), which opens `Stores`, and the sync status button. Both rows SHALL scroll with the list. `View cart` (identifier `watch.cart.open`, label `View cart, 1 item` or `View cart, N items`) and `Check out` SHALL stay at the bottom of the screen.
@@ -153,7 +157,7 @@ The groceries list SHALL show outstanding needs that are available at the select
 
 #### Scenario: Read-only home
 - **WHEN** the shopper's access to the home becomes read-only
-- **THEN** the groceries list reads `Nothing to get here`
+- **THEN** the groceries list reads `Household changes are unavailable. Your personal cart and purchases are saved.`
 
 #### Scenario: Nothing left
 - **WHEN** nothing is left to get at the selected store

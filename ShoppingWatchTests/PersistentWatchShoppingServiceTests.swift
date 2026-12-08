@@ -976,6 +976,25 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertTrue(purchased.grocerySections.isEmpty)
     }
 
+    func testReadOnlyHomeCountsNothingAndSaysWhyGroceriesAreEmpty() async throws {
+        let f = try fixture()
+        f.persistence.homeNativeShares = OfflineParticipantShares()
+        let service = adapter(f)
+        let writable = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(writable.stores.map(\.canBuyCount), [1, 1])
+        XCTAssertNil(writable.groceriesUnavailableReason)
+        let identity = try f.cart.transact(save: false) { repository in
+            try XCTUnwrap(repository.nativeAccessIdentity(for: repository.household(f.householdID)))
+        }
+        XCTAssertTrue(f.persistence.homeNativeAccess.finish(f.persistence.homeNativeAccess.begin(identity), access: .readOnly))
+        let readOnly = try await service.load(storeID: f.storeID)
+        XCTAssertTrue(readOnly.grocerySections.isEmpty)
+        XCTAssertEqual(readOnly.stores.map(\.canBuyCount), [0, 0], "Counts follow the list's rule")
+        XCTAssertEqual(readOnly.stores.map(\.mustBuyCount), [0, 0])
+        XCTAssertEqual(readOnly.groceriesUnavailableReason,
+                       "Household changes are unavailable. Your personal cart and purchases are saved.")
+    }
+
     // SHOPPING-269: local-first. No refresh read completes in these tests, so every
     // visible result comes from the Watch's own durable receipts.
 

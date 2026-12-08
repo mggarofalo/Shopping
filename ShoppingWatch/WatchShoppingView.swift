@@ -85,7 +85,7 @@ struct WatchShoppingView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
             .listRowBackground(Color.clear)
             if session.snapshot.grocerySections.isEmpty {
-                Text("Nothing to get here").foregroundStyle(.secondary)
+                Text(session.snapshot.groceriesUnavailableReason ?? "Nothing to get here").foregroundStyle(.secondary)
             }
             WatchItemSections(session: session, sections: session.snapshot.grocerySections)
         }

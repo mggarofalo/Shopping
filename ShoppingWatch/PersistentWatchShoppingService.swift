@@ -3,6 +3,7 @@ import os
 
 @MainActor
 final class PersistentWatchShoppingService: WatchShoppingService {
+    static let householdChangesUnavailable = "Household changes are unavailable. Your personal cart and purchases are saved."
     private static let logger = Logger(subsystem: "com.mggarofalo.shopping.watchkitapp", category: "selection")
     enum LoadRecoveryPolicy: Sendable {
         case localReplay, verifiedBackgroundReplay
@@ -207,8 +208,10 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             projection: projection, selectedStoreID: selected, activeStores: activeStores, writable: writable,
             presence: presence, outstanding: outstanding, buyAnywayCaptures: buyAnywayCaptures)
         let ownIDs = Set(own.map(\.needID))
-        // Store choices summarize all remaining occurrences, independent of the selected store.
-        let pending = projection.needs.filter { outstanding.contains($0.needID) && !ownIDs.contains($0.needID) }
+        // Store choices summarize every need the list may show, independent of the selected store.
+        let pending = projection.needs.filter {
+            !ownIDs.contains($0.needID) && rows.mayList($0, outstanding: outstanding.contains($0.needID))
+        }
         let counts = StorePurchaseCounts.summarize(pending.map { entry in
             StorePurchaseCountOccurrence(id: entry.needID, rule: PurchaseRuleValue(
                 explicitStoreIDs: entry.storeIDs, anyStore: entry.anyStore,
@@ -231,7 +234,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                 purchasedCount: operation.entries.count, restored: operation.restored,
                 pendingPublication: operation.pendingPublication)
         }
-        let attention = !writable ? "Household changes are unavailable. Your personal cart and purchases are saved."
+        let attention: String? = !writable ? Self.householdChangesUnavailable
             : loaded.importPending ? "Some household items are still arriving. Your cart is saved."
             : loaded.recoveryMessage
         currentAttention = attention
@@ -244,6 +247,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             syncStatus: bootstrap?.syncStatus(additionalMessage: attention)
                 ?? WatchSyncStatus(attentionMessages: [attention].compactMap { $0 }))
         snapshot.canCheckout = snapshot.hasCheckoutRows
+        snapshot.groceriesUnavailableReason = writable ? nil : Self.householdChangesUnavailable
         // A read that overlapped a local commit may predate its receipt. Checkout and
         // later receipts use lastSnapshot, so keep the receipt until a clean read.
         // Only a current read commits selection, rows and the saved choice.
@@ -547,9 +551,14 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                 anyStore: entry.anyStore, hasResolvedIdentity: entry.purchaseRulesResolved), activeStoreIDs: activeStores)
         }
 
+        /// Whether a need may be listed at any store; store counts use this alone.
+        func mayList(_ need: PersonalCartEntrySnapshot, outstanding: Bool) -> Bool {
+            writable && outstanding
+        }
+
         /// Groceries hold outstanding, eligible needs outside the shopper's own cart.
         func isGrocery(_ need: PersonalCartEntrySnapshot, outstanding: Bool) -> Bool {
-            writable && outstanding && eligible(need)
+            mayList(need, outstanding: outstanding) && eligible(need)
         }
 
         /// The grocery a removal returns this need to, as of this read. A later read
