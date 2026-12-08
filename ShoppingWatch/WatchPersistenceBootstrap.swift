@@ -320,8 +320,12 @@ final class WatchPersistenceBootstrap {
         }
     }
 
+    /// Whether CloudKit accepted the share; a later check cannot undo that.
+    @MainActor private final class AcceptanceProgress { var cloudAccepted = false }
+
     private func accept(_ metadata: CKShare.Metadata) async {
         let generation = authorityGeneration
+        let progress = AcceptanceProgress()
         do {
             let runtime = try await runtime()
             let session = try runtime.provider.currentSession()
@@ -344,6 +348,7 @@ final class WatchPersistenceBootstrap {
                             } else { continuation.resume(throwing: PersonalCartError.unavailable) }
                         }
                     }
+                    progress.cloudAccepted = true
                 }
                 try await HomeJoinGate.validate(persistence: runtime.persistence, session: session, share: share)
                 _ = try self.acceptanceEnvironment(runtime, session: session, metadata: metadata, generation: generation)
@@ -353,6 +358,13 @@ final class WatchPersistenceBootstrap {
             syncNote = .invitationAccepted
         } catch {
             guard generation == authorityGeneration else { return }
+            if progress.cloudAccepted {
+                syncNote = .invitationAccepted(warning: (error as? HomeLeaveError)?.localizedDescription
+                    ?? (error as? PersonalCartError)?.errorDescription
+                    ?? CloudSyncStatus.Failure.classify(error).message)
+                onDataChanged?()
+                return
+            }
             syncNote = .invitationRefused((error as? HomeLeaveError)?.localizedDescription
                 ?? "The household invitation could not be accepted. \(CloudSyncStatus.Failure.classify(error).message)")
         }

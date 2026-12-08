@@ -42,7 +42,9 @@ struct WatchSyncStatus: Equatable {
 /// The one history-refresh, invitation or store message sync details hold.
 /// A newer note replaces the older; each says when what it reports has passed.
 struct WatchSyncNote: Equatable {
-    enum Kind: Equatable { case historyRefreshFailed, invitationAccepted, invitationRefused, storeCloseFailed }
+    enum Kind: Equatable {
+        case historyRefreshFailed, invitationAccepted, invitationAcceptedWithWarning, invitationRefused, storeCloseFailed
+    }
     let kind: Kind
     let text: String
 
@@ -53,6 +55,10 @@ struct WatchSyncNote: Equatable {
     static let storeCloseFailed = WatchSyncNote(kind: .storeCloseFailed,
         text: "The previous account store could not be closed. Relaunch Shopping to retry.")
     static func invitationRefused(_ text: String) -> WatchSyncNote { WatchSyncNote(kind: .invitationRefused, text: text) }
+    /// CloudKit accepted the share, but a check after acceptance failed. Never reads as a refusal.
+    static func invitationAccepted(warning: String) -> WatchSyncNote {
+        WatchSyncNote(kind: .invitationAcceptedWithWarning, text: "Invitation accepted. \(warning)")
+    }
 
     /// Success is information; it never makes the button read `Sync needs attention`.
     var needsAttention: Bool { kind != .invitationAccepted }
@@ -61,7 +67,7 @@ struct WatchSyncNote: Equatable {
     func remains(afterImportWithChanges changed: Bool) -> Bool {
         switch kind {
         case .historyRefreshFailed: return false
-        case .invitationAccepted: return !changed
+        case .invitationAccepted, .invitationAcceptedWithWarning: return !changed
         case .invitationRefused, .storeCloseFailed: return true
         }
     }

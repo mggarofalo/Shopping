@@ -153,15 +153,19 @@ When watchOS hands the app a household invitation, the Watch SHALL accept it onl
 - **THEN** it is not accepted and sync details begin `The household invitation could not be accepted.`
 
 #### Scenario: Membership information still arriving
-- **WHEN** the join check, before or after acceptance, finds that saved membership information has not fully arrived
+- **WHEN** the join check before acceptance finds that saved membership information has not fully arrived
 - **THEN** sync details say only `Saved membership information is still arriving. Check again before joining this home.`, with no prefix
 
 #### Scenario: Outcome before the home arrives
 - **WHEN** an invitation is accepted or refused while the Watch shows `Set up Shopping`
 - **THEN** `Set up Shopping` shows the same message
 
+#### Scenario: Check fails after acceptance
+- **WHEN** CloudKit accepted the share and the join check or account check that follows fails
+- **THEN** sync details say `Invitation accepted.` followed by the reason, the button reads `Sync needs attention`, and nothing says the invitation could not be accepted
+
 ### Requirement: Passing sync messages clear
-A history-refresh failure SHALL clear at the next successful history import. `Invitation accepted. Waiting for your household to arrive.` SHALL be information, not attention, and SHALL clear once an import brings changes.
+A history-refresh failure SHALL clear at the next successful history import. `Invitation accepted. Waiting for your household to arrive.` SHALL be information, not attention, and SHALL clear once an import brings changes. An acceptance reported with a warning SHALL need attention and clear the same way.
 
 #### Scenario: History failure passes
 - **WHEN** a history refresh failed and a later history import succeeds

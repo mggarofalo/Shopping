@@ -80,4 +80,15 @@ final class WatchSyncStatusTests: XCTestCase {
         XCTAssertTrue(WatchSyncNote.storeCloseFailed.needsAttention
             && WatchSyncNote.storeCloseFailed.remains(afterImportWithChanges: true))
     }
+
+    func testFailureAfterCloudAcceptanceReportsAcceptedWithWarning() {
+        let note = WatchSyncNote.invitationAccepted(
+            warning: "Saved membership information is still arriving. Check again before joining this home.")
+        XCTAssertEqual(note.text,
+            "Invitation accepted. Saved membership information is still arriving. Check again before joining this home.")
+        XCTAssertFalse(note.text.contains("could not be accepted"))
+        XCTAssertTrue(note.needsAttention)
+        XCTAssertTrue(note.remains(afterImportWithChanges: false))
+        XCTAssertFalse(note.remains(afterImportWithChanges: true), "Clears like the acceptance message")
+    }
 }
