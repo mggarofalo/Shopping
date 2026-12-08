@@ -180,7 +180,7 @@ Confirming SHALL check out only the captured entries, without waiting for a netw
 
 #### Scenario: Every item changed
 - **WHEN** all captured entries changed before confirmation
-- **THEN** the result reads `Checkout saved` and `0 purchased.`, and `Recently cleared` gains an entry that cannot be restored
+- **THEN** the result reads `Checkout saved` and `0 purchased.` and lists them under `Left unchanged`, and `Recently cleared` gains no entry
 
 ### Requirement: Failed checkout keeps its capture
 A failed checkout SHALL keep the preview, and retrying SHALL use the same capture. The preview SHALL NOT be dismissible while the checkout is running.

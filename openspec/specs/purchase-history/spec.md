@@ -14,7 +14,7 @@ With personal carts set up, `Recently cleared` on Groceries SHALL open `My purch
 - **THEN** the `My purchases` screen opens
 
 ### Requirement: Purchase history list
-`My purchases` SHALL list the shopper's own checkouts for that home and list, newest first, one section per checkout headed by its date in the long date style. Each section SHALL list the titles of the accepted groceries in the order the capture stored them, which is not defined, marking each restored one `Undone`. The screen SHALL show `No purchases yet` when there are no checkouts.
+`My purchases` SHALL list the shopper's own checkouts for that home and list that accepted at least one grocery, newest first, one section per checkout headed by its date in the long date style. Each section SHALL list the titles of the accepted groceries in the order the capture stored them, which is not defined, marking each restored one `Undone`. The screen SHALL show `No purchases yet` when there are no such checkouts.
 
 #### Scenario: Two checkouts
 - **WHEN** the shopper checked out `Milk` yesterday and `Bread` today
@@ -22,7 +22,7 @@ With personal carts set up, `Recently cleared` on Groceries SHALL open `My purch
 
 #### Scenario: Checkout with nothing accepted
 - **WHEN** every capture of a checkout was skipped
-- **THEN** My purchases still lists that checkout with no item rows and an `Undo this purchase` button
+- **THEN** My purchases does not list that checkout, and the toast `Checked out 0 items. Kept 3 changed items.` was the only report of it
 
 ### Requirement: Undo button state
 A section SHALL end with `Purchase undone` when the checkout accepted at least one grocery and every accepted grocery was restored, and with the button `Undo this purchase` otherwise. The button SHALL be disabled while its undo runs.

@@ -537,6 +537,27 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         try context.performAndWait { XCTAssertEqual(try context.fetch(Need.fetchRequest()).first?.quantity, 2) }
     }
 
+    /// SHOPPING-361: a checkout that purchased nothing does not join Recently cleared.
+    func testAllSkippedCheckoutIsNotRecentlyCleared() async throws {
+        let f = try fixture(), service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(initial.grocerySections.first?.items.first)
+        _ = try await service.execute(.add(token: row.commandToken, quantity: nil))
+        let preview = try await service.captureCheckout(storeID: f.storeID)
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            need.quantity = 5
+            need.revision += 1
+            try context.save()
+        }
+        let result = try await service.checkout(token: preview.token)
+        XCTAssertEqual(result.skippedNames.count, 1)
+        XCTAssertTrue(result.snapshot.recentCheckouts.isEmpty)
+        let reread = try await service.load(storeID: f.storeID)
+        XCTAssertTrue(reread.recentCheckouts.isEmpty)
+    }
+
     func testStaleAddCannotIgnoreChangedStoreRule() async throws {
         let f = try fixture(), service = adapter(f)
         let before = try await service.load(storeID: f.storeID)

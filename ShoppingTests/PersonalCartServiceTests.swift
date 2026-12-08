@@ -524,6 +524,20 @@ final class PersonalCartServiceTests: XCTestCase {
         }
     }
 
+    /// SHOPPING-361: a checkout that accepted nothing is saved for replay but is not a purchase.
+    func testAllSkippedCheckoutIsSavedButNotListedInHistory() throws {
+        let f = try makeFixture()
+        let entry = try add(f)
+        let captured = try f.cart.prepareCheckout(tokens: [entry.token])
+        try f.service.setNeedQuantity(needID: f.needID, householdID: f.householdID, listID: f.listID, quantity: 3)
+        let operationID = UUID()
+        let outcome = try f.cart.checkout(captured, operationID: operationID)
+        XCTAssertEqual(outcome.purchasedCount, 0)
+        XCTAssertTrue(try f.cart.history(householdID: f.householdID, listID: f.listID).isEmpty)
+        XCTAssertEqual(try f.cart.checkout(captured, operationID: operationID), outcome)
+        XCTAssertEqual(try f.cart.entries(householdID: f.householdID, listID: f.listID).map(\.needID), [f.needID])
+    }
+
     func testChangedRequestedQuantityAndCatalogRuleSkipCapturedCheckout() throws {
         let f = try makeFixture()
         let entry = try add(f)

@@ -96,7 +96,9 @@ final class PersonalCartService: @unchecked Sendable {
             let restores = try repository.values(PersonalRestoreIntent.self, kind: "restore")
             let published = try repository.publishedEffects()
             return intents.compactMap { id, intent in
-                guard intent.token.householdID == householdID, intent.token.listID == listID else { return nil }
+                // A checkout that accepted nothing stays saved for replay but is no purchase (SHOPPING-361).
+                guard intent.token.householdID == householdID, intent.token.listID == listID,
+                      !intent.accepted.isEmpty else { return nil }
                 let restoredIDs = restores.values.filter { $0.checkoutID == id }
                     .reduce(into: Set<UUID>()) { $0.formUnion($1.restoredNeedIDs) }
                 return PersonalCheckoutHistoryEntry(id: id, createdAt: intent.createdAt,

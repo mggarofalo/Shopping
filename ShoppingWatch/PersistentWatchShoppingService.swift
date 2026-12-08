@@ -375,6 +375,8 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         for needID in outcome.purchasedNeedIDs {
             lastSnapshot.replaceItem(occurrenceID: needID.uuidString, with: nil, section: nil)
         }
+        // A checkout that purchased nothing is not recoverable history (SHOPPING-361).
+        guard outcome.purchasedCount > 0 else { return patchedResult() }
         let operation = try rows.recoveryOperation(id: outcome.operationID, storeName: storeName,
             purchasedCount: outcome.purchasedCount, restored: false, pendingPublication: true)
         lastSnapshot.recentCheckouts.removeAll { $0.id == operation.id }
