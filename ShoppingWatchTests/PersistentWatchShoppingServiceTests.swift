@@ -266,13 +266,17 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertTrue(success)
         XCTAssertFalse(session.hasUnconfirmedAdd)
         XCTAssertFalse(session.snapshot.item(id: row.id)?.isAddUnconfirmed ?? true)
-        do { _ = try await service.load(storeID: f.storeID); XCTFail("Selection refresh should fail") }
-        catch { /* The independent local commit remains confirmed. */ }
+        // The saved store choice is best effort; it never fails the read (SHOPPING-462).
+        let unsaved = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(unsaved.availability, .ready)
+        XCTAssertEqual(unsaved.selectedStoreID, f.storeID)
         let entries = try await Task.detached { try f.cart.entries(householdID: f.householdID, listID: f.listID) }.value
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.quantity, 8)
         try FileManager.default.removeItem(at: selectionDirectory)
         await session.reload()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: selectionDirectory.appendingPathComponent("store.json").path),
+                      "The next read saves the choice once it can")
         XCTAssertFalse(session.hasUnconfirmedAdd)
         XCTAssertEqual(session.snapshot.cartCount, 1)
         XCTAssertEqual(session.snapshot.item(id: row.id)?.quantity, 8)

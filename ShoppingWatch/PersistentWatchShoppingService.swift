@@ -3,6 +3,7 @@ import os
 
 @MainActor
 final class PersistentWatchShoppingService: WatchShoppingService {
+    private static let logger = Logger(subsystem: "com.mggarofalo.shopping.watchkitapp", category: "selection")
     enum LoadRecoveryPolicy: Sendable {
         case localReplay, verifiedBackgroundReplay
     }
@@ -252,10 +253,16 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         if let selectionURL {
             let selection = Selection(accountBinding: session.accountBinding, householdID: projection.scope.householdID,
                 storeID: selected)
+            // Best effort: the saved choice never fails a read. A failed write
+            // differs from the next read's saved value, so that read retries it.
             if selection != loaded.savedSelection {
-                try await BlockingWriterWork.run(qos: .utility) {
-                    try FileManager.default.createDirectory(at: selectionURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try JSONEncoder().encode(selection).write(to: selectionURL, options: .atomic)
+                do {
+                    try await BlockingWriterWork.run(qos: .utility) {
+                        try FileManager.default.createDirectory(at: selectionURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try JSONEncoder().encode(selection).write(to: selectionURL, options: .atomic)
+                    }
+                } catch {
+                    Self.logger.error("Selected store not saved: \(error.localizedDescription, privacy: .public)")
                 }
             }
         }

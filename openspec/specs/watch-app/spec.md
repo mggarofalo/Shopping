@@ -14,7 +14,7 @@ The Watch app (display name `Milk & Bananas`, watchOS 10 or later) SHALL run wit
 - **THEN** it shows the saved home, stores, groceries and cart from its own store
 
 ### Requirement: Loading and setup screens
-The Watch SHALL show `Loading groceries` until its first successful read. When it has no usable account store or no home to show, it SHALL show `Set up Shopping`, a message and `Try again`.
+The Watch SHALL show `Loading groceries` until its first read finishes. If that read fails, it SHALL show `Groceries unavailable`, the error and `Try again`. When it has no usable account store or no home to show, it SHALL show `Set up Shopping`, a message and `Try again`.
 
 #### Scenario: Household not synced yet
 - **WHEN** the account store opens and holds no home and no saved cart
@@ -46,10 +46,10 @@ The Watch SHALL show `Loading groceries` until its first successful read. When i
 
 #### Scenario: First read fails
 - **WHEN** the first read after launch throws
-- **THEN** `Loading groceries` stays, the alert `Couldn’t update Shopping` shows the error with `OK`, and no `Try again` is offered until a later read
+- **THEN** the screen shows `Groceries unavailable`, the error and `Try again`, and no alert
 
 ### Requirement: Failed reads keep the screen
-A failed read SHALL leave the current screen in place, so a read that fails before the first success keeps `Loading groceries` up (with the `Couldn’t update Shopping` alert from watch-cart) until a later reread succeeds.
+A failed reread after groceries were shown SHALL leave the screen in place and show the alert `Couldn’t update Shopping` from watch-cart.
 
 #### Scenario: Failed reads keep the screen
 - **WHEN** a reread fails after groceries were shown
@@ -85,7 +85,7 @@ The Groceries, `Stores` and `In cart` screens SHALL name the home, using the sam
 - **THEN** the Watch shows the new name after its next read
 
 ### Requirement: Store selection
-The Watch SHALL list the home's active stores in Settings order in a `Stores` screen. With no valid selected store it SHALL show `Stores` as its main screen and SHALL NOT show an all-stores list. The selected store SHALL be saved per account, SHALL survive relaunch, and the saved file SHALL be rewritten only when the choice changes.
+The Watch SHALL list the home's active stores in Settings order in a `Stores` screen. With no valid selected store it SHALL show `Stores` as its main screen and SHALL NOT show an all-stores list. The selected store SHALL be saved per account, SHALL survive relaunch, and the saved file SHALL be rewritten only when the choice changes. Saving it SHALL be best effort: a failed write SHALL NOT fail the read, and the next read SHALL try again.
 
 #### Scenario: Choosing a store
 - **WHEN** the shopper taps a store in `Stores`
@@ -106,6 +106,10 @@ The Watch SHALL list the home's active stores in Settings order in a `Stores` sc
 #### Scenario: Cart links with a store selected
 - **WHEN** a store is selected and `In cart` would list at least one entry for it
 - **THEN** `Stores` offers `Your cart`; `Recently cleared` is offered whether or not the cart is empty
+
+#### Scenario: Saved choice cannot be written
+- **WHEN** the selected-store file cannot be written
+- **THEN** the read still shows the groceries, and a later read writes the choice once the file can be written
 
 ### Requirement: Store switching waits for cart saves
 Store buttons SHALL follow the rule in watch-cart `Actions wait for cart saves`.

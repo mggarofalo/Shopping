@@ -1218,6 +1218,20 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.notice, "Feedback from another account never carries over")
     }
 
+    func testFirstReadFailureOffersTryAgainInsteadOfLoading() async {
+        let service = SpyService()
+        service.failLoad = true
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        XCTAssertEqual(session.snapshot.availability, .unavailable("Save failed"),
+                       "With nothing loaded, the error and Try again replace the spinner")
+        XCTAssertNil(session.notice, "The screen shows the error; no alert repeats it")
+        service.failLoad = false
+        await session.reload() // Try again
+        XCTAssertEqual(session.snapshot, service.value)
+        XCTAssertNil(session.notice)
+    }
+
     func testReadErrorReplacesOnlyTransientNotices() async {
         let service = SpyService()
         service.captureRows = []

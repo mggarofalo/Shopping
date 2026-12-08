@@ -159,8 +159,11 @@ final class WatchShoppingSession {
                 if hadUncertainty, notice?.isScoped ?? true { notice = cancellationNotice }
             }
         } catch {
-            // A read error never hides an uncertain edit or an earlier failure.
-            if generation == authorityGeneration, notice == nil || notice?.isTransient == true {
+            if generation == authorityGeneration, savedSnapshot.availability == .loading {
+                // Nothing to keep on screen yet: offer the error with Try again, not a spinner.
+                savedSnapshot.availability = .unavailable(error.localizedDescription)
+            } else if generation == authorityGeneration, notice == nil || notice?.isTransient == true {
+                // A read error never hides an uncertain edit or an earlier failure.
                 notice = .failure(error.localizedDescription)
             }
         }
