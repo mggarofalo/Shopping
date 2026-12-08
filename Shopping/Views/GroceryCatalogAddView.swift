@@ -110,10 +110,7 @@ struct GroceryCatalogAddView: View {
 
     private var visibleItems: [Item] {
         eligibleItems
-            .filter {
-                CatalogProjection.textMatches($0.name, query: scope.textFilter) &&
-                    CatalogProjection.textMatches($0.name, query: searchText)
-            }
+            .filter { CatalogProjection.textMatches($0.name, query: searchText) }
     }
 
     private var catalogSections: [ItemCollectionSection<CatalogCollectionSectionID, Item>] {
@@ -272,10 +269,7 @@ struct GroceryCatalogAddView: View {
         return capitalized
     }
 
-    private var canCreateNew: Bool {
-        !normalizedSearch.isEmpty &&
-            CatalogProjection.textMatches(displaySearch, query: scope.textFilter)
-    }
+    private var canCreateNew: Bool { !normalizedSearch.isEmpty }
 
     private var addScopeConstraint: CatalogAddScopeConstraint {
         CatalogAddScopeConstraint(
@@ -304,7 +298,8 @@ struct GroceryCatalogAddView: View {
         let itemID = item.id, itemRevision = item.revision
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = purchaseFilter, categoryID = scope.categoryID
-        let textFilter = scope.textFilter, urgentOnly = scope.urgentOnly
+        // The Groceries search only seeded the field; the row matched the sheet's own search.
+        let textFilter = searchText, urgentOnly = scope.urgentOnly
         let personID = personID, applyPersonToFocusedNeed = personSelectionWasChanged
         Task {
             defer { isSelecting = false }
