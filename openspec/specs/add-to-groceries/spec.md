@@ -14,7 +14,7 @@ The Groceries `Add item` button SHALL open `Add to Groceries` with a `Search cat
 - **THEN** the sheet opens with `yog` in its search field
 
 ### Requirement: Result rows
-Each row SHALL show the name, `On grocery list` or `In cart` when the item has one active grocery, and its store summary built from active stores only, sorted: the store names, `Any Store` followed by `, ` and any names when it allows any store, or `Unresolved purchase rules` when it is restricted and no active store remains. Archived stores SHALL NOT be named.
+Each row SHALL show the name, `On grocery list` or `In cart` when the item has one active grocery, and its store summary, built exactly as a Catalog row's (store-eligibility), so an archived store reads `<name> (archived)`.
 
 #### Scenario: In cart
 - **WHEN** `Milk` is in the shopper's cart
@@ -25,8 +25,8 @@ Each row SHALL show the name, `On grocery list` or `In cart` when the item has o
 - **THEN** the alert `Couldn’t add item` shows the system's error text and nothing changes
 
 #### Scenario: Archived-only restriction
-- **WHEN** an item is restricted only to an archived store and no store is selected
-- **THEN** its row reads `Unresolved purchase rules`
+- **WHEN** an item is restricted only to Costco, which is archived, and no store is selected
+- **THEN** its row reads `Costco (archived)`, as in Catalog
 
 ### Requirement: Items with duplicate groceries
 An item with more than one active grocery SHALL be listed as `Add <name>` with no status. The VoiceOver label SHALL be `Add <name>` or `Edit <name>`, and the identifier `shopping.grocery.catalogResult.<item UUID>`.

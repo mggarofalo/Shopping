@@ -22,6 +22,33 @@ final class CatalogFilterTests: XCTestCase {
         XCTAssertEqual(GroceryCatalogAddView.proposedCatalogName(from: "   ", locale: locale), "")
     }
 
+    func testGroceryAddSummaryNamesArchivedStoresLikeCatalogRows() throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let selection = try service.createHousehold()
+        let costco = try service.createStore(name: "Costco", householdID: selection.householdID)
+        let publix = try service.createStore(name: "Publix", householdID: selection.householdID)
+        let archivedOnly = try service.createItem(
+            name: "Paper towels", storeIDs: [costco], householdID: selection.householdID, anyStore: false
+        )
+        let mixed = try service.createItem(
+            name: "Rice", storeIDs: [costco, publix], householdID: selection.householdID, anyStore: false
+        )
+        _ = try service.setStoreArchived(true, storeID: costco, householdID: selection.householdID)
+
+        let context = persistence.container.viewContext
+        let stores = try context.fetch(Store.fetchRequest())
+        let items = Dictionary(uniqueKeysWithValues: try context.fetch(Item.fetchRequest()).map { ($0.id, $0) })
+        let summary = { (id: UUID) in
+            GroceryCatalogAddView.purchaseSummary(for: try XCTUnwrap(items[id]), validStores: stores)
+        }
+        // Add to Groceries reads like Catalog instead of "Unresolved purchase rules" (SHOPPING-374).
+        XCTAssertEqual(try summary(archivedOnly), "Costco (archived)")
+        XCTAssertEqual(try summary(mixed), "Costco (archived), Publix")
+        XCTAssertEqual(try summary(mixed),
+            CatalogRowModel(item: try XCTUnwrap(items[mixed]), validStores: stores).storeSummary)
+    }
+
     func testUnicodeSafeCreateNameStillPassesSearchScopeAndAddsToList() throws {
         let persistence = try PersistenceController(storeURL: temporaryStoreURL())
         let service = NeedService(persistence: persistence)

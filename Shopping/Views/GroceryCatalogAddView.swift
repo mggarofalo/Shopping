@@ -58,9 +58,11 @@ struct GroceryCatalogAddView: View {
         GroceryRowScope.validCategories(Array(categories), canonicalList: canonicalList)
     }
 
-    private var activeStores: [Store] {
-        GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList).filter { !$0.isArchived }
+    private var validStores: [Store] {
+        GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)
     }
+
+    private var activeStores: [Store] { validStores.filter { !$0.isArchived } }
 
     private var scopedPeople: [Person] {
         GroceryRowScope.validPeople(Array(people), canonicalList: canonicalList)
@@ -125,6 +127,7 @@ struct GroceryCatalogAddView: View {
 
     var body: some View {
         let activeNeedIndex = activeNeedsByItemID
+        let rowStores = validStores
         NavigationStack {
             List {
                 if !activePeople.isEmpty || personID != nil {
@@ -168,7 +171,7 @@ struct GroceryCatalogAddView: View {
                         itemID: \.objectID
                     ) { _, item in
                         let status = CatalogNeedStatus(activeNeed: activeNeedIndex[item.id], personalCart: personalCart)
-                        let purchaseSummary = purchaseSummary(for: item)
+                        let purchaseSummary = Self.purchaseSummary(for: item, validStores: rowStores)
                         Button { select(item) } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -280,14 +283,9 @@ struct GroceryCatalogAddView: View {
         )
     }
 
-    private func purchaseSummary(for item: Item) -> String {
-        let assigned = item.stores ?? []
-        let storeLabels = activeStores.filter { assigned.contains($0) }.map(\.name)
-        return CatalogSuggestionPurchaseSummary.text(
-            anyStore: item.anyStore,
-            savedStoreLabels: storeLabels,
-            hasSavedStores: !assigned.isEmpty
-        )
+    /// The same summary as the item's Catalog row, archived stores included.
+    static func purchaseSummary(for item: Item, validStores: [Store]) -> String {
+        CatalogRowModel(item: item, validStores: validStores).storeSummary
     }
 
     private func select(_ item: Item) {
