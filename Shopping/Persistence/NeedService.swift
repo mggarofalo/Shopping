@@ -2621,7 +2621,10 @@ final class NeedService: @unchecked Sendable {
         return try write { context in
             let resolved = try self.validatedActiveNeed(needID: needID, householdID: householdID, listID: listID, in: context)
             guard resolved.need.isUnpromotedOneTime else { throw NeedServiceError.scopeChanged }
-            let validated = try self.validatedCatalogValues(catalog, household: resolved.household, in: context)
+            // A plain one-time save keeps the need's own archived category, so remembering it does too.
+            let validated = try self.validatedCatalogValues(
+                catalog, household: resolved.household,
+                allowingArchivedCategoryID: resolved.need.oneTimeCategory?.id, in: context)
             let collisions = try self.catalogNameCollisions(name: validated.name, household: resolved.household, excluding: nil, in: context)
             guard allowingCatalogNameCollision || collisions.isEmpty else { throw NeedServiceError.catalogNameCollision(collisions) }
             let item = self.insertCatalogItem(validated, household: resolved.household, in: context)

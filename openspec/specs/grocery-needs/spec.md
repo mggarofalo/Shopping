@@ -201,7 +201,7 @@ The editor of an existing one-time need SHALL offer `Remember this item` (identi
 - **THEN** the need is still one-time and no catalog item was created
 
 ### Requirement: Remember as a new catalog item
-`Create new` SHALL create a catalog item from the edited name, item notes, category and purchase rules, subject to the name-collision rule, and link the same need to it in one save. It SHALL refuse an archived category with `categoryNotFound`, even the need's current one, which a plain one-time save would keep. The need SHALL keep its UUID, SHALL lose its own category and stores, and SHALL keep the edited quantity, notes, urgency and person.
+`Create new` SHALL create a catalog item from the edited name, item notes, category and purchase rules, subject to the name-collision rule, and link the same need to it in one save. It SHALL accept the need's current category even when archived, and SHALL refuse any other archived category with `categoryNotFound`. The need SHALL keep its UUID, SHALL lose its own category and stores, and SHALL keep the edited quantity, notes, urgency and person.
 
 #### Scenario: Create new
 - **WHEN** the user remembers one-time `Birthday candles` with `Create new`
@@ -209,6 +209,10 @@ The editor of an existing one-time need SHALL offer `Remember this item` (identi
 
 #### Scenario: Current category archived
 - **WHEN** the one-time need's category `Party` is archived and the user remembers it with `Create new`
+- **THEN** the new catalog item is in `Party` and the need becomes remembered
+
+#### Scenario: Another archived category
+- **WHEN** the request names an archived category other than the need's own
 - **THEN** nothing changes and the editor says `This category is unavailable. Choose another category or Uncategorized.`
 
 #### Scenario: Collision during Create new
