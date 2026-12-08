@@ -2406,7 +2406,7 @@ final class PersistenceBootstrap: ObservableObject {
                 if case .ready(let ready) = state {
                     ready.persistence.homeNativeAccess.applyImportedHistory(imported)
                 }
-                try await refreshHomes()
+                try await refreshHomesAfterHistoryPass()
                 if imported.requiresAccessRefresh { resumePendingCart(recheckIfRunning: true) }
                 if case .ready(let ready) = state { ready.personalCart?.refresh() }
             } catch {
@@ -2416,7 +2416,16 @@ final class PersistenceBootstrap: ObservableObject {
         }
     }
 
-    func refreshHomes() async throws {
+    func refreshHomes() async throws { try await refreshHomes(propagatingDiscoveryFailure: true) }
+
+    /// Rediscovery after a history pass. A discovery failure is recorded for
+    /// `Couldn’t load homes` and keeps the stores open; account failures still
+    /// throw and retire them like a history failure.
+    func refreshHomesAfterHistoryPass() async throws {
+        try await refreshHomes(propagatingDiscoveryFailure: false)
+    }
+
+    private func refreshHomes(propagatingDiscoveryFailure: Bool) async throws {
         guard case .ready(let ready) = state,
               invitationDiscoveryReservations[ready.presentation.id] == nil,
               let request = homeCoordinator.beginDiscovery() else { return }
@@ -2430,7 +2439,8 @@ final class PersistenceBootstrap: ObservableObject {
                   homeCoordinator.isCurrent(request),
                   (try? accountProvider?.currentSession()) == request.sessionForValidation else { return }
             homeDiscoveryError = error
-            throw error
+            if propagatingDiscoveryFailure { throw error }
+            return
         }
         guard generation == requestedGeneration, ready.presentation.isActive,
               invitationDiscoveryReservations[ready.presentation.id] == nil,

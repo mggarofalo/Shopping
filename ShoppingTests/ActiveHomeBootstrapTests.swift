@@ -846,6 +846,33 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         }
     }
 
+    private actor DiscoveryFailureSwitch {
+        private(set) var failing = false
+        func fail() { failing = true }
+    }
+
+    func testRediscoveryFailureAfterHistoryPassKeepsStoresOpen() async throws {
+        let failure = DiscoveryFailureSwitch()
+        let startupDiscovery = expectation(description: "Startup discovery succeeded")
+        startupDiscovery.assertForOverFulfill = false
+        let bootstrap = try await makeBootstrap(homeCount: 1, discoverHomes: { service in
+            if await failure.failing { throw CocoaError(.fileReadUnknown) }
+            let snapshot = try await Task.detached(priority: .utility) { try service.discover() }.value
+            startupDiscovery.fulfill()
+            return snapshot
+        })
+        await fulfillment(of: [startupDiscovery], timeout: 5)
+        let opened = try ready(bootstrap)
+        await failure.fail()
+        // The rediscovery after a history pass records the failure instead of
+        // throwing it into the history failure path (SHOPPING-465).
+        try await bootstrap.refreshHomesAfterHistoryPass()
+        XCTAssertEqual(bootstrap.homeDiscoveryError as? CocoaError, CocoaError(.fileReadUnknown))
+        XCTAssertTrue(bootstrap.homeEntry.homeDiscoveryFailed)
+        XCTAssertTrue(opened.presentation.isActive)
+        XCTAssertEqual(try ready(bootstrap).presentation.id, opened.presentation.id)
+    }
+
     func testExplicitCreationWorksFromEmptyImportWithoutReplacingAnotherHome() async throws {
         let startupDiscovery = expectation(description: "Startup access replay fetched its home discovery")
         let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in
