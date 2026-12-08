@@ -13,14 +13,11 @@ extension PersonalCartService {
             // An entry that can't be bought is skipped and stays in the cart; it never blocks the
             // rest (SHOPPING-362). A changed entry still fails, because the cart view is stale.
             var captures: [PersonalCheckoutCapture] = []
-            var skipped: [(title: String, error: PersonalCartError)] = []
+            var skipped: [PersonalCheckoutSkip] = []
             for token in tokens {
                 guard let entry = entries.first(where: { $0.token == token }) else { throw PersonalCartError.staleEntry }
-                guard PersonalCartSnapshotBuilder.eligible(entry, storeID: storeID) else {
-                    skipped.append((entry.title, .staleEntry)); continue
-                }
-                guard entry.demandAvailable || !entry.purchaseNotices.isEmpty else {
-                    skipped.append((entry.title, .unavailable)); continue
+                if let reason = Self.skipReason(entry, storeID: storeID) {
+                    skipped.append(PersonalCheckoutSkip(title: entry.title, reason: reason)); continue
                 }
                 let need = try repository.need(token.needID, householdID: token.householdID, listID: token.listID)
                 captures.append(PersonalCheckoutCapture(entry: entry,
@@ -29,10 +26,10 @@ extension PersonalCartService {
                     purchaseRuleEvidence: need.map(PersonalCartSnapshotBuilder.ruleEvidence) ?? "retained",
                     needRevision: need?.revision ?? -1))
             }
-            if captures.isEmpty, let reason = skipped.first?.error { throw reason }
+            if captures.isEmpty, let first = skipped.first { throw first.reason.error }
             var token = PersonalCheckoutToken(id: UUID(), accountBinding: first.accountBinding,
                 householdID: first.householdID, listID: first.listID, storeID: storeID, captures: captures)
-            token.skippedTitles = skipped.isEmpty ? nil : skipped.map(\.title)
+            token.skipped = skipped.isEmpty ? nil : skipped
             token.homeEffectAuthority = try repository.homeEffectAccess(householdID: first.householdID,
                 listID: first.listID).capturedAuthority
             if let storeID {
@@ -44,6 +41,16 @@ extension PersonalCartService {
             }
             return token
         }
+    }
+
+    /// Why preparation leaves an entry in the cart, or nil when it can be captured. Without a
+    /// store (iPhone's My cart) only the entry itself decides; with one (the Watch) its purchase
+    /// rules must also allow that store.
+    static func skipReason(_ entry: PersonalCartEntrySnapshot, storeID: UUID?) -> PersonalCheckoutSkip.Reason? {
+        guard entry.purchaseRulesResolved else { return .purchaseRulesNeedReview }
+        guard PersonalCartSnapshotBuilder.eligible(entry, storeID: storeID) else { return .notSoldAtStore }
+        guard entry.demandAvailable || !entry.purchaseNotices.isEmpty else { return .unavailable }
+        return nil
     }
 
     func checkout(_ token: PersonalCheckoutToken, buyAnywayReceiptIDs: Set<UUID> = [], operationID: UUID = UUID(),

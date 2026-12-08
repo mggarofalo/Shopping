@@ -3,7 +3,6 @@ import SwiftUI
 struct PersonalCheckoutView: View {
     let cart: PersonalCartPresentation
     let token: PersonalCheckoutToken
-    var storeName: String? = nil
     /// Called after a successful confirmation, before this sheet dismisses itself.
     var onCheckedOut: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
@@ -20,7 +19,7 @@ struct PersonalCheckoutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Text("\(token.captures.count) items · \(storeName ?? (token.storeID == nil ? "All stores" : "Selected store"))")
+                Text("\(token.captures.count) items")
                     .font(.subheadline).foregroundStyle(.secondary)
                 ForEach(token.captures, id: \.entry.id) { capture in
                     VStack(alignment: .leading, spacing: 8) {
@@ -39,8 +38,8 @@ struct PersonalCheckoutView: View {
                         }
                     }
                 }
-                if let skipped = token.skippedTitles, !skipped.isEmpty {
-                    Text("Not included: \(skipped.joined(separator: ", ")). They can't be bought now and stay in your cart.")
+                ForEach(Self.skippedLines(token.skipped ?? []), id: \.self) { line in
+                    Text(line)
                         .font(.footnote).foregroundStyle(.secondary)
                         .accessibilityIdentifier("shopping.personalCheckout.skipped")
                 }
@@ -80,6 +79,20 @@ struct PersonalCheckoutView: View {
                 onCheckedOut()
                 dismiss()
             } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// One `Not included` line per reason, in the order reasons first occur, titles in cart order.
+    static func skippedLines(_ skipped: [PersonalCheckoutSkip]) -> [String] {
+        var reasons: [PersonalCheckoutSkip.Reason] = []
+        for skip in skipped where !reasons.contains(skip.reason) { reasons.append(skip.reason) }
+        return reasons.map { reason in
+            let titles = skipped.filter { $0.reason == reason }.map(\.title).joined(separator: ", ")
+            switch reason {
+            case .unavailable: return "Not included: \(titles). They're no longer available and stay in your cart."
+            case .purchaseRulesNeedReview: return "Not included: \(titles). Their purchase rules need review; they stay in your cart."
+            case .notSoldAtStore: return "Not included: \(titles). They can't be bought at this store and stay in your cart."
+            }
         }
     }
 }

@@ -180,7 +180,36 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
         XCTAssertEqual(try purchases(f.cart), 0, "A later rejoin never authorizes the earlier checkout")
         XCTAssertEqual(try groceries(f), [f.needID])
         XCTAssertEqual(try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication,
-            .notSent(.leftHome), "SHOPPING-365: My purchases says it will not be sent")
+            .notSent(.lostAccess), "SHOPPING-365: My purchases says it will not be sent")
+        XCTAssertEqual(PersonalPurchaseHistoryView.publicationStatus(.notSent(.lostAccess)),
+            "Not sent: you lost access to this Home after this purchase. Your purchase is kept on this device.",
+            "A removed shopper is not told they left (SHOPPING-484)")
+    }
+
+    func testLeaveAfterPurchaseSaysTheShopperLeft() throws {
+        let f = try fixture()
+        _ = try checkout(f)
+        try f.cart.blockHomeEffects(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            reason: .left, operationID: UUID())
+        let publication = try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication
+        XCTAssertEqual(publication, .notSent(.leftHome))
+        XCTAssertEqual(PersonalPurchaseHistoryView.publicationStatus(publication),
+            "Not sent: you left this Home after this purchase. Your purchase is kept on this device.")
+    }
+
+    func testOnlyTheUndoIsReportedUnsentWhenThePurchaseWasPublished() throws {
+        let f = try fixture()
+        let purchase = try checkout(f)
+        try verify(f.persistence, f.shares, cart: f.cart, homeID: f.homeID, listID: f.listID)
+        XCTAssertEqual(try purchases(f.cart), 1)
+        f.shares.online = false
+        _ = try f.cart.restore(checkoutID: purchase.operationID)
+        try f.cart.blockHomeEffects(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            reason: .revoked, operationID: UUID())
+        let publication = try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication
+        XCTAssertEqual(publication, .notSent(.lostAccess, undoOnly: true))
+        XCTAssertEqual(PersonalPurchaseHistoryView.publicationStatus(publication),
+            "Undo not sent: you lost access to this Home after this undo. Your undo is kept on this device.")
     }
 
     func testReadOnlyBeforeVerificationReturnsTheNeedUntilWritableThenPublishesOnce() throws {

@@ -22,6 +22,19 @@ final class CatalogFilterTests: XCTestCase {
         XCTAssertEqual(GroceryCatalogAddView.proposedCatalogName(from: "   ", locale: locale), "")
     }
 
+    /// SHOPPING-376: the Groceries search only seeds the sheet's search field.
+    func testGroceryAddResultsFollowTheSheetsOwnSearchNotTheCarriedSearch() {
+        let milk = CatalogSuggestionCandidate(id: UUID(), name: "Milk")
+        let eggs = CatalogSuggestionCandidate(id: UUID(), name: "Eggs")
+        let catalog = [milk, eggs]
+        // Opened from Groceries searching `mil`.
+        XCTAssertEqual(GroceryCatalogAddView.resultIDs(for: "mil", among: catalog), [milk.id])
+        // The user replaces `mil` with `eggs`.
+        XCTAssertEqual(GroceryCatalogAddView.resultIDs(for: "eggs", among: catalog), [eggs.id],
+            "Eggs is found even though it doesn't match the carried-over `mil`")
+        XCTAssertEqual(GroceryCatalogAddView.resultIDs(for: "", among: catalog), [milk.id, eggs.id])
+    }
+
     func testGroceryAddSummaryNamesArchivedStoresLikeCatalogRows() throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)

@@ -110,16 +110,20 @@ struct GroceryCatalogAddView: View {
         }
     }
 
-    /// Items whose names contain the search, plus close spellings of it as a suggestion beside Create.
     private var visibleItems: [Item] {
         let eligible = eligibleItems
-        let closeMatchIDs = Set(CatalogSuggestionMatcher.closeMatchIDs(
-            for: searchText,
-            candidates: eligible.map { CatalogSuggestionCandidate(id: $0.id, name: $0.name) }
-        ))
-        return eligible.filter {
-            CatalogProjection.textMatches($0.name, query: searchText) || closeMatchIDs.contains($0.id)
-        }
+        let shown = Set(Self.resultIDs(for: searchText,
+            among: eligible.map { CatalogSuggestionCandidate(id: $0.id, name: $0.name) }))
+        return eligible.filter { shown.contains($0.id) }
+    }
+
+    /// Items whose names contain the sheet's own search, plus close spellings of it as a
+    /// suggestion beside Create. The Groceries search only seeds the field (SHOPPING-376).
+    static func resultIDs(for search: String, among candidates: [CatalogSuggestionCandidate]) -> [UUID] {
+        let closeMatchIDs = Set(CatalogSuggestionMatcher.closeMatchIDs(for: search, candidates: candidates))
+        return candidates.filter {
+            CatalogProjection.textMatches($0.name, query: search) || closeMatchIDs.contains($0.id)
+        }.map(\.id)
     }
 
     private var catalogSections: [ItemCollectionSection<CatalogCollectionSectionID, Item>] {

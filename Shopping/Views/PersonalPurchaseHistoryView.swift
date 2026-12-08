@@ -44,9 +44,19 @@ struct PersonalPurchaseHistoryView: View {
         switch publication {
         case .published: nil
         case .pending, .held: "Saved purchase awaiting home processing"
-        case .notSent(.homeDeleted): "Not sent: this Home was deleted. Your purchase is kept on this device."
-        case .notSent(.leftHome): "Not sent: you left this Home after this purchase. Your purchase is kept on this device."
+        case .notSent(let reason, let undoOnly): notSentStatus(reason, undoOnly: undoOnly)
         }
+    }
+
+    private nonisolated static func notSentStatus(_ reason: HomeEffectNotSentReason, undoOnly: Bool) -> String {
+        let work = undoOnly ? "undo" : "purchase"
+        let cause = switch reason {
+        case .homeDeleted: "this Home was deleted."
+        case .leftHome: "you left this Home after this \(work)."
+        case .lostAccess: "you lost access to this Home after this \(work)."
+        }
+        let prefix = undoOnly ? "Undo not sent" : "Not sent"
+        return "\(prefix): \(cause) Your \(work) is kept on this device."
     }
 
     private func restore(_ id: UUID) {

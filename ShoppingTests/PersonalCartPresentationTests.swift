@@ -448,13 +448,12 @@ final class PersonalCartPresentationTests: XCTestCase {
     }
 
     @MainActor
-    /// SHOPPING-311: a checkout prepared for one store is dropped when the screen moved to
-    /// another store before the capture returned, so it is never presented.
-    func testStalePrepareAfterScopeChangeIsDropped() async throws {
+    /// SHOPPING-311: a checkout whose screen was retired before the capture returned is never
+    /// presented. Groceries' store is no longer part of it (SHOPPING-484).
+    func testPrepareForARetiredScreenIsDropped() async throws {
         let (presentation, persistence, _) = try await loadedCart(titles: ["Milk"])
         let tokens = presentation.entries.map(\.token)
-        let requested = presentation.checkoutScope(storeID: nil)
-        var current: PersonalCartPresentation.CheckoutScope? = requested
+        var active = true
         let entered = expectation(description: "writer occupied")
         let release = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
@@ -467,24 +466,24 @@ final class PersonalCartPresentationTests: XCTestCase {
 
         var checks = 0
         let prepare = Task { @MainActor in
-            try await presentation.prepareCheckout(tokens: tokens, in: requested, currentScope: {
+            try await presentation.prepareCheckout(tokens: tokens, isActive: {
                 checks += 1
-                return current
+                return active
             })
         }
-        // The scope matched when the read started; it changes while the writer is busy.
+        // The screen was active when the read started; it is retired while the writer is busy.
         try await waitUntil { checks == 1 }
-        current = presentation.checkoutScope(storeID: UUID())
+        active = false
         release.signal()
         let stale = try await prepare.value
-        XCTAssertNil(stale, "A capture for the old store must not be presented")
-        XCTAssertEqual(checks, 2, "The scope is checked again after the capture is read")
+        XCTAssertNil(stale, "A capture for a retired screen must not be presented")
+        XCTAssertEqual(checks, 2, "The screen is checked again after the capture is read")
 
-        current = requested
-        let fresh = try await presentation.prepareCheckout(tokens: tokens, in: requested, currentScope: { current })
-        XCTAssertEqual(fresh?.captures.count, 1, "An unchanged scope presents its capture")
-        current = nil
-        let inactive = try await presentation.prepareCheckout(tokens: tokens, in: requested, currentScope: { current })
+        active = true
+        let fresh = try await presentation.prepareCheckout(tokens: tokens, isActive: { active })
+        XCTAssertEqual(fresh?.captures.count, 1, "An active screen presents its capture")
+        active = false
+        let inactive = try await presentation.prepareCheckout(tokens: tokens, isActive: { active })
         XCTAssertNil(inactive, "A retired screen never presents a capture")
     }
 
