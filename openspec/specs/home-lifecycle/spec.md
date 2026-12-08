@@ -190,7 +190,7 @@ The `Homes` sheet SHALL list `Your homes` (each discovered home, then the device
 - **THEN** the sheet lists it under `Invitations` by its name, or `Open Invitation` when it has none, with identifier `shopping.home.openInvitation.<id>`
 
 ### Requirement: Select a home from the Homes sheet
-Selecting a home row SHALL open that home and close the sheet. A failure SHALL leave the selection unchanged. The sheet SHALL close itself when the open home it was shown over changes, or when no homes remain.
+Selecting a home row SHALL open that home and close the sheet. A failure SHALL leave the selection unchanged and show the app's written reason, or `Couldn’t open home. Try again.` when it has none. The sheet SHALL close itself when the open home it was shown over changes, or when no homes remain.
 
 #### Scenario: Switch home
 - **WHEN** the user selects another home in the Homes sheet
@@ -198,7 +198,7 @@ Selecting a home row SHALL open that home and close the sheet. A failure SHALL l
 
 #### Scenario: Home held by an invitation
 - **WHEN** the user selects a home whose invitation is still pending
-- **THEN** it does not open, and the sheet shows `Couldn’t open home. Try again.`
+- **THEN** it does not open, and the sheet shows `Finish loading and choosing this home in Home invitations before opening it.`
 
 #### Scenario: Sheet errors
 - **WHEN** opening an invitation or refreshing homes from the sheet fails
@@ -236,6 +236,14 @@ On every other root (waiting, choosing, unavailable or a home open), except on t
 #### Scenario: Blank name
 - **WHEN** the `Name` field holds only spaces
 - **THEN** `Create` is disabled
+
+#### Scenario: Creation request already finished
+- **WHEN** `Create` finds that the pending creation request it would finish has already finished or changed
+- **THEN** the sheet stays open and shows `This creation request has already finished or changed. Check Your homes before creating another.`
+
+#### Scenario: Other creation failure
+- **WHEN** creating the home fails for a reason the app has no written explanation for
+- **THEN** the sheet stays open and shows `Couldn’t create home. Try again.`
 
 ### Requirement: Home creation is journalled
 Creation SHALL be journalled with its name and household and list UUIDs before saving. A creation SHALL be acknowledged when its result reaches the screen that started it, or when its home is deleted. A journalled creation SHALL never recreate a home that has a deletion record.

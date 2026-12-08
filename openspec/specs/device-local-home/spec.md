@@ -104,7 +104,7 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 
 #### Scenario: Copy refused
 - **WHEN** the local home cannot be captured because it changed or its records are inconsistent
-- **THEN** nothing is copied and `Home Settings` shows `This home action couldn’t be completed. Try again.`
+- **THEN** nothing is copied and `Home Settings` shows the written reason, such as `Home setup has changed. Check your homes before continuing.` or `This device’s home changed. Open it and try again.`
 
 ### Requirement: What the copy contains
 Copied groceries SHALL be in no cart and have no clear history.

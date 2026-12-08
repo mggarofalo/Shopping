@@ -142,6 +142,19 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertFalse(model.busy)
     }
 
+    func testHomeSetupCopyCreationAndChoiceRefusalsKeepTheirWrittenGuidance() {
+        let written: [Error] = [HomeChoiceError.invitationPending, HomeAdoptionJournal.Failure.staleProposal,
+            RetainedHomeConversionJournal.Failure.sourceChanged, HomeCreationJournal.Failure.staleResume]
+        for error in written {
+            XCTAssertEqual(HomeSharingErrorPresentation.appMessage(error), error.localizedDescription, "\(error)")
+            XCTAssertEqual(HomeSharingErrorPresentation.message(error), error.localizedDescription, "\(error)")
+        }
+        XCTAssertEqual(HomeSharingErrorPresentation.appMessage(HomeChoiceError.invitationPending),
+            "Finish loading and choosing this home in Home invitations before opening it.")
+        XCTAssertNil(HomeSharingErrorPresentation.appMessage(CKError(.networkFailure)))
+        XCTAssertNil(HomeSharingErrorPresentation.appMessage(CocoaError(.fileReadUnknown)))
+    }
+
     func testSharingFailuresDistinguishConnectionAccountStorageAndUnknownErrors() {
         XCTAssertTrue(HomeSharingErrorPresentation.message(CKError(.notAuthenticated)).contains("Sign in"))
         XCTAssertTrue(HomeSharingErrorPresentation.message(CKError(.quotaExceeded)).contains("storage is full"))

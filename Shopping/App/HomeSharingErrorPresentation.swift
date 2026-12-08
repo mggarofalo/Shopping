@@ -4,15 +4,23 @@ import OSLog
 
 /// User guidance and safe diagnostics are separate from the operation's recovery state.
 enum HomeSharingErrorPresentation {
+    /// The app's own written guidance for an error, or nil when the error
+    /// comes from elsewhere and needs a generic or service-specific text.
+    static func appMessage(_ error: Error) -> String? {
+        switch error {
+        case is HomeMembershipError, is HomeSharingError, is HomeShareGraphValidator.Failure,
+             is HomeDeletionError, is ManagedHomeLeaveTransport.Failure, is ShopperSessionError,
+             is HomeLeaveError, is ManagedHomeAccessObserver.Failure, is HomeChoiceError,
+             is HomeAdoptionJournal.Failure, is RetainedHomeConversionJournal.Failure,
+             is HomeCreationJournal.Failure:
+            return error.localizedDescription
+        default:
+            return nil
+        }
+    }
+
     static func message(_ error: Error) -> String {
-        if let error = error as? HomeMembershipError { return error.localizedDescription }
-        if let error = error as? HomeSharingError { return error.localizedDescription }
-        if let error = error as? HomeShareGraphValidator.Failure { return error.localizedDescription }
-        if let error = error as? HomeDeletionError { return error.localizedDescription }
-        if let error = error as? ManagedHomeLeaveTransport.Failure { return error.localizedDescription }
-        if let error = error as? ShopperSessionError { return error.localizedDescription }
-        if let error = error as? HomeLeaveError { return error.localizedDescription }
-        if let error = error as? ManagedHomeAccessObserver.Failure { return error.localizedDescription }
+        if let message = appMessage(error) { return message }
         if let error = error as? CKError {
             switch error.code {
             case .networkUnavailable, .networkFailure:

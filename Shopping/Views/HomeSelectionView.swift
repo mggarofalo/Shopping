@@ -246,7 +246,9 @@ struct HomeSelectionView: View {
             do {
                 try await bootstrap.homeEntryCommands.select(home.id)
                 dismiss()
-            } catch { self.error = "Couldn’t open home. Try again." }
+            } catch {
+                self.error = HomeSharingErrorPresentation.appMessage(error) ?? "Couldn’t open home. Try again."
+            }
         }
     }
 
@@ -337,7 +339,9 @@ private struct NewHomeView: View {
                 let created = try await commands.createNew(name: trimmed)
                 try await commands.acknowledgeCreation(created)
                 onCreated(created.selected)
-            } catch { self.error = "Couldn’t create home. Try again." }
+            } catch {
+                self.error = HomeSharingErrorPresentation.appMessage(error) ?? "Couldn’t create home. Try again."
+            }
         }
     }
 }

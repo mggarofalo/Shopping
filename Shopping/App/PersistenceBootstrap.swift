@@ -2664,8 +2664,7 @@ final class PersistenceBootstrap: ObservableObject {
             $0.holdsAutomaticSelection && ($0.session == nil || $0.session == session)
         } ?? []
         let alreadySelected = homeCoordinator.activeScope?.graph == graph
-        let pendingChoice = NSError(domain: "ShoppingHomeChoice", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "Finish loading and choosing this home in Home invitations before opening it."])
+        let pendingChoice = HomeChoiceError.invitationPending
         if !alreadySelected {
             guard !pendingEntries.contains(where: { $0.state == .ready(graph) }) else { throw pendingChoice }
             if !pendingEntries.isEmpty,
