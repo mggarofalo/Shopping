@@ -77,7 +77,7 @@ Tapping `Name` SHALL open the `Rename home` sheet, which keeps a home-name draft
 - **THEN** the home is removed, stays removed after relaunch, and the app shows `No Homes` with `Create Home`
 
 ### Requirement: Unfinished local deletion
-A confirmed local deletion that has not completed SHALL be shown in `Home Settings`, including after leaving and returning to the screen, with a check instead of another deletion.
+A confirmed local deletion that has not completed SHALL be shown in `Home Settings`, including after leaving and returning to the screen, with a check instead of another deletion. A check that proves nothing was recorded SHALL remove the deletion status and `Check Deletion` and make `Delete Home` available again.
 
 #### Scenario: Uncertain confirmation
 - **WHEN** confirming a local deletion throws
@@ -90,6 +90,10 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 #### Scenario: Refused before anything was recorded
 - **WHEN** confirming a local deletion is refused before the deletion is recorded, for example because the home changed
 - **THEN** the screen shows the reason, such as `This home changed. Reopen Home Settings.` (identifier `shopping.home.deletionError`), without a deletion status or `Check Deletion`, and `Delete Home` stays enabled
+
+#### Scenario: Check proves nothing was recorded
+- **WHEN** the screen shows `Deletion needs attention.` and `Check Deletion` finds no recorded deletion
+- **THEN** the screen shows `This home wasn’t deleted.` (identifier `shopping.home.deletionError`) without a deletion status or `Check Deletion`, and `Delete Home` is enabled
 
 ### Requirement: Copy the local home to iCloud
 `Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud without In cart status. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
@@ -122,7 +126,7 @@ Copied groceries SHALL be in no cart and have no clear history.
 - **THEN** the copied grocery is in no cart and the iCloud home has no clear history
 
 ### Requirement: Copy failure after the switch
-If the copy fails after the switch to account mode, it SHALL stay journalled and SHALL resume only when `Use iCloud` is tapped again on the local home. The app SHALL show `The copy to iCloud didn’t finish: <reason> Tap Use iCloud on this home to try again.` in Homes under the `On This iPhone` row (identifier `shopping.home.copyError`) and in the local Home Settings, across store switches, until a copy finishes or `Use iCloud` is tapped again.
+If the copy fails after the switch to account mode, it SHALL stay journalled and SHALL resume only when `Use iCloud` is tapped again on the local home. The app SHALL show `The copy to iCloud didn’t finish: <reason> Tap Use iCloud on this home to try again.` in Homes under the `On This iPhone` row (identifier `shopping.home.copyError`) and in the local Home Settings, across store switches, until a copy finishes, `Use iCloud` is tapped again, or that home stops being the kept home.
 
 #### Scenario: Copy failure after the switch
 - **WHEN** the copy fails after the app switched to account mode
@@ -131,6 +135,10 @@ If the copy fails after the switch to account mode, it SHALL stay journalled and
 #### Scenario: Message survives switching back
 - **WHEN** the copy failed after the switch and the user opens the local home
 - **THEN** its Home Settings still show that the copy didn’t finish
+
+#### Scenario: Kept home deleted or replaced
+- **WHEN** the copy failed, the user deletes that local home, then creates another one and keeps it on this iPhone
+- **THEN** no copy failure is shown for the new home
 
 ### Requirement: One copy per local home
 A second `Use iCloud` for the same local home SHALL reuse the journalled copy instead of starting another. While that copy is not yet bound to an account store, it SHALL take the new capture, so edits made since are copied; once bound, it SHALL finish with its first capture. Only after the copied iCloud home is deleted SHALL one new copy be allowed.

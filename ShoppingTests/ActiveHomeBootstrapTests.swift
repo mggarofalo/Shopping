@@ -864,9 +864,9 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         await fulfillment(of: [startupDiscovery], timeout: 5)
         let opened = try ready(bootstrap)
         await failure.fail()
-        // The rediscovery after a history pass records the failure instead of
+        // The history pass's rediscovery records the failure instead of
         // throwing it into the history failure path (SHOPPING-465).
-        try await bootstrap.refreshHomesAfterHistoryPass()
+        try await bootstrap.applyHistoryPass(PersistentHistoryConsumer.Summary(transactionCount: 1))
         XCTAssertEqual(bootstrap.homeDiscoveryError as? CocoaError, CocoaError(.fileReadUnknown))
         XCTAssertTrue(bootstrap.homeEntry.homeDiscoveryFailed)
         XCTAssertTrue(opened.presentation.isActive)

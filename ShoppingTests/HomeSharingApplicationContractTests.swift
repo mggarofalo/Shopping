@@ -57,6 +57,38 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         XCTAssertEqual(f.backend.counts.saves, 1, "An unchanged title is not saved again")
     }
 
+    func testOwnerMemberReadCatchesUpATitleTheRenameLeftBehind() async throws {
+        let f = try await HomeSharingContractFixture.make(self)
+        _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)
+        let context = f.persistence.container.viewContext
+        try context.performAndWait {
+            try XCTUnwrap(context.fetch(Household.fetchRequest()).first).name = "Garofalo Home"
+            try context.save()
+        }
+        // The rename's own title save is lost (offline, or a contributor renamed).
+        f.backend.setNextSave(.loseCompletionWithoutApplying)
+        do { try await f.membership.retitleShare(scope: f.scope); XCTFail("The lost save must throw") } catch {}
+        XCTAssertNotEqual(f.backend.share?.title, "Garofalo Home")
+        let saves = f.backend.counts.saves
+
+        let snapshot = try await f.membership.refresh(scope: f.scope)
+        XCTAssertEqual(f.backend.share?.title, "Garofalo Home", "The owner's member read updates the title")
+        XCTAssertEqual(f.backend.counts.saves, saves + 1)
+        XCTAssertEqual(snapshot.changeTag, f.backend.share?.changeTag,
+            "Membership commands start from the retitled share's version")
+        _ = try await f.membership.refresh(scope: f.scope)
+        XCTAssertEqual(f.backend.counts.saves, saves + 1, "A matching title is not saved again")
+
+        try context.performAndWait {
+            try XCTUnwrap(context.fetch(Household.fetchRequest()).first).name = "Our Place"
+            try context.save()
+        }
+        f.backend.setNextSave(.loseCompletionWithoutApplying)
+        let unchanged = try await f.membership.refresh(scope: f.scope)
+        XCTAssertEqual(unchanged.homeName, "Our Place", "A failed title save does not fail the read")
+        XCTAssertEqual(f.backend.share?.title, "Garofalo Home")
+    }
+
     func testCachedOwnerCanReadAndEditInvitationHistoryWithoutMembershipAuthority() async throws {
         let f = try await HomeSharingContractFixture.make(self)
         _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)

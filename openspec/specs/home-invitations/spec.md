@@ -7,7 +7,7 @@ Covers sharing a home: provisioning its single private share, the owner's named 
 ## Requirements
 
 ### Requirement: One private share per home
-An owner home SHALL be shared through one private CloudKit share, created only when an invitation first needs it and reused afterwards. Concurrent requests for the same home SHALL join one request. A new share SHALL have no public permission and SHALL be titled with the home name at creation. After the owner renames a shared home, its title SHALL be updated to the saved name without delaying or failing the rename.
+An owner home SHALL be shared through one private CloudKit share, created only when an invitation first needs it and reused afterwards. Concurrent requests for the same home SHALL join one request. A new share SHALL have no public permission and SHALL be titled with the home name at creation. After a rename, and whenever the owner's device reads the home's members from iCloud, a title that differs from the saved name SHALL be updated without delaying or failing either.
 
 #### Scenario: Second invitation
 - **WHEN** the owner creates a second invitation for a home that is already shared
@@ -19,7 +19,11 @@ An owner home SHALL be shared through one private CloudKit share, created only w
 
 #### Scenario: Contributor renames
 - **WHEN** a contributor renames the shared home
-- **THEN** the share's title is unchanged until the owner next renames it
+- **THEN** the share's title is updated the next time the owner's device reads the home's members, for example when the owner opens Home details
+
+#### Scenario: Title update failed
+- **WHEN** the owner renames a shared home offline, so the title cannot be saved
+- **THEN** the title is updated the next time the owner's device reads the home's members
 
 ### Requirement: Only the owner prepares a share
 Only the owner of a home listed with owner access SHALL prepare its share, and never while a home deletion is in progress. A share returned by CloudKit without the owner as current user SHALL be rejected.

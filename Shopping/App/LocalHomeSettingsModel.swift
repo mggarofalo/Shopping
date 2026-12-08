@@ -122,7 +122,11 @@ final class LocalHomeSettingsModel: ObservableObject {
         guard let status = deletionStatus, let actions, begin(.checkingDeletion) else { return }
         defer { operation = nil }
         do { deletion = .recorded(try await actions.reconcile(status.command)) }
-        catch { failure = Failure(scope: .deletion, message: "Couldn’t check deletion. Try again.") }
+        catch HomeDeletionError.notRecorded {
+            // The check proves nothing was recorded, so a new confirmation is safe.
+            deletion = .none
+            failure = Failure(scope: .deletion, message: HomeSharingErrorPresentation.message(HomeDeletionError.notRecorded))
+        } catch { failure = Failure(scope: .deletion, message: "Couldn’t check deletion. Try again.") }
     }
 
     private func begin(_ operation: Operation) -> Bool {

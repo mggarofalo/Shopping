@@ -200,8 +200,19 @@ final class PersistenceBootstrap: ObservableObject {
     @Published private(set) var homeSetupError: Error?
     /// Why the last `Use iCloud` copy didn't finish after the switch to the
     /// account. Unlike `homeSetupError` it survives store switches, so Homes
-    /// and the local Home Settings can explain the missing iCloud home.
-    @Published private(set) var retainedCopyFailure: String?
+    /// and the local Home Settings can explain the missing iCloud home. It is
+    /// shown only while the home whose copy failed is still the kept home.
+    var retainedCopyFailure: String? {
+        guard let failure = retainedCopyFailureRecord, let home = deviceLocalHome,
+              failure.storeIdentifier == home.storeIdentifier, failure.householdID == home.householdID,
+              failure.listID == home.listID else { return nil }
+        return failure.message
+    }
+    private struct RetainedCopyFailure {
+        let storeIdentifier: String?, householdID: UUID?, listID: UUID?
+        let message: String
+    }
+    @Published private var retainedCopyFailureRecord: RetainedCopyFailure?
     @Published private(set) var cartResumeError: Error?
     @Published private(set) var homeDiscoveryError: Error?
     @Published private(set) var isCheckingSharingStatus = false
@@ -1798,7 +1809,7 @@ final class PersistenceBootstrap: ObservableObject {
             retainedLocalHomeName = selected.homeName
         }
         homeSetupError = nil
-        retainedCopyFailure = nil
+        retainedCopyFailureRecord = nil
         retainedLocalCopyState = .init(command.copied ? .copied : .pending, copyResumes: true)
         retainedCopySelection = command.copied || copyPreparation?.id != preparation.id
             || homeCoordinator.choiceRevision != requestedChoiceRevision
@@ -1816,7 +1827,7 @@ final class PersistenceBootstrap: ObservableObject {
         let selectionAtStart = retainedCopySelection
         let base: URL
         do { base = try await resolvedAccountDirectory() }
-        catch { noteRetainedCopyFailure(error); return }
+        catch { noteRetainedCopyFailure(error, for: retained); return }
         let journal = RetainedHomeConversionJournal(baseDirectory: base, session: session)
         var attemptedCommandID: UUID?
         do {
@@ -1844,7 +1855,7 @@ final class PersistenceBootstrap: ObservableObject {
                 return
             case .copied:
                 retainedLocalCopyState = .init(progress, copyResumes: true)
-                retainedCopyFailure = nil
+                retainedCopyFailureRecord = nil
                 if retainedCopySelection?.commandID == pending.id,
                    let destination = pending.targetStoreIdentifier {
                     retainedCopySelection?.destination = .init(storeIdentifier: destination,
@@ -1879,7 +1890,7 @@ final class PersistenceBootstrap: ObservableObject {
             }
             retainedLocalCopyState = .init(.copied, copyResumes: true)
             homeSetupError = nil
-            retainedCopyFailure = nil
+            retainedCopyFailureRecord = nil
             guard case .ready(let current) = state, current.presentation.isActive,
                   current.persistence.primaryStore?.identifier == storeIdentifier,
                   try provider.currentSession() == session else { return }
@@ -1895,14 +1906,16 @@ final class PersistenceBootstrap: ObservableObject {
                retainedCopySelection?.approvalID == selectionAtStart?.approvalID {
                 retainedCopySelection = nil
             }
-            noteRetainedCopyFailure(error)
+            noteRetainedCopyFailure(error, for: retained)
         }
     }
 
-    private func noteRetainedCopyFailure(_ error: Error) {
+    private func noteRetainedCopyFailure(_ error: Error, for retained: DeviceLocalHome) {
         homeSetupError = error
-        retainedCopyFailure = "The copy to iCloud didn’t finish: \(error.localizedDescription)"
-            + " Tap Use iCloud on this home to try again."
+        retainedCopyFailureRecord = RetainedCopyFailure(storeIdentifier: retained.storeIdentifier,
+            householdID: retained.householdID, listID: retained.listID,
+            message: "The copy to iCloud didn’t finish: \(error.localizedDescription)"
+                + " Tap Use iCloud on this home to try again.")
     }
 
     /// A completed copy may become visible after the write finishes. Keep its
@@ -2417,12 +2430,7 @@ final class PersistenceBootstrap: ObservableObject {
                 let imported = try await historyConsumer.consumeSummary()
                 ShoppingPerformanceTrace.launchEvent("History consumed")
                 guard generation == requestedGeneration else { return }
-                if case .ready(let ready) = state {
-                    ready.persistence.homeNativeAccess.applyImportedHistory(imported)
-                }
-                try await refreshHomesAfterHistoryPass()
-                if imported.requiresAccessRefresh { resumePendingCart(recheckIfRunning: true) }
-                if case .ready(let ready) = state { ready.personalCart?.refresh() }
+                try await applyHistoryPass(imported)
             } catch {
                 guard generation == requestedGeneration else { return }
                 retireAndFail(error)
@@ -2430,14 +2438,20 @@ final class PersistenceBootstrap: ObservableObject {
         }
     }
 
-    func refreshHomes() async throws { try await refreshHomes(propagatingDiscoveryFailure: true) }
-
-    /// Rediscovery after a history pass. A discovery failure is recorded for
-    /// `Couldn’t load homes` and keeps the stores open; account failures still
-    /// throw and retire them like a history failure.
-    func refreshHomesAfterHistoryPass() async throws {
+    /// Everything a consumed history pass updates. A thrown error retires the
+    /// stores. A rediscovery failure does not throw: it is recorded for
+    /// `Couldn’t load homes` and keeps the stores open (SHOPPING-465); account
+    /// failures still throw.
+    func applyHistoryPass(_ imported: PersistentHistoryConsumer.Summary) async throws {
+        if case .ready(let ready) = state {
+            ready.persistence.homeNativeAccess.applyImportedHistory(imported)
+        }
         try await refreshHomes(propagatingDiscoveryFailure: false)
+        if imported.requiresAccessRefresh { resumePendingCart(recheckIfRunning: true) }
+        if case .ready(let ready) = state { ready.personalCart?.refresh() }
     }
+
+    func refreshHomes() async throws { try await refreshHomes(propagatingDiscoveryFailure: true) }
 
     private func refreshHomes(propagatingDiscoveryFailure: Bool) async throws {
         guard case .ready(let ready) = state,

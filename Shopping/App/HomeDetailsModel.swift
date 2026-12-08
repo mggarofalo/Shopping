@@ -314,6 +314,11 @@ final class HomeDetailsModel: ObservableObject {
             let refreshed = try await deletion.reconcile(status.command)
             guard current(request) else { return }
             deletionStatus = refreshed
+        } catch HomeDeletionError.notRecorded {
+            // The check proves nothing was recorded, so a new confirmation is safe.
+            guard current(request) else { return }
+            deletionStatus = nil
+            fail(.deletion, HomeDeletionError.notRecorded)
         } catch {
             guard current(request) else { return }
             fail(.deletion, error)

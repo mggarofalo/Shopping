@@ -512,6 +512,20 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(bootstrap.retainedCopyFailure, failure, "Switching stores must not hide the failure")
         XCTAssertFalse(try XCTUnwrap(RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: session)
             .read(session: session, id: pending.id)).copied, "The copy stays journalled")
+
+        // The message belongs to that kept home: deleting it, then keeping a new
+        // home on this iPhone, never shows it under the new home (SHOPPING-484).
+        let actions = try XCTUnwrap(bootstrap.localHomeDeletionActions())
+        let deleted = try await actions.confirm(try await actions.prepare())
+        XCTAssertTrue(deleted.completed)
+        XCTAssertNil(bootstrap.retainedCopyFailure, "Deleting the kept home removes its copy failure")
+        try await bootstrap.createFirstHome()
+        _ = try await waitForReady(bootstrap)
+        try await bootstrap.connectForJoiningKeepingLocalHome()
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        XCTAssertEqual(bootstrap.homeEntry.retainedLocalHomeName, "My Home")
+        XCTAssertNil(bootstrap.retainedCopyFailure, "A new kept home was never copied")
     }
 
     func testExplicitRetainedCopyCreatesOwnedAccountHomeAndKeepsOriginal() async throws {
