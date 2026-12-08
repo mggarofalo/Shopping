@@ -134,6 +134,47 @@ final class RetainedHomeConversionTests: XCTestCase {
         XCTAssertEqual(try HomeDiscoveryService(persistence: fixture.source).discover().homes.count, 2)
     }
 
+    func testUnappliedCopyResumedAfterEditsCopiesTheEditedHome() throws {
+        let fixture = try fixture()
+        let source = RetainedHomeConversionService(persistence: fixture.source)
+        let journal = RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: fixture.session)
+        let first = try journal.begin(source.capture(record: fixture.retained, session: fixture.session))
+        // The app stopped before switching to the account; the user edits the local home.
+        let home = fixture.retained.proposal
+        _ = try NeedService(persistence: fixture.source).addOneTimeNeed(title: "Milk",
+            householdID: try XCTUnwrap(home.householdID), listID: try XCTUnwrap(home.listID))
+
+        let resumed = try journal.begin(source.capture(record: fixture.retained, session: fixture.session))
+        XCTAssertEqual(resumed.id, first.id, "The same journalled copy resumes")
+        XCTAssertTrue(resumed.graph.needs.contains { $0.title == "Milk" })
+        XCTAssertEqual(try journal.read(session: fixture.session, id: first.id), resumed)
+        let bound = try journal.bind(resumed, to: try XCTUnwrap(fixture.target.primaryStore?.identifier))
+        try RetainedHomeConversionService(persistence: fixture.target).apply(bound)
+        try journal.markCopied(bound)
+        let copied: [String] = try read(fixture.target) { context in
+            try context.fetch(Need.fetchRequest()).filter { $0.list?.id == bound.graph.listID }.map(\.title)
+        }
+        XCTAssertEqual(Set(copied), ["Apples", "Bread", "Milk"])
+    }
+
+    func testBoundCopyResumedAfterEditsFinishesWithItsFirstCapture() throws {
+        let fixture = try fixture()
+        let source = RetainedHomeConversionService(persistence: fixture.source)
+        let journal = RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: fixture.session)
+        let first = try journal.begin(source.capture(record: fixture.retained, session: fixture.session))
+        let bound = try journal.bind(first, to: try XCTUnwrap(fixture.target.primaryStore?.identifier))
+        try RetainedHomeConversionService(persistence: fixture.target).apply(bound)
+        // Committed but not acknowledged: a fresh capture would create a second home.
+        let home = fixture.retained.proposal
+        _ = try NeedService(persistence: fixture.source).addOneTimeNeed(title: "Milk",
+            householdID: try XCTUnwrap(home.householdID), listID: try XCTUnwrap(home.listID))
+
+        let resumed = try journal.begin(source.capture(record: fixture.retained, session: fixture.session))
+        XCTAssertEqual(resumed, bound)
+        try RetainedHomeConversionService(persistence: fixture.target).apply(resumed)
+        XCTAssertEqual(try HomeDiscoveryService(persistence: fixture.target).discover().homes.count, 2)
+    }
+
     func testJournalAndWriterRejectDifferentAccountOrTargetStore() throws {
         let fixture = try fixture()
         let proposed = try RetainedHomeConversionService(persistence: fixture.source)
