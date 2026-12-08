@@ -263,6 +263,29 @@ final class GroceryNeedTests: XCTestCase {
         ), [])
     }
 
+    /// SHOPPING-354: alerts show `localizedDescription`, which must never be the type name and number.
+    func testCommandErrorsDescribeThemselvesInPlainLanguage() {
+        let group = RememberedDuplicateGroup(itemID: UUID(), candidates: [])
+        let serviceErrors: [NeedServiceError] = [
+            .householdNotFound, .listNotFound, .itemNotFound, .itemArchived, .needNotFound,
+            .storeNotFound, .categoryNotFound, .personNotFound, .scopeChanged, .invalidQuantity, .invalidName,
+            .catalogNameCollision([UUID()]), .activeRememberedNeedConflict(UUID()), .activeRememberedNeedDuplicates(group),
+            .invalidOccurrenceIdentity, .invalidCatalogIdentity, .invalidStoreIdentity, .invalidPersonIdentity,
+            .invalidClearOperationIdentity, .incompleteRecoveryData, .legacyCartRetired,
+        ]
+        let permissionErrors: [PersistencePermissionError] = [.unresolvedStore, .insertDenied, .updateDenied, .deleteDenied]
+        let errors: [Error] = serviceErrors + permissionErrors
+        for error in errors {
+            let text = error.localizedDescription
+            XCTAssertFalse(text.contains("Error") || text.contains("operation couldn"), "\(error): \(text)")
+            XCTAssertTrue(text.hasSuffix("."), "\(error): \(text)")
+        }
+        XCTAssertEqual(NeedServiceError.invalidOccurrenceIdentity.localizedDescription,
+                       "This grocery has conflicting saved copies. Nothing was changed.")
+        XCTAssertEqual(PersistencePermissionError.updateDenied.localizedDescription,
+                       "You can’t change this home. Ask the owner for editing access.")
+    }
+
     /// SHOPPING-349: one duplicated occurrence must not blank the whole list read.
     func testDuplicatedOccurrenceIsLeftOutOfGroceryProjectionWithoutHidingOthers() throws {
         let persistence = try makePersistence()

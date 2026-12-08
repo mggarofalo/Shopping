@@ -7,6 +7,15 @@ enum PersistencePermissionError: Error, Equatable {
     case deleteDenied
 }
 
+extension PersistencePermissionError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .unresolvedStore: "This home isn’t ready yet. Try again shortly."
+        case .insertDenied, .updateDenied, .deleteDenied: "You can’t change this home. Ask the owner for editing access."
+        }
+    }
+}
+
 protocol PersistencePermissionPolicy {
     func validateChanges(in context: NSManagedObjectContext, controller: PersistenceController) throws
 }

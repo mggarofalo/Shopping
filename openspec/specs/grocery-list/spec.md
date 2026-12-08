@@ -167,7 +167,7 @@ VoiceOver SHALL offer the row actions `In cart <name>` and `Remove <name>`. Rows
 - **THEN** the toast closes, nothing is restored and no message explains it
 
 ### Requirement: Undo failure keeps the toast
-If Undo throws, an alert titled `Couldn’t undo remove` SHALL show the error's system text and the `Item removed` toast SHALL stay. A refused or failed `Undo` SHALL play no haptic.
+If Undo throws, an alert titled `Couldn’t undo remove` SHALL show the error's description and the `Item removed` toast SHALL stay. A refused or failed `Undo` SHALL play no haptic.
 
 #### Scenario: Undo failure keeps the toast
 - **WHEN** the user taps `Undo` and the restore throws
