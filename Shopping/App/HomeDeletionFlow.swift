@@ -4,19 +4,27 @@ import Foundation
 @MainActor
 enum HomeDeletionFlow {
     struct Outcome {
-        let status: HomeDeletionStatus
+        /// Nil only when the check proved nothing was recorded, so a new
+        /// confirmation is safe.
+        let status: HomeDeletionStatus?
         let failure: Error?
     }
 
     /// A thrown confirmation may still have committed. Reconcile before reporting it;
     /// if that read also fails, keep the command as retained so the next step is a
-    /// check, never a second unconfirmed submission.
+    /// check, never a second unconfirmed submission. A refusal before anything was
+    /// recorded returns no status, so Delete stays available.
     static func confirm(_ command: HomeDeletionCommand, using actions: HomeDetailsDeletionActions) async -> Outcome {
         do {
             return Outcome(status: try await actions.confirm(command), failure: nil)
         } catch {
-            let status = try? await actions.reconcile(command)
-            return Outcome(status: status ?? HomeDeletionStatus(command: command, stage: .retained), failure: error)
+            do {
+                return Outcome(status: try await actions.reconcile(command), failure: error)
+            } catch HomeDeletionError.notRecorded {
+                return Outcome(status: nil, failure: error)
+            } catch {
+                return Outcome(status: HomeDeletionStatus(command: command, stage: .retained), failure: error)
+            }
         }
     }
 

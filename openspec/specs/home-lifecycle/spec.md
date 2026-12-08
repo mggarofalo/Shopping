@@ -306,7 +306,7 @@ A deletion SHALL hide the home as soon as it is recorded, at any stage; until it
 - **THEN** the home is gone from Homes and its deletion appears only in the `Home deletion` section
 
 ### Requirement: Deletion errors
-Deletion failures SHALL appear in the details list (identifier `shopping.home.error`). When a confirmation fails, the details SHALL show the failure with the deletion's recorded stage, or `Deletion needs attention.` when nothing was recorded, and `Check Deletion`, which retries the same captured command without a new confirmation. `Delete Home` SHALL stay disabled until the details reopen.
+Deletion failures SHALL appear in the details list (identifier `shopping.home.error`). When a confirmation fails and a deletion may have been recorded, the details SHALL show the failure with the recorded stage, or `Deletion needs attention.` when the check cannot tell, and `Check Deletion`, which retries the same command; `Delete Home` SHALL stay disabled until the details reopen. When the check proves nothing was recorded, only the failure SHALL show and `Delete Home` SHALL stay enabled.
 
 #### Scenario: Error messages
 - **WHEN** deletion is refused
@@ -314,7 +314,7 @@ Deletion failures SHALL appear in the details list (identifier `shopping.home.er
 
 #### Scenario: Home changed after confirmation was prepared
 - **WHEN** an item is added to the home between tapping `Delete Home` and confirming
-- **THEN** nothing is deleted or recorded, and the details show `This home changed. Reopen Home Settings.` together with `Deletion needs attention.` and `Check Deletion`, and `Delete Home` stays disabled until the details reopen
+- **THEN** nothing is deleted or recorded, the details show `This home changed. Reopen Home Settings.` without `Deletion needs attention.` or `Check Deletion`, and `Delete Home` stays enabled
 
 ### Requirement: Shared and unshared deletion safety
 A shared home SHALL be deleted by purging its share zone, after confirming the user still owns the share and every object in the zone belongs to the home. An unshared owned home SHALL first prove that no share exists: a recorded share must be reported absent by the server, and an unresolved share attempt SHALL block deletion.

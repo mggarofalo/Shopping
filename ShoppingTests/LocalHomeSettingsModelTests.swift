@@ -56,6 +56,19 @@ final class LocalHomeSettingsModelTests: XCTestCase {
         XCTAssertNil(model.message(.deletion))
     }
 
+    func testRefusalBeforeAnythingWasRecordedLeavesDeleteAvailable() async {
+        let deletion = Deletion(command())
+        deletion.confirmFailure = HomeDeletionError.scopeChanged
+        deletion.reconcileFailure = HomeDeletionError.notRecorded
+        let model = LocalHomeSettingsModel(deletionActions: deletion.actions)
+        await model.prepareDeletion()
+        await model.confirmDeletion(deletion.prepared)
+        XCTAssertEqual(deletion.reconciled, [deletion.prepared.id], "The check proves nothing was recorded")
+        XCTAssertNil(model.deletionStatus, "No synthetic retained deletion")
+        XCTAssertTrue(model.canDelete)
+        XCTAssertEqual(model.message(.deletion), "This home changed. Reopen Home Settings.")
+    }
+
     func testInFlightConfirmationIsNeitherDeletableNorReportedAsRetained() async {
         let command = command()
         let started = expectation(description: "Confirm started")

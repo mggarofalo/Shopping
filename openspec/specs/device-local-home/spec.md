@@ -87,6 +87,10 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **WHEN** preparing or checking a local deletion fails
 - **THEN** the screen shows `Couldn’t prepare deletion. Try again.` or `Couldn’t check deletion. Try again.` (identifier `shopping.home.deletionError`)
 
+#### Scenario: Refused before anything was recorded
+- **WHEN** confirming a local deletion is refused before the deletion is recorded, for example because the home changed
+- **THEN** the screen shows the reason, such as `This home changed. Reopen Home Settings.` (identifier `shopping.home.deletionError`), without a deletion status or `Check Deletion`, and `Delete Home` stays enabled
+
 ### Requirement: Copy the local home to iCloud
 `Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
 

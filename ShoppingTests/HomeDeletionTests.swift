@@ -135,6 +135,9 @@ final class HomeDeletionTests: XCTestCase {
         catch HomeDeletionError.scopeChanged { }
         let staleStatuses = try await service.statuses()
         XCTAssertTrue(staleStatuses.isEmpty)
+        // A check proves the refusal recorded nothing, so the UI may offer Delete again.
+        do { _ = try await service.reconcile(command); XCTFail("An unrecorded deletion cannot be checked") }
+        catch HomeDeletionError.notRecorded { }
     }
 
     func testLocalMarkerBeforeSaveCanFinishAfterReopen() async throws {
