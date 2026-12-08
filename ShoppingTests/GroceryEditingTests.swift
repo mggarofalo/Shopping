@@ -3,6 +3,50 @@ import XCTest
 @testable import Shopping
 
 final class GroceryEditingTests: XCTestCase {
+    /// SHOPPING-368: archiving a rule's only store must not block unrelated edits; changing the
+    /// rule to only archived stores, or naming a deleted one, reports the store as unavailable.
+    func testArchivedOnlyStoreRuleSavesUnchangedOnEveryPath() async throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let ids = try service.createHousehold()
+        let costco = try service.createStore(name: "Costco", householdID: ids.householdID)
+        let publix = try service.createStore(name: "Publix", householdID: ids.householdID)
+        let created = try service.createRememberedGrocery(
+            householdID: ids.householdID, listID: ids.listID,
+            catalog: CatalogItemValues(name: "Paper towels", notes: "", categoryID: nil, anyStore: false, storeIDs: [costco]),
+            need: RememberedNeedValues(quantity: 1))
+        let oneTime = try service.addOneTimeNeed(title: "Party cups", storeIDs: [costco], anyStore: false,
+            householdID: ids.householdID, listID: ids.listID)
+        _ = try service.setStoreArchived(true, storeID: costco, householdID: ids.householdID)
+        _ = try service.setStoreArchived(true, storeID: publix, householdID: ids.householdID)
+        func catalog(_ name: String, _ stores: Set<UUID>) -> CatalogItemValues {
+            CatalogItemValues(name: name, notes: "", categoryID: nil, anyStore: false, storeIDs: stores)
+        }
+
+        try await service.saveRememberedGrocery(needID: created.needID, householdID: ids.householdID,
+            listID: ids.listID, catalog: catalog("Paper towels", [costco]), need: RememberedNeedValues(quantity: 2))
+        try service.saveCatalogItem(itemID: created.itemID, householdID: ids.householdID,
+            values: catalog("Kitchen towels", [costco]))
+        try await service.saveOneTimeGrocery(needID: oneTime, householdID: ids.householdID, listID: ids.listID,
+            title: "Paper cups", categoryID: nil, storeIDs: [costco], anyStore: false, need: RememberedNeedValues(quantity: 3))
+        XCTAssertEqual(try service.storeEligibility(itemID: created.itemID), .needsStore)
+
+        for stores: Set<UUID> in [[publix], [UUID()]] {
+            do {
+                try await service.saveRememberedGrocery(needID: created.needID, householdID: ids.householdID,
+                    listID: ids.listID, catalog: catalog("Kitchen towels", stores), need: RememberedNeedValues())
+                XCTFail("Remembered save must refuse \(stores)")
+            } catch { XCTAssertEqual(error as? NeedServiceError, .storeNotFound) }
+            XCTAssertThrowsError(try service.saveCatalogItem(itemID: created.itemID, householdID: ids.householdID,
+                values: catalog("Kitchen towels", stores))) { XCTAssertEqual($0 as? NeedServiceError, .storeNotFound) }
+            do {
+                try await service.saveOneTimeGrocery(needID: oneTime, householdID: ids.householdID, listID: ids.listID,
+                    title: "Paper cups", categoryID: nil, storeIDs: stores, anyStore: false, need: RememberedNeedValues())
+                XCTFail("One-time save must refuse \(stores)")
+            } catch { XCTAssertEqual(error as? NeedServiceError, .storeNotFound) }
+        }
+    }
+
     func testLocalCompositeEditCompletesPromptlyAndSurvivesReopen() async throws {
         let url = temporaryStoreURL()
         var selection: (householdID: UUID, listID: UUID)!

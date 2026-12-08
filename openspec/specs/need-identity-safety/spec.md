@@ -18,7 +18,7 @@ Commands and projections SHALL refuse to act when a need, catalog item, store, p
 - **THEN** the editor says `This item has conflicting saved records. Your draft has been kept and nothing was changed.`
 
 ### Requirement: Identity exceptions
-Exceptions: a one-time save naming a duplicated or missing store SHALL fail with `scopeChanged`; catalog and store reads SHALL silently leave out records with the all-zero UUID.
+Exceptions: a one-time save naming a duplicated store SHALL fail with `scopeChanged`; catalog and store reads SHALL silently leave out records with the all-zero UUID.
 
 #### Scenario: Identity exceptions
 - **WHEN** a one-time save names a store whose ID matches two records

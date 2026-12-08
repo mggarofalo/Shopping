@@ -171,15 +171,19 @@ When a chosen store is not valid in this home, the editor SHALL say `Remove unav
 - **THEN** the editor says `Choose an active store or turn on Any store.`
 
 ### Requirement: Saving purchase rules
-A save SHALL accept explicit stores only when every one belongs to the home and, unless `Any store` is set, at least one is active; otherwise it SHALL fail with `scopeChanged`. A remembered save naming a store that no longer exists SHALL fail with `storeNotFound`.
+A save SHALL accept explicit stores only when every one belongs to the home (else `scopeChanged`) and, unless `Any store` is set, at least one is active or the rule equals the saved one unchanged (else `storeNotFound`). Any save naming a store that no longer exists SHALL fail with `storeNotFound`.
 
 #### Scenario: Only archived stores chosen
-- **WHEN** a grocery editor save names only archived stores and `Any store` is off
-- **THEN** nothing is saved and the editor says `The item or household changed. Your draft has been kept; close it and reopen the current item.`
+- **WHEN** a grocery editor save changes the rule to only archived stores with `Any store` off
+- **THEN** nothing is saved and the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
 
 #### Scenario: Deleted store
-- **WHEN** a remembered save names a store that was deleted meanwhile
+- **WHEN** a remembered or one-time save names a store that was deleted meanwhile
 - **THEN** nothing is saved and the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
+
+#### Scenario: Unchanged archived-only rule
+- **WHEN** Costco is archived and the user changes only the quantity of a grocery that may only be bought at Costco
+- **THEN** the save succeeds and the item stays restricted to Costco
 
 ### Requirement: Any store flag on save
 Creating a catalog item, or saving a remembered grocery, with no stores SHALL store `Any store` on. Saving an existing item from the Catalog editor, or remembering a one-time grocery as a new item, SHALL store the flag as given; an item with no explicit stores SHALL still be treated as `Any store`.

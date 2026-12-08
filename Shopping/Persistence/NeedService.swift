@@ -1687,6 +1687,7 @@ final class NeedService: @unchecked Sendable {
             let validated = try self.validatedCatalogValues(
                 values, household: household,
                 allowingArchivedCategoryID: item.category?.id,
+                keepingStoreIDs: Self.keptStoreIDs(anyStore: item.anyStore, storeIDs: item.stores?.map(\.id)),
                 in: context
             )
             let normalizedNameChanged = CatalogProjection.normalizedName(item.name) !=
@@ -1849,6 +1850,7 @@ final class NeedService: @unchecked Sendable {
             let validatedCatalog = try self.validatedCatalogValues(
                 catalog, household: resolved.household,
                 allowingArchivedCategoryID: item.category?.id,
+                keepingStoreIDs: Self.keptStoreIDs(anyStore: item.anyStore, storeIDs: item.stores?.map(\.id)),
                 in: context
             )
             let normalizedNameChanged = CatalogProjection.normalizedName(item.name) !=
@@ -1901,6 +1903,8 @@ final class NeedService: @unchecked Sendable {
                 ids: storeIDs,
                 household: resolved.household,
                 requiringActiveStoreUnless: anyStore,
+                keeping: Self.keptStoreIDs(anyStore: resolved.need.oneTimeAnyStore,
+                                           storeIDs: resolved.need.oneTimeStores?.map(\.id)),
                 in: context
             )
             let category = try self.validatedCategory(
@@ -1983,6 +1987,7 @@ final class NeedService: @unchecked Sendable {
                 ids: storeIDs,
                 household: itemHousehold,
                 requiringActiveStoreUnless: resolvedAnyStore,
+                keeping: Self.keptStoreIDs(anyStore: item.anyStore, storeIDs: item.stores?.map(\.id)),
                 in: context
             )
             item.anyStore = resolvedAnyStore
@@ -2565,7 +2570,9 @@ final class NeedService: @unchecked Sendable {
             guard need.lifecycle.isActive, need.isUnpromotedOneTime,
                   let household = need.list?.household else { throw NeedServiceError.scopeChanged }
             let stores = try self.validatedStores(
-                ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore, in: context
+                ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore,
+                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
+                in: context
             )
             let category = try self.validatedCategory(
                 id: categoryID, household: household,
@@ -2631,7 +2638,10 @@ final class NeedService: @unchecked Sendable {
             // A plain one-time save keeps the need's own archived category, so remembering it does too.
             let validated = try self.validatedCatalogValues(
                 catalog, household: resolved.household,
-                allowingArchivedCategoryID: resolved.need.oneTimeCategory?.id, in: context)
+                allowingArchivedCategoryID: resolved.need.oneTimeCategory?.id,
+                keepingStoreIDs: Self.keptStoreIDs(anyStore: resolved.need.oneTimeAnyStore,
+                                                   storeIDs: resolved.need.oneTimeStores?.map(\.id)),
+                in: context)
             let collisions = try self.catalogNameCollisions(name: validated.name, household: resolved.household, excluding: nil, in: context)
             guard allowingCatalogNameCollision || collisions.isEmpty else { throw NeedServiceError.catalogNameCollision(collisions) }
             let item = self.insertCatalogItem(validated, household: resolved.household, in: context)
@@ -2691,6 +2701,7 @@ final class NeedService: @unchecked Sendable {
                 ids: Set(need.oneTimeStores?.map(\.id) ?? []),
                 household: household,
                 requiringActiveStoreUnless: need.oneTimeAnyStore,
+                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
                 in: context
             )
             let category = try self.validatedCategory(id: need.oneTimeCategory?.id, household: household, in: context)
@@ -3164,20 +3175,32 @@ final class NeedService: @unchecked Sendable {
         ids: Set<UUID>,
         household: Household,
         requiringActiveStoreUnless anyStore: Bool,
+        keeping savedStoreIDs: Set<UUID>? = nil,
         in context: NSManagedObjectContext
     ) throws -> Set<Store> {
         let request = Store.fetchRequest()
         request.predicate = NSPredicate(format: "id IN %@", Array(ids))
         let stores = try context.fetch(request)
+        guard Set(stores.map(\.id)) == ids else { throw NeedServiceError.storeNotFound }
         guard stores.count == ids.count,
               stores.allSatisfy({
                   $0.household == household &&
                   $0.objectID.persistentStore == household.objectID.persistentStore
               }) else { throw NeedServiceError.scopeChanged }
-        guard anyStore || ids.isEmpty || stores.contains(where: { !$0.isArchived }) else {
-            throw NeedServiceError.scopeChanged
-        }
+        try Self.requireUsableStoreRule(Set(stores), anyStore: anyStore, keeping: savedStoreIDs)
         return Set(stores)
+    }
+
+    /// The saved explicit stores a save may keep unchanged, or nil when the saved rule is `Any store`.
+    private static func keptStoreIDs(anyStore: Bool, storeIDs: [UUID]?) -> Set<UUID>? {
+        anyStore ? nil : Set(storeIDs ?? [])
+    }
+
+    /// Every save's purchase-rule check: explicit stores with `Any store` off need an active one,
+    /// unless they are the saved rule unchanged, as an archived category may be kept (SHOPPING-368).
+    private static func requireUsableStoreRule(_ stores: Set<Store>, anyStore: Bool, keeping savedStoreIDs: Set<UUID>?) throws {
+        guard anyStore || stores.isEmpty || stores.contains(where: { !$0.isArchived })
+            || Set(stores.map(\.id)) == savedStoreIDs else { throw NeedServiceError.storeNotFound }
     }
 
     private func belongs(_ store: Store, to household: Household) -> Bool {
@@ -3300,6 +3323,7 @@ final class NeedService: @unchecked Sendable {
         _ values: CatalogItemValues,
         household: Household,
         allowingArchivedCategoryID: UUID? = nil,
+        keepingStoreIDs savedStoreIDs: Set<UUID>? = nil,
         in context: NSManagedObjectContext
     ) throws -> ValidatedCatalogItemValues {
         let name = try validatedName(values.name)
@@ -3319,9 +3343,7 @@ final class NeedService: @unchecked Sendable {
             }
             stores.insert(store)
         }
-        guard values.anyStore || stores.isEmpty || stores.contains(where: { !$0.isArchived }) else {
-            throw NeedServiceError.scopeChanged
-        }
+        try Self.requireUsableStoreRule(stores, anyStore: values.anyStore, keeping: savedStoreIDs)
         return ValidatedCatalogItemValues(
             name: name,
             notes: trimmedNotes(values.notes),

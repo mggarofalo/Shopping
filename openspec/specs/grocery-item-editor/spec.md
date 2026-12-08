@@ -204,8 +204,8 @@ A failed save, suggestion or removal SHALL keep the editor open with the draft a
 - **THEN** the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
 
 #### Scenario: One-time store unavailable
-- **WHEN** a one-time grocery's chosen store was deleted, or every chosen store is archived with `Any store` off, at save time
-- **THEN** the editor says `The item or household changed. Your draft has been kept; close it and reopen the current item.`
+- **WHEN** a one-time grocery's chosen store was deleted, or the user changed its stores to only archived ones with `Any store` off, at save time
+- **THEN** the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
 
 #### Scenario: Category unavailable
 - **WHEN** the chosen category is archived before the save commits

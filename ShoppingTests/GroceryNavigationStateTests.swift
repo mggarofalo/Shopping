@@ -452,7 +452,7 @@ final class GroceryNavigationStateTests: XCTestCase {
             usesSelectedStore: true,
             currentSelection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID),
             service: service
-        )) { XCTAssertEqual($0 as? NeedServiceError, .scopeChanged) }
+        )) { XCTAssertEqual($0 as? NeedServiceError, .storeNotFound) }
         XCTAssertTrue(try service.allActiveNeedIDs(householdID: selection.householdID).isEmpty)
 
         let anyStoreID = try scope.addOneTime(

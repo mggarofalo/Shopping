@@ -60,8 +60,12 @@ When the typed name equals another item's name, ignoring case, diacritics, width
 A failed save SHALL keep the form and show the reason in it.
 
 #### Scenario: Only archived stores
-- **WHEN** the user saves with `Any store` off and only archived stores selected
-- **THEN** the editor says `The household or selected details changed. Review your draft and try again.`
+- **WHEN** the user changes the stores to only archived ones with `Any store` off and saves
+- **THEN** the editor says `Choose an active store or turn on Any store. Check for unavailable stores.`
+
+#### Scenario: Unchanged archived-only stores
+- **WHEN** the item may only be bought at the archived Costco and the user renames it without changing its stores
+- **THEN** the save succeeds
 
 #### Scenario: Store removed
 - **WHEN** a selected store was deleted before the save
