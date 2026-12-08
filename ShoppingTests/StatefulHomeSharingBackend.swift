@@ -92,7 +92,7 @@ final class StatefulHomeSharingBackend: HomeSharingBackend, @unchecked Sendable 
                 let owner = HomeBackendParticipant(id: "owner", role: .owner, permission: .readWrite,
                     acceptance: .accepted, name: "Owner", email: nil, hasInvitationURL: false)
                 let created = HomeBackendShare(identity: self.identity, publicPermission: .none, currentParticipantID: owner.id,
-                    participants: [owner], changeTag: String(self.revision), backing: nil)
+                    participants: [owner], changeTag: String(self.revision), title: prepared.title, backing: nil)
                 self.persisted = created
                 self.associations.formUnion(self.graphURIs)
                 if outcome == .applyThenLoseCompletion { throw CKError(.networkFailure) }
@@ -114,17 +114,19 @@ final class StatefulHomeSharingBackend: HomeSharingBackend, @unchecked Sendable 
             nextSave = .succeed
             if outcome == .loseCompletionWithoutApplying { throw CKError(.networkFailure) }
             var participants = current.participants
+            var title = current.title
             switch mutation {
             case .add(let material):
                 guard !participants.contains(where: { $0.id == material.participantID }) else { throw CKError(.serverRecordChanged) }
                 participants.append(HomeBackendParticipant(id: material.participantID, role: .privateUser,
                     permission: .readWrite, acceptance: .pending, name: nil, email: nil, hasInvitationURL: true))
             case .remove(let ids): participants.removeAll { ids.contains($0.id) }
+            case .retitle(let value): title = value
             }
             revision += 1
             let saved = HomeBackendShare(identity: current.identity, publicPermission: current.publicPermission,
                 currentParticipantID: current.currentParticipantID, participants: participants,
-                changeTag: String(revision), backing: nil)
+                changeTag: String(revision), title: title, backing: nil)
             persisted = saved
             if outcome == .applyThenLoseCompletion { throw CKError(.networkFailure) }
             return observed(saved)
@@ -152,7 +154,8 @@ final class StatefulHomeSharingBackend: HomeSharingBackend, @unchecked Sendable 
                     name: participant.name, email: participant.email, hasInvitationURL: participant.id != participantID && participant.hasInvitationURL)
             }
             persisted = HomeBackendShare(identity: current.identity, publicPermission: current.publicPermission,
-                currentParticipantID: current.currentParticipantID, participants: participants, changeTag: String(revision), backing: nil)
+                currentParticipantID: current.currentParticipantID, participants: participants, changeTag: String(revision),
+                title: current.title, backing: nil)
         }
     }
 
@@ -162,6 +165,6 @@ final class StatefulHomeSharingBackend: HomeSharingBackend, @unchecked Sendable 
                 HomeBackendParticipant(id: participant.id, role: participant.role, permission: participant.permission,
                     acceptance: participant.acceptance, name: participant.name, email: participant.email,
                     hasInvitationURL: linksReady && participant.hasInvitationURL)
-            }, changeTag: share.changeTag, backing: nil)
+            }, changeTag: share.changeTag, title: share.title, backing: nil)
     }
 }

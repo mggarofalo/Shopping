@@ -3049,13 +3049,14 @@ final class PersistenceBootstrap: ObservableObject {
                 try validateMembershipPresentation(ready, scope: scope)
             },
             rename: { [self] name in
-                let (ready, _, _) = try membershipContext(scope)
+                let (ready, _, transport) = try membershipContext(scope)
                 let service = ready.service
                 try await Task.detached(priority: .userInitiated) { try service.renameHome(name: name, scope: scope) }.value
                 try validateMembershipPresentation(ready, scope: scope)
-                // The writer has committed. Discovery updates other home surfaces
-                // independently and must not turn that save into a retryable failure.
+                // The writer has committed. Discovery and the share title update other home
+                // surfaces independently and must not turn that save into a retryable failure.
                 Task { try? await self.refreshHomes() }
+                Task { try? await transport.retitleShare(scope: scope) }
             }, removals: HomeDetailsRemovalActions(
                 prepare: { [self] purpose, participantID in
                     let (ready, url, transport) = try membershipContext(scope)

@@ -224,6 +224,22 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
         return result
     }
 
+    /// Owner only: sets the share's title, which recipients see before the home
+    /// imports, to the saved home name. An unshared home, or one this account does
+    /// not own, is left alone: its share is titled at creation or only the owner may edit it.
+    func retitleShare(scope: ActiveHomeScope) async throws {
+        let (store, role) = try environment(scope)
+        guard role == .ownerPrivate else { return }
+        let graph = try await self.graph(scope, store: store)
+        guard let identity = graph.share else { return }
+        let share = try await fetch(identity, scope: scope, role: role)
+        try requireOwner(try snapshot(share, scope: scope, graph: graph, role: role))
+        guard share.title != graph.name else { return }
+        let saved = try await backend.save(share, mutation: .retitle(graph.name), store: store,
+            authorize: { _ = try self.environment(scope) })
+        guard Self.identity(saved) == identity else { throw HomeMembershipError.scopeChanged }
+    }
+
     private func environment(_ scope: ActiveHomeScope, requiresVerifiedAccount: Bool = true) throws -> (NSPersistentStore, PersistenceStoreRole) {
         try authority.validate()
         guard let provider = persistence.personalCartSessionProvider as? ShopperSessionProvider,

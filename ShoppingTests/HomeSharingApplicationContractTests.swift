@@ -34,6 +34,29 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         XCTAssertEqual(f.backend.counts.saves, 1)
     }
 
+    func testOwnerRenameRetitlesOnlyAnExistingShare() async throws {
+        let f = try await HomeSharingContractFixture.make(self)
+        func rename(_ name: String) throws {
+            let context = f.persistence.container.viewContext
+            try context.performAndWait {
+                try XCTUnwrap(context.fetch(Household.fetchRequest()).first).name = name
+                try context.save()
+            }
+        }
+        try rename("Before sharing")
+        try await f.membership.retitleShare(scope: f.scope)
+        XCTAssertEqual(f.backend.counts.creates, 0, "An unshared home is titled when its share is created")
+        XCTAssertEqual(f.backend.counts.saves, 0)
+        _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)
+        XCTAssertEqual(f.backend.share?.title, "Before sharing")
+        try rename("Garofalo Home")
+        try await f.membership.retitleShare(scope: f.scope)
+        XCTAssertEqual(f.backend.share?.title, "Garofalo Home")
+        XCTAssertEqual(f.backend.counts.saves, 1)
+        try await f.membership.retitleShare(scope: f.scope)
+        XCTAssertEqual(f.backend.counts.saves, 1, "An unchanged title is not saved again")
+    }
+
     func testCachedOwnerCanReadAndEditInvitationHistoryWithoutMembershipAuthority() async throws {
         let f = try await HomeSharingContractFixture.make(self)
         _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)
