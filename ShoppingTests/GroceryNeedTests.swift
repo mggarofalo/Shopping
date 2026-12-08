@@ -257,12 +257,43 @@ final class GroceryNeedTests: XCTestCase {
         XCTAssertThrowsError(try service.allActiveNeedIDs(householdID: ids.householdID)) {
             XCTAssertEqual($0 as? NeedServiceError, .invalidOccurrenceIdentity)
         }
-        XCTAssertThrowsError(
-            try service.filteredActiveNeedIDs(
-                householdID: ids.householdID,
-                filter: GroceryNeedFilter(purchase: PurchaseFilter(selectedStoreID: storeID))
+        XCTAssertEqual(try service.filteredActiveNeedIDs(
+            householdID: ids.householdID,
+            filter: GroceryNeedFilter(purchase: PurchaseFilter(selectedStoreID: storeID))
+        ), [])
+    }
+
+    /// SHOPPING-349: one duplicated occurrence must not blank the whole list read.
+    func testDuplicatedOccurrenceIsLeftOutOfGroceryProjectionWithoutHidingOthers() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let ids = try service.createHousehold()
+        let storeID = try service.createStore(name: "Costco", householdID: ids.householdID)
+        let duplicatedID = try service.addOneTimeNeed(title: "Tortilla Chips", listID: ids.listID)
+        let otherID = try service.addOneTimeNeed(title: "Pasta", listID: ids.listID)
+        let context = persistence.simulationContext()
+        try context.performAndWait {
+            let original = try self.fetchNeed(duplicatedID, context: context)
+            let duplicate = try XCTUnwrap(
+                NSEntityDescription.insertNewObject(forEntityName: "Need", into: context) as? Need
             )
-        ) {
+            for key in original.entity.attributesByName.keys {
+                duplicate.setValue(original.value(forKey: key), forKey: key)
+            }
+            duplicate.list = original.list
+            try context.save()
+        }
+
+        let projection = try service.groceryNeedProjection(
+            householdID: ids.householdID, listID: ids.listID, filter: GroceryNeedFilter()
+        )
+        XCTAssertEqual(projection.matchingNeedIDs, [otherID])
+        XCTAssertEqual(Set(projection.storeCountOccurrences.map(\.id)), [otherID])
+        XCTAssertEqual(projection.shareableNeedIDs(for: storeID, excluding: []), [otherID])
+        XCTAssertThrowsError(try service.setCarted(true, needID: duplicatedID)) {
+            XCTAssertEqual($0 as? NeedServiceError, .invalidOccurrenceIdentity)
+        }
+        XCTAssertThrowsError(try service.allActiveNeedIDs(householdID: ids.householdID)) {
             XCTAssertEqual($0 as? NeedServiceError, .invalidOccurrenceIdentity)
         }
     }

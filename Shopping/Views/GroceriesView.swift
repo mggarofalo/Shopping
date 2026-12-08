@@ -52,6 +52,8 @@ struct GroceriesView: View {
     @State private var projectionRefresh = CoalescedRefresh()
     @State private var projectionRevision = ProjectionRevision()
     @State private var storeCountSnapshot: StoreCountSnapshot?
+    /// Why the latest read failed while the last loaded rows stay on screen.
+    @State private var staleProjectionMessage: String?
     @State private var pendingCartActionNeedIDs: Set<UUID> = []
     @State private var pendingNeedQuantityIDs: Set<UUID> = []
     @State private var pendingNeedAgainIDs: Set<UUID> = []
@@ -364,7 +366,7 @@ struct GroceriesView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if case .stale(let message)? = personalCart?.load, contentState != .failed, contentState != .loading {
+            if let message = staleListMessage, contentState != .failed, contentState != .loading {
                 staleCartNotice(message)
             }
             switch contentState {
@@ -410,6 +412,12 @@ struct GroceriesView: View {
         .contentMargins(
             .bottom, dynamicTypeSize.isAccessibilitySize ? 96 : nil, for: .scrollContent
         )
+    }
+
+    private var staleListMessage: String? {
+        if let staleProjectionMessage, visibleNeedObjectIDs != nil { return staleProjectionMessage }
+        if case .stale(let message)? = personalCart?.load { return message }
+        return nil
     }
 
     /// The last complete list stays visible when a later read fails; this says so and retries.
@@ -847,9 +855,15 @@ struct GroceriesView: View {
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
+                if staleProjectionMessage != nil { staleProjectionMessage = nil }
             } catch {
                 guard isCurrent() else { return }
                 projectionRevision.shareWhenPublished = false
+                // Rows this list already showed stay, with the stale notice, rather than blanking it.
+                if visibleNeedObjectIDs != nil {
+                    staleProjectionMessage = error.localizedDescription
+                    return
+                }
                 failure = GroceryActionFailure(action: .load, error: error)
                 visibleRows = .failed
                 storeCountSnapshot = nil

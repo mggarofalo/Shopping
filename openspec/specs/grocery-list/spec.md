@@ -93,11 +93,19 @@ Groceries SHALL show `Couldn’t load groceries` with `Try Again` (`shopping.gro
 - **THEN** the screen shows `Couldn’t load groceries` with `Try Again`
 
 ### Requirement: Failed list read
-When a read of the list fails, even after rows were shown, Groceries SHALL replace the rows with the failed state and raise an alert titled `Couldn’t load groceries` with the error's description.
+When a read of the list fails before any rows were shown for the current list, Groceries SHALL show the failed state and raise an alert titled `Couldn’t load groceries` with the error's description. When rows were shown, Groceries SHALL keep them and show `Showing the last list that loaded` (`shopping.groceries.staleNotice`) with the error's description and `Try Again`.
+
+#### Scenario: First read fails
+- **WHEN** the first read of the list fails
+- **THEN** the screen shows `Couldn’t load groceries` and an alert appears
 
 #### Scenario: Duplicate record arrives
 - **WHEN** an import leaves two groceries with the same ID while the list is on screen
-- **THEN** the rows are replaced by `Couldn’t load groceries` and an alert appears
+- **THEN** the other groceries stay listed and no alert appears
+
+#### Scenario: Later read fails
+- **WHEN** the list loaded and a later read of it fails
+- **THEN** the earlier rows stay and the stale notice shows the error with `Try Again`
 
 ### Requirement: Stale list notice
 With personal carts, when a complete read succeeded earlier and a later cart or household read fails or is partial, Groceries SHALL keep the last rows and show `Showing the last list that loaded` (`shopping.groceries.staleNotice`) with the read's message and `Try Again` (`shopping.groceries.staleNotice.retry`), below the store and filter controls.

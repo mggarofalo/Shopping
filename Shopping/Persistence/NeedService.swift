@@ -2153,8 +2153,10 @@ final class NeedService: @unchecked Sendable {
                 "list", "list.household", "item", "item.household", "item.stores", "item.category",
                 "oneTimeStores", "oneTimeCategory"
             ]
-            let activeNeeds = try self.shopperOutstanding(context.fetch(request), in: context)
-            try self.validateOccurrenceIdentities(activeNeeds)
+            // An ambiguous occurrence is left out so one duplicate cannot hide the whole list;
+            // commands on it still fail closed through `validateOccurrenceIdentities`.
+            let activeNeeds = Self.unambiguousOccurrences(
+                try self.shopperOutstanding(context.fetch(request), in: context))
             let candidateItemIDs = Set(activeNeeds.compactMap { need -> UUID? in
                 guard let item = need.item, item.id != PersistenceModel.unsetID else { return nil }
                 return item.id
@@ -3758,6 +3760,12 @@ final class NeedService: @unchecked Sendable {
             )
         }.sorted { $0.needID.uuidString < $1.needID.uuidString }
         return RememberedDuplicateGroup(itemID: itemID, candidates: candidates)
+    }
+
+    /// The needs whose occurrence ID is set and not shared with another need in `needs`.
+    private static func unambiguousOccurrences(_ needs: [Need]) -> [Need] {
+        let counts = Dictionary(needs.map { ($0.id, 1) }, uniquingKeysWith: +)
+        return needs.filter { $0.id != PersistenceModel.unsetID && counts[$0.id] == 1 }
     }
 
     private func validateOccurrenceIdentities(_ needs: [Need]) throws {
