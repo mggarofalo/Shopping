@@ -3,6 +3,7 @@ import UIKit
 
 /// Waits for native modal presentations to finish before delivering navigation.
 /// UIKit owns their lifecycle; a system action never dismisses a user's editor.
+/// Lives on the home's tabs, the only screens that can open a destination.
 struct ShoppingActionDelivery: ViewModifier {
     @ObservedObject var router: ShoppingActionRouter
     @ObservedObject var navigation: GroceryNavigationState
@@ -34,6 +35,33 @@ struct ShoppingActionDelivery: ViewModifier {
                     catch { return }
                 }
             }
+    }
+
+    private var hasPresentedController: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+            .flatMap(\.windows).filter(\.isKeyWindow)
+            .contains { $0.rootViewController?.presentedViewController != nil }
+    }
+}
+
+/// Shows a pending request and its failures on every screen, so a request made
+/// before any home opens can still be seen, cancelled or explained (SHOPPING-466).
+struct ShoppingActionStatus: ViewModifier {
+    @ObservedObject var router: ShoppingActionRouter
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: router.pending?.id) {
+                // Delivery expires requests only on the tabs; without a home nothing else would.
+                guard let expiresAt = router.pending?.expiresAt else { return }
+                let remaining = expiresAt.timeIntervalSinceNow
+                if remaining > 0 {
+                    do { try await Task.sleep(for: .seconds(remaining)) }
+                    catch { return }
+                }
+                router.expire()
+            }
             .safeAreaInset(edge: .top) {
                 if router.pending != nil {
                     HStack {
@@ -51,11 +79,15 @@ struct ShoppingActionDelivery: ViewModifier {
             )) { Button("OK", role: .cancel) {} }
             message: { Text(router.message ?? "") }
     }
+}
 
-    private var hasPresentedController: Bool {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive }
-            .flatMap(\.windows).filter(\.isKeyWindow)
-            .contains { $0.rootViewController?.presentedViewController != nil }
+#Preview("Pending request before a home opens") {
+    let router = ShoppingActionRouter()
+    try? router.enqueue(.addItem, presentationID: nil)
+    return VStack(spacing: 12) {
+        ProgressView()
+        Text("Loading Homes…")
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .modifier(ShoppingActionStatus(router: router))
 }

@@ -29,6 +29,7 @@ struct PersistenceRootView: View {
                 }
             }
         }
+        .modifier(ShoppingActionStatus(router: ShoppingApplicationRuntime.shared.actions))
         .safeAreaInset(edge: .top, spacing: 0) {
             if let notice = bootstrap.replacementNotice {
                 Button { present(.homes) } label: {
