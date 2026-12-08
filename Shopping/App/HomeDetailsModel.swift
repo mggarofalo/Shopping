@@ -270,6 +270,12 @@ final class HomeDetailsModel: ObservableObject {
         }
     }
 
+    static func leaveMessage(for command: HomeLeaveCommand?) -> String {
+        let rejoin = "You’ll need another invite to rejoin."
+        guard command?.evidence.holdsUnsentWork == true else { return rejoin }
+        return rejoin + " Unsent checkouts and undos won’t reach this home."
+    }
+
     func cancelLeave() { activity.dismiss { $0.leave != nil } }
 
     func prepareDeletion() async {

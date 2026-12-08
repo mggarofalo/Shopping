@@ -203,7 +203,7 @@ struct HomeDetailsView: View {
             Button("Cancel", role: .cancel) { model.cancelLeave() }
                 .accessibilityIdentifier("shopping.home.cancelLeave")
         } message: {
-            Text("You’ll need another invite to rejoin.")
+            Text(HomeDetailsModel.leaveMessage(for: model.leaveConfirmation))
         }
         .alert("Delete “\(model.deletionConfirmation?.homeName ?? homeName)”?", isPresented: Binding(
             get: { model.deletionConfirmation != nil },

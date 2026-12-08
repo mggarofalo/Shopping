@@ -221,8 +221,10 @@ final class HomeLeaveLedgerTests: XCTestCase {
         XCTAssertThrowsError(try f.cart.checkout(token, operationID: checkoutID))
         f.cart.failurePoint = nil
         XCTAssertEqual(try f.cart.captureHomeLeaveEvidence(scope: scope).checkoutIDs, [checkoutID])
+        XCTAssertTrue(try f.cart.captureHomeLeaveEvidence(scope: scope).holdsUnsentWork)
         try f.cart.resumePending()
         XCTAssertTrue(try f.cart.captureHomeLeaveEvidence(scope: scope).checkoutIDs.isEmpty)
+        XCTAssertFalse(try f.cart.captureHomeLeaveEvidence(scope: scope).holdsUnsentWork)
         try f.cart.recordReadOnlyHome(householdID: scope.householdID, listID: scope.listID,
             share: f.command.origin.share, operationID: UUID())
         let restoreID = UUID()
@@ -230,6 +232,7 @@ final class HomeLeaveLedgerTests: XCTestCase {
         XCTAssertTrue(restored.pendingPublication)
         let before = try f.cart.history(householdID: scope.householdID, listID: scope.listID)
         XCTAssertEqual(try f.cart.captureHomeLeaveEvidence(scope: scope).restoreIDs, [restoreID])
+        XCTAssertTrue(try f.cart.captureHomeLeaveEvidence(scope: scope).holdsUnsentWork)
         XCTAssertEqual(try f.cart.history(householdID: scope.householdID, listID: scope.listID), before)
     }
 
@@ -241,6 +244,7 @@ final class HomeLeaveLedgerTests: XCTestCase {
         let evidence = try f.cart.captureHomeLeaveEvidence(scope: scope)
         XCTAssertEqual(evidence.unresolvedRestoreIDs, [restoreID])
         XCTAssertTrue(evidence.restoreIDs.isEmpty)
+        XCTAssertFalse(evidence.holdsUnsentWork, "An undo whose home is unknown does not establish unsent work")
         // Another replica's older grant references a loss record not imported yet.
         let earlierGrant = HomeAccessRecord(id: UUID(), scope: scope, share: command.origin.share,
             action: .joined(observedBlockIDs: [UUID()]))

@@ -180,6 +180,25 @@ final class HomeDetailsModelTests: XCTestCase {
             confirmedAt: Date())
     }
 
+    func testLeaveMessageWarnsOnlyWhenUnsentCheckoutsOrUndosExist() throws {
+        let command = try leaveCommand(scope: scope())
+        let rejoin = "You’ll need another invite to rejoin."
+        let warning = rejoin + " Unsent checkouts and undos won’t reach this home."
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: nil), rejoin)
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: command), rejoin)
+        func withEvidence(_ evidence: HomeLeaveEvidence) -> HomeLeaveCommand {
+            HomeLeaveCommand(id: command.id, origin: command.origin, storeURL: command.storeURL,
+                participantID: command.participantID, homeName: command.homeName, evidence: evidence,
+                confirmedAt: command.confirmedAt)
+        }
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: withEvidence(HomeLeaveEvidence(checkoutIDs: [UUID()],
+            restoreIDs: [], unresolvedRestoreIDs: [], cartGenerations: []))), warning)
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: withEvidence(HomeLeaveEvidence(checkoutIDs: [],
+            restoreIDs: [UUID()], unresolvedRestoreIDs: [], cartGenerations: []))), warning)
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: withEvidence(HomeLeaveEvidence(checkoutIDs: [],
+            restoreIDs: [], unresolvedRestoreIDs: [UUID()], cartGenerations: [UUID()]))), rejoin)
+    }
+
     func testAcceptedContributorAndReadOnlyMemberCanConfirmLeaveOnlyOnceWithoutClaimingCompletion() async throws {
         for access in [HomeMembershipSnapshot.Access.contributor, .restricted] {
             let scope = try scope()
