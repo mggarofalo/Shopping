@@ -29,6 +29,8 @@ struct HomeSharingStatus: Equatable {
         var account: Account
         var home: Home
         var invitation: Invitation = .none
+        /// The invitation inbox's own problem sentence, shown on the attention notice.
+        var invitationProblem: String? = nil
         var ownedStore: CloudSyncStatus.Snapshot? = nil
         var sharedStore: CloudSyncStatus.Snapshot? = nil
         var work = Work()

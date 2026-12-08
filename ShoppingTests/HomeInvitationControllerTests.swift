@@ -224,6 +224,29 @@ final class HomeInvitationControllerTests: XCTestCase {
         XCTAssertEqual(calls, ["first"])
     }
 
+    func testJoinGateRefusalShowsItsOwnReasonDuringAcceptanceAndLoading() async throws {
+        let reason = "Finish leaving this home before joining it again. Your personal cart and history are retained."
+        let f = try fixture()
+        let transport = InvitationFakeTransport()
+        await transport.setRefusal(HomeLeaveError.pendingLeave)
+        f.controller.configure(session: f.session, sharedStoreIdentifier: "shared", transport: transport)
+        try await settle(f.controller)
+        guard case .failed(.acceptance(let message)) = f.controller.entries.first?.state else {
+            return XCTFail("Expected a refused invitation")
+        }
+        XCTAssertEqual(message, reason)
+
+        let loading = try fixture()
+        let importing = InvitationFakeTransport(importFails: true)
+        loading.controller.configure(session: loading.session, sharedStoreIdentifier: "shared", transport: importing)
+        try await settle(loading.controller)
+        XCTAssertEqual(loading.controller.importProblems[loading.entry.id], "Check your connection and try again.")
+        await importing.setRefusal(HomeLeaveError.pendingLeave)
+        loading.controller.checkAgain()
+        try await settle(loading.controller)
+        XCTAssertEqual(loading.controller.importProblems[loading.entry.id], reason)
+    }
+
     func testOfflineFailureRequiresExplicitRetryAndDoesNotExposeCloudErrorDetails() async throws {
         let f = try fixture()
         let transport = InvitationFakeTransport(fails: true)
@@ -274,6 +297,8 @@ private actor InvitationFakeTransport: HomeInvitationTransport {
     private var gateReleased = false
     private(set) var accepted: [String] = []
     private(set) var archives: [Data] = []
+    /// An app error thrown by both acceptance and loading, like a join-gate refusal.
+    private var refusal: (any Error)?
 
     init(existing: Bool = false, graph: HomeGraphIdentity? = nil, fails: Bool = false, hold: Bool = false, importFails: Bool = false) {
         self.importFails = importFails
@@ -290,12 +315,15 @@ private actor InvitationFakeTransport: HomeInvitationTransport {
             await withCheckedContinuation { completion = $0 }
         }
         if fails { throw CKError(.networkUnavailable, userInfo: [NSLocalizedDescriptionKey: "secret-link"]) }
+        if let refusal { throw refusal }
     }
     func importedHome(identity: HomeShareIdentity) async throws -> HomeGraphIdentity? {
+        if let refusal { throw refusal }
         if importFails { throw CKError(.networkUnavailable) }
         return graph
     }
     func setImportFailure(_ fails: Bool) { importFails = fails }
+    func setRefusal(_ error: (any Error)?) { refusal = error }
     func setFailure(_ fails: Bool) { self.fails = fails }
     func complete() { gateReleased = true; completion?.resume(); completion = nil }
 }

@@ -113,6 +113,10 @@ The screen SHALL show one invitation notice for all invitations, chosen in the p
 - **WHEN** an invitation failed to join
 - **THEN** the screen shows `Invitation needs attention` with `Open invitation`
 
+#### Scenario: Inbox problem
+- **WHEN** saved invitations could not be opened
+- **THEN** `Invitation needs attention` shows `Saved invitations could not be opened. Your groceries are retained. Try reopening the app.`
+
 ### Requirement: iCloud failure notice
 The screen SHALL show at most one `iCloud needs attention` notice, for the most important failure across this account's stores in the order account, quota, permission, configuration, network, service, unknown. This cross-store order differs from the within-event order in cloud-sync-status. Network and service failures SHALL be suppressed while using a cached account, and permission failures while the home is unavailable.
 

@@ -23,6 +23,15 @@ final class HomeSharingActivityTests: XCTestCase {
         }
     }
 
+    func testInvitationAttentionShowsTheInboxProblem() {
+        let problem = "Saved invitations could not be opened. Your groceries are retained. Try reopening the app."
+        let described = HomeSharingActivity(input: .init(account: .verified, home: .availableOwner,
+            invitation: .attention, invitationProblem: problem))
+        XCTAssertEqual(described.notices.first { $0.id == .invitation }?.message, problem)
+        let plain = HomeSharingActivity(input: .init(account: .verified, home: .availableOwner, invitation: .attention))
+        XCTAssertEqual(plain.notices.first { $0.id == .invitation }?.message, "")
+    }
+
     func testRecentActivityUsesLatestSuccessFromScopedStoresOnly() {
         let status = observations()
         let activity = HomeSharingActivity(input: .init(account: .verified, home: .availableOwner,

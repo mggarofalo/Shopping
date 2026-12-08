@@ -537,6 +537,7 @@ final class PersistenceBootstrap: ObservableObject {
         }
         var input = HomeSharingStatus.Input(account: account, home: home,
             invitation: canShowAttachedObservations ? sharingInvitationStatus : .none)
+        if canShowAttachedObservations { input.invitationProblem = invitations?.problem }
         if canShowAttachedObservations, case .ready(let ready) = state {
             if let store = ready.persistence.store(for: .ownerPrivate) {
                 input.ownedStore = cloudStatus.snapshot(forStores: [store.identifier])

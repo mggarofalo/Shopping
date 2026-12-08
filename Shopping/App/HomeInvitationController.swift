@@ -283,15 +283,24 @@ final class HomeInvitationController: ObservableObject {
                     }
                     importProblems.removeValue(forKey: entry.id)
                 } catch {
-                    importProblems[entry.id] = "The home’s groceries could not be loaded yet. Check your connection and try again."
+                    importProblems[entry.id] = Self.appMessage(for: error) ?? "Check your connection and try again."
                 }
             }
         }
     }
 
-    private static func message(for error: Error) -> String {
+    /// The app's own explanation, such as a join-gate refusal. iCloud and system
+    /// errors return nil: their descriptions are not written for this screen.
+    static func appMessage(for error: Error) -> String? {
+        guard !(error is CKError), !(error is CocoaError), !(error is URLError),
+              let description = (error as? LocalizedError)?.errorDescription,
+              !description.isEmpty else { return nil }
+        return description
+    }
+
+    static func message(for error: Error) -> String {
         guard let cloudError = error as? CKError else {
-            return "The invitation could not be completed. Check your iCloud account and try again."
+            return appMessage(for: error) ?? "The invitation could not be completed. Check your iCloud account and try again."
         }
         switch cloudError.code {
         case .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited:

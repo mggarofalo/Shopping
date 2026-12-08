@@ -381,8 +381,12 @@ The sheet SHALL show a problem state with a way forward: `Couldn’t Join` with 
 - **THEN** the sheet shows `Sign In to iCloud` with `Sign in in iPhone Settings, then return here.` and `Retry`
 
 #### Scenario: Import problem
-- **WHEN** the home was accepted but its groceries could not be loaded
+- **WHEN** the home was accepted but its groceries could not be loaded because of an iCloud or unexplained failure
 - **THEN** the sheet shows `Couldn’t Load Home` with `Check your connection and try again.` and `Check Again`
+
+#### Scenario: Loading refused by the app
+- **WHEN** loading stops because an earlier leave of the same home is unfinished
+- **THEN** the sheet shows `Couldn’t Load Home` with `Finish leaving this home before joining it again. Your personal cart and history are retained.` and `Check Again`
 
 #### Scenario: Retry fails
 - **WHEN** `Retry` or `Check Again` throws
@@ -403,11 +407,15 @@ The failure text SHALL be: `iCloud could not be reached. Check your connection a
 - **THEN** the text is `Sign in to iCloud, then try the invitation again.`
 
 ### Requirement: More acceptance failure texts
-The remaining failure texts SHALL be `Joining was cancelled. You can try again.`; `iCloud did not allow this invitation. Ask the owner to check your access.` (permission); `The invitation could not be completed. Try again or ask the owner for a new link.` (other iCloud errors); `The invitation could not be completed. Check your iCloud account and try again.` (errors from outside iCloud).
+The remaining failure texts SHALL be `Joining was cancelled. You can try again.`; `iCloud did not allow this invitation. Ask the owner to check your access.` (permission); `The invitation could not be completed. Try again or ask the owner for a new link.` (other iCloud errors); the app's own message for an app error that has one, such as an unfinished leave of the same home; otherwise `The invitation could not be completed. Check your iCloud account and try again.` (errors from outside iCloud).
 
 #### Scenario: More acceptance failure texts
 - **WHEN** acceptance fails because iCloud refuses permission
 - **THEN** the text is `iCloud did not allow this invitation. Ask the owner to check your access.`
+
+#### Scenario: Rejoin before leaving finishes
+- **WHEN** acceptance is refused because an earlier leave of the same home is unfinished
+- **THEN** the text is `Finish leaving this home before joining it again. Your personal cart and history are retained.`
 
 ### Requirement: No join while a leave is unfinished
 Joining SHALL be refused while a leave of the same share zone is unresolved, and while private membership history is incomplete. The refusal SHALL be shown as an acceptance failure, and opening the home SHALL record no access grant.

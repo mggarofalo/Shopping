@@ -51,7 +51,8 @@ struct HomeSharingActivity: Equatable {
         case .ready:
             notices.append(.init(id: .invitation, title: "Invitation ready", message: "", action: .reviewInvitation))
         case .attention:
-            notices.append(.init(id: .invitation, title: "Invitation needs attention", message: "", action: .reviewInvitation))
+            notices.append(.init(id: .invitation, title: "Invitation needs attention",
+                message: input.invitationProblem ?? "", action: .reviewInvitation))
         case .none, .joining, .loading: break
         }
         let failures = channels.compactMap(\.failure)
