@@ -74,6 +74,14 @@ enum PersonalPublicationState: Equatable, Sendable {
     case pending
     /// Waiting for a local fact to change, such as lost access or a native verification.
     case held
+    /// Will never be published; kept privately on this account.
+    case notSent(HomeEffectNotSentReason)
+}
+
+enum HomeEffectNotSentReason: Equatable, Sendable {
+    case homeDeleted
+    /// A home leave was recorded after the work was saved; a rejoin never authorizes it.
+    case leftHome
 }
 
 struct PersonalCheckoutHistoryEntry: Identifiable, Equatable, Sendable {

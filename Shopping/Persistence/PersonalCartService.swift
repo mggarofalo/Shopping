@@ -121,6 +121,11 @@ final class PersonalCartService: @unchecked Sendable {
         unpublished += restores.filter { $0.value.checkoutID == checkoutID && !published.restores.contains($0.key) }
             .map { (.restore, $0.key) }
         guard !unpublished.isEmpty else { return .published }
+        let reasons = unpublished.compactMap { kind, id in
+            try? repository.homeEffectNeverSent(kind: kind, subjectID: id,
+                householdID: scope.householdID, listID: scope.listID)
+        }
+        if let reason = reasons.first(where: { $0 == .homeDeleted }) ?? reasons.first { return .notSent(reason) }
         let held = unpublished.contains { kind, id in
             (try? repository.homeEffectPublicationHeld(kind: kind, subjectID: id,
                 householdID: scope.householdID, listID: scope.listID)) ?? true

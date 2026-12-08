@@ -117,7 +117,8 @@ extension PersonalCartService {
                 command: command, repository: repository)
             // Every undo of this checkout, this one included, has been recorded.
             let unchanged = checkout.accepted.subtracting(try repository.restoredNeedIDs(checkoutID: checkoutID))
-            guard effects == .deferred else { return (restore, unchanged, false) }
+            // An undo that restored nothing has nothing to send, so it is never held.
+            guard effects == .deferred, !restore.restoredNeedIDs.isEmpty else { return (restore, unchanged, false) }
             return (restore, unchanged, try repository.homeEffectPublicationHeld(kind: .restore, subjectID: operationID,
                 householdID: checkout.token.householdID, listID: checkout.token.listID))
         }

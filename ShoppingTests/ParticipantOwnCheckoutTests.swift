@@ -158,7 +158,8 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
         try f.cart.resumePending()
         XCTAssertEqual(try purchases(f.cart), 0, "A later rejoin never authorizes the earlier checkout")
         XCTAssertEqual(try groceries(f), [f.needID])
-        XCTAssertTrue(try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).pendingPublication)
+        XCTAssertEqual(try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication,
+            .notSent(.leftHome), "SHOPPING-365: My purchases says it will not be sent")
     }
 
     func testReadOnlyBeforeVerificationReturnsTheNeedUntilWritableThenPublishesOnce() throws {
@@ -167,6 +168,8 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
         try f.cart.recordReadOnlyHome(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
             operationID: UUID())
         XCTAssertEqual(try groceries(f), [f.needID])
+        XCTAssertEqual(try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication, .held,
+            "A read-only home can become writable again, so the checkout still awaits processing")
         try f.cart.recordWritableHome(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
             observedRestrictionIDs: f.cart.homePermissionBoundary(householdID: f.homeID, listID: f.listID), operationID: UUID())
         XCTAssertEqual(try groceries(f), [])

@@ -124,16 +124,16 @@ extension PersonalCartService {
             guard let checkout = try repository.values(PersonalCheckoutIntent.self, kind: "checkout")[restore.checkoutID] else {
                 throw PersonalCartError.incompleteImport
             }
+            // An undo that restored nothing writes nothing to the home, so it needs no permission (SHOPPING-365).
+            guard !restore.restoredNeedIDs.isEmpty else { return }
             guard try repository.homeEffectMayPublish(kind: .restore, subjectID: id,
                 householdID: checkout.token.householdID, listID: checkout.token.listID) else { throw PersonalCartError.quarantined }
             let receipts = Set(restore.restoredNeedIDs.map {
                 PersonalCartCoding.stableID("purchase", restore.checkoutID.uuidString, $0.uuidString)
             })
-            if !receipts.isEmpty {
-                let event = HouseholdRetractionEvent(id: id, receiptIDs: receipts)
-                try repository.publish(event, id: id, kind: "retraction", householdID: checkout.token.householdID,
-                    listID: checkout.token.listID, effectKind: .restore, effectID: id)
-            }
+            let event = HouseholdRetractionEvent(id: id, receiptIDs: receipts)
+            try repository.publish(event, id: id, kind: "retraction", householdID: checkout.token.householdID,
+                listID: checkout.token.listID, effectKind: .restore, effectID: id)
         }
         try transact { repository in
             let marker = PersonalCartCoding.stableID("restore-published", id.uuidString)

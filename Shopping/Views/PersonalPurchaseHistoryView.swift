@@ -21,7 +21,7 @@ struct PersonalPurchaseHistoryView: View {
                             }
                         }
                     }
-                    if purchase.pendingPublication { Text("Saved purchase awaiting home processing").foregroundStyle(.secondary) }
+                    if let status = Self.publicationStatus(purchase.publication) { Text(status).foregroundStyle(.secondary) }
                     if purchase.restored {
                         Text("Purchase undone").foregroundStyle(.secondary)
                     } else {
@@ -38,6 +38,15 @@ struct PersonalPurchaseHistoryView: View {
         .alert("Couldn’t undo purchase", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(error ?? "") }
+    }
+
+    nonisolated static func publicationStatus(_ publication: PersonalPublicationState) -> String? {
+        switch publication {
+        case .published: nil
+        case .pending, .held: "Saved purchase awaiting home processing"
+        case .notSent(.homeDeleted): "Not sent: this Home was deleted. Your purchase is kept on this device."
+        case .notSent(.leftHome): "Not sent: you left this Home after this purchase. Your purchase is kept on this device."
+        }
     }
 
     private func restore(_ id: UUID) {

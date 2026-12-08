@@ -131,6 +131,12 @@ struct HomeEffectAccess {
             && authority.observedRestrictionIDs.isSubset(of: restrictionIDs) && permitsMembership(authority)
     }
 
+    /// A leave recorded after the authority was captured. Blocks only accumulate,
+    /// so this never clears, even after a rejoin.
+    func leftAfter(_ authority: HomeEffectAuthority) -> Bool {
+        !authority.observedBlockIDs.isSuperset(of: blockIDs)
+    }
+
     var requiresExplicitRejoin: Bool { isDeleted || !permitsMembership(capturedAuthority) }
 
     private func permitsMembership(_ authority: HomeEffectAuthority) -> Bool {

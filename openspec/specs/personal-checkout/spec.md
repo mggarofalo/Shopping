@@ -214,10 +214,14 @@ Checkout and undo SHALL save their private intent and return without waiting for
 - **THEN** after relaunch the entry is still in My cart and My purchases has no new checkout
 
 ### Requirement: Empty undo completion
-An undo that restored nothing SHALL write no retraction and SHALL be marked complete once the home permits publication; until then the checkout's history shows `Saved purchase awaiting home processing`, permanently for a deleted home or an earlier membership.
+An undo that restored nothing SHALL write no retraction and SHALL be marked complete at once, whatever the home's publication permission, including in a deleted home or under an earlier membership.
 
 #### Scenario: Empty undo completion
 - **WHEN** an undo restored nothing in a home that permits publication
+- **THEN** it writes no retraction and is marked complete
+
+#### Scenario: Empty undo in a deleted home
+- **WHEN** an undo restored nothing after the home was deleted on this account
 - **THEN** it writes no retraction and is marked complete
 
 ### Requirement: Outbox triggers
