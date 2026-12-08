@@ -26,10 +26,10 @@ final class ShoppingApplicationRuntime {
             try Task.checkCancellation()
             switch bootstrap.state {
             case .ready(let ready):
-                guard ready.presentation.isActive, ready.householdID != nil, ready.listID != nil else {
-                    throw ShoppingActionError.homeUnavailable
-                }
-                return ready
+                guard ready.presentation.isActive else { throw ShoppingActionError.homeUnavailable }
+                if ready.householdID != nil, ready.listID != nil { return ready }
+                // On a cold launch the stores open before discovery picks the home.
+                guard bootstrap.homeEntry.isLoadingHomes else { throw ShoppingActionError.homeUnavailable }
             case .failed(let error): throw error
             case .loading: await bootstrap.runLoadingTransition()
             }

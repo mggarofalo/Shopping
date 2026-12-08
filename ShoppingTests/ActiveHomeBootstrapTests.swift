@@ -873,6 +873,36 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         XCTAssertEqual(try ready(bootstrap).presentation.id, opened.presentation.id)
     }
 
+    private actor IncompleteDiscoverySwitch {
+        private(set) var incomplete = false
+        func set(_ value: Bool) { incomplete = value }
+    }
+
+    /// SHOPPING-464: on a cold launch the stores open before discovery finishes. Siri
+    /// waits through `Loading Homes…` and fails at once only when loading ends.
+    func testSiriReadinessWaitsWhileHomesAreStillLoading() async throws {
+        let discovery = IncompleteDiscoverySwitch()
+        let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in
+            if await discovery.incomplete { return HomeDiscovery(homes: [], hasIncompleteRoots: true) }
+            return try await Task.detached(priority: .utility) { try service.discover() }.value
+        })
+        let runtime = ShoppingApplicationRuntime(bootstrap: bootstrap, donationSink: nil)
+        await discovery.set(true)
+        try await bootstrap.refreshHomes()
+        XCTAssertEqual(bootstrap.homeEntry.root, .waitingForHomes)
+        XCTAssertNil(try ready(bootstrap).householdID)
+        do { _ = try await runtime.ready(timeout: .milliseconds(300)); XCTFail("No home is open yet") }
+        catch { XCTAssertEqual(error as? ShoppingActionError, .loading) }
+
+        await discovery.set(false)
+        try await bootstrap.refreshHomes()
+        XCTAssertEqual(bootstrap.homeEntry.root, .noHomes)
+        let started = ContinuousClock.now
+        do { _ = try await runtime.ready(timeout: .seconds(5)); XCTFail("No home exists") }
+        catch { XCTAssertEqual(error as? ShoppingActionError, .homeUnavailable) }
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(2))
+    }
+
     func testNewHomeKeepsTypedNameAfterFinishingPendingCreation() async throws {
         let startupDiscovery = expectation(description: "Startup discovery finished")
         startupDiscovery.assertForOverFulfill = false

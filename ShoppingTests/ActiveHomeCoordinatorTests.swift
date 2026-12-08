@@ -54,6 +54,34 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(held.root, .waitingForHomes)
     }
 
+    /// SHOPPING-464: Siri waits only while home entry is still loading.
+    func testOnlyUnsettledHomeEntryCountsAsLoadingHomes() throws {
+        let (coordinator, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        coordinator.bind(try session())
+        func snapshot(store: HomeEntrySnapshot.Store = .account, failed: Bool = false) -> HomeEntrySnapshot {
+            HomeEntrySnapshot(store: store, readiness: coordinator.readiness,
+                discovery: coordinator.discoveryState, homes: coordinator.homes,
+                currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+                invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+                invitationProblem: nil, importProblems: [:], isCreatingHome: false,
+                homeDiscoveryFailed: failed)
+        }
+        XCTAssertTrue(snapshot(store: .opening).isLoadingHomes)
+        XCTAssertFalse(snapshot(store: .failed).isLoadingHomes)
+        XCTAssertTrue(snapshot().isLoadingHomes)
+        try discover([], using: coordinator, incomplete: true)
+        XCTAssertTrue(snapshot().isLoadingHomes)
+        XCTAssertFalse(snapshot(failed: true).isLoadingHomes, "A failed discovery shows Couldn’t load homes")
+        try discover([], using: coordinator)
+        XCTAssertFalse(snapshot().isLoadingHomes)
+        XCTAssertTrue(snapshot(store: .local(hasHome: false, discoveryComplete: false)).isLoadingHomes)
+        XCTAssertFalse(snapshot(store: .local(hasHome: false, discoveryComplete: true)).isLoadingHomes)
+        try discover([home("A"), home("B")], using: coordinator)
+        XCTAssertEqual(snapshot().root, .chooseHome)
+        XCTAssertFalse(snapshot().isLoadingHomes)
+    }
+
     func testDetailsLabelMatchesTheHomesRowForSameNamedHomes() throws {
         let (coordinator, defaults, suite) = fixture()
         defer { defaults.removePersistentDomain(forName: suite) }

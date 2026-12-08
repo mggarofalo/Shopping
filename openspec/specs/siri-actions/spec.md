@@ -230,13 +230,6 @@ Siri and Shortcuts adds and lookups SHALL wait at most 15 seconds for the stores
 - **WHEN** the store does not answer a Siri add within 10 seconds
 - **THEN** Siri replies `Milk & Bananas didn’t respond in time. Open the app to check your grocery list.`
 
-### Requirement: No waiting after the stores open
-Once the stores are open, a request with no open home, including while homes are still being discovered (`Loading Homes…`), SHALL fail at once with `Open Milk & Bananas and choose an available Home, then try again.`
-
-#### Scenario: No waiting after the stores open
-- **WHEN** the stores are open and the app is still on `Loading Homes…` when Siri adds an item
-- **THEN** Siri replies at once `Open Milk & Bananas and choose an available Home, then try again.`
-
 ### Requirement: Spoken failures for the home
 When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, it SHALL fail with `Your Home or account changed. Please start the action again.`; the other requirements that name this message refer to this one. An account change detected by the store read before the home is retired SHALL instead be spoken as the cart's own `Your account changed. Reopen your cart after account setup.`
 
@@ -265,3 +258,18 @@ When the grocery rules reject a read or write for another reason, the action SHA
 #### Scenario: Declined reminder
 - **WHEN** a timed reminder is declined
 - **THEN** the log records `Spoken add finished: declined scheduledReminder`
+
+### Requirement: Waiting for homes to load
+Once the stores are open, a request SHALL keep waiting, within the 15-second bound, while the app is still loading homes (`Loading Homes…`), and SHALL continue once a home opens. When loading ends with no open home, including when discovery fails, it SHALL fail at once with `Open Milk & Bananas and choose an available Home, then try again.`
+
+#### Scenario: Home opens during the wait
+- **WHEN** Siri adds an item on a cold launch and the app is on `Loading Homes…` until the saved home opens 3 seconds later
+- **THEN** the item is added to that home
+
+#### Scenario: Homes still loading after 15 seconds
+- **WHEN** the app is still on `Loading Homes…` 15 seconds after Siri asked
+- **THEN** Siri replies `Your Home is still opening. Open Milk & Bananas and try again.`
+
+#### Scenario: No home after loading
+- **WHEN** loading ends on `Create a Home` while Siri waits
+- **THEN** Siri replies at once `Open Milk & Bananas and choose an available Home, then try again.`

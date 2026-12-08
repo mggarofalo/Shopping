@@ -92,6 +92,18 @@ struct HomeEntrySnapshot: Equatable {
         return homes.first(where: \.isSelected)?.presentation.title ?? currentHomeName
     }
 
+    /// Home entry is still settling (`Loading Homes…`): the store is opening, discovery
+    /// or first-account resolution is running, or a selected home is not mounted yet.
+    /// Every other root without an open home is final until the user acts.
+    var isLoadingHomes: Bool {
+        switch root {
+        case .opening, .activeHome: return true
+        case .waitingForHomes: return !homeDiscoveryFailed
+        case .failed, .localHome, .accountUnavailable, .noHomes, .chooseHome, .selectedHomeUnavailable:
+            return false
+        }
+    }
+
     /// A home's name with the context its Homes-list row shows, so screens
     /// about one home tell same-named homes apart the same way.
     func labelledName(_ name: String, for graph: HomeGraphIdentity) -> String {
