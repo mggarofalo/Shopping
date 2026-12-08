@@ -522,8 +522,9 @@ final class PersonalCartUITests: XCTestCase {
         XCTAssertEqual(acknowledgement.value as? String, "1")
         XCTAssertTrue(app.buttons["Confirm"].isEnabled)
         app.buttons["Confirm"].tap()
-        app.buttons["Done"].tap()
+        // Confirming closes both the Check out and the Cart item sheets.
         XCTAssertTrue(app.staticTexts["Your cart is empty in this view"].existsOrAppears(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Cart item"].exists)
     }
 
     func testPurchasedRememberedItemCanBeRequestedAgain() {

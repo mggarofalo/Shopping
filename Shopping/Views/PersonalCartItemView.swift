@@ -11,6 +11,7 @@ struct PersonalCartItemView: View {
     @State private var checkout: PersonalCheckoutSheet?
     @State private var isPreparingCheckout = false
     @State private var isRemoving = false
+    @State private var checkedOut = false
 
     private var current: PersonalCartEntrySnapshot { cart.entries.first { $0.id == entry.id } ?? entry }
     private var quantityPending: Bool { cart.isQuantityTransitionPending(current.id) }
@@ -59,7 +60,10 @@ struct PersonalCartItemView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }
                 .disabled(isRemoving || quantityPending || isPreparingCheckout || cart.isCartTransitionPending(current.needID)) } }
             .interactiveDismissDisabled(isRemoving || quantityPending || isPreparingCheckout || cart.isCartTransitionPending(current.needID))
-            .sheet(item: $checkout) { sheet in PersonalCheckoutView(cart: cart, token: sheet.token, storeName: sheet.storeName) }
+            // A confirmed Buy anyway purchased this entry, so its sheet has nothing left to show.
+            .sheet(item: $checkout, onDismiss: { if checkedOut { dismiss() } }) { sheet in
+                PersonalCheckoutView(cart: cart, token: sheet.token, storeName: sheet.storeName) { checkedOut = true }
+            }
             .alert("Couldn’t update cart", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }

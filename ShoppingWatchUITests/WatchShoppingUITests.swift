@@ -192,7 +192,8 @@ final class WatchShoppingUITests: XCTestCase {
         reveal(buyAnyway, in: app)
         screenshot("Watch already purchased choice", app: app)
         buyAnyway.tap()
-        app.navigationBars.buttons.firstMatch.tap()
+        // A successful Buy anyway closes the card back to the cart list.
+        XCTAssertTrue(app.navigationBars["Item"].waitForNonExistence(timeout: 5))
         app.buttons["watch.checkout.open"].tap()
         let confirm = app.buttons["watch.checkout.confirm"]
         reveal(confirm, in: app)

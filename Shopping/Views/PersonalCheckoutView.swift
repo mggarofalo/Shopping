@@ -4,6 +4,8 @@ struct PersonalCheckoutView: View {
     let cart: PersonalCartPresentation
     let token: PersonalCheckoutToken
     var storeName: String? = nil
+    /// Called after a successful confirmation, before this sheet dismisses itself.
+    var onCheckedOut: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shoppingToastCenter) private var toastCenter
     @Environment(\.persistencePresentation) private var presentation
@@ -70,6 +72,7 @@ struct PersonalCheckoutView: View {
                 if result.pendingPublication { message += " Household sync pending." }
                 let complete = result.skippedCount == 0 && !result.pendingPublication
                 toastCenter?.show(message, severity: complete ? .success : .notice)
+                onCheckedOut()
                 dismiss()
             } catch { self.error = error.localizedDescription }
         }

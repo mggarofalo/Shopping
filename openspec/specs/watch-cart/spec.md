@@ -194,7 +194,7 @@ A cart entry that someone else already purchased SHALL show `Already purchased b
 
 #### Scenario: Buy anyway
 - **WHEN** the shopper taps `Buy anyway`
-- **THEN** that entry alone is purchased, and the open card reads `This item has changed. Return to the list to see the latest groceries.`
+- **THEN** that entry alone is purchased, and the card closes back to the list
 
 #### Scenario: Second purchase arrives
 - **WHEN** another purchase of the item syncs after the row was read and the shopper taps `Buy anyway`

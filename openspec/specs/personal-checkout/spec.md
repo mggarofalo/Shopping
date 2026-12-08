@@ -33,7 +33,11 @@ When a cart entry has a purchase notice, the `Cart item` sheet SHALL offer `Buy 
 
 #### Scenario: After confirming Buy anyway
 - **WHEN** the user confirms that checkout
-- **THEN** the `Check out` sheet closes and the `Cart item` sheet stays open, still showing `Granola` as captured, until the user closes it
+- **THEN** the `Check out` sheet and the `Cart item` sheet both close, and My cart no longer lists `Granola`
+
+#### Scenario: Cancelling Buy anyway
+- **WHEN** the user cancels that `Check out` sheet
+- **THEN** the `Cart item` sheet stays open
 
 ### Requirement: Prepare a checkout capture
 Preparing a checkout SHALL write nothing. For each chosen entry it SHALL capture the entry with its generation, cart edit evidence and purchase notices, the grocery's household demand evidence, purchase-rule evidence and revision. The capture SHALL also record the selected store and its name and the shopper's current home-membership authority, and its ID SHALL be the operation ID used to confirm it.

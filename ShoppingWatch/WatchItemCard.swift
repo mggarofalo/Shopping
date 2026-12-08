@@ -27,7 +27,7 @@ struct WatchItemCard: View {
                         Text(notice).font(.footnote)
                         if item.canBuyAnyway {
                             Button("Buy anyway") {
-                                Task { await session.perform(.buyAnyway(token: item.commandToken)) }
+                                Task { if await session.perform(.buyAnyway(token: item.commandToken)) { dismiss() } }
                             }
                             .disabled(!session.canRunCommand)
                             .accessibilityIdentifier("watch.item.buyAnyway")
