@@ -144,7 +144,7 @@ struct PersistenceRootView: View {
             ContentUnavailableView {
                 Label(hasExitedHome ? "No Homes" : "Create a Home", systemImage: "house")
             } description: {
-                if !hasExitedHome { Text("Invited? Open your invite link.") }
+                Text("Invited? Open your invite link.")
             } actions: {
                 Button("Create Home") { createFirstHome() }
                     .buttonStyle(.borderedProminent)

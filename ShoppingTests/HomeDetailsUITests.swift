@@ -84,6 +84,8 @@ final class HomeDetailsUITests: XCTestCase {
         XCTAssertTrue(alert.existsOrAppears(timeout: 3))
         try alertAction("Delete Home", id: "shopping.home.confirmDelete", in: alert).tap()
         XCTAssertTrue(app.staticTexts["No Homes"].existsOrAppears(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Invited? Open your invite link."].exists,
+            "A past deletion must not hide the invite hint")
         XCTAssertTrue(app.buttons["shopping.home.createFirst"].exists)
         XCTAssertTrue(app.buttons["shopping.home.savedCarts"].exists,
             "Private cart recovery must remain reachable after deleting the only home")

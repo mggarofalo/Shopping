@@ -41,7 +41,7 @@ Until a home is open, the app SHALL show exactly one entry screen, titled `Shopp
 - **THEN** the screen shows `Couldn’t load homes` with `Try again.` and `Check Again`, plus `Homes` when a device-local home exists
 
 ### Requirement: Empty entry screen
-When discovery is complete and finds no homes, the entry screen SHALL offer `Create Home` (identifier `shopping.home.createFirst`). Its title and hint SHALL depend on whether this device has ever recorded a home deletion or leave.
+When discovery is complete and finds no homes, the entry screen SHALL offer `Create Home` (identifier `shopping.home.createFirst`). It SHALL always show `Invited? Open your invite link.` Its title SHALL depend on whether this device has ever recorded a home deletion or leave.
 
 #### Scenario: No homes yet
 - **WHEN** no home deletion or leave was ever recorded
@@ -49,7 +49,7 @@ When discovery is complete and finds no homes, the entry screen SHALL offer `Cre
 
 #### Scenario: After a deletion or leave
 - **WHEN** a home deletion or leave was ever recorded, even long ago
-- **THEN** the screen shows `No Homes` with `Create Home` and no invite hint
+- **THEN** the screen shows `No Homes`, `Invited? Open your invite link.` and `Create Home`
 
 #### Scenario: Homes button on the empty screen
 - **WHEN** the empty screen shows and any invitation entry is listed, any home deletion is unfinished, or reading deletion status failed
