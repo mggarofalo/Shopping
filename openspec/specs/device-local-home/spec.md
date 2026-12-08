@@ -92,7 +92,7 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **THEN** the screen shows the reason, such as `This home changed. Reopen Home Settings.` (identifier `shopping.home.deletionError`), without a deletion status or `Check Deletion`, and `Delete Home` stays enabled
 
 ### Requirement: Copy the local home to iCloud
-`Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
+`Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud without In cart status. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
 
 #### Scenario: Copy keeps source
 - **WHEN** the user taps `Use iCloud` on `My Home`
@@ -109,6 +109,10 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 #### Scenario: Copy refused
 - **WHEN** the local home cannot be captured because it changed or its records are inconsistent
 - **THEN** nothing is copied and `Home Settings` shows the written reason, such as `Home setup has changed. Check your homes before continuing.` or `This device’s home changed. Open it and try again.`
+
+#### Scenario: Footer warns about cart status
+- **WHEN** the user opens `Home Settings` for a device-only home that has not been copied
+- **THEN** the footer under `Use iCloud` reads `Copies this home to iCloud without In cart status. Your local home stays saved.`
 
 ### Requirement: What the copy contains
 Copied groceries SHALL be in no cart and have no clear history.

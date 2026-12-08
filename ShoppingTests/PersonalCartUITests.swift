@@ -759,7 +759,7 @@ final class PersonalCartUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home Settings"].existsOrAppears(timeout: 3))
         XCTAssertTrue(app.buttons["shopping.home.useICloud"].exists)
         XCTAssertFalse(app.buttons["shopping.home.openICloud"].exists)
-        XCTAssertTrue(app.staticTexts["Copies this home to iCloud. Your local home stays saved."].exists)
+        XCTAssertTrue(app.staticTexts["Copies this home to iCloud without In cart status. Your local home stays saved."].exists)
         app.navigationBars["Home Settings"].buttons.firstMatch.tap()
         app.buttons["Done"].tap()
         app.terminate()

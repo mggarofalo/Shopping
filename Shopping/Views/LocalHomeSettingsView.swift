@@ -69,7 +69,7 @@ struct LocalHomeSettingsView: View {
                 }
             } footer: {
                 Text(opensICloudHomes ? "Your home stays on this iPhone."
-                    : "Copies this home to iCloud. Your local home stays saved.")
+                    : "Copies this home to iCloud without In cart status. Your local home stays saved.")
             }
             if let connectionError = model.message(.connection) {
                 Section { Text(connectionError).foregroundStyle(.red) }

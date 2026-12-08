@@ -10,6 +10,8 @@ The real account provider obtains CloudKit account status and user record identi
 
 The copy helper uses Core Data’s persistent-store replacement API with an intermediate store and a durable source/account ledger. It preserves the source, never replaces existing account data, and resumes an approved interrupted copy on relaunch. The source cannot silently migrate to another account. The original local cart flag does not establish an owner: review entries are kept until explicit Claim as mine or Discard old cart status. Legacy recovery payloads remain retained and never become automatic personal checkout commands.
 
+`Use iCloud` on a device-only home is a different copy (`RetainedHomeConversionService`) into a new iCloud home. It copies groceries without In cart status or clear history, so it creates no old cart review entries; the local home keeps its flags. The `Use iCloud` footer in Home Settings says so (SHOPPING-367).
+
 ## Storage and commands
 
 V7 retains the released V1–V6 model versions. `PersonalCartRecord` is an unshared, account-bound immutable envelope with no relationships to the household graph. `HouseholdCartRecord` contains demand evidence, advisory presence and purchase/retraction envelopes associated only with its household. `LegacyCartReview` retains unattributed migration snapshots. These are physical representations of the logical records in ADR 0002.

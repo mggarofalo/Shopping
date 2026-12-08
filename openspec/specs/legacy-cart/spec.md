@@ -231,3 +231,10 @@ Carting or uncarting a row SHALL play a light haptic, a row `Remove` a warning h
 #### Scenario: Checkout clears groceries
 - **WHEN** a confirmed Clear carted clears two groceries
 - **THEN** the device plays a success haptic
+
+### Requirement: A Use iCloud copy creates no review
+A `Use iCloud` copy of a device-only home (device-local-home) SHALL carry no old cart flag, so it SHALL create no old cart entry and no `Review old cart entries` link; the local source keeps its flags. Old cart review applies only to groceries already flagged in the store personal carts open.
+
+#### Scenario: Carted grocery copied to iCloud
+- **WHEN** a device-only home has `Milk` in its In cart and the user taps `Use iCloud`
+- **THEN** the iCloud home lists `Milk` on Groceries, My cart is empty and no `Review old cart entries` link appears
