@@ -2913,9 +2913,14 @@ final class NeedService: @unchecked Sendable {
                 throw NeedServiceError.scopeChanged
             }
 
+            // A need that counts as fulfilled, such as one a newer occurrence replaced, stays off
+            // the list, so restoring it would report a grocery nobody can see (SHOPPING-470).
+            let captured = try token.revisionsByNeedID.keys.compactMap { try self.need(id: $0, in: context) }
+            let outstandingIDs = Set(try self.outstanding(captured, in: context).map(\.id))
             var count = 0
             for (needID, capturedRevision) in token.revisionsByNeedID {
                 guard let need = try self.need(id: needID, in: context),
+                      outstandingIDs.contains(need.id),
                       let restored = try? need.lifecycle.restored(from: operationID, capturedRevision: capturedRevision),
                       need.list?.id == token.listID,
                       need.list?.household?.id == token.householdID else {

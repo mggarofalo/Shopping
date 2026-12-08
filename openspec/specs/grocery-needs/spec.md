@@ -289,18 +289,22 @@ With personal carts set up, a real change to a catalog item's `Any store` flag o
 
 #### Scenario: Restored after being replaced
 - **WHEN** with personal carts set up the user removes `Milk` (A), adds `Milk` (B), removes B, then restores A from Recently cleared
-- **THEN** the toast says `Restored 1 item` but A stays off the outstanding list
+- **THEN** A is not restored and the toast reads `Nothing restored. These groceries were already restored or have newer changes.`
 
 #### Scenario: Replacement after checkout
 - **WHEN** `Milk` was checked out and the user adds `Milk` again
 - **THEN** the new need's demand record names the checked-out `Milk` need as replaced
 
 ### Requirement: Replaced needs count as fulfilled
-A replaced need SHALL count as fulfilled, so restoring it from Recently cleared reports it restored but it stays off the outstanding list.
+A replaced need SHALL count as fulfilled. Restoring a removal or clear SHALL skip a need that counts as fulfilled, so it is reported as skipped, never as restored while staying hidden.
 
 #### Scenario: Replaced needs count as fulfilled
 - **WHEN** a need was replaced by a newer occurrence
 - **THEN** the replaced need counts as fulfilled
+
+#### Scenario: Restore skips a replaced need
+- **WHEN** the removal of a replaced need is undone
+- **THEN** the restore count does not include it and the need stays removed
 
 ### Requirement: Command errors read as plain language
 Every `NeedServiceError` and `PersistencePermissionError` SHALL describe itself in a plain sentence, so an alert that shows an error's description never shows a type name or error number. A refused insert, update or delete SHALL read `You can’t change this home. Ask the owner for editing access.`

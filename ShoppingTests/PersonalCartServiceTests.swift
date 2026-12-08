@@ -230,6 +230,30 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(id, otherNeedID)
     }
 
+    /// SHOPPING-470: B replaces removed A, so restoring A must not report it restored while it stays hidden.
+    func testRestoringRemovalOfReplacedNeedSkipsIt() throws {
+        let f = try makeFixture()
+        func revision(_ needID: UUID) throws -> Int64 {
+            let context = f.persistence.simulationContext()
+            return try context.performAndWait {
+                let request = Need.fetchRequest()
+                request.predicate = NSPredicate(format: "id == %@", needID as CVarArg)
+                return try XCTUnwrap(context.fetch(request).first).revision
+            }
+        }
+        let removeA = try f.service.removeNeed(needID: f.needID, householdID: f.householdID,
+            listID: f.listID, expectedRevision: try revision(f.needID))
+        let replacement = try f.service.addRememberedNeed(itemID: f.itemID, listID: f.listID, householdID: f.householdID)
+        XCTAssertNotEqual(replacement, f.needID)
+        _ = try f.service.removeNeed(needID: replacement, householdID: f.householdID,
+            listID: f.listID, expectedRevision: try revision(replacement))
+
+        XCTAssertEqual(try f.service.undoClear(operationID: removeA,
+            expectedHouseholdID: f.householdID, expectedListID: f.listID), 0)
+        XCTAssertTrue(try f.cart.outstandingNeedIDs(householdID: f.householdID, listID: f.listID).isEmpty)
+        XCTAssertTrue(try f.service.allActiveNeedIDs(householdID: f.householdID).isEmpty)
+    }
+
     func testCatalogRemovalRetainsPersonalCartAndOffersAddAfterRelaunch() throws {
         let f = try makeFixture()
         let cartEntry = try add(f)
