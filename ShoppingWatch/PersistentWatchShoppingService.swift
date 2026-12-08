@@ -91,6 +91,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
     }
 
     func refreshHomeAccess() { bootstrap?.refreshHomeAccess() }
+    func recheckAccount() async { await bootstrap?.recheckAccount() }
 
     func invalidateAuthority() {
         if authorityID != nil { onChange?(.authorityInvalidated) }

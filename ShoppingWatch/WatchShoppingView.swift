@@ -58,7 +58,7 @@ struct WatchShoppingView: View {
         List {
             Label(title, systemImage: symbol).font(.headline)
             Text(message).font(.footnote)
-            Button("Try again") { Task { await session.reload() } }
+            Button("Try again") { Task { await session.retry() } }
                 .disabled(session.isBusy)
         }
         .listStyle(.plain)

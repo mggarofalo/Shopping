@@ -1244,6 +1244,17 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertEqual(session.notice, .failure("Save failed"), "The reread keeps the failure on screen")
     }
 
+    func testTryAgainChecksTheAccountBeforeRereading() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        XCTAssertTrue(service.accountRechecks.isEmpty, "Ordinary reads never ask iCloud")
+        let reads = service.loadCount
+        await session.retry()
+        XCTAssertEqual(service.accountRechecks, [reads], "The check runs before the reread")
+        XCTAssertEqual(service.loadCount, reads + 1)
+    }
+
     func testReadErrorReplacesOnlyTransientNotices() async {
         let service = SpyService()
         service.captureRows = []
@@ -1534,6 +1545,8 @@ private final class SpyService: WatchShoppingService {
 
     init() { value.canCheckout = true }
     func refreshHomeAccess() { accessRefreshCount += 1 }
+    var accountRechecks: [Int] = [] // loadCount at each check
+    func recheckAccount() async { accountRechecks.append(loadCount) }
     func load(storeID: UUID?) async throws -> WatchShoppingSnapshot {
         loadCount += 1
         if failLoad { throw failure }

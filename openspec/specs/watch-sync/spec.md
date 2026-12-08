@@ -14,11 +14,15 @@ The Watch SHALL keep a separate private and shared store for each iCloud account
 - **THEN** it creates empty stores for that account and waits for iCloud
 
 ### Requirement: Account checks
-The Watch SHALL ask iCloud for the account at launch, each time the app becomes active, and when iCloud reports an account change. At launch it SHALL wait for that answer, or the failure to get one, before opening a store. It SHALL NOT poll. `Try again` rereads the store and SHALL NOT by itself ask iCloud again once a check has run.
+The Watch SHALL ask iCloud for the account at launch, each time the app becomes active, when the shopper taps `Try again`, and when iCloud reports an account change. At launch it SHALL wait for that answer, or the failure to get one, before opening a store. It SHALL NOT poll. `Try again` SHALL ask once, then reread the store.
 
 #### Scenario: Signed in after launch
 - **WHEN** the Watch showed `Set up Shopping` while signed out, and the shopper signs in and returns to the app
 - **THEN** the Watch checks the account and opens that account's store
+
+#### Scenario: Try again after an account problem
+- **WHEN** `Set up Shopping` shows `Your iCloud account is temporarily unavailable. Try again later.` and iCloud can now answer
+- **THEN** tapping `Try again` checks the account and opens that account's store
 
 ### Requirement: Saved account works offline
 When iCloud cannot answer (no network, a server or authentication error, or a temporarily unavailable account), the Watch SHALL keep using the saved account and every local command SHALL keep working. Sync details SHALL include `Using saved account. Changes sync when iCloud confirms it.`

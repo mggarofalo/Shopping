@@ -206,7 +206,10 @@ final class WatchPersistenceBootstrap {
         return runtime
     }
 
-    /// Coalesces launch and activation checks so a second check cannot discard the first.
+    /// `Try again` asks iCloud once; an answer that changes the account reloads through `accountChanged`.
+    func recheckAccount() async { await checkAccount().value }
+
+    /// Coalesces launch, activation and retry checks so a second check cannot discard the first.
     @discardableResult
     private func checkAccount() -> Task<Void, Never> {
         if let accountCheck { return accountCheck }

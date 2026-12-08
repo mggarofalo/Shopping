@@ -112,6 +112,12 @@ final class WatchShoppingSession {
 
     func refreshHomeAccess() { service.refreshHomeAccess() }
 
+    /// `Try again`: an account problem may have passed, so ask iCloud before rereading.
+    func retry() async {
+        await service.recheckAccount()
+        await reload()
+    }
+
     // Explicit OK acknowledges the canceled edits.
     func acknowledgeNotice() {
         canceledEditNotice = nil
