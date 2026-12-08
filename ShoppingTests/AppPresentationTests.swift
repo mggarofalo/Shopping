@@ -114,14 +114,38 @@ final class AppPresentationTests: XCTestCase {
         XCTAssertEqual(scheduledDelay, 10)
         let toast = try XCTUnwrap(center.toasts.first)
         XCTAssertEqual(toast.message, "Added 1.")
-        center.performAction(for: toast)
+        await center.performAction(for: toast)
         XCTAssertTrue(navigated)
         XCTAssertTrue(center.toasts.isEmpty)
         await release.open()
     }
 
+    /// SHOPPING-371: an action may await writer work; taps while it runs are ignored.
     @MainActor
-    func testToastActionDismissesOnlyAfterSuccess() throws {
+    func testRunningToastActionIgnoresRepeatedTapsAndClosesWhenItSucceeds() async throws {
+        let release = AsyncGate()
+        var runs = 0
+        let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
+        center.show("Item removed", severity: .success, duration: .undo, action: ShoppingToastAction(
+            title: "Undo", accessibilityIdentifier: "undo"
+        ) {
+            runs += 1
+            await release.wait()
+            return true
+        })
+        let toast = try XCTUnwrap(center.toasts.first)
+        let first = Task { await center.performAction(for: toast) }
+        while runs == 0 { await Task.yield() }
+        await center.performAction(for: toast)
+        XCTAssertEqual(runs, 1)
+        XCTAssertEqual(center.toasts.count, 1, "The toast stays until the action returns")
+        await release.open()
+        await first.value
+        XCTAssertTrue(center.toasts.isEmpty)
+    }
+
+    @MainActor
+    func testToastActionDismissesOnlyAfterSuccess() async throws {
         var succeeds = false
         let center = ShoppingToastCenter { _ in
             try await Task.sleep(for: .seconds(60))
@@ -139,11 +163,11 @@ final class AppPresentationTests: XCTestCase {
         )
         let toast = try XCTUnwrap(center.toasts.first)
 
-        center.performAction(for: toast)
+        await center.performAction(for: toast)
         XCTAssertEqual(center.toasts.count, 1)
 
         succeeds = true
-        center.performAction(for: toast)
+        await center.performAction(for: toast)
         XCTAssertTrue(center.toasts.isEmpty)
     }
 

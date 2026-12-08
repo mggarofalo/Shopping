@@ -756,13 +756,13 @@ struct GroceriesView: View {
                 title: "Undo",
                 accessibilityIdentifier: "shopping.grocery.undoRemove"
             ) {
-                undo(operationID, scope: scope)
+                await undo(operationID, scope: scope)
             }
         )
         refreshProjection()
     }
 
-    private func undo(_ operationID: UUID, scope: GroceryAddScope) -> Bool {
+    private func undo(_ operationID: UUID, scope: GroceryAddScope) async -> Bool {
         guard let service, let householdID = scope.householdID,
               let listID = scope.listID,
               selection.householdID == householdID, selection.listID == listID,
@@ -774,9 +774,13 @@ struct GroceriesView: View {
             return false
         }
         do {
-            _ = try service.undoClear(operationID: operationID,
-                expectedHouseholdID: householdID, expectedListID: listID)
-            refreshProjection()
+            // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
+            _ = try await BlockingWriterWork.run {
+                try service.undoClear(operationID: operationID,
+                    expectedHouseholdID: householdID, expectedListID: listID)
+            }
+            // The restore stands even if the home changed meanwhile; only refresh the list it belongs to.
+            if selection.householdID == householdID, selection.listID == listID { refreshProjection() }
             return true
         } catch {
             failure = GroceryActionFailure(action: .undoRemove, error: error)

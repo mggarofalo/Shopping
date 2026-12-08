@@ -37,7 +37,7 @@ private struct ShoppingToastView: View {
             imageStyle: toast.severity.tint, dismiss: dismiss) {
             if let action = toast.action {
                 Button(action.title) {
-                    center.performAction(for: toast)
+                    Task { await center.performAction(for: toast) }
                 }
                 .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
                 .accessibilityIdentifier(action.accessibilityIdentifier)
