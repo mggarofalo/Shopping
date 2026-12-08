@@ -334,8 +334,7 @@ private struct NewHomeView: View {
             defer { isCreating = false }
             do {
                 let commands = bootstrap.homeEntryCommands
-                let pending = try await commands.pendingCreation()
-                let created = try await commands.create(name: trimmed, resuming: pending)
+                let created = try await commands.createNew(name: trimmed)
                 try await commands.acknowledgeCreation(created)
                 onCreated(created.selected)
             } catch { self.error = "Couldn’t create home. Try again." }

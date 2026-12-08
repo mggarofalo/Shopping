@@ -18,8 +18,8 @@ struct HomeEntryCommands {
         try await bootstrap.createHome(name: name, resuming: resuming)
     }
 
-    func pendingCreation() async throws -> HomeCreationCommand? {
-        try await bootstrap.pendingHomeCreation()
+    func createNew(name: String) async throws -> PersistenceBootstrap.CreatedHome {
+        try await bootstrap.createHomeFinishingPending(name: name)
     }
 
     func acknowledgeCreation(_ created: PersistenceBootstrap.CreatedHome) async throws {

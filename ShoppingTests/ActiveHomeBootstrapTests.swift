@@ -873,6 +873,36 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         XCTAssertEqual(try ready(bootstrap).presentation.id, opened.presentation.id)
     }
 
+    func testNewHomeKeepsTypedNameAfterFinishingPendingCreation() async throws {
+        let startupDiscovery = expectation(description: "Startup discovery finished")
+        startupDiscovery.assertForOverFulfill = false
+        let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in
+            let snapshot = try await Task.detached(priority: .utility) { try service.discover() }.value
+            startupDiscovery.fulfill()
+            return snapshot
+        })
+        await fulfillment(of: [startupDiscovery], timeout: 5)
+        // Saved but never acknowledged, as after a kill during creation.
+        let interrupted = try await bootstrap.createHome(name: "My Home")
+        let pendingBefore = try await bootstrap.pendingHomeCreation()
+        XCTAssertEqual(pendingBefore, interrupted.command)
+
+        let cabin = try await bootstrap.createHomeFinishingPending(name: "Cabin")
+        XCTAssertEqual(cabin.command.name, "Cabin")
+        XCTAssertNotEqual(cabin.householdID, interrupted.householdID)
+        XCTAssertTrue(cabin.selected)
+        XCTAssertEqual(try ready(bootstrap).householdID, cabin.householdID)
+        try await waitForPublishedHomes(bootstrap, count: 2)
+        XCTAssertEqual(Set(bootstrap.homeCoordinator.homes.map(\.name)), ["My Home", "Cabin"])
+        XCTAssertTrue(bootstrap.homeCoordinator.homes.contains { $0.graph.householdID == interrupted.householdID },
+            "The pending creation finishes with its original IDs")
+        let pendingAfter = try await bootstrap.pendingHomeCreation()
+        XCTAssertEqual(pendingAfter, cabin.command)
+        try await bootstrap.acknowledgeHomeCreation(cabin)
+        let acknowledged = try await bootstrap.pendingHomeCreation()
+        XCTAssertNil(acknowledged)
+    }
+
     func testExplicitCreationWorksFromEmptyImportWithoutReplacingAnotherHome() async throws {
         let startupDiscovery = expectation(description: "Startup access replay fetched its home discovery")
         let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in

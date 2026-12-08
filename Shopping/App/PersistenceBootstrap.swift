@@ -3459,6 +3459,16 @@ final class PersistenceBootstrap: ObservableObject {
         }
     }
 
+    /// `New Home`: a saved but unacknowledged creation is finished with its
+    /// own name and IDs first, so the typed name is never replaced by it.
+    func createHomeFinishingPending(name: String) async throws -> CreatedHome {
+        if let pending = try await pendingHomeCreation() {
+            let finished = try await createHome(name: pending.name, resuming: pending)
+            try await acknowledgeHomeCreation(finished)
+        }
+        return try await createHome(name: name)
+    }
+
     func pendingHomeCreation() async throws -> HomeCreationCommand? {
         guard case .ready(let ready) = state, let provider = accountProvider else { return nil }
         let session = try provider.currentSession()

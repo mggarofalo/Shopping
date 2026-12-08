@@ -246,7 +246,7 @@ Creation SHALL be journalled with its name and household and list UUIDs before s
 
 #### Scenario: Pending account creation is resumed
 - **WHEN** an account home named `My Home` was saved but not acknowledged, and the user then creates a home named `Cabin`
-- **THEN** the pending `My Home` creation finishes with its original IDs and no home named `Cabin` is created
+- **THEN** the pending `My Home` creation finishes with its original IDs and is acknowledged, and a new home named `Cabin` is created and opens
 
 #### Scenario: Deleted home is not recreated
 - **WHEN** a home whose creation is still journalled is deleted
