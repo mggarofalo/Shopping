@@ -1201,6 +1201,7 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(history.restoredNeedIDs, [eggsID])
         let zero = try f.cart.restore(checkoutID: purchase.operationID)
         XCTAssertTrue(zero.purchasedNeedIDs.isEmpty)
+        XCTAssertEqual(zero.skippedNeedIDs, [milk.needID], "Eggs was already restored, so it was not left unchanged")
         XCTAssertFalse(try XCTUnwrap(f.cart.history(householdID: f.householdID, listID: f.listID).first).restored)
     }
 

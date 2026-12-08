@@ -40,6 +40,12 @@ struct PersonalCartRepository {
         return result
     }
 
+    /// Groceries that any recorded undo of `checkoutID` restored.
+    func restoredNeedIDs(checkoutID: UUID) throws -> Set<UUID> {
+        try values(PersonalRestoreIntent.self, kind: "restore").values
+            .filter { $0.checkoutID == checkoutID }.reduce(into: Set<UUID>()) { $0.formUnion($1.restoredNeedIDs) }
+    }
+
     /// Checkouts and restores whose household receipts are recorded as written.
     struct PublishedEffects {
         let checkouts: Set<UUID>

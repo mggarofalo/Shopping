@@ -102,11 +102,13 @@ extension PersonalCartService {
     func restore(checkoutID: UUID, operationID: UUID = UUID(),
                  effects: PersonalCartEffectPolicy = .immediate) throws -> PersonalCheckoutOutcome {
         let command = PersonalCartCommand.restore(checkoutID)
-        let (restore, checkout, held) = try transact { repository -> (PersonalRestoreIntent, PersonalCheckoutIntent, Bool) in
+        let (restore, unchanged, held) = try transact { repository -> (PersonalRestoreIntent, Set<UUID>, Bool) in
             let (restore, checkout) = try self.recordRestore(checkoutID: checkoutID, operationID: operationID,
                 command: command, repository: repository)
-            guard effects == .deferred else { return (restore, checkout, false) }
-            return (restore, checkout, try repository.homeEffectPublicationHeld(kind: .restore, subjectID: operationID,
+            // Every undo of this checkout, this one included, has been recorded.
+            let unchanged = checkout.accepted.subtracting(try repository.restoredNeedIDs(checkoutID: checkoutID))
+            guard effects == .deferred else { return (restore, unchanged, false) }
+            return (restore, unchanged, try repository.homeEffectPublicationHeld(kind: .restore, subjectID: operationID,
                 householdID: checkout.token.householdID, listID: checkout.token.listID))
         }
         let pending: Bool
@@ -119,7 +121,7 @@ extension PersonalCartService {
             requestCheckoutPublication()
         }
         return PersonalCheckoutOutcome(operationID: operationID, purchasedNeedIDs: restore.restoredNeedIDs,
-            skippedNeedIDs: checkout.accepted.subtracting(restore.restoredNeedIDs), pendingPublication: pending)
+            skippedNeedIDs: unchanged, pendingPublication: pending)
     }
 
     private func recordRestore(checkoutID: UUID, operationID: UUID, command: PersonalCartCommand,
@@ -132,8 +134,7 @@ extension PersonalCartService {
         let edits = try repository.values(PersonalCartCommandResult.self, kind: "cart").values.compactMap(\.edit)
         let superseded = try HouseholdDemandProjection.superseded(householdID: checkout.token.householdID,
             reading: .arrived, in: repository.context)
-        let existing = try repository.values(PersonalRestoreIntent.self, kind: "restore").values
-            .filter { $0.checkoutID == checkoutID }.reduce(into: Set<UUID>()) { $0.formUnion($1.restoredNeedIDs) }
+        let existing = try repository.restoredNeedIDs(checkoutID: checkoutID)
         var restored: Set<UUID> = []
         for capture in checkout.token.captures where checkout.accepted.contains(capture.entry.needID) {
             let needID = capture.entry.needID
