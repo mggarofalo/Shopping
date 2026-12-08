@@ -71,7 +71,7 @@ Each preview row SHALL show the title, `One-time` for a one-time grocery and the
 - **THEN** its row is read as `Batteries, Quantity 2, One-time`
 
 ### Requirement: Confirm Clear carted
-Confirming SHALL record one clear operation and clear each captured grocery that is still in the list, still carted and still at its captured revision, skipping the rest, without deleting catalog data. The result toast SHALL offer `Undo` (identifier `shopping.checkout.undo`).
+Confirming SHALL clear each captured grocery that is still in the list, still carted and still at its captured revision, skipping the rest, without deleting catalog data. When at least one grocery was cleared, the result toast SHALL offer `Undo` (identifier `shopping.checkout.undo`).
 
 #### Scenario: All cleared
 - **WHEN** the user confirms a preview of three groceries that have not changed
@@ -89,12 +89,20 @@ Confirming SHALL record one clear operation and clear each captured grocery that
 - **WHEN** saving the clear fails
 - **THEN** the sheet stays open with a `Couldn’t checkout` section showing the error and `Retry` (identifier `shopping.checkout.retry`)
 
+#### Scenario: Nothing cleared
+- **WHEN** every previewed grocery changed before confirm
+- **THEN** the toast reads `Checked out 0; skipped 3 changed items` without `Undo`
+
 ### Requirement: Clear operations and replays
-The clear operation SHALL be recorded even when every captured grocery is skipped, so it appears in `Recently cleared`. Confirming the same capture again SHALL clear nothing more; a different capture reusing the same operation ID SHALL fail with the scope-changed error.
+A clear operation SHALL be recorded only when at least one grocery was cleared, and SHALL hold only the cleared groceries with their captured revisions. Confirming the same capture again SHALL clear nothing more; a different capture reusing the same operation ID SHALL fail with the scope-changed error.
 
 #### Scenario: Clear operations and replays
 - **WHEN** every captured grocery changed before confirm
-- **THEN** the operation is still recorded and appears in `Recently cleared`
+- **THEN** no operation is recorded and `Recently cleared` lists nothing new
+
+#### Scenario: Partial clear
+- **WHEN** a Clear carted captured 3 groceries and cleared 2
+- **THEN** its operation holds only the 2 cleared groceries
 
 ### Requirement: Undo Clear carted
 Tapping `Undo` on the checkout toast SHALL restore each cleared grocery that has not changed since and has no newer active need for the same catalog item; restored groceries return to In cart. Undo SHALL act only while the same home and list are selected; otherwise it SHALL do nothing and show nothing. A failure SHALL show the alert `Couldn’t update groceries in cart` with the error.

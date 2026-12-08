@@ -52,6 +52,13 @@ struct ClearCartedToken: Codable, Equatable, Sendable {
     let householdID: UUID
     let listID: UUID
     let revisionsByNeedID: [UUID: Int64]
+
+    /// True when this token is `confirmed` limited to some of its groceries, as a
+    /// clear operation stores it. Older builds stored the whole confirmed token.
+    func isNarrowing(of confirmed: ClearCartedToken) -> Bool {
+        id == confirmed.id && householdID == confirmed.householdID && listID == confirmed.listID
+            && revisionsByNeedID.allSatisfy { confirmed.revisionsByNeedID[$0.key] == $0.value }
+    }
 }
 
 struct ClearCartedPreview: Equatable, Sendable {
@@ -2850,29 +2857,33 @@ final class NeedService: @unchecked Sendable {
                     throw NeedServiceError.incompleteRecoveryData
                 }
                 let existingToken = try self.decoder.decode(ClearCartedToken.self, from: snapshot)
-                guard existingToken == token else { throw NeedServiceError.scopeChanged }
+                // The stored token holds only what the first confirmation cleared.
+                guard existingToken.isNarrowing(of: token) else { throw NeedServiceError.scopeChanged }
                 return 0
             }
-            let operation: ClearOperation = self.insert("ClearOperation", in: context)
-            operation.id = token.id
-            operation.createdAt = Date()
-            operation.snapshot = try self.encoder.encode(token)
-            self.route(operation, with: household, in: context)
-            operation.household = household
-            operation.list = list
 
-            var count = 0
+            var cleared: [UUID: Int64] = [:]
             for (needID, capturedRevision) in token.revisionsByNeedID {
                 guard let need = try self.need(id: needID, in: context),
                       need.list == list,
                       need.carted,
-                      let cleared = try? need.lifecycle.cleared(by: token.id, expectedRevision: capturedRevision) else {
+                      let lifecycle = try? need.lifecycle.cleared(by: token.id, expectedRevision: capturedRevision) else {
                     continue
                 }
-                need.lifecycle = cleared
-                count += 1
+                need.lifecycle = lifecycle
+                cleared[needID] = capturedRevision
             }
-            return count
+            // A clear that cleared nothing has nothing to restore, so it leaves no operation.
+            guard !cleared.isEmpty else { return 0 }
+            let operation: ClearOperation = self.insert("ClearOperation", in: context)
+            operation.id = token.id
+            operation.createdAt = Date()
+            operation.snapshot = try self.encoder.encode(ClearCartedToken(id: token.id,
+                householdID: token.householdID, listID: token.listID, revisionsByNeedID: cleared))
+            self.route(operation, with: household, in: context)
+            operation.household = household
+            operation.list = list
+            return cleared.count
         }
     }
 

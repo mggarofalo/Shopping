@@ -469,9 +469,11 @@ struct CartedGroceriesView: View {
                 let message = result.skipped == 0
                     ? "Checked out \(result.cleared) items"
                     : "Checked out \(result.cleared); skipped \(result.skipped) changed items"
-                toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice, duration: .undo,
-                    action: ShoppingToastAction(title: "Undo",
-                        accessibilityIdentifier: "shopping.checkout.undo") { undo(result) })
+                // A clear that cleared nothing recorded nothing to undo.
+                toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice,
+                    duration: cleared > 0 ? .undo : nil,
+                    action: cleared > 0 ? ShoppingToastAction(title: "Undo",
+                        accessibilityIdentifier: "shopping.checkout.undo") { undo(result) } : nil)
                 closeCheckout()
                 if cleared > 0 { hapticFeedback.play(.success) }
             } catch { failureMessage = error.localizedDescription }
