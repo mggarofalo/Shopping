@@ -21,13 +21,14 @@ struct CategoryFillCandidateLoader {
         coordinator: NSPersistentStoreCoordinator,
         selection: PersistenceSelection,
         categoryID: UUID,
-        purchaseFilter: PurchaseFilter
+        purchaseFilter: PurchaseFilter,
+        outstandingNeedIDs: Set<UUID>?
     ) async throws -> CategoryFillCandidateSnapshot {
         let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
         context.persistentStoreCoordinator = coordinator
         return try await context.perform {
             try load(from: context, selection: selection, categoryID: categoryID,
-                purchaseFilter: purchaseFilter)
+                purchaseFilter: purchaseFilter, outstandingNeedIDs: outstandingNeedIDs)
         }
     }
 
@@ -35,7 +36,8 @@ struct CategoryFillCandidateLoader {
         from context: NSManagedObjectContext,
         selection: PersistenceSelection,
         categoryID: UUID,
-        purchaseFilter: PurchaseFilter
+        purchaseFilter: PurchaseFilter,
+        outstandingNeedIDs: Set<UUID>? = nil
     ) throws -> CategoryFillCandidateSnapshot {
         let lists = try context.fetch(NavigationFetchRequests.lists())
         let households = try context.fetch(NavigationFetchRequests.households())
@@ -56,7 +58,9 @@ struct CategoryFillCandidateLoader {
             try context.fetch(NavigationFetchRequests.needs()),
             canonicalList: canonicalList
         ).compactMap { need in
-            guard !need.archived, need.kind == NeedKind.remembered.rawValue else { return nil }
+            // The add paths' rule: a personally checked-out grocery is no longer on the list.
+            guard GroceryRowScope.isOutstanding(need, outstandingNeedIDs: outstandingNeedIDs),
+                  need.kind == NeedKind.remembered.rawValue else { return nil }
             return need.item?.id
         })
         let activeStores = GroceryRowScope.validStores(

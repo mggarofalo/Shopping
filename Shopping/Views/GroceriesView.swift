@@ -952,7 +952,7 @@ struct GroceriesView: View {
     }
 
     private func isOutstanding(_ need: Need) -> Bool {
-        personalCart.map { $0.outstandingNeedIDs.contains(need.id) } ?? !need.archived
+        GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs)
     }
 
     private func categoryID(for need: Need) -> UUID? {

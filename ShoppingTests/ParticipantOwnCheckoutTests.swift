@@ -108,6 +108,27 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
         try f.service.groceryNeedProjection(householdID: f.homeID, listID: f.listID, filter: GroceryNeedFilter()).matchingNeedIDs
     }
 
+    /// SHOPPING-372: category fill uses the add paths' rule, so a bought item is offered again.
+    func testCategoryFillOffersAnItemAgainAfterItsCheckout() throws {
+        let f = try fixture()
+        let dairy = try f.service.createCategory(name: "Dairy", householdID: f.homeID)
+        let butter = try f.service.createItem(name: "Butter", categoryID: dairy, householdID: f.homeID)
+        let butterNeed = try f.service.addRememberedNeed(itemID: butter, listID: f.listID)
+        try f.cart.cart(needID: butterNeed, householdID: f.homeID, listID: f.listID)
+        _ = try checkout(f)
+
+        let context = f.persistence.container.viewContext
+        context.reset()
+        let selection = PersistenceSelection(householdID: f.homeID, listID: f.listID)
+        let outstanding = try f.cart.outstandingNeedIDs(householdID: f.homeID, listID: f.listID)
+        XCTAssertFalse(outstanding.contains(butterNeed))
+        let candidates = try CategoryFillCandidateLoader().load(
+            from: context, selection: selection, categoryID: dairy,
+            purchaseFilter: PurchaseFilter(), outstandingNeedIDs: outstanding
+        ).candidates
+        XCTAssertEqual(candidates.map(\.itemID), [butter], "The checked-out Butter is suggested again")
+    }
+
     func testOfflineCheckoutLeavesOwnGroceriesAcrossRelaunchThenPublishesOnce() throws {
         let f = try fixture()
         XCTAssertEqual(try groceries(f), [f.needID])

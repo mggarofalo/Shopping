@@ -85,7 +85,7 @@ struct GroceryCatalogAddView: View {
     private var activeNeedsByItemID: [UUID: Need] {
         let active = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
             .filter { need in
-                (personalCart.map { $0.outstandingNeedIDs.contains(need.id) } ?? !need.archived)
+                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs)
                     && need.kind == NeedKind.remembered.rawValue && need.item != nil
             }
             .sorted { $0.id.uuidString < $1.id.uuidString }

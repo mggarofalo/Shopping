@@ -7,6 +7,7 @@ struct CategoryFillSuggestionsView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.needService) private var service
     @Environment(\.persistenceSelection) private var persistenceSelection
+    @Environment(\.personalCart) private var personalCart
 
     let categoryID: UUID
     let categoryName: String
@@ -116,12 +117,13 @@ struct CategoryFillSuggestionsView: View {
         loadRevision += 1
         let revision = loadRevision
         let selection = persistenceSelection
+        let outstandingNeedIDs = personalCart?.outstandingNeedIDs
         isLoading = true
         Task {
             do {
                 let snapshot = try await CategoryFillCandidateLoader().loadInBackground(
                     coordinator: coordinator, selection: selection, categoryID: categoryID,
-                    purchaseFilter: purchaseFilter)
+                    purchaseFilter: purchaseFilter, outstandingNeedIDs: outstandingNeedIDs)
                 guard revision == loadRevision, persistenceSelection == selection else { return }
                 candidates = snapshot.candidates
                 categoryRevision = snapshot.categoryRevision

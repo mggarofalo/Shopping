@@ -91,7 +91,7 @@ When suggestions are available and Groceries is filtered to one active category,
 - **THEN** the button is not shown
 
 ### Requirement: Category fill candidates
-The sheet, titled with the category name, SHALL show `Finding saved items…` and then up to 8 active catalog items in the category, sorted by name, that pass the selected, included and excluded store filters and have no unarchived grocery. Grocery search text and `Urgent only` SHALL NOT narrow the candidates.
+The sheet, titled with the category name, SHALL show `Finding saved items…` and then up to 8 active catalog items in the category, sorted by name, that pass the selected, included and excluded store filters and have no grocery still on the list, judged as `Add to Groceries` judges it: with personal carts, a checked-out grocery is no longer on the list. Grocery search text and `Urgent only` SHALL NOT narrow the candidates.
 
 #### Scenario: Fill dairy
 - **WHEN** Dairy is the category filter and `Butter` and `Cheese` are saved in Dairy but not on the list
@@ -99,7 +99,7 @@ The sheet, titled with the category name, SHALL show `Finding saved items…` an
 
 #### Scenario: Purchased but unarchived grocery
 - **WHEN** personal carts are set up and an item's grocery was checked out but is not yet archived
-- **THEN** the item is not offered
+- **THEN** the item is offered again
 
 ### Requirement: Category fill empty and failed states
 With no candidates the sheet SHALL show `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.` A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`; after it is dismissed the sheet shows the `No Saved Items to Add` empty state. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.

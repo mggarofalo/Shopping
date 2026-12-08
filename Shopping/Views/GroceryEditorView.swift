@@ -192,7 +192,7 @@ struct GroceryEditorView: View {
         let validItems = Set(scopedItems.map(\.objectID))
         let activeNeeds = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
             .filter { need in
-                (personalCart.map { $0.outstandingNeedIDs.contains(need.id) } ?? !need.archived) && need.kind == NeedKind.remembered.rawValue &&
+                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs) && need.kind == NeedKind.remembered.rawValue &&
                     need.item.map { validItems.contains($0.objectID) } == true
             }
             .sorted { $0.id.uuidString < $1.id.uuidString }
