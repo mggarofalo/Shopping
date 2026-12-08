@@ -456,6 +456,12 @@ force duplicate broad CI. Existing local
 Full attestation trust is retained;
 it additionally needs independently verified hosted canary and required CI.
 
+The hosted cheap job also runs `openspec validate --all --strict` (SHOPPING-461),
+so an invalid spec or change fails both required checks before native allocation.
+The CLI version is pinned in `swift-ci.yml`; update it there deliberately, since
+Dependabot only tracks the Actions pins. This step is not part of
+`staged_validation.py gate`, so local helpers do not need Node.
+
 Every Swift CI macOS job depends on cheap Ubuntu contracts, so bypassing the
 local dispatch helper cannot bypass the cheap hosted prerequisite. A local receipt
 cannot be authenticated on GitHub and is not represented as a hosted success.

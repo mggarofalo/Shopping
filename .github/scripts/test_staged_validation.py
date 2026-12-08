@@ -388,6 +388,19 @@ class StagedValidationTests(unittest.TestCase):
         self.assertIn('require-full-preflight.py "$GITHUB_SHA" --pinned-canary', exhaustive)
         self.assertIn('verify-shopping-full-attestation.sh', exhaustive)
 
+    def test_cheap_job_validates_openspec_with_a_pinned_cli(self):
+        workflow = json.loads(subprocess.check_output(['ruby', '-rjson', '-ryaml', '-e',
+            'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true))',
+            str(stage.ROOT / '.github/workflows/swift-ci.yml')]))
+        job = workflow['jobs']['cheap-contracts']
+        steps = [step for step in job['steps'] if 'openspec' in step.get('run', '')]
+        self.assertEqual(len(steps), 1)
+        # An exact version, and nothing that could skip the step or swallow its failure.
+        self.assertRegex(steps[0]['run'], r'\Anpx --yes @fission-ai/openspec@\d+\.\d+\.\d+ validate --all --strict\Z')
+        self.assertNotIn('if', steps[0])
+        self.assertNotIn('continue-on-error', steps[0])
+        self.assertNotIn('continue-on-error', job)
+
 
 if __name__ == '__main__':
     unittest.main()
