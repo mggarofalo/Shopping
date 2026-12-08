@@ -53,17 +53,6 @@ If the selected store changes, or the Groceries screen is retired, while a captu
 - **WHEN** the user taps `Check out (3)` and switches the store from Costco to Target before the capture is read
 - **THEN** no Check out sheet appears
 
-### Requirement: Preparation is all-or-nothing
-Preparation SHALL fail as a whole, showing the alert `Couldn’t update cart` with the error's message in My cart or the Cart item sheet, if any chosen entry fails a check: `This cart entry changed. Review it and try again.` when it changed, has unresolved purchase rules or is ineligible at the store; `This item is no longer available. Your saved cart is retained.` when it has neither a live request nor a notice.
-
-#### Scenario: Stale entry
-- **WHEN** the Watch changed `Eggs` from quantity 2 to 3 just before the user taps `Check out (3)` on iPhone
-- **THEN** no sheet opens and the alert `Couldn’t update cart` reads `This cart entry changed. Review it and try again.`
-
-#### Scenario: One unavailable entry blocks the rest
-- **WHEN** My cart shows `Milk` and `Bread`, and the household removed the `Bread` request while nobody purchased it
-- **THEN** tapping `Check out (2)` shows `This item is no longer available. Your saved cart is retained.` and neither item is captured
-
 ### Requirement: Preparation scope errors
 Preparation SHALL also fail as a whole with `The shopping scope changed. Review the cart again.` when the entries span more than one account, home or list, name one grocery twice, or the selected store is missing or archived; and with `Cart changes are still arriving. Try again after synchronization.` when some of an entry's cart edits from another device have not finished arriving.
 
@@ -255,3 +244,25 @@ Checkout, undo and presence effects captured under an earlier home membership, o
 #### Scenario: Fresh checkout after rejoin
 - **WHEN** that shopper undoes the old checkout and checks the same item out again
 - **THEN** only the new checkout's receipt is published
+
+### Requirement: Preparation skips entries that can't be bought
+Preparation SHALL skip, not capture, a chosen entry with unresolved purchase rules, one ineligible at the selected store, and one with neither a live request nor a notice; it stays in the cart untouched. Preparation SHALL fail, with the alert `Couldn’t update cart`, when an entry changed since the cart was read (`This cart entry changed. Review it and try again.`) or when every chosen entry is skipped, using the first skipped entry's message.
+
+#### Scenario: One unavailable entry is skipped
+- **WHEN** My cart shows `Milk` and `Bread`, and the household removed the `Bread` request while nobody purchased it
+- **THEN** tapping `Check out (2)` opens the `Check out` sheet with only `Milk` captured, and `Bread` stays in the cart
+
+#### Scenario: Nothing can be bought
+- **WHEN** the only entry, `Bread`, has neither a live request nor a notice
+- **THEN** no sheet opens and the alert reads `This item is no longer available. Your saved cart is retained.`
+
+#### Scenario: Stale entry
+- **WHEN** the Watch changed `Eggs` from quantity 2 to 3 just before the user taps `Check out (3)` on iPhone
+- **THEN** no sheet opens and the alert `Couldn’t update cart` reads `This cart entry changed. Review it and try again.`
+
+### Requirement: Check out sheet names skipped entries
+When preparation skipped entries, the `Check out` sheet SHALL show, after the captured rows, `Not included: <titles>. They can't be bought now and stay in your cart.`, with the titles in cart order separated by commas. The first line's count SHALL count only captured entries.
+
+#### Scenario: Skipped entries are named
+- **WHEN** no store is selected, the user taps `Check out (2)` and `Bread` can't be bought
+- **THEN** the sheet shows `1 items · All stores`, the row `Milk`, and `Not included: Bread. They can't be bought now and stay in your cart.`

@@ -10,19 +10,29 @@ extension PersonalCartService {
                 throw PersonalCartError.scopeChanged
             }
             let entries = try self.entries(householdID: first.householdID, listID: first.listID, repository: repository)
-            let captures = try tokens.map { token -> PersonalCheckoutCapture in
-                guard let entry = entries.first(where: { $0.token == token }),
-                      PersonalCartSnapshotBuilder.eligible(entry, storeID: storeID) else { throw PersonalCartError.staleEntry }
+            // An entry that can't be bought is skipped and stays in the cart; it never blocks the
+            // rest (SHOPPING-362). A changed entry still fails, because the cart view is stale.
+            var captures: [PersonalCheckoutCapture] = []
+            var skipped: [(title: String, error: PersonalCartError)] = []
+            for token in tokens {
+                guard let entry = entries.first(where: { $0.token == token }) else { throw PersonalCartError.staleEntry }
+                guard PersonalCartSnapshotBuilder.eligible(entry, storeID: storeID) else {
+                    skipped.append((entry.title, .staleEntry)); continue
+                }
+                guard entry.demandAvailable || !entry.purchaseNotices.isEmpty else {
+                    skipped.append((entry.title, .unavailable)); continue
+                }
                 let need = try repository.need(token.needID, householdID: token.householdID, listID: token.listID)
-                guard entry.demandAvailable || !entry.purchaseNotices.isEmpty else { throw PersonalCartError.unavailable }
-                return PersonalCheckoutCapture(entry: entry,
+                captures.append(PersonalCheckoutCapture(entry: entry,
                     demandEvidence: try HouseholdDemandProjection.evidence(needID: token.needID, householdID: token.householdID,
                         reading: .arrived, in: repository.context),
                     purchaseRuleEvidence: need.map(PersonalCartSnapshotBuilder.ruleEvidence) ?? "retained",
-                    needRevision: need?.revision ?? -1)
+                    needRevision: need?.revision ?? -1))
             }
+            if captures.isEmpty, let reason = skipped.first?.error { throw reason }
             var token = PersonalCheckoutToken(id: UUID(), accountBinding: first.accountBinding,
                 householdID: first.householdID, listID: first.listID, storeID: storeID, captures: captures)
+            token.skippedTitles = skipped.isEmpty ? nil : skipped.map(\.title)
             token.homeEffectAuthority = try repository.homeEffectAccess(householdID: first.householdID,
                 listID: first.listID).capturedAuthority
             if let storeID {

@@ -498,6 +498,32 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertTrue(try f.cart.entries(householdID: f.householdID, listID: f.listID).isEmpty)
     }
 
+    /// SHOPPING-362: an entry that can't be bought is skipped at preparation and stays in the cart.
+    func testUnavailableEntryIsSkippedAtPreparationAndStaysInCart() throws {
+        let f = try makeFixture()
+        let breadItemID = try f.service.createItem(name: "Bread", householdID: f.householdID)
+        let breadID = try f.service.addRememberedNeed(itemID: breadItemID, listID: f.listID,
+            householdID: f.householdID, quantity: nil)
+        _ = try add(f)
+        try f.cart.cart(needID: breadID, householdID: f.householdID, listID: f.listID)
+        let context = fixtureLifetime.own(f.persistence.simulationContext())
+        try context.performAndWait {
+            for need in try context.fetch(Need.fetchRequest()) where need.id == breadID { context.delete(need) }
+            try context.save()
+        }
+        let entries = try f.cart.entries(householdID: f.householdID, listID: f.listID)
+        XCTAssertEqual(entries.count, 2)
+        let token = try f.cart.prepareCheckout(tokens: entries.map(\.token))
+        XCTAssertEqual(token.captures.map(\.entry.needID), [f.needID])
+        XCTAssertEqual(token.skippedTitles, ["Bread"])
+        XCTAssertEqual(try f.cart.checkout(token).purchasedNeedIDs, [f.needID])
+        let remaining = try f.cart.entries(householdID: f.householdID, listID: f.listID)
+        XCTAssertEqual(remaining.map(\.needID), [breadID])
+        XCTAssertThrowsError(try f.cart.prepareCheckout(tokens: remaining.map(\.token))) {
+            XCTAssertEqual($0 as? PersonalCartError, .unavailable)
+        }
+    }
+
     func testChangedRequestedQuantityAndCatalogRuleSkipCapturedCheckout() throws {
         let f = try makeFixture()
         let entry = try add(f)

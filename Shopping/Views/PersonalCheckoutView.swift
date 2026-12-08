@@ -39,6 +39,11 @@ struct PersonalCheckoutView: View {
                         }
                     }
                 }
+                if let skipped = token.skippedTitles, !skipped.isEmpty {
+                    Text("Not included: \(skipped.joined(separator: ", ")). They can't be bought now and stay in your cart.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("shopping.personalCheckout.skipped")
+                }
                 Text("Only these captured items will be checked out. Changed items are kept for review.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let error { Text(error).foregroundStyle(.red) }

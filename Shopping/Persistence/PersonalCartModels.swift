@@ -51,6 +51,8 @@ struct PersonalCheckoutToken: Codable, Equatable, Sendable {
     let captures: [PersonalCheckoutCapture]
     var storeName: String? = nil
     var homeEffectAuthority: HomeEffectAuthority? = nil
+    /// Chosen entries that couldn't be bought at preparation; they were not captured and stay in the cart.
+    var skippedTitles: [String]? = nil
     var entries: [PersonalCartEntryToken] { captures.map(\.entry.token) }
 }
 
