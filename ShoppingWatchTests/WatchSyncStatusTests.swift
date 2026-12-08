@@ -55,4 +55,29 @@ final class WatchSyncStatusTests: XCTestCase {
         XCTAssertEqual(WatchPersistenceBootstrap.householdWaitingMessage(syncMessage: refused, cloud: cloud),
                        refused + "\n\n" + cloud.message)
     }
+
+    func testInvitationAcceptedIsInformationNotAttention() {
+        var cloud = CloudSyncStatus()
+        cloud.record(.init(store: "shared", operation: .download, started: Date(timeIntervalSince1970: 1), ended: Date(), failure: nil))
+        let accepted = WatchSyncNote.invitationAccepted
+        XCTAssertFalse(accepted.needsAttention)
+        let status = WatchSyncStatus(cloud: cloud, informationMessages: [accepted.text])
+        XCTAssertEqual(status.state, .recentActivity, "Success text does not read Sync needs attention")
+        XCTAssertEqual(status.details, accepted.text + "\n\nRecent iCloud activity completed.")
+        XCTAssertEqual(WatchSyncStatus(cloud: cloud, attentionMessages: ["Sharing failed"],
+                                       informationMessages: [accepted.text]).details,
+                       "Sharing failed\n\n" + accepted.text + "\n\nRecent iCloud activity completed.")
+    }
+
+    func testSyncNotesClearWhenWhatTheyReportHasPassed() {
+        XCTAssertFalse(WatchSyncNote.historyRefreshFailed.remains(afterImportWithChanges: false),
+                       "Any successful import ends a refresh failure")
+        XCTAssertTrue(WatchSyncNote.invitationAccepted.remains(afterImportWithChanges: false))
+        XCTAssertFalse(WatchSyncNote.invitationAccepted.remains(afterImportWithChanges: true),
+                       "Arriving changes end the wait after acceptance")
+        let refused = WatchSyncNote.invitationRefused("The household invitation could not be accepted.")
+        XCTAssertTrue(refused.needsAttention && refused.remains(afterImportWithChanges: true))
+        XCTAssertTrue(WatchSyncNote.storeCloseFailed.needsAttention
+            && WatchSyncNote.storeCloseFailed.remains(afterImportWithChanges: true))
+    }
 }
