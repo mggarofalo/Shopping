@@ -534,7 +534,7 @@ struct GroceriesView: View {
 
     private var cartedCount: Int {
         if let personalCart {
-            return personalCart.visibleEntries(filter: currentNeedFilter, activeStoreIDs: Set(activeStores.map(\.id))).count
+            return personalCart.entries.count
         }
         return GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
             .filter { !$0.archived && $0.carted && visibleNeedObjectIDs?.contains($0.objectID) == true }.count

@@ -221,14 +221,9 @@ final class PersonalCartPresentation {
 
     func isQuantityTransitionPending(_ entryID: UUID) -> Bool { pendingQuantityIDs.contains(entryID) }
 
-    func visibleEntries(filter: GroceryNeedFilter, activeStoreIDs: Set<UUID>) -> [PersonalCartEntrySnapshot] {
-        entries.filter { entry in
-            filter.purchase.matches(PurchaseRuleValue(explicitStoreIDs: entry.storeIDs,
-                anyStore: entry.anyStore, hasResolvedIdentity: entry.purchaseRulesResolved), activeStoreIDs: activeStoreIDs)
-                && (filter.categoryID == nil || entry.categoryID == filter.categoryID)
-                && (filter.urgency == nil || entry.urgency == filter.urgency)
-                && CatalogProjection.textMatches(entry.title, query: filter.text)
-        }
+    /// My cart shows the whole cart; only its own search field narrows it (SHOPPING-366).
+    func visibleEntries(matching text: String) -> [PersonalCartEntrySnapshot] {
+        entries.filter { CatalogProjection.textMatches($0.title, query: text) }
     }
 
     /// An action completes when its local commit returns. Its receipt patches the

@@ -291,6 +291,28 @@ final class PersonalCartPresentationTests: XCTestCase {
     }
 
     @MainActor
+    /// SHOPPING-366: My cart shows the whole cart; only its search text narrows it.
+    func testMyCartIgnoresGroceriesStoreCategoryAndUrgencyFilters() async throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let needs = NeedService(persistence: persistence)
+        let scope = try needs.createHousehold()
+        let costco = try needs.createStore(name: "Costco", householdID: scope.householdID)
+        let dairy = try needs.createCategory(name: "Dairy", householdID: scope.householdID)
+        let milk = try needs.addRememberedNeed(itemID: needs.createItem(name: "Milk", categoryID: dairy,
+            householdID: scope.householdID), listID: scope.listID, householdID: scope.householdID, urgency: .urgent)
+        let soap = try needs.addRememberedNeed(itemID: needs.createItem(name: "Soap", storeIDs: [costco],
+            householdID: scope.householdID, anyStore: false), listID: scope.listID, householdID: scope.householdID)
+        let provider = FixedSession(session: try ShopperSession.authenticated(
+            containerIdentifier: "iCloud.shopping.presentation-tests", environment: "Development", accountRecordName: "alice"))
+        let presentation = PersonalCartPresentation(service: PersonalCartService(persistence: persistence,
+            sessionProvider: provider), householdID: scope.householdID, listID: scope.listID)
+        try await presentation.cart(milk)
+        try await presentation.cart(soap)
+        XCTAssertEqual(Set(presentation.visibleEntries(matching: "").map(\.needID)), [milk, soap])
+        XCTAssertEqual(presentation.visibleEntries(matching: "soa").map(\.needID), [soap])
+    }
+
+    @MainActor
     /// SHOPPING-277: the command's receipt completes the action; no re-read is needed.
     func testCartMutationReceiptIsVisibleWhenCommandReturns() async throws {
         let persistence = try PersistenceController(inMemory: true)

@@ -15,12 +15,7 @@ struct PersonalCartView: View {
     @State private var isPreparingCheckout = false
 
     private var visibleEntries: [PersonalCartEntrySnapshot] {
-        let activeIDs = Set(stores.filter { !$0.isArchived && $0.household?.id == cart.householdID }.map(\.id))
-        let filter = PurchaseFilter(selectedStoreID: navigation.selectedStoreID,
-            includedStoreIDs: navigation.includedStoreIDs, excludedStoreIDs: navigation.excludedStoreIDs)
-        return cart.visibleEntries(filter: GroceryNeedFilter(purchase: filter, text: navigation.searchText,
-            categoryID: navigation.categoryID, urgency: navigation.urgentOnly ? NeedUrgency.urgent.rawValue : nil),
-            activeStoreIDs: activeIDs)
+        cart.visibleEntries(matching: navigation.searchText)
     }
 
     private var sections: [ItemCollectionSection<String, PersonalCartEntrySnapshot>] {

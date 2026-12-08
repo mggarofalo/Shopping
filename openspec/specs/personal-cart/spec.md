@@ -157,15 +157,19 @@ My cart SHALL show `Loading cart…` (identifier `shopping.personalCart.loading`
 - **THEN** `Milk` stays listed and that text appears
 
 ### Requirement: My cart screen
-`In cart (N)` on Groceries SHALL open a screen titled `My cart`, where N counts my entries visible under the current Groceries filters. My cart SHALL use the Groceries store, filters and search (prompt `Search groceries`), SHALL show the read-only home label at the top when home-lifecycle's Read-only home context shows it (a saved cart shows its `Saved cart home` header instead), SHALL hide the tab bar, and SHALL refresh after every Core Data save.
+`In cart (N)` on Groceries SHALL open a screen titled `My cart`, where N counts all my cart entries. My cart SHALL list every entry, whatever the Groceries store, store filters, category and Urgent filter; only its search field (prompt `Search groceries`, shared with Groceries) narrows it. It SHALL show the read-only home label when home-lifecycle's Read-only home context shows it (a saved cart shows `Saved cart home` instead), hide the tab bar, and refresh after every Core Data save.
 
 #### Scenario: Empty view
-- **WHEN** the cart has been read and no entry matches the current store and filters
+- **WHEN** the cart has been read and no entry matches the search text
 - **THEN** My cart shows `Your cart is empty in this view` and no Check out button
 
 #### Scenario: Count follows filters
 - **WHEN** my cart holds `Milk` (Any store) and `Soap` (only `Costco`) and the selected store is `Safeway`
-- **THEN** Groceries shows `In cart (1)` and My cart lists only `Milk`
+- **THEN** Groceries shows `In cart (2)` and My cart lists `Milk` and `Soap`
+
+#### Scenario: Category and Urgent filters
+- **WHEN** Groceries filters to the Dairy category with Urgent only, and my cart holds a Normal `Soap` in Household
+- **THEN** My cart still lists `Soap`
 
 ### Requirement: My cart rows and grouping
 My cart SHALL group entries by category in Settings order, then archived categories, then categories the home no longer has (named by their saved name), then `Uncategorized`; within a group, entries SHALL sort by title in Finder order. Each row SHALL show the title, `N×` when a quantity is set (spoken `Quantity N`) and notes, SHALL have identifier `shopping.personalCart.item.<grocery UUID>`, and tapping it SHALL open the `Cart item` sheet.
