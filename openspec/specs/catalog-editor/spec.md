@@ -98,6 +98,10 @@ The editor SHALL offer `Save and Add to List` (`shopping.catalog.saveAndAddToLis
 - **WHEN** the save succeeds but the add fails
 - **THEN** the editor stays open on the saved item with `Saved to Catalog, but couldn’t add to the list. <reason>`, where the reason is `The catalog item or household is no longer available.`, `The catalog item could not be added.` or `The existing grocery could not be opened.`
 
+#### Scenario: Add refused after save
+- **WHEN** the save succeeds but the item is no longer available, has been archived, or is not available for the selected store when the add is captured
+- **THEN** nothing is added, no success haptic plays, and the editor stays open on the saved item with `Saved to Catalog, but couldn’t add to the list. <reason>`, where the reason is `This catalog item is no longer available.`, `Restore this catalog item before adding it.` or `This item is not available for the selected store.`
+
 ### Requirement: Need again before personal carts
 In a home without personal carts, `Save and Add to List` for an item whose grocery is in the cart SHALL ask `Need <name> again?` with `1 in the cart will be needed again. Changes made after this review will be skipped.`, `Need again` and `Cancel`. `Need again` SHALL return the grocery to the list with urgency `Normal` and no person, and close the editor. `Cancel` or dismissing the dialog SHALL close the editor with the item saved and the grocery unchanged.
 

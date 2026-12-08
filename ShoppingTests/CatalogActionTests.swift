@@ -445,3 +445,32 @@ struct CatalogEditorModeTests {
         #expect(idle.confirmation == nil, "Only a running save can ask for review")
     }
 }
+
+@Suite("Catalog individual add step", .tags(.unit, .critical))
+struct CatalogIndividualAddStepTests {
+    private func entry(_ disposition: CatalogAddDisposition, needID: UUID? = nil) -> CatalogAddEntry {
+        CatalogAddEntry(itemID: UUID(), itemRevision: 1, needID: needID,
+            needRevision: needID == nil ? nil : 1, disposition: disposition)
+    }
+
+    @Test("Save and Add reports a refused add instead of completing")
+    func editorRefusalsCarryReasons() {
+        #expect(CatalogIndividualAddStep(entry: nil, opensExisting: true)
+            == .refuse("This catalog item is no longer available."))
+        #expect(CatalogIndividualAddStep(entry: entry(.archived), opensExisting: true)
+            == .refuse("Restore this catalog item before adding it."))
+        #expect(CatalogIndividualAddStep(entry: entry(.ineligible), opensExisting: true)
+            == .refuse("This item is not available for the selected store."))
+    }
+
+    @Test("Save and Add opens an existing grocery; row Add reports it")
+    func existingGroceryDependsOnEntryPoint() {
+        let existing = entry(.focusExisting, needID: UUID())
+        #expect(CatalogIndividualAddStep(entry: existing, opensExisting: true) == .openExisting)
+        #expect(CatalogIndividualAddStep(entry: existing, opensExisting: false)
+            == .refuse("Already on the grocery list"))
+        #expect(CatalogIndividualAddStep(entry: entry(.add), opensExisting: false) == .apply)
+        #expect(CatalogIndividualAddStep(entry: entry(.needAgain, needID: UUID()), opensExisting: true)
+            == .confirmNeedAgain)
+    }
+}

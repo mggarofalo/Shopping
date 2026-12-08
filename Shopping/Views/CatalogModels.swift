@@ -233,3 +233,31 @@ enum CatalogNeedStatus: Equatable {
         [details, label].compactMap { $0 }.joined(separator: " · ")
     }
 }
+
+/// What one captured Catalog add of a single item does next. A refusal carries the reason
+/// shown to the user, so no caller can mistake it for a completed add.
+enum CatalogIndividualAddStep: Equatable {
+    case apply
+    case openExisting
+    case confirmNeedAgain
+    case refuse(String)
+
+    /// A row Add reports an item already on the list; the editor's Save and Add opens it.
+    init(entry: CatalogAddEntry?, opensExisting: Bool) {
+        guard let entry else {
+            self = .refuse("This catalog item is no longer available.")
+            return
+        }
+        if !opensExisting, entry.needID != nil {
+            self = .refuse("Already on the grocery list")
+            return
+        }
+        switch entry.disposition {
+        case .add: self = .apply
+        case .focusExisting: self = .openExisting
+        case .needAgain: self = .confirmNeedAgain
+        case .archived: self = .refuse("Restore this catalog item before adding it.")
+        case .ineligible: self = .refuse("This item is not available for the selected store.")
+        }
+    }
+}
