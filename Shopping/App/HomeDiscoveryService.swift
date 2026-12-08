@@ -1,5 +1,18 @@
 import CoreData
 
+struct HomeCandidate: Equatable, Identifiable, Sendable {
+    enum Access: String, Sendable { case owner, contributor, restricted, unresolved }
+    let graph: HomeGraphIdentity
+    let name: String
+    let access: Access
+    var id: HomeGraphIdentity { graph }
+}
+
+struct HomeDiscovery: Equatable, Sendable {
+    let homes: [HomeCandidate]
+    let hasIncompleteRoots: Bool
+}
+
 /// Read on the serial writer, returning values only. No managed objects cross the queue.
 final class HomeDiscoveryService: @unchecked Sendable {
     private let persistence: PersistenceController

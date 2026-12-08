@@ -661,6 +661,79 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(result.cartCount, 1)
     }
 
+    private func addHome(_ f: Fixture, named name: String) async throws -> UUID {
+        let homeID = UUID()
+        try await Task.detached(priority: .userInitiated) {
+            try f.persistence.writer.performAndWait {
+                let home = Household(context: f.persistence.writer)
+                home.id = homeID
+                home.name = name
+                let list = GroceryList(context: f.persistence.writer)
+                list.id = UUID()
+                list.household = home
+                try f.persistence.prepareForSave(f.persistence.writer)
+                try f.persistence.writer.save()
+            }
+        }.value
+        return homeID
+    }
+
+    func testDeletedSavedHomeMovesToAnotherHomeAndSavesIt() async throws {
+        let f = try fixture(), service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(initial.homeName, "Home")
+        _ = try await addHome(f, named: "Lake House")
+        let graph = try XCTUnwrap(HomeDiscoveryService(persistence: f.persistence).discover().homes
+            .first { $0.graph.householdID == f.householdID }?.graph)
+        let storeURL = f.directory.appendingPathComponent("store.sqlite")
+        try LocalHomeDeletionJournal(storeURL: storeURL).retain(HomeDeletionCommand(id: UUID(),
+            target: .local(graph: graph, storeURL: storeURL), homeName: "Home", preparedAt: Date(),
+            objectURIs: [graph.rootURI]))
+        let moved = try await service.load(storeID: nil)
+        XCTAssertEqual(moved.homeName, "Lake House", "A deleted home is never kept")
+        XCTAssertEqual(moved.availability, .ready)
+        let relaunched = adapter(f)
+        let reopened = try await relaunched.load(storeID: nil)
+        XCTAssertEqual(reopened.homeName, "Lake House", "The move is saved as the Watch's choice")
+    }
+
+    func testLostSavedHomeMovesButReadOnlyHomeIsKept() async throws {
+        let f = try fixture()
+        f.persistence.homeNativeShares = OfflineParticipantShares()
+        let service = adapter(f)
+        _ = try await service.load(storeID: f.storeID)
+        _ = try await addHome(f, named: "Lake House")
+        let identity = try f.cart.transact(save: false) { repository in
+            try XCTUnwrap(repository.nativeAccessIdentity(for: repository.household(f.householdID)))
+        }
+        let access = f.persistence.homeNativeAccess
+        XCTAssertTrue(access.finish(access.begin(identity), access: .readOnly))
+        let readOnly = try await service.load(storeID: nil)
+        XCTAssertEqual(readOnly.homeName, "Home", "Read-only access keeps the home")
+        XCTAssertTrue(access.finish(access.begin(identity), access: .lost))
+        let lost = try await service.load(storeID: nil)
+        XCTAssertEqual(lost.homeName, "Lake House", "A left or lost home is not kept")
+    }
+
+    func testMissingSavedHomeWithNothingRetainedMovesToAnotherHome() async throws {
+        let f = try fixture(), service = adapter(f)
+        _ = try await service.load(storeID: f.storeID)
+        _ = try await addHome(f, named: "Lake House")
+        try await Task.detached(priority: .userInitiated) {
+            try f.persistence.writer.performAndWait {
+                let request = Household.fetchRequest()
+                request.predicate = NSPredicate(format: "id == %@", f.householdID as NSUUID)
+                for home in try f.persistence.writer.fetch(request) {
+                    if let list = home.groceryList { f.persistence.writer.delete(list) }
+                    f.persistence.writer.delete(home)
+                }
+                try f.persistence.writer.save()
+            }
+        }.value
+        let moved = try await service.load(storeID: nil)
+        XCTAssertEqual(moved.homeName, "Lake House", "Previously this showed Set up Shopping forever")
+    }
+
     /// A durable observation that finishes after the snapshot still blocks Restore.
     func testObservedPermissionLossBlocksCapturedRestoreButAllowsOwnRemoval() async throws {
         let f = try fixture()

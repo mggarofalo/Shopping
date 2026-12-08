@@ -71,19 +71,27 @@ When the account or store cannot be resolved, the message SHALL be the account e
 - **THEN** `Set up Shopping` shows `The iCloud account could not be identified.`
 
 ### Requirement: One home at a time
-The Watch SHALL show one home and SHALL offer no way to change it. On first use it SHALL take the home with the lowest UUID among those with a grocery list, and save that choice per account. With no such home and no saved choice, it SHALL take the retained cart or checkout history with the lowest home UUID, shown as `Saved Home`. Later launches SHALL keep the saved home, even when other homes arrive. The Watch SHALL NOT follow the iPhone's current home.
+The Watch SHALL show one home and SHALL offer no way to change it. It SHALL consider only homes the iPhone's home discovery offers: complete, not deleted, not left or lost. On first use it SHALL take the one with the lowest UUID and save that choice per account. It SHALL keep the saved home while it remains such a home, and otherwise move to the lowest-UUID one. With none, it SHALL show a retained cart or checkout history, the saved home's first, as `Saved Home`.
 
 #### Scenario: Another home arrives
 - **WHEN** the Watch has saved a home and a second home with a lower UUID then syncs
 - **THEN** the Watch keeps showing the saved home
 
+#### Scenario: Saved home deleted or left
+- **WHEN** the saved home is deleted or left and another home is on the Watch
+- **THEN** the Watch shows the other home and saves it as its choice
+
+#### Scenario: Saved home read-only
+- **WHEN** the shopper's access to the saved home becomes read-only
+- **THEN** the Watch keeps showing that home
+
 #### Scenario: Saved home gone, cart or purchases retained
-- **WHEN** the saved home's records are no longer on the Watch but its private cart or checkout history is
+- **WHEN** the saved home's records are no longer usable on the Watch, no other home is, and its private cart or checkout history remains
 - **THEN** the Watch shows `Saved Home`, `No stores available`, `Your cart` if the cart has entries, and `Recently cleared`, with Restore disabled
 
 #### Scenario: Saved home gone, nothing retained
-- **WHEN** the saved home's records are gone and no cart or checkout history exists for it
-- **THEN** the Watch shows `Set up Shopping` with the waiting message, even if other homes are on the Watch
+- **WHEN** the saved home's records are no longer usable, no other home is, and no cart or checkout history exists
+- **THEN** the Watch shows `Set up Shopping` with the waiting message
 
 ### Requirement: Home label
 The Groceries, `Stores` and `In cart` screens SHALL name the home, using the same distinct home name as the iPhone (a role such as `Owner`, `Member` or `Read-only`, or a generated tag, is added only when names collide), or `Saved Home` when the home record is missing. The label's identifiers SHALL be `watch.home.groceries`, `watch.home.stores` and `watch.home.cart`, and VoiceOver SHALL read `Home, <name>`.

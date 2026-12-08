@@ -24,6 +24,9 @@ struct WatchPersistentProjection: Sendable {
 
     static func read(cart: PersonalCartService, preferredHouseholdID: UUID?) throws -> WatchPersistentProjection? {
         let retained = try cart.retainedScopes()
+        // The iPhone's rules: complete, unique roots that are not deleted, left or lost.
+        let usableIDs = Set(try HomeDiscoveryService(persistence: cart.persistence).discover().homes
+            .filter { $0.access != .unresolved }.map(\.graph.householdID))
         return try cart.transact(save: false) { repository in
             let households = try repository.context.fetch(Household.fetchRequest())
                 .filter { $0.id != PersistenceModel.unsetID && $0.groceryList?.id != PersistenceModel.unsetID && $0.groceryList != nil }
@@ -45,9 +48,16 @@ struct WatchPersistentProjection: Sendable {
                     listID: list.id), name: home.name, role: role)
             }
             let presentedNames = HomePresentationNames.resolve(presentationSources)
-            let household = preferredHouseholdID.map { id in households.first { $0.id == id } } ?? households.first
+            // Keep the saved home while it is usable; otherwise move to another usable one.
+            let usable = households.filter { usableIDs.contains($0.id) }
+            let household = usable.first { $0.id == preferredHouseholdID } ?? usable.first
+            // With no usable home, the saved home's retained cart or history comes first.
+            func retainedRank(_ scope: PersonalCartScopeSnapshot) -> (Int, String) {
+                (scope.householdID == preferredHouseholdID ? 0 : 1, scope.householdID.uuidString)
+            }
+            let retainedOrder = retained.sorted { retainedRank($0) < retainedRank($1) }
             guard let scope = household.map({ PersonalCartScopeSnapshot(householdID: $0.id, listID: $0.groceryList!.id) })
-                ?? retained.filter { preferredHouseholdID == nil || $0.householdID == preferredHouseholdID }.sorted(by: { $0.householdID.uuidString < $1.householdID.uuidString }).first else { return nil }
+                ?? retainedOrder.first else { return nil }
             let stores = (household?.stores ?? []).filter { !$0.isArchived && $0.id != PersistenceModel.unsetID }
                 .sorted { $0.displayOrder == $1.displayOrder ? $0.id.uuidString < $1.id.uuidString : $0.displayOrder < $1.displayOrder }
                 .map { WatchStore(id: $0.id, name: $0.name) }
