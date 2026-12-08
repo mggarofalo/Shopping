@@ -639,6 +639,9 @@ final class NeedService: @unchecked Sendable {
                           ) {
                     disposition = .outsideFilters
                     ineligibleCount += 1
+                } else if let need, try self.isHiddenByOwnHeldCheckout(need, in: context) {
+                    disposition = .add
+                    addCount += 1
                 } else if let need, self.legacyCartFlagIsLive(need) {
                     disposition = .needAgain
                     needAgainCount += 1
@@ -738,7 +741,13 @@ final class NeedService: @unchecked Sendable {
                 }
                 switch entry.disposition {
                 case .add:
-                    guard need == nil else { changed += 1; continue }
+                    if let need {
+                        guard try self.isHiddenByOwnHeldCheckout(need, in: context) else { changed += 1; continue }
+                        try self.renewHiddenNeed(need, urgency: scopeConstraint?.newNeedUrgency ?? .normal,
+                                                 person: selectedPerson)
+                        added.append(need.id)
+                        continue
+                    }
                     let created = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
                     created.item = item
                     created.notes = item.notes
@@ -2420,6 +2429,14 @@ final class NeedService: @unchecked Sendable {
                     try self.duplicateGroup(itemID: itemID, needs: active)
                 )
             }
+            if let hidden = active.first, try self.isHiddenByOwnHeldCheckout(hidden, in: context) {
+                // The shopper never saw this grocery, so no displayed need can name it.
+                guard expectedNeedID == nil, expectedNeedRevision == nil else {
+                    throw NeedServiceError.scopeChanged
+                }
+                try self.renewHiddenNeed(hidden, urgency: newNeedUrgency, person: selectedPerson)
+                return .added(hidden.id)
+            }
             if urgentOnly,
                active.first?.urgency != NeedUrgency.urgent.rawValue {
                 throw NeedServiceError.scopeChanged
@@ -3810,6 +3827,23 @@ final class NeedService: @unchecked Sendable {
     /// What this shopper sees: their own checkouts leave at once, verified or not.
     private func shopperOutstanding(_ needs: [Need], in context: NSManagedObjectContext) throws -> [Need] {
         try outstanding(needs, in: context, fulfilled: PersonalDemandProjection.shopperFulfilledNeedIDs)
+    }
+
+    /// A grocery the household still counts outstanding while the shopper's own held
+    /// checkout already hides it from their list (SHOPPING-356).
+    private func isHiddenByOwnHeldCheckout(_ need: Need, in context: NSManagedObjectContext) throws -> Bool {
+        guard persistence.personalCartsEnabled else { return false }
+        return try shopperOutstanding([need], in: context).isEmpty
+    }
+
+    /// A re-add of a hidden grocery renews it, as `addRememberedNeed` does: the edit is
+    /// new demand evidence, so it returns to the shopper's list and the held checkout's
+    /// later receipt no longer fulfils it. One grocery, never two.
+    private func renewHiddenNeed(_ need: Need, urgency: NeedUrgency, person: Person?) throws {
+        try recordEdit(of: need)
+        renewLegacyCartFlag(for: need)
+        need.urgency = urgency.rawValue
+        need.person = person
     }
 
     private func outstanding(

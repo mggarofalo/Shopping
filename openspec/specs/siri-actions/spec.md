@@ -115,11 +115,11 @@ A successful add SHALL create one grocery with the catalog item's name and notes
 - **THEN** Siri replies `Milk is already on your grocery list.` and the quantity, urgency, notes and cart state stay as they were
 
 ### Requirement: Already-on-list rule
-"Already on your grocery list" SHALL use the household rule for purchases, which treats the shopper's own checkout as unpurchased while its publication is held; the reminder lookup instead uses the shopper's own view. So when the shopper's own held checkout covers the item, `Add item` replies `<name> is already on your grocery list.` and `Add grocery by voice` then fails with `Your Home or account changed. Please start the action again.`
+"Already on your grocery list" SHALL follow the shopper's own view of their list. A grocery that only the shopper's own held checkout hides SHALL be renewed as a re-add (see personal-checkout), and the action SHALL reply `Added <name> to your grocery list.`; `Add grocery by voice` SHALL return that grocery.
 
 #### Scenario: Already-on-list rule
 - **WHEN** the shopper's own checkout of `Milk` is held and they ask `Add item` for `Milk`
-- **THEN** Siri replies `Milk is already on your grocery list.`
+- **THEN** Siri replies `Added Milk to your grocery list.` and `Milk` is back on their Groceries list
 
 ### Requirement: One-time groceries are reported
 When no catalog item has exactly the spoken name, and a one-time grocery on the list does, the action SHALL reply `<title> is already on your grocery list.` A one-time grocery SHALL be matched only on its whole name, and an exact catalog name SHALL outrank it. Substring catalog matches SHALL NOT outrank it. A one-time grocery SHALL never become a catalog suggestion.

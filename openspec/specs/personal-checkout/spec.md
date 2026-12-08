@@ -186,14 +186,18 @@ Re-adding a catalog item whose grocery was purchased and published SHALL create 
 
 #### Scenario: Re-added while publication is held
 - **WHEN** the shopper's checkout of `Granola` is held because their access is not yet verified, and they tap `Add to list` on `Granola` in Catalog
-- **THEN** nothing is written and the app says `Already on the grocery list`
+- **THEN** the same `Granola` grocery returns to their Groceries list, and the later receipt does not fulfil it
 
 ### Requirement: Re-adding before publication
-When the shopper's own checkout of it is not yet published but may still be published (for example offline, or in an unshared owner home), re-adding SHALL also create a replacement grocery. While that checkout's publication is held, the old grocery is still active for the household, so re-adding SHALL write nothing: Catalog shows `Already on the grocery list` and `Add to Groceries` focuses the existing grocery.
+When the shopper's own checkout of it is not yet published but may still be published (for example offline, or in an unshared owner home), re-adding SHALL also create a replacement grocery. While that checkout's publication is held, the old grocery is still active for the household, so re-adding SHALL renew it with new demand: it returns to the shopper's Groceries list, keeps its identity, and the held checkout's later receipt SHALL NOT fulfil it.
 
 #### Scenario: Re-adding before publication
 - **WHEN** the shopper checks out offline in an unshared home and re-adds the item
 - **THEN** a replacement grocery is created
+
+#### Scenario: Suggestion while publication is held
+- **WHEN** the shopper's held checkout covers `Milk` and they pick `Milk` from the suggestions in `Add to Groceries`
+- **THEN** `Milk` returns to their Groceries list as the same grocery, and no second `Milk` grocery is created
 
 ### Requirement: Checkout hides only matching entries
 A checkout SHALL hide a cart entry only while the entry's current generation and full edit evidence equal those captured. An unseen quantity edit, or a remove followed by a new add, that arrives later SHALL bring the entry back with its surviving quantity and an `Already purchased` notice from the shopper's own receipt. An unseen removal SHALL keep the entry removed.

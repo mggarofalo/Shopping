@@ -218,4 +218,53 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
             "The receipt predates the re-add, so it doesn't fulfill the renewed need")
         XCTAssertEqual(try groceries(f), [f.needID])
     }
+
+    private func catalogItemID(_ f: Fixture) throws -> UUID {
+        try f.cart.transact(save: false) { repository in
+            try XCTUnwrap(repository.need(f.needID, householdID: f.homeID, listID: f.listID)?.item?.id)
+        }
+    }
+
+    /// SHOPPING-356: Siri, Catalog and Add to Groceries add through the catalog add.
+    /// A grocery hidden only by the shopper's own held checkout is renewed, not reported
+    /// as already on the list.
+    func testCatalogAddAfterHeldCheckoutRenewsTheHiddenGrocery() throws {
+        let f = try fixture(remembered: true)
+        _ = try checkout(f)
+        XCTAssertEqual(try groceries(f), [])
+        let itemID = try catalogItemID(f)
+        let preview = try f.service.captureCatalogAdd(itemIDs: [itemID], householdID: f.homeID,
+            listID: f.listID, selectedStoreID: nil)
+        XCTAssertEqual(preview.addCount, 1)
+        XCTAssertEqual(preview.existingCount, 0, "Not 'Already on the grocery list'")
+        let result = try f.service.applyCatalogAdd(preview.token, renewCarted: false)
+        XCTAssertEqual(result.addedNeedIDs, [f.needID], "The same grocery is renewed")
+        XCTAssertEqual(result.changedCount, 0)
+        XCTAssertEqual(try groceries(f), [f.needID])
+        XCTAssertEqual(try f.service.groceryActionNeeds(ids: [f.needID], householdID: f.homeID,
+            listID: f.listID).map(\.id), [f.needID], "The voice add can return it")
+
+        let again = try f.service.captureCatalogAdd(itemIDs: [itemID], householdID: f.homeID,
+            listID: f.listID, selectedStoreID: nil)
+        XCTAssertEqual(again.existingCount, 1, "A visible grocery is already on the list")
+        try verify(f.persistence, f.shares, cart: f.cart, homeID: f.homeID, listID: f.listID)
+        XCTAssertEqual(try purchases(f.cart), 1)
+        XCTAssertFalse(try householdFulfilled(f.cart, homeID: f.homeID).contains(f.needID))
+        XCTAssertEqual(try groceries(f), [f.needID])
+    }
+
+    func testSuggestionAfterHeldCheckoutRenewsTheHiddenGrocery() throws {
+        let f = try fixture(remembered: true)
+        _ = try checkout(f)
+        let itemID = try catalogItemID(f)
+        let revision = try f.cart.transact(save: false) { repository in
+            try XCTUnwrap(repository.need(f.needID, householdID: f.homeID, listID: f.listID)?.item?.revision)
+        }
+        let result = try f.service.applyCatalogSuggestion(
+            itemID: itemID, itemRevision: revision, expectedNeedID: nil, expectedNeedRevision: nil,
+            listID: f.listID, householdID: f.homeID, purchaseFilter: PurchaseFilter(), categoryID: nil,
+            textFilter: "", urgentOnly: false, renewCarted: false)
+        XCTAssertEqual(result, .added(f.needID))
+        XCTAssertEqual(try groceries(f), [f.needID])
+    }
 }
