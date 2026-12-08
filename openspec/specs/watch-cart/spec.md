@@ -198,7 +198,7 @@ A cart entry that someone else already purchased SHALL show `Already purchased b
 
 #### Scenario: Second purchase arrives
 - **WHEN** another purchase of the item syncs after the row was read and the shopper taps `Buy anyway`
-- **THEN** nothing is purchased and the Watch says `This item was already purchased. Choose Buy anyway to continue.`
+- **THEN** nothing is purchased, the Watch says `This item was already purchased. Choose Buy anyway to continue.` and rereads, so a second tap acknowledges the new purchase
 
 ### Requirement: Recently cleared
 `Recently cleared`, reached from `Stores`, SHALL list this shopper's checkouts in the current home, newest first, headed by the store name or `Saved purchase`, with `N purchased` (adding ` · Sync pending` until published) or `Purchase restored` when every item was restored. With none it SHALL read `Nothing to recover`. It SHALL survive relaunch.
@@ -228,3 +228,10 @@ Which items return SHALL follow purchase-history's Undo only restores matching g
 #### Scenario: Restore follows the iPhone rules
 - **WHEN** an item was added to the cart again since checkout
 - **THEN** it is skipped by Restore as by `Undo this purchase` on iPhone
+
+### Requirement: Buy anyway that purchases nothing
+When Buy anyway purchases nothing, the Watch SHALL say the item was already purchased only when the entry has a purchase the row did not acknowledge, and otherwise SHALL say the entry changed. Either way it SHALL reread its store, so the next tap uses a fresh row.
+
+#### Scenario: Entry changed before Buy anyway
+- **WHEN** the entry, its purchase rules or the need changed after the row was read and the shopper taps `Buy anyway`
+- **THEN** nothing is purchased, the Watch says `This cart entry changed. Review it and try again.` and rereads

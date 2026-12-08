@@ -615,6 +615,33 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(try f.cart.entries(householdID: f.householdID, listID: f.listID).count, 1)
     }
 
+    func testBuyAnywaySkippedForAChangedNeedSaysChangedNotPurchased() async throws {
+        let f = try fixture()
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        let bob = Provider(session: try ShopperSession.authenticated(containerIdentifier: "iCloud.shopping.watch-unit",
+            environment: "Development", accountRecordName: "bob"))
+        let other = PersonalCartService(persistence: f.persistence, sessionProvider: bob)
+        try other.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        _ = try other.checkout(other.prepareCheckout(tokens: other.entries(householdID: f.householdID, listID: f.listID).map(\.token)))
+        let service = adapter(f)
+        let snapshot = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(snapshot.cartSections.first?.items.first)
+        XCTAssertTrue(row.canBuyAnyway)
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            need.revision += 1
+            try context.save()
+        }
+        do { _ = try await service.execute(.buyAnyway(token: row.commandToken)); XCTFail("A changed need is skipped") }
+        catch { XCTAssertEqual(error as? PersonalCartError, .staleEntry, "No new purchase arrived, so the entry changed") }
+        // A reread mints a fresh operation; the same tap would only replay the skip.
+        let reread = try await service.load(storeID: f.storeID)
+        let fresh = try XCTUnwrap(reread.cartSections.first?.items.first)
+        let bought = try await service.execute(.buyAnyway(token: fresh.commandToken))
+        XCTAssertTrue(bought.cartSections.isEmpty)
+    }
+
     func testSavedHouseholdDoesNotSwitchWhenAnotherHouseholdImports() async throws {
         let f = try fixture(), service = adapter(f)
         _ = try await service.load(storeID: f.storeID)

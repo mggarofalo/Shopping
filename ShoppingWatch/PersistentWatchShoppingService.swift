@@ -323,7 +323,15 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                                   effects: .deferred)
             }
             result.purchasedNeedIDs.forEach(presencePublisher.markDirty)
-            guard result.purchasedCount > 0 else { throw PersonalCartError.purchasedNoticeRequired }
+            guard result.purchasedCount > 0 else {
+                // Only an unacknowledged purchase asks for Buy anyway again; any other skip is a change.
+                let current = try await BlockingWriterWork.run {
+                    try cart.entries(householdID: token.householdID, listID: token.listID)
+                }.first { $0.token == membership }
+                let notices = Set(current?.purchaseNotices.map(\.receiptID) ?? [])
+                throw notices.isSubset(of: token.acknowledgedReceipts)
+                    ? PersonalCartError.staleEntry : PersonalCartError.purchasedNoticeRequired
+            }
             try validate(authority: token.authorityID, binding: token.accountBinding, session: session)
             return .snapshot(try patchCheckout(result, storeName: capture.storeName, rows: rows))
         }

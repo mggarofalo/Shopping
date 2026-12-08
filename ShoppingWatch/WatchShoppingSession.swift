@@ -213,6 +213,8 @@ final class WatchShoppingSession {
         if case .buyAnyway = command {
             let authorityID = snapshot.authorityID
             let applied = await run { .receipt(try await self.service.execute(command)) }
+            // A failed Buy anyway replays its operation; a reread mints a fresh one.
+            if !applied { await reload() }
             return applied && snapshot.availability == .ready && snapshot.authorityID == authorityID
         }
         guard let id = enqueue(command) else { return false }

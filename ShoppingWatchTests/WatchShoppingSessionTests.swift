@@ -1232,6 +1232,18 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.notice)
     }
 
+    func testFailedBuyAnywayRereadsForAFreshRow() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        let reads = service.loadCount
+        service.shouldFail = true
+        let bought = await session.perform(.buyAnyway(token: "milk"))
+        XCTAssertFalse(bought)
+        XCTAssertEqual(service.loadCount, reads + 1, "The failed operation would replay; a reread replaces its token")
+        XCTAssertEqual(session.notice, .failure("Save failed"), "The reread keeps the failure on screen")
+    }
+
     func testReadErrorReplacesOnlyTransientNotices() async {
         let service = SpyService()
         service.captureRows = []
