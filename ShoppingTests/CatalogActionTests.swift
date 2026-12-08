@@ -163,6 +163,26 @@ struct CatalogActionTests {
         router.cancel()
     }
 
+    /// SHOPPING-357 (user decision: confirm partial matches): a lone partial match asks
+    /// `Did you mean <name>?`; exact matches, several matches and saved items do not.
+    @Test func onlyALonePartialMatchNeedsConfirmation() async throws {
+        let (environment, context) = try await fixture()
+        let rice = try create("Rice", in: environment)
+        let partial = try await CatalogAddDialogue(context: context, name: "ice")
+        #expect(partial.candidates.map(\.id) == [rice])
+        #expect(partial.partialMatch?.name == "Rice")
+        #expect(try await CatalogAddDialogue(context: context, name: " RICE ").partialMatch == nil)
+        #expect(try await CatalogAddDialogue(context: context, name: "ice",
+            entityID: context.entityID(for: rice)).partialMatch == nil)
+        _ = try create("Oat milk", in: environment)
+        _ = try create("Buttermilk", in: environment)
+        let several = try await CatalogAddDialogue(context: context, name: "milk")
+        #expect(several.candidates.count == 2)
+        #expect(several.partialMatch == nil)
+        #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).isEmpty,
+            "Nothing is added before the question is answered")
+    }
+
     @Test func unknownNameIgnoresPartialOrOtherHomeOneTimeNeeds() async throws {
         let (environment, context) = try await fixture()
         let other = try environment.service.createHousehold(name: "Cabin")

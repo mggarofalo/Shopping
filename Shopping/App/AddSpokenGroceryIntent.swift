@@ -50,6 +50,10 @@ struct AddSpokenGroceryIntent: AppIntent {
             let selectedID: String
             if dialogue.candidates.count == 1 {
                 selectedID = context.entityID(for: dialogue.candidates[0].id)
+                if let partial = dialogue.partialMatch {
+                    try await requestConfirmation(result: .result(dialog: "Did you mean \(partial.name)?"),
+                                                  confirmationActionName: .add)
+                }
             } else {
                 let choices = dialogue.candidates.enumerated().map {
                     CatalogItemEntity(item: $0.element, context: context, choiceNumber: $0.offset + 1)

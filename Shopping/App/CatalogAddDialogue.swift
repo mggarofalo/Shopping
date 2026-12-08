@@ -8,6 +8,10 @@ struct CatalogAddDialogue {
     let candidates: [CatalogActionItem]
     /// A one-time need already on the list with exactly this name, when no catalog item has it.
     let existingOneTime: GroceryActionNeed?
+    /// The lone candidate when it equals the spoken name only in part: Siri asks
+    /// `Did you mean <name>?` before adding it (SHOPPING-357). Exact matches, a choice
+    /// among several and a saved catalog item need no question.
+    let partialMatch: CatalogActionItem?
     private let token: CatalogAddToken?
 
     init(context: CatalogActionContext, name: String?, entityID: String? = nil) async throws {
@@ -30,6 +34,10 @@ struct CatalogAddDialogue {
             }
             candidates = existingOneTime == nil ? matches : []
         }
+        if entityID == nil, candidates.count == 1, let only = candidates.first,
+           CatalogProjection.normalizedName(only.name) != CatalogProjection.normalizedName(self.name) {
+            partialMatch = only
+        } else { partialMatch = nil }
         guard candidates.count <= 20 else { throw CatalogActionError.tooManyMatches }
         token = candidates.isEmpty ? nil : try await context.capture(candidates)
     }
