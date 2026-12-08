@@ -92,6 +92,12 @@ struct HomeEntrySnapshot: Equatable {
         return homes.first(where: \.isSelected)?.presentation.title ?? currentHomeName
     }
 
+    /// A home's name with the context its Homes-list row shows, so screens
+    /// about one home tell same-named homes apart the same way.
+    func labelledName(_ name: String, for graph: HomeGraphIdentity) -> String {
+        HomePresentationName(name: name, context: homes.first { $0.id == graph }?.presentation.context).title
+    }
+
     var joinPresentation: JoinPresentation {
         if let invitation = invitations.first(where: \.mayAutoOpen) { return .active(invitation) }
         if let invitation = invitations.first(where: {

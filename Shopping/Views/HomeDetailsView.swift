@@ -26,6 +26,11 @@ struct HomeDetailsView: View {
     }
 
     private var homeName: String { model.snapshot?.homeName ?? initialName }
+    /// The Homes list's label for this home, so same-named homes stay distinct
+    /// in the title and confirmations. The rename field keeps the plain name.
+    private func labelled(_ name: String) -> String {
+        bootstrap.homeEntry.labelledName(name, for: model.scope.graph)
+    }
     private var canEditName: Bool {
         model.snapshot?.canEditName ?? (initialAccess == .owner || initialAccess == .contributor)
     }
@@ -131,7 +136,7 @@ struct HomeDetailsView: View {
                 }
             }
         }
-        .navigationTitle(homeName)
+        .navigationTitle(labelled(homeName))
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if canEditName {
@@ -189,7 +194,7 @@ struct HomeDetailsView: View {
         .homeDeliverySheet(selectedInvitation == nil ? activity.delivery { _ in true } : .constant(nil),
             details: model, invitations: invitations, onDismiss: { Task { await model.refresh() } })
         .homeRemovalConfirmation(model: model, enabled: selectedInvitation == nil)
-        .alert("Leave “\(model.leaveConfirmation?.homeName ?? homeName)”?", isPresented: Binding(
+        .alert("Leave “\(labelled(model.leaveConfirmation?.homeName ?? homeName))”?", isPresented: Binding(
             get: { model.leaveConfirmation != nil },
             // The confirm task consumes the captured command before suspending.
             // Automatic alert dismissal must not clear it first.
@@ -205,7 +210,7 @@ struct HomeDetailsView: View {
         } message: {
             Text(HomeDetailsModel.leaveMessage(for: model.leaveConfirmation))
         }
-        .alert("Delete “\(model.deletionConfirmation?.homeName ?? homeName)”?", isPresented: Binding(
+        .alert("Delete “\(labelled(model.deletionConfirmation?.homeName ?? homeName))”?", isPresented: Binding(
             get: { model.deletionConfirmation != nil },
             // The prepared command stays captured until confirmation consumes it.
             set: { _ in }

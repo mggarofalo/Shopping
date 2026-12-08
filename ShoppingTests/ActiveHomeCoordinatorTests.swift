@@ -54,6 +54,29 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(held.root, .waitingForHomes)
     }
 
+    func testDetailsLabelMatchesTheHomesRowForSameNamedHomes() throws {
+        let (coordinator, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        coordinator.bind(try session())
+        let owned = home("Home")
+        let joined = HomeCandidate(graph: HomeGraphIdentity(storeIdentifier: "shared",
+            rootURI: "x-coredata://" + UUID().uuidString, householdID: UUID(), listID: UUID()),
+            name: "Home", access: .contributor)
+        let unique = home("Cabin")
+        try discover([owned, joined, unique], using: coordinator)
+        let entry = HomeEntrySnapshot(store: .account, readiness: coordinator.readiness,
+            discovery: coordinator.discoveryState, homes: coordinator.homes,
+            currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+            invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+            invitationProblem: nil, importProblems: [:], isCreatingHome: false, homeDiscoveryFailed: false)
+        XCTAssertEqual(entry.labelledName("Home", for: owned.graph), "Home · Owner")
+        XCTAssertEqual(entry.labelledName("Home", for: joined.graph), "Home · Member")
+        XCTAssertEqual(entry.labelledName("Cabin", for: unique.graph), "Cabin", "Unique names stay plain")
+        for home in entry.homes {
+            XCTAssertEqual(entry.labelledName(home.name, for: home.id), home.presentation.title)
+        }
+    }
+
     func testEntrySnapshotKeepsExactInvitationIdentityWithoutArchivedMetadata() throws {
         let session = try session()
         let invited = home("Shared", store: "shared")
