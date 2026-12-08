@@ -457,6 +457,63 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(journalA.read(session: sessionA)).copied)
     }
 
+    func testCopyFailingAfterSwitchIsExplainedAcrossStoreSwitches() async throws {
+        let fixture = try fixture()
+        let bootstrap = bootstrap(fixture)
+        bootstrap.start()
+        _ = try await waitForReady(bootstrap)
+        let choice = try await bootstrap.prepareInvitationSetup()
+        try await bootstrap.confirmInvitationSetup(choice, copyLocal: false)
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        try await bootstrap.openRetainedLocalHome()
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+
+        try await bootstrap.homeEntryCommands.useICloudForRetainedLocalHome()
+        XCTAssertNil(bootstrap.retainedCopyFailure)
+        // Occupy the journalled copy's home identity in the account store so
+        // applying it fails after the switch.
+        let session = try fixture.provider.currentSession()
+        let pending = try XCTUnwrap(RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: session)
+            .read(session: session))
+        let blocker = try PersistenceController(storeURL: fixture.destination)
+        let created = try NeedService(persistence: blocker).createHousehold(name: "Blocker")
+        var occupied: Result<Void, Error>!
+        blocker.writer.performAndWait {
+            occupied = Result {
+                let request = Household.fetchRequest()
+                request.predicate = NSPredicate(format: "id == %@", created.householdID as CVarArg)
+                try XCTUnwrap(blocker.writer.fetch(request).first).id = pending.graph.householdID
+                try blocker.writer.save()
+            }
+        }
+        try occupied.get()
+        blocker.writer.performAndWait { blocker.writer.reset() }
+        for store in blocker.container.persistentStoreCoordinator.persistentStores {
+            try blocker.container.persistentStoreCoordinator.remove(store)
+        }
+
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while bootstrap.retainedCopyFailure == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let failure = try XCTUnwrap(bootstrap.retainedCopyFailure)
+        XCTAssertTrue(failure.hasPrefix("The copy to iCloud didn’t finish: "), failure)
+        XCTAssertTrue(failure.hasSuffix(" Tap Use iCloud on this home to try again."), failure)
+        XCTAssertEqual(bootstrap.homeEntry.retainedLocalCopyState, .available)
+
+        try await bootstrap.openRetainedLocalHome()
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        XCTAssertTrue(bootstrap.isShowingRetainedLocalHome)
+        XCTAssertEqual(bootstrap.retainedCopyFailure, failure, "Switching stores must not hide the failure")
+        XCTAssertFalse(try XCTUnwrap(RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: session)
+            .read(session: session, id: pending.id)).copied, "The copy stays journalled")
+    }
+
     func testExplicitRetainedCopyCreatesOwnedAccountHomeAndKeepsOriginal() async throws {
         let fixture = try fixture()
         let bootstrap = bootstrap(fixture)

@@ -74,7 +74,12 @@ struct LocalHomeSettingsView: View {
             if let connectionError = model.message(.connection) {
                 Section { Text(connectionError).foregroundStyle(.red) }
             }
-            if let error = bootstrap.homeSetupError {
+            if let failure = bootstrap.retainedCopyFailure {
+                Section {
+                    Text(failure).foregroundStyle(.red)
+                        .accessibilityIdentifier("shopping.home.copyError")
+                }
+            } else if let error = bootstrap.homeSetupError {
                 Section { Text(error.localizedDescription).foregroundStyle(.red) }
             }
             if model.hasDeletionAction {

@@ -58,7 +58,16 @@ struct HomeSelectionView: View {
     private var homesSection: some View {
         Section("Your homes") {
             ForEach(entry.homes) { home in homeRow(home) }
-            if let localName { localRow(localName) }
+            if let localName {
+                localRow(localName)
+                if let failure = bootstrap.retainedCopyFailure {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("shopping.home.copyError")
+                }
+            }
         }
     }
 

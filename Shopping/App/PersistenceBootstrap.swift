@@ -198,6 +198,10 @@ final class PersistenceBootstrap: ObservableObject {
     @Published private(set) var isCreatingHome = false
     @Published private(set) var shareAssociationError: Error?
     @Published private(set) var homeSetupError: Error?
+    /// Why the last `Use iCloud` copy didn't finish after the switch to the
+    /// account. Unlike `homeSetupError` it survives store switches, so Homes
+    /// and the local Home Settings can explain the missing iCloud home.
+    @Published private(set) var retainedCopyFailure: String?
     @Published private(set) var cartResumeError: Error?
     @Published private(set) var homeDiscoveryError: Error?
     @Published private(set) var isCheckingSharingStatus = false
@@ -1794,6 +1798,7 @@ final class PersistenceBootstrap: ObservableObject {
             retainedLocalHomeName = selected.homeName
         }
         homeSetupError = nil
+        retainedCopyFailure = nil
         retainedLocalCopyState = .init(command.copied ? .copied : .pending, copyResumes: true)
         retainedCopySelection = command.copied || copyPreparation?.id != preparation.id
             || homeCoordinator.choiceRevision != requestedChoiceRevision
@@ -1811,7 +1816,7 @@ final class PersistenceBootstrap: ObservableObject {
         let selectionAtStart = retainedCopySelection
         let base: URL
         do { base = try await resolvedAccountDirectory() }
-        catch { homeSetupError = error; return }
+        catch { noteRetainedCopyFailure(error); return }
         let journal = RetainedHomeConversionJournal(baseDirectory: base, session: session)
         var attemptedCommandID: UUID?
         do {
@@ -1839,6 +1844,7 @@ final class PersistenceBootstrap: ObservableObject {
                 return
             case .copied:
                 retainedLocalCopyState = .init(progress, copyResumes: true)
+                retainedCopyFailure = nil
                 if retainedCopySelection?.commandID == pending.id,
                    let destination = pending.targetStoreIdentifier {
                     retainedCopySelection?.destination = .init(storeIdentifier: destination,
@@ -1873,6 +1879,7 @@ final class PersistenceBootstrap: ObservableObject {
             }
             retainedLocalCopyState = .init(.copied, copyResumes: true)
             homeSetupError = nil
+            retainedCopyFailure = nil
             guard case .ready(let current) = state, current.presentation.isActive,
                   current.persistence.primaryStore?.identifier == storeIdentifier,
                   try provider.currentSession() == session else { return }
@@ -1888,8 +1895,14 @@ final class PersistenceBootstrap: ObservableObject {
                retainedCopySelection?.approvalID == selectionAtStart?.approvalID {
                 retainedCopySelection = nil
             }
-            homeSetupError = error
+            noteRetainedCopyFailure(error)
         }
+    }
+
+    private func noteRetainedCopyFailure(_ error: Error) {
+        homeSetupError = error
+        retainedCopyFailure = "The copy to iCloud didn’t finish: \(error.localizedDescription)"
+            + " Tap Use iCloud on this home to try again."
     }
 
     /// A completed copy may become visible after the write finishes. Keep its

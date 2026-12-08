@@ -114,11 +114,15 @@ Copied groceries SHALL be in no cart and have no clear history.
 - **THEN** the copied grocery is in no cart and the iCloud home has no clear history
 
 ### Requirement: Copy failure after the switch
-If the copy fails after the switch to account mode, it SHALL stay journalled with no error shown, and SHALL resume only when `Use iCloud` is tapped again on the local home.
+If the copy fails after the switch to account mode, it SHALL stay journalled and SHALL resume only when `Use iCloud` is tapped again on the local home. The app SHALL show `The copy to iCloud didn’t finish: <reason> Tap Use iCloud on this home to try again.` in Homes under the `On This iPhone` row (identifier `shopping.home.copyError`) and in the local Home Settings, across store switches, until a copy finishes or `Use iCloud` is tapped again.
 
 #### Scenario: Copy failure after the switch
 - **WHEN** the copy fails after the app switched to account mode
-- **THEN** no error is shown, the copy stays journalled, and `Use iCloud` on the local home resumes it
+- **THEN** the copy stays journalled, Homes explains that the copy didn’t finish, and `Use iCloud` on the local home resumes it
+
+#### Scenario: Message survives switching back
+- **WHEN** the copy failed after the switch and the user opens the local home
+- **THEN** its Home Settings still show that the copy didn’t finish
 
 ### Requirement: One copy per local home
 A second `Use iCloud` for the same local home SHALL reuse the journalled copy instead of starting another. While that copy is not yet bound to an account store, it SHALL take the new capture, so edits made since are copied; once bound, it SHALL finish with its first capture. Only after the copied iCloud home is deleted SHALL one new copy be allowed.
