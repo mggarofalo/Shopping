@@ -30,12 +30,10 @@ struct PersistenceRootView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let record = bootstrap.replacementStatus, bootstrap.replacementError != nil,
-               bootstrap.replacementInProgress == nil {
+            if let notice = bootstrap.replacementNotice {
                 Button { present(.homes) } label: {
                     HStack {
-                        Text(record.stage == .sourceKept
-                            ? "\(record.proposal.source.name) was kept." : "Replacement needs attention.")
+                        Text(notice.text)
                         Spacer()
                         Text("Homes")
                     }

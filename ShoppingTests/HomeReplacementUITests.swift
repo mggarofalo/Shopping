@@ -87,7 +87,11 @@ final class HomeReplacementUITests: XCTestCase {
         app.launchEnvironment.removeValue(forKey: "SHOPPING_UI_TEST_FIXTURE")
         app.launch()
         XCTAssertTrue(app.navigationBars["Groceries"].existsOrAppears(timeout: 10))
-        openHomes(app)
+        let notice = app.buttons["shopping.replacement.notice"]
+        XCTAssertTrue(notice.existsOrAppears(timeout: 5), "An interrupted replacement found at launch points to Homes")
+        XCTAssertTrue(notice.label.contains("Replacement needs attention."))
+        // The bar's frame extends under the status bar; tap its visible label.
+        notice.staticTexts["Homes"].tap()
         let review = app.buttons["shopping.replacement.review"]
         reveal(review, app)
         XCTAssertTrue(review.isHittable)

@@ -3569,6 +3569,13 @@ extension PersistenceBootstrap {
         return record
     }
 
+    var replacementNotice: HomeReplacementNotice? {
+        guard let record = replacementStatus else { return nil }
+        return HomeReplacementNotice(stage: record.stage, sourceName: record.proposal.source.name,
+            failedThisRun: replacementError != nil,
+            running: replacementInProgress != nil || replacementOperationID != nil)
+    }
+
     var replacementInProgress: HomeReplacementProposal? {
         guard replacementOperationID != nil, let proposal = replacementConfirmedProposal,
               let provider = accountProvider, (try? verifiedSession(provider)) == proposal.session,
