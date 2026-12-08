@@ -135,11 +135,15 @@ The catalog editor SHALL keep one draft per item it was opened for, and one shar
 - **THEN** the editor opens with `Pears`
 
 ### Requirement: Catalog draft records the edited item
-The draft SHALL record the item being edited, so reopening the same entry point edits that recorded item, for example after `Edit <name>` switched items or `Save and Add to List` saved a new one. The restored draft SHALL replace the values the editor would otherwise start with. A completed archive or restore SHALL also discard it. Where drafts are kept, when `Cancel`, `Save` and swipe-dismiss end them and the device-local rule are in `editor-drafts`.
+The draft SHALL record the item being edited. It SHALL be restored only into an editor opened for that same item; a draft recording another item, for example after `Edit <name>` switched items or `Save and Add to List` saved a new one, SHALL be ignored, so a new-item editor never edits an existing item. A completed archive or restore SHALL also discard it. When drafts are kept and end is in `editor-drafts`.
 
 #### Scenario: Catalog draft records the edited item
-- **WHEN** the user opens `Milk`, taps `Edit Oat milk` from the duplicate-name list, swipes the editor away and opens `Milk` again
-- **THEN** the editor restores the draft for `Oat milk`
+- **WHEN** the user opens `Milk`, taps `Edit Oat milk` from the duplicate-name list, the app quits, and the user opens `Milk` again
+- **THEN** the editor shows `Milk`'s saved values
+
+#### Scenario: New-item editor after Save and Add
+- **WHEN** a new item's `Save and Add to List` saved `Pears`, the app quits, and the user opens a new catalog item
+- **THEN** the editor is a new, empty item and Save creates a new item
 
 ### Requirement: Catalog editor haptics
 A completed save, or a `Save and Add to List` that also added directly, SHALL play a success haptic. A save whose add then failed, or a confirmed `Need again` or add that failed, SHALL play a warning haptic. Archive and Restore from the editor, and a save after a home change, SHALL play none.

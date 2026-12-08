@@ -540,6 +540,18 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
             "The editor keeps drafting after a stale draft is dropped")
     }
 
+    /// SHOPPING-369: a catalog draft restores only into an editor for the item it records.
+    func testCatalogDraftRestoresOnlyIntoItsOwnItem() {
+        let milk = UUID(), oatMilk = UUID()
+        let switched = CatalogEditorDraft(itemID: oatMilk, name: "Oat milk", notes: "", categoryID: nil, anyStore: true, storeIDs: [])
+        XCTAssertFalse(switched.restores(into: milk))
+        XCTAssertFalse(switched.restores(into: nil), "A new-item editor never edits an existing item")
+        XCTAssertTrue(switched.restores(into: oatMilk))
+        var new = switched
+        new.itemID = nil
+        XCTAssertTrue(new.restores(into: nil))
+    }
+
     func testDraftsWithoutOpenedValuesAreDeletedAtLaunch() throws {
         let (_, defaults, suite) = fixture()
         defer { defaults.removePersistentDomain(forName: suite) }

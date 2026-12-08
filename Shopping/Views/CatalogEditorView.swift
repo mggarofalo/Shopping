@@ -341,7 +341,8 @@ struct CatalogEditorView: View {
         draftLease = lease
         draftBase = base
         do {
-            guard let value = try draftStore.restore(CatalogEditorDraft.self, base: base, lease: lease) else { return }
+            guard let value = try draftStore.restore(CatalogEditorDraft.self, base: base, lease: lease),
+                  value.restores(into: session.itemID) else { return }
             itemID = value.itemID
             values = CatalogItemValues(name: value.name, notes: value.notes, categoryID: value.categoryID,
                 anyStore: value.anyStore, storeIDs: value.storeIDs)

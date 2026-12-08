@@ -127,4 +127,8 @@ struct CatalogEditorDraft: Codable, Equatable {
     var categoryID: UUID?
     var anyStore: Bool
     var storeIDs: Set<UUID>
+
+    /// A draft that switched to another item (`Edit <name>`, or `Save and Add` creating one) must
+    /// not reopen in an editor for a different item, where Save would edit the wrong one (SHOPPING-369).
+    func restores(into editorItemID: UUID?) -> Bool { itemID == editorItemID }
 }
