@@ -725,6 +725,26 @@ final class PersonalCartUITests: XCTestCase {
         XCTAssertNotEqual(name.value as? String, "Unfinished milk")
     }
 
+    /// SHOPPING-348: drafts are crash recovery only, so a swiped-away editor leaves none behind.
+    func testSwipedAwayCatalogDraftDoesNotReturn() {
+        let app = launch(activeHomes: true)
+        XCTAssertTrue(app.navigationBars["Groceries"].existsOrAppears(timeout: 8))
+        app.tabBars.buttons["Catalog"].tap()
+        app.buttons["shopping.catalog.add"].tap()
+        let name = app.textFields["shopping.catalog.name"]
+        XCTAssertTrue(name.existsOrAppears(timeout: 3))
+        name.tap()
+        name.typeText("Abandoned milk")
+        let bar = app.navigationBars["New catalog item"]
+        // The first swipe may only lower the keyboard.
+        for _ in 0..<3 where name.exists { bar.swipeDown(velocity: .fast) }
+        XCTAssertTrue(name.waitForNonExistence(timeout: 3))
+        app.buttons["shopping.catalog.add"].tap()
+        XCTAssertTrue(name.existsOrAppears(timeout: 3))
+        XCTAssertNotEqual(name.value as? String, "Abandoned milk")
+        app.buttons["Cancel"].tap()
+    }
+
     func testLocalHomeRemainsAvailableInHomesPicker() {
         let app = launch(personalCart: false, homeAdoption: true)
         let notNow = app.buttons["shopping.invitation.notNow"]

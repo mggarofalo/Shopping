@@ -45,6 +45,8 @@ struct GroceryEditorView: View {
     @Environment(\.persistencePresentation) private var presentation
     @State private var draftScope: ActiveHomeScope?
     @State private var draftLease: HomeEditorDraftStore.Lease?
+    /// The values this editor opened with; a draft is restored only over the same values.
+    @State private var draftBase: GroceryEditorDraft?
     @State private var draftLoaded = false
     @State private var draftFinished = false
     @FetchRequest(fetchRequest: NavigationFetchRequests.items()) private var items: FetchedResults<Item>
@@ -464,7 +466,8 @@ struct GroceryEditorView: View {
                 if ShoppingQuantityField.isValid(text) { lastValidQuantity = Int(text) }
                 retainDraft()
             }
-            .onDisappear { retainDraft() }
+            // Drafts are crash and home-switch recovery only: any dismissal in the open home ends it.
+            .onDisappear { if presentation?.isActive == false { retainDraft() } else { clearDraft() } }
             .onChange(of: mode.promotion) { _, _ in
                 allowDuplicate = false
                 conflictingNeedID = nil
@@ -489,9 +492,11 @@ struct GroceryEditorView: View {
         draftLoaded = true
         draftScope = selection.homeScope
         guard let draftScope, let draftStore else { return }
-        draftLease = draftStore.open(scope: draftScope, editor: draftKey)
+        let lease = draftStore.open(scope: draftScope, editor: draftKey), base = draftValues
+        draftLease = lease
+        draftBase = base
         do {
-            guard let value = try draftStore.load(GroceryEditorDraft.self, scope: draftScope, editor: draftKey) else { return }
+            guard let value = try draftStore.restore(GroceryEditorDraft.self, base: base, lease: lease) else { return }
             remembered = value.remembered; name = value.name; catalogNotes = value.catalogNotes
             purchaseNotes = value.purchaseNotes; quantity = value.quantity
             urgency = NeedUrgency(rawValue: value.urgency) ?? .normal
@@ -504,8 +509,8 @@ struct GroceryEditorView: View {
     }
 
     private func retainDraft() {
-        guard draftLoaded, !draftFinished, let draftLease, let draftStore else { return }
-        do { try draftStore.save(draftValues, lease: draftLease) }
+        guard draftLoaded, !draftFinished, let draftLease, let draftBase, let draftStore else { return }
+        do { try draftStore.save(draftValues, base: draftBase, lease: draftLease) }
         catch { self.error = error }
     }
 

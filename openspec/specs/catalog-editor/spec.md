@@ -124,7 +124,7 @@ Both alerts SHALL say `Current groceries and saved purchase rules are preserved.
 - **THEN** the item is archived without the unsaved form edits and the editor closes
 
 ### Requirement: Catalog editor drafts
-The catalog editor SHALL keep one draft per item it was opened for, and one shared draft for all new items, saved on every change, and restore it when that editor opens again.
+The catalog editor SHALL keep one draft per item it was opened for, and one shared draft for all new items, saved on every change, and restore it when that editor opens again from the same values (`editor-drafts`).
 
 #### Scenario: Draft after relaunch
 - **WHEN** the user edits an item's notes, the app is quit, and the editor is opened again for that item
@@ -132,7 +132,7 @@ The catalog editor SHALL keep one draft per item it was opened for, and one shar
 
 #### Scenario: Swiped-away new item returns
 - **WHEN** the user types `Apples` in a new item, swipes the editor away and taps `Create “Pears”` in `Add to Groceries`
-- **THEN** the editor opens with the `Apples` draft
+- **THEN** the editor opens with `Pears`
 
 ### Requirement: Catalog draft records the edited item
 The draft SHALL record the item being edited, so reopening the same entry point edits that recorded item, for example after `Edit <name>` switched items or `Save and Add to List` saved a new one. The restored draft SHALL replace the values the editor would otherwise start with. A completed archive or restore SHALL also discard it. Where drafts are kept, when `Cancel`, `Save` and swipe-dismiss end them and the device-local rule are in `editor-drafts`.

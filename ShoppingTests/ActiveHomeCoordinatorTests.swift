@@ -514,6 +514,42 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         try base.resumePending()
     }
 
+    /// SHOPPING-348: a draft restores only over the values its editor opened with.
+    func testDraftRestoresOnlyOverTheValuesItsEditorOpenedWith() throws {
+        let (_, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let scope = ActiveHomeScope(session: try session(), graph: home().graph)
+        let opened = CatalogEditorDraft(itemID: UUID(), name: "Milk", notes: "", categoryID: nil, anyStore: true, storeIDs: [])
+        var edited = opened
+        edited.notes = "Unsaved notes"
+        let store = HomeEditorDraftStore(defaults: defaults)
+        try store.save(edited, base: opened, lease: store.open(scope: scope, editor: "catalog.item"))
+        try store.save("Child", lease: store.open(scope: scope, editor: "catalog.item.new-store"))
+
+        let relaunched = HomeEditorDraftStore(defaults: defaults)
+        XCTAssertEqual(try relaunched.restore(CatalogEditorDraft.self, base: opened,
+            lease: relaunched.open(scope: scope, editor: "catalog.item")), edited)
+        var changedElsewhere = opened
+        changedElsewhere.name = "Oat milk"
+        let lease = relaunched.open(scope: scope, editor: "catalog.item")
+        XCTAssertNil(try relaunched.restore(CatalogEditorDraft.self, base: changedElsewhere, lease: lease))
+        XCTAssertNil(try relaunched.restore(CatalogEditorDraft.self, base: opened, lease: lease), "The stale draft is deleted")
+        XCTAssertNil(try relaunched.load(String.self, scope: scope, editor: "catalog.item.new-store"))
+        try relaunched.save(changedElsewhere, base: changedElsewhere, lease: lease)
+        XCTAssertEqual(try relaunched.restore(CatalogEditorDraft.self, base: changedElsewhere, lease: lease), changedElsewhere,
+            "The editor keeps drafting after a stale draft is dropped")
+    }
+
+    func testDraftsWithoutOpenedValuesAreDeletedAtLaunch() throws {
+        let (_, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Data("\"Old\"".utf8), forKey: "shopping.editorDraft.v1.namespace.store.new")
+        defaults.set("kept", forKey: "shopping.other")
+        _ = HomeEditorDraftStore(defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: "shopping.editorDraft.v1.namespace.store.new"))
+        XCTAssertEqual(defaults.string(forKey: "shopping.other"), "kept")
+    }
+
     func testDraftRelaunchPreservesOriginalScopeAndExplicitDiscardOnlyClearsThatDraft() throws {
         let (_, defaults, suite) = fixture()
         defer { defaults.removePersistentDomain(forName: suite) }

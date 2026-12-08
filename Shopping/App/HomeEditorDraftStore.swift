@@ -8,10 +8,24 @@ final class HomeEditorDraftStore {
         let editor: String
         fileprivate let id: UUID
     }
+    /// A draft with the values its editor opened with. Restoring it over values that changed
+    /// since would overwrite a newer edit, possibly from another device (SHOPPING-348).
+    private struct Retained<Value: Codable>: Codable {
+        let base: Value
+        let value: Value
+    }
+
+    private static let prefix = "shopping.editorDraft.v2."
     private let defaults: UserDefaults
     private var leases: [String: UUID] = [:]
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        // v1 drafts have no opened values, so they can never be restored safely.
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("shopping.editorDraft.v1.") {
+            defaults.removeObject(forKey: key)
+        }
+    }
 
     func open(scope: ActiveHomeScope, editor: String) -> Lease {
         let lease = Lease(scope: scope, editor: editor, id: UUID())
@@ -27,6 +41,23 @@ final class HomeEditorDraftStore {
     func save<T: Encodable>(_ value: T, lease: Lease) throws {
         guard leases[key(scope: lease.scope, editor: lease.editor)] == lease.id else { return }
         try save(value, scope: lease.scope, editor: lease.editor)
+    }
+
+    /// Saves `value` with the values its editor opened with, while `lease` is the current one.
+    func save<T: Codable>(_ value: T, base: T, lease: Lease) throws {
+        try save(Retained(base: base, value: value), lease: lease)
+    }
+
+    /// The draft for `lease`, only if its editor opened with `base`; a draft that started
+    /// from other values is deleted, with its child drafts, and nil is returned.
+    func restore<T: Codable & Equatable>(_ type: T.Type, base: T, lease: Lease) throws -> T? {
+        guard leases[key(scope: lease.scope, editor: lease.editor)] == lease.id,
+              let retained = try load(Retained<T>.self, scope: lease.scope, editor: lease.editor) else { return nil }
+        guard retained.base == base else {
+            removeValues(root: key(scope: lease.scope, editor: lease.editor))
+            return nil
+        }
+        return retained.value
     }
 
     func finish(_ lease: Lease) {
@@ -45,15 +76,19 @@ final class HomeEditorDraftStore {
 
     func remove(scope: ActiveHomeScope, editor: String) {
         let root = key(scope: scope, editor: editor)
-        // Nested category/store drafts belong to this editor, never to its next use.
-        for entry in defaults.dictionaryRepresentation().keys where entry == root || entry.hasPrefix(root + ".") {
-            defaults.removeObject(forKey: entry)
-        }
+        removeValues(root: root)
         leases = leases.filter { $0.key != root && !$0.key.hasPrefix(root + ".") }
     }
 
+    /// Nested category/store drafts belong to this editor, never to its next use.
+    private func removeValues(root: String) {
+        for entry in defaults.dictionaryRepresentation().keys where entry == root || entry.hasPrefix(root + ".") {
+            defaults.removeObject(forKey: entry)
+        }
+    }
+
     private func key(scope: ActiveHomeScope, editor: String) -> String {
-        "shopping.editorDraft.v1.\(scope.preferenceNamespace).\(editor)"
+        Self.prefix + "\(scope.preferenceNamespace).\(editor)"
     }
 }
 

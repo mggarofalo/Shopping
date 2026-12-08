@@ -11,6 +11,8 @@ private struct RetainedHomeNameDraft: ViewModifier {
     @State private var originalScope: ActiveHomeScope?
     @State private var originalEditor: String?
     @State private var lease: HomeEditorDraftStore.Lease?
+    /// The name this editor opened with; a draft is restored only over the same name.
+    @State private var base = ""
     @State private var loaded = false
     @State private var error: String?
 
@@ -22,11 +24,11 @@ private struct RetainedHomeNameDraft: ViewModifier {
                 originalScope = selection.homeScope
                 originalEditor = editor
                 guard let originalScope, let originalEditor, let store else { return }
-                lease = store.open(scope: originalScope, editor: originalEditor)
+                let opened = store.open(scope: originalScope, editor: originalEditor)
+                lease = opened
+                base = name
                 do {
-                    if let saved = try store.load(String.self, scope: originalScope, editor: originalEditor) {
-                        name = saved
-                    }
+                    if let saved = try store.restore(String.self, base: base, lease: opened) { name = saved }
                 } catch { self.error = error.localizedDescription }
             }
             .onChange(of: name) { _, _ in retain() }
@@ -42,7 +44,7 @@ private struct RetainedHomeNameDraft: ViewModifier {
 
     private func retain() {
         guard loaded, let lease, let store else { return }
-        do { try store.save(name, lease: lease) }
+        do { try store.save(name, base: base, lease: lease) }
         catch { self.error = error.localizedDescription }
     }
 }
