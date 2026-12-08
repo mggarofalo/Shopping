@@ -4,14 +4,20 @@ import Foundation
 struct HomeSharingActivity: Equatable {
     struct Notice: Equatable, Identifiable {
         enum ID: String { case account, home, invitation, cloud, savedWork, preparation, leaving, localCheck }
+        /// Only attention means something failed or the user must act (SHOPPING-385).
+        enum Severity { case attention, progress, information }
         let id: ID
         let title: String
         let message: String
         var action: HomeSharingStatus.Action? = nil
+        var severity: Severity = .attention
     }
 
     let lastSuccess: Date?
     let notices: [Notice]
+
+    var needsAttention: Bool { notices.contains { $0.severity == .attention } }
+    var showsProgress: Bool { notices.contains { $0.severity == .progress } }
 
     init(input: HomeSharingStatus.Input) {
         guard input.account != .localOnly else {
@@ -25,7 +31,8 @@ struct HomeSharingActivity: Equatable {
         var notices: [Notice] = []
         switch input.account {
         case .cached:
-            notices.append(.init(id: .account, title: "iCloud unavailable", message: "Check your connection and try again."))
+            notices.append(.init(id: .account, title: "iCloud unavailable", message: "Check your connection and try again.",
+                severity: .information))
         case .unavailable:
             notices.append(.init(id: .account, title: "Check your iCloud account", message: "Check your Apple Account in Settings.", action: .openSettings))
         case .changed:
@@ -36,7 +43,8 @@ struct HomeSharingActivity: Equatable {
         guard hasAccount else { self.notices = notices; return }
         switch input.home {
         case .readOnly:
-            notices.append(.init(id: .home, title: "Read-only home", message: "Ask the owner for editing access."))
+            notices.append(.init(id: .home, title: "Read-only home", message: "Ask the owner for editing access.",
+                severity: .information))
         case .unavailable:
             notices.append(.init(id: .home, title: "Home unavailable", message: "Choose another home or check access.", action: .chooseHome))
         case .unresolved:
@@ -44,15 +52,16 @@ struct HomeSharingActivity: Equatable {
         case .choiceRequired:
             notices.append(.init(id: .home, title: "Choose a home", message: "", action: .chooseHome))
         case .waitingForImport:
-            notices.append(.init(id: .home, title: "Loading home", message: "Check again in a moment."))
+            notices.append(.init(id: .home, title: "Loading home", message: "Check again in a moment.", severity: .progress))
         case .availableOwner, .availableContributor: break
         }
         switch input.invitation {
         case .ready:
-            notices.append(.init(id: .invitation, title: "Invitation ready", message: "", action: .reviewInvitation))
+            notices.append(.init(id: .invitation, title: "Invitation ready", message: "", action: .reviewInvitation,
+                severity: .information))
         case .attention:
             notices.append(.init(id: .invitation, title: "Invitation needs attention",
-                message: input.invitationProblem ?? "", action: .reviewInvitation))
+                message: input.invitationProblem ?? "", action: .reviewInvitation, severity: .information))
         case .none, .joining, .loading: break
         }
         let failures = channels.compactMap(\.failure)
@@ -69,7 +78,8 @@ struct HomeSharingActivity: Equatable {
                 notices.append(.init(id: .savedWork, title: "Saved changes need checking", message: "Check status to try again."))
             } else if input.work.retained == 0,
                       (input.work.pendingCheckout ?? 0) > 0 || (input.work.pendingUndo ?? 0) > 0 {
-                notices.append(.init(id: .savedWork, title: "Saved changes waiting", message: "Check status to retry."))
+                notices.append(.init(id: .savedWork, title: "Saved changes waiting", message: "Check status to retry.",
+                    severity: .progress))
             }
         }
         if input.associationNeedsAttention {

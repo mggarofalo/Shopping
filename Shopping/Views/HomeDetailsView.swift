@@ -35,10 +35,10 @@ struct HomeDetailsView: View {
         model.snapshot?.canEditName ?? (initialAccess == .owner || initialAccess == .contributor)
     }
     private var cloudNeedsAttention: Bool {
-        bootstrap.homeSharingStatus(for: model.scope).activity.notices.contains { $0.id != .invitation }
+        bootstrap.homeSharingStatus(for: model.scope).activity.needsAttention
     }
     private var cloudIsWorking: Bool {
-        bootstrap.cloudStatus.isWorking
+        bootstrap.cloudStatus.isWorking || bootstrap.homeSharingStatus(for: model.scope).activity.showsProgress
     }
     private var supportsLinks: Bool { if #available(iOS 18.0, *) { true } else { false } }
     private var activity: HomeActivity { model.activity }
