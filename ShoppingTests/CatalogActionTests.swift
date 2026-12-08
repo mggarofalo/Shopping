@@ -135,6 +135,34 @@ struct CatalogActionTests {
         #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).contains(oneTime))
     }
 
+    /// SHOPPING-358: asking to continue from the foreground stalled the iOS 27 action,
+    /// so Add item queues the editor directly when the app is already in front.
+    @Test func addItemHandOffAsksOnlyWhenTheAppIsNotInFront() async throws {
+        let (_, context) = try await fixture()
+        let router = context.runtime.actions
+        let unknown = try await CatalogAddDialogue(context: context, name: "Space pears")
+        var asked = 0
+        try await AddGroceryIntent.handOff(unknown, appInFront: true) { _, _ in asked += 1 }
+        #expect(asked == 0)
+        #expect(router.pending?.destination == .createItem("Space pears"))
+        router.cancel()
+
+        try await AddGroceryIntent.handOff(unknown, appInFront: false) { _, _ in asked += 1 }
+        #expect(asked == 1)
+        #expect(router.pending == nil, "A declined question queues nothing")
+        try await AddGroceryIntent.handOff(unknown, appInFront: false) { _, queue in try queue() }
+        #expect(router.pending?.destination == .createItem("Space pears"))
+        router.cancel()
+
+        try router.enqueue(.groceries, presentationID: context.ready.presentation.id)
+        await #expect(throws: ShoppingActionError.busy) {
+            try await AddGroceryIntent.handOff(unknown, appInFront: true) { _, _ in asked += 1 }
+        }
+        #expect(asked == 1)
+        #expect(router.pending?.destination == .groceries)
+        router.cancel()
+    }
+
     @Test func unknownNameIgnoresPartialOrOtherHomeOneTimeNeeds() async throws {
         let (environment, context) = try await fixture()
         let other = try environment.service.createHousehold(name: "Cabin")

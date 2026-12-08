@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import UIKit
 
 struct AddGroceryIntent: ForegroundContinuableIntent {
     static var title: LocalizedStringResource = "Add item"
@@ -46,9 +47,8 @@ struct AddGroceryIntent: ForegroundContinuableIntent {
             return "\(need.title) is already on your grocery list."
         }
         if dialogue.candidates.isEmpty {
-            try dialogue.rejectRepeatedCreation()
-            try await requestToContinueInForeground("No catalog match for \(dialogue.name). Continue in Milk & Bananas to create it?") {
-                try dialogue.createInApp()
+            try await Self.handOff(dialogue, appInFront: UIApplication.shared.applicationState == .active) { dialog, queue in
+                try await requestToContinueInForeground(dialog) { try queue() }
             }
             SiriActionLog.finished("Prompted add", "handed off to the editor")
             return "Review \(dialogue.name) in the app, then save and add it."
@@ -68,6 +68,23 @@ struct AddGroceryIntent: ForegroundContinuableIntent {
         return added
             ? "Added \(item.name) to your grocery list."
             : "\(item.name) is already on your grocery list."
+    }
+}
+
+extension AddGroceryIntent {
+    /// Asking to continue while the app is already in front stalled the iOS 27 voice add
+    /// in system execution (SHOPPING-258), so the editor is queued directly then, as
+    /// `Add grocery by voice` does. Otherwise a declined question queues nothing.
+    @MainActor
+    static func handOff(
+        _ dialogue: CatalogAddDialogue, appInFront: Bool,
+        askToContinue: (IntentDialog, @escaping @MainActor () throws -> Void) async throws -> Void
+    ) async throws {
+        try dialogue.rejectRepeatedCreation()
+        guard !appInFront else { return try dialogue.createInApp() }
+        try await askToContinue("No catalog match for \(dialogue.name). Continue in Milk & Bananas to create it?") {
+            try dialogue.createInApp()
+        }
     }
 }
 
