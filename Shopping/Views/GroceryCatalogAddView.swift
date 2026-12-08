@@ -110,9 +110,16 @@ struct GroceryCatalogAddView: View {
         }
     }
 
+    /// Items whose names contain the search, plus close spellings of it as a suggestion beside Create.
     private var visibleItems: [Item] {
-        eligibleItems
-            .filter { CatalogProjection.textMatches($0.name, query: searchText) }
+        let eligible = eligibleItems
+        let closeMatchIDs = Set(CatalogSuggestionMatcher.closeMatchIDs(
+            for: searchText,
+            candidates: eligible.map { CatalogSuggestionCandidate(id: $0.id, name: $0.name) }
+        ))
+        return eligible.filter {
+            CatalogProjection.textMatches($0.name, query: searchText) || closeMatchIDs.contains($0.id)
+        }
     }
 
     private var catalogSections: [ItemCollectionSection<CatalogCollectionSectionID, Item>] {
@@ -296,8 +303,10 @@ struct GroceryCatalogAddView: View {
         let itemID = item.id, itemRevision = item.revision
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = purchaseFilter, categoryID = scope.categoryID
-        // The Groceries search only seeded the field; the row matched the sheet's own search.
-        let textFilter = searchText, urgentOnly = scope.urgentOnly
+        // The Groceries search only seeded the field; the row matched the sheet's own search,
+        // or was a close spelling of it, which the item's revision check already guards.
+        let textFilter = CatalogProjection.textMatches(item.name, query: searchText) ? searchText : ""
+        let urgentOnly = scope.urgentOnly
         let personID = personID, applyPersonToFocusedNeed = personSelectionWasChanged
         Task {
             defer { isSelecting = false }

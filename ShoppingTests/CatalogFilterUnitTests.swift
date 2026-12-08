@@ -320,6 +320,25 @@ struct CatalogFilterUnitTests {
         )
     }
 
+    @Test("Close spellings are offered only where the substring search misses")
+    func closeMatchesComplementSubstringResults() {
+        let banana = CatalogSuggestionCandidate(id: uuid(1), name: "Banana")
+        let bananaBread = CatalogSuggestionCandidate(id: uuid(2), name: "Banana bread")
+        let milk = CatalogSuggestionCandidate(id: uuid(3), name: "Whole milk")
+        let archived = CatalogSuggestionCandidate(id: uuid(4), name: "Bananas", isArchived: true)
+        let candidates = [banana, bananaBread, milk, archived]
+
+        // "bananna" contains no saved name, so a substring search alone offered only Create (SHOPPING-377).
+        #expect(CatalogSuggestionMatcher.closeMatchIDs(for: "bananna", candidates: candidates)
+            .first == banana.id)
+        #expect(!CatalogSuggestionMatcher.closeMatchIDs(for: "bananna", candidates: candidates)
+            .contains(archived.id))
+        // A substring result is never repeated as a close match.
+        #expect(CatalogSuggestionMatcher.closeMatchIDs(for: "milk", candidates: candidates).isEmpty)
+        #expect(CatalogSuggestionMatcher.closeMatchIDs(for: "ba", candidates: candidates).isEmpty)
+        #expect(CatalogSuggestionMatcher.closeMatchIDs(for: "eggs", candidates: candidates).isEmpty)
+    }
+
     private func uuid(_ number: Int) -> UUID {
         UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", number))!
     }
