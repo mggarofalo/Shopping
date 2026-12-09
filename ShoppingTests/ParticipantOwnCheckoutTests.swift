@@ -197,6 +197,24 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
             "Not sent: you left this Home after this purchase. Your purchase is kept on this device.")
     }
 
+    /// SHOPPING-494: a checkout saved with no grant after a loss never publishes, so
+    /// My purchases says so instead of awaiting processing, even after a rejoin.
+    func testCheckoutSavedWithoutAccessIsNotSentEvenAfterRejoin() throws {
+        let f = try fixture()
+        try f.cart.blockHomeEffects(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            reason: .revoked, operationID: UUID())
+        _ = try checkout(f)
+        try verify(f.persistence, f.shares, cart: f.cart, homeID: f.homeID, listID: f.listID)
+        try f.cart.grantHomeEffects(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            observedBlockIDs: f.cart.homeEffectBoundary(householdID: f.homeID, listID: f.listID), operationID: UUID())
+        try f.cart.resumePending()
+        XCTAssertEqual(try purchases(f.cart), 0, "A later rejoin never authorizes the earlier checkout")
+        let publication = try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication
+        XCTAssertEqual(publication, .notSent(.savedWithoutAccess))
+        XCTAssertEqual(PersonalPurchaseHistoryView.publicationStatus(publication),
+            "Not sent: this purchase was saved while you had no access to this Home. Your purchase is kept on this device.")
+    }
+
     func testOnlyTheUndoIsReportedUnsentWhenThePurchaseWasPublished() throws {
         let f = try fixture()
         let purchase = try checkout(f)

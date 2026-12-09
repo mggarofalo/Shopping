@@ -52,6 +52,7 @@ struct PersonalPurchaseHistoryView: View {
         let work = undoOnly ? "undo" : "purchase"
         let cause = switch reason {
         case .homeDeleted: "this Home was deleted."
+        case .savedWithoutAccess: "this \(work) was saved while you had no access to this Home."
         case .leftHome: "you left this Home after this \(work)."
         case .lostAccess: "you lost access to this Home after this \(work)."
         }

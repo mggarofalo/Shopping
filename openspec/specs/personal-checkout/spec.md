@@ -255,7 +255,7 @@ Checkout, undo and presence effects captured under an earlier home membership, o
 
 #### Scenario: Rejoin
 - **WHEN** a shopper checks out offline, leaves the home, then rejoins it
-- **THEN** the earlier checkout stays in My purchases marked `Saved purchase awaiting home processing` and its receipt is never published
+- **THEN** the earlier checkout stays in My purchases marked `Not sent: you left this Home after this purchase. Your purchase is kept on this device.` and its receipt is never published
 
 #### Scenario: Fresh checkout after rejoin
 - **WHEN** that shopper undoes the old checkout and checks the same item out again

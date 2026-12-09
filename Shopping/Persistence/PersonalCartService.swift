@@ -128,7 +128,8 @@ final class PersonalCartService: @unchecked Sendable {
         // Blocks only accumulate, so a loss after the checkout also follows its undos:
         // the undo alone is unsent only when the checkout itself was published.
         let undoOnly = published.checkouts.contains(checkoutID)
-        if let reason = reasons.first(where: { $0 == .homeDeleted }) ?? reasons.first(where: { $0 == .lostAccess })
+        if let reason = reasons.first(where: { $0 == .homeDeleted })
+            ?? reasons.first(where: { $0 == .savedWithoutAccess }) ?? reasons.first(where: { $0 == .lostAccess })
             ?? reasons.first { return .notSent(reason, undoOnly: undoOnly) }
         let held = unpublished.contains { kind, id in
             (try? repository.homeEffectPublicationHeld(kind: kind, subjectID: id,

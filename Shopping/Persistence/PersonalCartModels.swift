@@ -105,6 +105,8 @@ enum PersonalPublicationState: Equatable, Sendable {
 /// was saved never clears; a rejoin never authorizes it.
 enum HomeEffectNotSentReason: Equatable, Sendable {
     case homeDeleted
+    /// Saved with no membership grant after a loss was recorded; a rejoin never covers it.
+    case savedWithoutAccess
     /// The shopper left the home.
     case leftHome
     /// The owner removed the shopper, or the kind of loss isn't known.
