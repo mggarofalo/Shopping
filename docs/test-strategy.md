@@ -87,7 +87,7 @@ Routine CI builds this plan once, then runs `ShoppingFast` and the selected UI t
 
 ## Fixtures and relaunch
 
-Every test creates a unique store. Unit tests use no store. Integration tests use in-memory stores or unique directories under the test host’s temporary directory. UI tests pass a requested path through `SHOPPING_UI_TEST_STORE_PATH`. The app keeps writable Simulator paths and maps paths from another device-runner sandbox into its own Application Support directory.
+Every test creates a unique store. Unit tests use no store. Integration tests use in-memory stores or unique directories under the test host’s temporary directory. UI tests pass a requested path through `SHOPPING_UI_TEST_STORE_PATH`. The app keeps writable Simulator paths and maps paths from another device-runner sandbox into its own Application Support directory. This launch-environment store selection, and the performance fixtures chosen by `SHOPPING_PERFORMANCE_FIXTURE`, exist only in Debug builds; profile them with a Debug build, since Release ignores them.
 
 Fixture launch is idempotent. A deliberate relaunch removes `SHOPPING_UI_TEST_FIXTURE`, reuses the resolved store path, and does not seed again. The pruning policy removes only complete app-owned SQLite groups and old history tokens. It never reads, writes, logs, or deletes the user’s normal Shopping store.
 

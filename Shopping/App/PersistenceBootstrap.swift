@@ -684,226 +684,9 @@ final class PersistenceBootstrap: ObservableObject {
     }
 
     static func application(processInfo: ProcessInfo = .processInfo) -> PersistenceBootstrap {
-        if let fixtureName = processInfo.environment["SHOPPING_PERFORMANCE_FIXTURE"],
-           let fixture = ShoppingPreviewCase(rawValue: fixtureName),
-           [.performance, .stress, .scrolling].contains(fixture) {
-            do {
-                let storeURL = try performanceStoreURL(
-                    for: fixture,
-                    runID: processInfo.environment["SHOPPING_PERFORMANCE_RUN_ID"]
-                )
-                if processInfo.environment["SHOPPING_PERFORMANCE_RESET"] == "1" {
-                    removeSQLiteStore(at: storeURL)
-                }
-                if FileManager.default.fileExists(atPath: storeURL.path) {
-                    return PersistenceBootstrap(configuration: { .local(storeURL: storeURL) })
-                }
-                let environment = try ShoppingPreviewFixtures.make(fixture, storeURL: storeURL)
-                return PersistenceBootstrap(
-                    configuration: { .local(storeURL: storeURL) },
-                    preloadedPreviewEnvironment: environment
-                )
-            } catch {
-                return PersistenceBootstrap(configuration: { throw error })
-            }
-        }
 #if DEBUG
-        if processInfo.environment["SHOPPING_UI_TEST_PERSISTENCE_FAILURE"] == "1" {
-            let error = NSError(
-                domain: "ShoppingUITest",
-                code: 1,
-                userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "The saved household grocery store could not be opened. Its data was left unchanged so you can retry safely."
-                ]
-            )
-            return PersistenceBootstrap(configuration: { throw error })
-        }
+        if let fixture = testFixtureApplication(processInfo: processInfo) { return fixture }
 #endif
-        if let path = processInfo.environment["SHOPPING_UI_TEST_STORE_PATH"] {
-            do {
-                let storeURL = try uiTestStoreURL(for: path)
-                let identity = SHA256.hash(data: Data(storeURL.standardizedFileURL.path.utf8))
-                    .map { String(format: "%02x", $0) }.joined()
-                let suite = "Shopping.UITestBootstrap." + identity
-                guard let fixtureDefaults = UserDefaults(suiteName: suite) else {
-                    throw CocoaError(.fileReadUnknown)
-                }
-                if processInfo.environment["SHOPPING_UI_TEST_FIXTURE"] != nil {
-                    fixtureDefaults.removePersistentDomain(forName: suite)
-                }
-#if DEBUG
-                let unavailableSetup = processInfo.environment["SHOPPING_UI_TEST_SETUP_UNAVAILABLE"] == "1"
-                let activeHomesFixture = processInfo.environment["SHOPPING_UI_TEST_ACTIVE_HOMES"] == "1"
-                let homeAdoptionFixture = processInfo.environment["SHOPPING_UI_TEST_HOME_ADOPTION"] == "1"
-                let acceptedInvitationFixture = activeHomesFixture
-                    && processInfo.environment["SHOPPING_UI_TEST_ACCEPTED_INVITATION"] == "1"
-#else
-                let unavailableSetup = false
-                let activeHomesFixture = false
-                let homeAdoptionFixture = false
-                let acceptedInvitationFixture = false
-#endif
-                let providerFactory: (URL) throws -> ShopperSessionProvider = { base in
-                    if unavailableSetup { throw ShopperSessionError.temporarilyUnavailable }
-                    let available = activeHomesFixture || homeAdoptionFixture
-                    return try ShopperSessionProvider(containerIdentifier: "iCloud.test.shopping-homes", environment: "Development",
-                        cacheDirectory: base.appendingPathComponent("Bindings"),
-                        lookup: .init(status: { available ? .available : .noAccount },
-                            recordName: { "isolated-home-test-account" }),
-                        notifications: NotificationCenter())
-                }
-                let accountDirectory: () throws -> URL = {
-                    storeURL.deletingLastPathComponent()
-                        .appendingPathComponent(storeURL.lastPathComponent + "-accounts", isDirectory: true)
-                }
-                let activate: @Sendable (URL?, ShopperSession, URL, Bool) throws -> PersistenceConfiguration = { source, session, base, approved in
-                    if activeHomesFixture { return .local(storeURL: storeURL) }
-                    if homeAdoptionFixture {
-                        guard source == nil, !approved else { throw HomeAdoptionJournal.Failure.copyUnavailable }
-                        return .local(storeURL: base.appendingPathComponent("Account.sqlite"))
-                    }
-                    return .local(storeURL: base.appendingPathComponent("Account.sqlite"))
-                }
-#if DEBUG
-                let rootGoneLeaveFixture = HomeLeaveRootGoneUITestBackend.isEnabled(processInfo.environment)
-#endif
-                let participantStoreLookup: (PersistenceController) -> NSPersistentStore? = { persistence in
-#if DEBUG
-                    if rootGoneLeaveFixture || acceptedInvitationFixture { return persistence.primaryStore }
-#endif
-                    return persistence.store(for: .participantShared)
-                }
-                let shareLookup: @MainActor @Sendable (PersistenceController, ShopperSession, HomeGraphIdentity) async throws -> HomeShareIdentity? = { persistence, session, graph in
-#if DEBUG
-                    if rootGoneLeaveFixture { return HomeLeaveRootGoneUITestBackend.share }
-#endif
-                    return try await ManagedHomeInvitationTransport(persistence: persistence, session: session).shareIdentity(for: graph)
-                }
-                let leaveTransportFactory: @Sendable (PersonalCartService) -> ManagedHomeLeaveTransport = { cart in
-#if DEBUG
-                    if rootGoneLeaveFixture {
-                        return ManagedHomeLeaveTransport(cart: cart, persistence: cart.persistence,
-                            backend: HomeLeaveRootGoneUITestBackend(cart: cart))
-                    }
-#endif
-                    return ManagedHomeLeaveTransport(cart: cart, persistence: cart.persistence)
-                }
-                var fixtureInvitations: HomeInvitationController?
-#if DEBUG
-                var fixtureInbox: HomeInvitationInbox?
-                if activeHomesFixture || homeAdoptionFixture {
-                    let inboxURL = storeURL.deletingLastPathComponent()
-                        .appendingPathComponent(storeURL.lastPathComponent + "-invitations/inbox.json")
-                    let inbox = try HomeInvitationInbox(url: inboxURL,
-                        containerIdentifier: "iCloud.test.shopping-homes", environment: "Development")
-                    fixtureInbox = inbox
-                    if (homeAdoptionFixture || processInfo.environment["SHOPPING_UI_TEST_PENDING_INVITATION"] == "1"),
-                       processInfo.environment["SHOPPING_UI_TEST_FIXTURE"] != nil {
-                        try inbox.enqueue(identity: HomeInvitationIdentity(containerIdentifier: "iCloud.test.shopping-homes",
-                            environment: "Development", share: HomeShareIdentity(recordName: "fixture-share",
-                                zoneName: "fixture-zone", zoneOwnerName: "fixture-owner")), metadataArchive: Data([1]))
-                    }
-                    fixtureInvitations = HomeInvitationController(inbox: inbox)
-                }
-#endif
-                if let fixtureName = processInfo.environment["SHOPPING_UI_TEST_FIXTURE"],
-                   let fixture = ShoppingPreviewCase(rawValue: fixtureName) {
-                    let environment = try ShoppingPreviewFixtures.make(fixture, storeURL: storeURL)
-#if DEBUG
-                    if activeHomesFixture && (processInfo.environment["SHOPPING_UI_TEST_SECOND_HOME"] == "1"
-                        || acceptedInvitationFixture) {
-                        _ = try environment.service.createHousehold(name: "Second home")
-                    }
-                    if acceptedInvitationFixture,
-                       processInfo.environment["SHOPPING_UI_TEST_FIXTURE"] != nil,
-                       let inbox = fixtureInbox {
-                        let invited = try HomeDiscoveryService(persistence: environment.persistence).discover().homes
-                            .first { $0.name == "Second home" }
-                        guard let invited, let sharedStoreIdentifier = environment.persistence.primaryStore?.identifier else {
-                            throw HomeInvitationInbox.Error.invalidState
-                        }
-                        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.shopping-homes",
-                            environment: "Development", accountRecordName: "isolated-home-test-account")
-                        let entry = try inbox.enqueue(identity: HomeInvitationIdentity(
-                            containerIdentifier: session.containerIdentifier, environment: session.environment,
-                            share: HomeShareIdentity(recordName: "fixture-share", zoneName: "fixture-zone",
-                                zoneOwnerName: "fixture-owner")), metadataArchive: Data([1]),
-                            displayName: invited.name)
-                        try inbox.setSession(session)
-                        let acceptance = try inbox.beginAcceptance(id: entry.id,
-                            sharedStoreIdentifier: sharedStoreIdentifier)
-                        try inbox.finishAcceptance(acceptance)
-                        let imported = try inbox.beginImportResolution(id: entry.id,
-                            sharedStoreIdentifier: sharedStoreIdentifier)
-                        try inbox.markReady(imported, graph: invited.graph)
-                        if let mode = processInfo.environment["SHOPPING_UI_TEST_REPLACEMENT"] {
-                            try HomeReplacementUITestFixture.seed(mode: mode, base: accountDirectory(),
-                                invitation: entry, target: invited.graph,
-                                priorTarget: try HomeDiscoveryService(persistence: environment.persistence).discover().homes.first { $0.graph != invited.graph }?.graph)
-                        }
-                        fixtureInvitations = HomeInvitationController(inbox: inbox)
-                    }
-#endif
-                    let replacementFixtureSource = try accountDirectory().appendingPathComponent("Starter.sqlite")
-                    let bootstrap = PersistenceBootstrap(
-                        configuration: { .local(storeURL: storeURL) },
-                        preloadedPreviewEnvironment: environment,
-                        defaults: fixtureDefaults, invitations: fixtureInvitations, makeAccountProvider: providerFactory,
-                        accountStoreDirectory: accountDirectory, participantStoreForHomeChoice: participantStoreLookup,
-                        invitationShareIdentity: shareLookup, makeHomeLeaveTransport: leaveTransportFactory,
-                        makeHomeRejoinVerifier: { service in
-#if DEBUG
-                            if acceptedInvitationFixture {
-                                return UITestHomeRejoinVerifier(
-                                    sourceToChange: processInfo.environment["SHOPPING_UI_TEST_REPLACEMENT"] == "changed" ? replacementFixtureSource : nil,
-                                    latency: processInfo.environment["SHOPPING_UI_TEST_REPLACEMENT"] == "slow-activation" ? .seconds(5) : .seconds(1))
-                            }
-#endif
-                            return ManagedHomeRejoinVerifier(cart: service)
-                        },
-                        activateAccountStore: activate
-                    )
-#if DEBUG
-                    if activeHomesFixture {
-                        bootstrap.deviceHomeMode = .account
-                        bootstrap.preloadedPreviewEnvironment = nil
-                        if processInfo.environment["SHOPPING_UI_TEST_PENDING_HOME_CREATION"] == "1",
-                           let store = environment.persistence.primaryStore {
-                            let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.shopping-homes",
-                                environment: "Development", accountRecordName: "isolated-home-test-account")
-                            let pending = HomeCreationCommand(id: UUID(), session: session, storeIdentifier: store.identifier,
-                                householdID: environment.ids.householdID, listID: environment.ids.listID, name: "Preview household")
-                            try JSONEncoder().encode(pending).write(
-                                to: HomeCreationJournal.location(storeURL: storeURL, session: session), options: .atomic)
-                        }
-                    }
-                    if homeAdoptionFixture {
-                        bootstrap.localHomeName = "Preview household"
-                    }
-                    bootstrap.personalFixture = !activeHomesFixture && !homeAdoptionFixture && processInfo.environment["SHOPPING_UI_TEST_PERSONAL_CART"] == "1"
-                    bootstrap.personalNoticeFixture = processInfo.environment["SHOPPING_UI_TEST_PERSONAL_NOTICE"] == "1"
-                    bootstrap.personalRevokedFixture = processInfo.environment["SHOPPING_UI_TEST_PERSONAL_REVOKED"] == "1"
-#endif
-                    return bootstrap
-                }
-                let bootstrap = PersistenceBootstrap(configuration: { .local(storeURL: storeURL) },
-                    defaults: fixtureDefaults, invitations: fixtureInvitations, makeAccountProvider: providerFactory,
-                    accountStoreDirectory: accountDirectory, participantStoreForHomeChoice: participantStoreLookup,
-                        invitationShareIdentity: shareLookup, makeHomeLeaveTransport: leaveTransportFactory,
-                        activateAccountStore: activate)
-                if unavailableSetup || activeHomesFixture || homeAdoptionFixture {
-                    if activeHomesFixture { bootstrap.deviceHomeMode = .account }
-                    else { bootstrap.restoreSavedHomeMode() }
-                }
-#if DEBUG
-                bootstrap.personalFixture = !activeHomesFixture && !homeAdoptionFixture && processInfo.environment["SHOPPING_UI_TEST_PERSONAL_CART"] == "1"
-#endif
-                return bootstrap
-            } catch {
-                return PersistenceBootstrap(configuration: { throw error })
-            }
-        }
         let bootstrap = PersistenceBootstrap(invitations: .shared)
         bootstrap.restoreSavedHomeMode()
         return bootstrap
@@ -3888,3 +3671,206 @@ extension PersistenceBootstrap {
         return (journal, coordinator)
     }
 }
+
+#if DEBUG
+extension PersistenceBootstrap {
+    /// Test and performance store fixtures chosen by the launch environment
+    /// (SHOPPING-440). Debug-only, so Release has no path that seeds or deletes a store.
+    fileprivate static func testFixtureApplication(processInfo: ProcessInfo) -> PersistenceBootstrap? {
+        if let fixtureName = processInfo.environment["SHOPPING_PERFORMANCE_FIXTURE"],
+           let fixture = ShoppingPreviewCase(rawValue: fixtureName),
+           [.performance, .stress, .scrolling].contains(fixture) {
+            do {
+                let storeURL = try performanceStoreURL(
+                    for: fixture,
+                    runID: processInfo.environment["SHOPPING_PERFORMANCE_RUN_ID"]
+                )
+                if processInfo.environment["SHOPPING_PERFORMANCE_RESET"] == "1" {
+                    removeSQLiteStore(at: storeURL)
+                }
+                if FileManager.default.fileExists(atPath: storeURL.path) {
+                    return PersistenceBootstrap(configuration: { .local(storeURL: storeURL) })
+                }
+                let environment = try ShoppingPreviewFixtures.make(fixture, storeURL: storeURL)
+                return PersistenceBootstrap(
+                    configuration: { .local(storeURL: storeURL) },
+                    preloadedPreviewEnvironment: environment
+                )
+            } catch {
+                return PersistenceBootstrap(configuration: { throw error })
+            }
+        }
+        if processInfo.environment["SHOPPING_UI_TEST_PERSISTENCE_FAILURE"] == "1" {
+            let error = NSError(
+                domain: "ShoppingUITest",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "The saved household grocery store could not be opened. Its data was left unchanged so you can retry safely."
+                ]
+            )
+            return PersistenceBootstrap(configuration: { throw error })
+        }
+        if let path = processInfo.environment["SHOPPING_UI_TEST_STORE_PATH"] {
+            do {
+                let storeURL = try uiTestStoreURL(for: path)
+                let identity = SHA256.hash(data: Data(storeURL.standardizedFileURL.path.utf8))
+                    .map { String(format: "%02x", $0) }.joined()
+                let suite = "Shopping.UITestBootstrap." + identity
+                guard let fixtureDefaults = UserDefaults(suiteName: suite) else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                if processInfo.environment["SHOPPING_UI_TEST_FIXTURE"] != nil {
+                    fixtureDefaults.removePersistentDomain(forName: suite)
+                }
+                let unavailableSetup = processInfo.environment["SHOPPING_UI_TEST_SETUP_UNAVAILABLE"] == "1"
+                let activeHomesFixture = processInfo.environment["SHOPPING_UI_TEST_ACTIVE_HOMES"] == "1"
+                let homeAdoptionFixture = processInfo.environment["SHOPPING_UI_TEST_HOME_ADOPTION"] == "1"
+                let acceptedInvitationFixture = activeHomesFixture
+                    && processInfo.environment["SHOPPING_UI_TEST_ACCEPTED_INVITATION"] == "1"
+                let providerFactory: (URL) throws -> ShopperSessionProvider = { base in
+                    if unavailableSetup { throw ShopperSessionError.temporarilyUnavailable }
+                    let available = activeHomesFixture || homeAdoptionFixture
+                    return try ShopperSessionProvider(containerIdentifier: "iCloud.test.shopping-homes", environment: "Development",
+                        cacheDirectory: base.appendingPathComponent("Bindings"),
+                        lookup: .init(status: { available ? .available : .noAccount },
+                            recordName: { "isolated-home-test-account" }),
+                        notifications: NotificationCenter())
+                }
+                let accountDirectory: () throws -> URL = {
+                    storeURL.deletingLastPathComponent()
+                        .appendingPathComponent(storeURL.lastPathComponent + "-accounts", isDirectory: true)
+                }
+                let activate: @Sendable (URL?, ShopperSession, URL, Bool) throws -> PersistenceConfiguration = { source, session, base, approved in
+                    if activeHomesFixture { return .local(storeURL: storeURL) }
+                    if homeAdoptionFixture {
+                        guard source == nil, !approved else { throw HomeAdoptionJournal.Failure.copyUnavailable }
+                        return .local(storeURL: base.appendingPathComponent("Account.sqlite"))
+                    }
+                    return .local(storeURL: base.appendingPathComponent("Account.sqlite"))
+                }
+                let rootGoneLeaveFixture = HomeLeaveRootGoneUITestBackend.isEnabled(processInfo.environment)
+                let participantStoreLookup: (PersistenceController) -> NSPersistentStore? = { persistence in
+                    if rootGoneLeaveFixture || acceptedInvitationFixture { return persistence.primaryStore }
+                    return persistence.store(for: .participantShared)
+                }
+                let shareLookup: @MainActor @Sendable (PersistenceController, ShopperSession, HomeGraphIdentity) async throws -> HomeShareIdentity? = { persistence, session, graph in
+                    if rootGoneLeaveFixture { return HomeLeaveRootGoneUITestBackend.share }
+                    return try await ManagedHomeInvitationTransport(persistence: persistence, session: session).shareIdentity(for: graph)
+                }
+                let leaveTransportFactory: @Sendable (PersonalCartService) -> ManagedHomeLeaveTransport = { cart in
+                    if rootGoneLeaveFixture {
+                        return ManagedHomeLeaveTransport(cart: cart, persistence: cart.persistence,
+                            backend: HomeLeaveRootGoneUITestBackend(cart: cart))
+                    }
+                    return ManagedHomeLeaveTransport(cart: cart, persistence: cart.persistence)
+                }
+                var fixtureInvitations: HomeInvitationController?
+                var fixtureInbox: HomeInvitationInbox?
+                if activeHomesFixture || homeAdoptionFixture {
+                    let inboxURL = storeURL.deletingLastPathComponent()
+                        .appendingPathComponent(storeURL.lastPathComponent + "-invitations/inbox.json")
+                    let inbox = try HomeInvitationInbox(url: inboxURL,
+                        containerIdentifier: "iCloud.test.shopping-homes", environment: "Development")
+                    fixtureInbox = inbox
+                    if (homeAdoptionFixture || processInfo.environment["SHOPPING_UI_TEST_PENDING_INVITATION"] == "1"),
+                       processInfo.environment["SHOPPING_UI_TEST_FIXTURE"] != nil {
+                        try inbox.enqueue(identity: HomeInvitationIdentity(containerIdentifier: "iCloud.test.shopping-homes",
+                            environment: "Development", share: HomeShareIdentity(recordName: "fixture-share",
+                                zoneName: "fixture-zone", zoneOwnerName: "fixture-owner")), metadataArchive: Data([1]))
+                    }
+                    fixtureInvitations = HomeInvitationController(inbox: inbox)
+                }
+                if let fixtureName = processInfo.environment["SHOPPING_UI_TEST_FIXTURE"],
+                   let fixture = ShoppingPreviewCase(rawValue: fixtureName) {
+                    let environment = try ShoppingPreviewFixtures.make(fixture, storeURL: storeURL)
+                    if activeHomesFixture && (processInfo.environment["SHOPPING_UI_TEST_SECOND_HOME"] == "1"
+                        || acceptedInvitationFixture) {
+                        _ = try environment.service.createHousehold(name: "Second home")
+                    }
+                    if acceptedInvitationFixture,
+                       processInfo.environment["SHOPPING_UI_TEST_FIXTURE"] != nil,
+                       let inbox = fixtureInbox {
+                        let invited = try HomeDiscoveryService(persistence: environment.persistence).discover().homes
+                            .first { $0.name == "Second home" }
+                        guard let invited, let sharedStoreIdentifier = environment.persistence.primaryStore?.identifier else {
+                            throw HomeInvitationInbox.Error.invalidState
+                        }
+                        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.shopping-homes",
+                            environment: "Development", accountRecordName: "isolated-home-test-account")
+                        let entry = try inbox.enqueue(identity: HomeInvitationIdentity(
+                            containerIdentifier: session.containerIdentifier, environment: session.environment,
+                            share: HomeShareIdentity(recordName: "fixture-share", zoneName: "fixture-zone",
+                                zoneOwnerName: "fixture-owner")), metadataArchive: Data([1]),
+                            displayName: invited.name)
+                        try inbox.setSession(session)
+                        let acceptance = try inbox.beginAcceptance(id: entry.id,
+                            sharedStoreIdentifier: sharedStoreIdentifier)
+                        try inbox.finishAcceptance(acceptance)
+                        let imported = try inbox.beginImportResolution(id: entry.id,
+                            sharedStoreIdentifier: sharedStoreIdentifier)
+                        try inbox.markReady(imported, graph: invited.graph)
+                        if let mode = processInfo.environment["SHOPPING_UI_TEST_REPLACEMENT"] {
+                            try HomeReplacementUITestFixture.seed(mode: mode, base: accountDirectory(),
+                                invitation: entry, target: invited.graph,
+                                priorTarget: try HomeDiscoveryService(persistence: environment.persistence).discover().homes.first { $0.graph != invited.graph }?.graph)
+                        }
+                        fixtureInvitations = HomeInvitationController(inbox: inbox)
+                    }
+                    let replacementFixtureSource = try accountDirectory().appendingPathComponent("Starter.sqlite")
+                    let bootstrap = PersistenceBootstrap(
+                        configuration: { .local(storeURL: storeURL) },
+                        preloadedPreviewEnvironment: environment,
+                        defaults: fixtureDefaults, invitations: fixtureInvitations, makeAccountProvider: providerFactory,
+                        accountStoreDirectory: accountDirectory, participantStoreForHomeChoice: participantStoreLookup,
+                        invitationShareIdentity: shareLookup, makeHomeLeaveTransport: leaveTransportFactory,
+                        makeHomeRejoinVerifier: { service in
+                            if acceptedInvitationFixture {
+                                return UITestHomeRejoinVerifier(
+                                    sourceToChange: processInfo.environment["SHOPPING_UI_TEST_REPLACEMENT"] == "changed" ? replacementFixtureSource : nil,
+                                    latency: processInfo.environment["SHOPPING_UI_TEST_REPLACEMENT"] == "slow-activation" ? .seconds(5) : .seconds(1))
+                            }
+                            return ManagedHomeRejoinVerifier(cart: service)
+                        },
+                        activateAccountStore: activate
+                    )
+                    if activeHomesFixture {
+                        bootstrap.deviceHomeMode = .account
+                        bootstrap.preloadedPreviewEnvironment = nil
+                        if processInfo.environment["SHOPPING_UI_TEST_PENDING_HOME_CREATION"] == "1",
+                           let store = environment.persistence.primaryStore {
+                            let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.shopping-homes",
+                                environment: "Development", accountRecordName: "isolated-home-test-account")
+                            let pending = HomeCreationCommand(id: UUID(), session: session, storeIdentifier: store.identifier,
+                                householdID: environment.ids.householdID, listID: environment.ids.listID, name: "Preview household")
+                            try JSONEncoder().encode(pending).write(
+                                to: HomeCreationJournal.location(storeURL: storeURL, session: session), options: .atomic)
+                        }
+                    }
+                    if homeAdoptionFixture {
+                        bootstrap.localHomeName = "Preview household"
+                    }
+                    bootstrap.personalFixture = !activeHomesFixture && !homeAdoptionFixture && processInfo.environment["SHOPPING_UI_TEST_PERSONAL_CART"] == "1"
+                    bootstrap.personalNoticeFixture = processInfo.environment["SHOPPING_UI_TEST_PERSONAL_NOTICE"] == "1"
+                    bootstrap.personalRevokedFixture = processInfo.environment["SHOPPING_UI_TEST_PERSONAL_REVOKED"] == "1"
+                    return bootstrap
+                }
+                let bootstrap = PersistenceBootstrap(configuration: { .local(storeURL: storeURL) },
+                    defaults: fixtureDefaults, invitations: fixtureInvitations, makeAccountProvider: providerFactory,
+                    accountStoreDirectory: accountDirectory, participantStoreForHomeChoice: participantStoreLookup,
+                        invitationShareIdentity: shareLookup, makeHomeLeaveTransport: leaveTransportFactory,
+                        activateAccountStore: activate)
+                if unavailableSetup || activeHomesFixture || homeAdoptionFixture {
+                    if activeHomesFixture { bootstrap.deviceHomeMode = .account }
+                    else { bootstrap.restoreSavedHomeMode() }
+                }
+                bootstrap.personalFixture = !activeHomesFixture && !homeAdoptionFixture && processInfo.environment["SHOPPING_UI_TEST_PERSONAL_CART"] == "1"
+                return bootstrap
+            } catch {
+                return PersistenceBootstrap(configuration: { throw error })
+            }
+        }
+        return nil
+    }
+}
+#endif
