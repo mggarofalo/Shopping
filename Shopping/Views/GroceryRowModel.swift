@@ -33,7 +33,8 @@ struct GroceryRowModel: Equatable {
         personalCarted: Bool?,
         otherCartCount: Int,
         cartActionAvailable: Bool,
-        quantityActionAvailable: Bool
+        quantityActionAvailable: Bool,
+        cartQuantity: Int64?? = nil
     ) {
         let isOneTime = need.kind == NeedKind.oneTime.rawValue
         let assignedStores = need.item?.stores ?? (isOneTime ? need.oneTimeStores : nil) ?? []
@@ -44,7 +45,7 @@ struct GroceryRowModel: Equatable {
         notes = need.notes
         self.isOneTime = isOneTime
         isUrgent = need.urgency == NeedUrgency.urgent.rawValue
-        quantity = need.quantity
+        quantity = cartQuantity ?? need.quantity
         revision = need.revision
         isCarted = personalCarted ?? need.carted
         self.otherCartCount = otherCartCount
@@ -57,6 +58,30 @@ struct GroceryRowModel: Equatable {
         hasResolvedIdentity = isOneTime || need.item != nil
         storeIndicator = GroceryStoreScopeIndicator.value(
             for: need, selectedStoreID: context.selectedStoreID, activeStoreIDs: context.activeStoreIDs)
+    }
+
+    /// A My cart entry whose grocery is no longer in its home: its saved details only.
+    fileprivate init(cartEntry entry: PersonalCartEntrySnapshot, context: GroceryRowContext,
+                     storeNames: [UUID: String]) {
+        let labels = entry.storeIDs.compactMap { storeNames[$0] }
+        commandScope = context.commandScope
+        needID = entry.needID
+        title = entry.title
+        personLabel = nil
+        notes = entry.notes
+        isOneTime = false
+        isUrgent = entry.urgency == NeedUrgency.urgent.rawValue
+        quantity = entry.quantity
+        revision = 0
+        isCarted = true
+        otherCartCount = 0
+        cartActionAvailable = false
+        quantityActionAvailable = false
+        anyStore = entry.anyStore
+        storeLabels = CatalogSuggestionPurchaseSummary.sortedStoreLabels(labels)
+        hasSavedStores = !entry.storeIDs.isEmpty
+        hasResolvedIdentity = entry.purchaseRulesResolved && labels.count == entry.storeIDs.count
+        storeIndicator = nil
     }
 
     var hasSupportingDetails: Bool { isOneTime || !notes.isEmpty || presenceText != nil }
@@ -106,6 +131,25 @@ struct GroceryRowContext {
                cartActionAvailable: Bool = true, quantityActionAvailable: Bool = true) -> GroceryRowModel {
         GroceryRowModel(need: need, context: self, personalCarted: personalCarted, otherCartCount: otherCartCount,
             cartActionAvailable: cartActionAvailable, quantityActionAvailable: quantityActionAvailable)
+    }
+
+    /// A My cart row (SHOPPING-426): the grocery's Groceries row, with the cart's own quantity,
+    /// while `need` is the entry's grocery in this home; otherwise the entry's saved details.
+    func model(forCartEntry entry: PersonalCartEntrySnapshot, need: Need?, otherCartCount: Int,
+               storeNames: [UUID: String]) -> GroceryRowModel {
+        guard let need, need.id == entry.needID, need.list?.id == entry.listID,
+              need.list?.household?.id == entry.householdID else {
+            return GroceryRowModel(cartEntry: entry, context: self, storeNames: storeNames)
+        }
+        return GroceryRowModel(need: need, context: self, personalCarted: true, otherCartCount: otherCartCount,
+            cartActionAvailable: false, quantityActionAvailable: false, cartQuantity: .some(entry.quantity))
+    }
+
+    /// Groceries order within a category: Urgent first, then name, then grocery ID.
+    static func shoppingOrder(_ lhs: GroceryRowModel, _ rhs: GroceryRowModel) -> Bool {
+        if lhs.isUrgent != rhs.isUrgent { return lhs.isUrgent }
+        let comparison = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+        return comparison == .orderedSame ? lhs.needID.uuidString < rhs.needID.uuidString : comparison == .orderedAscending
     }
 }
 

@@ -171,12 +171,6 @@ struct GroceryNeedRow: View, Equatable {
         }
     }
 
-    private var storeMetadata: ShoppingItemStoreSummary {
-        ShoppingItemStoreSummary(anyStore: model.anyStore, storeLabels: model.storeLabels,
-            hasSavedStores: model.hasSavedStores, hasResolvedIdentity: model.hasResolvedIdentity,
-            symbol: model.storeIndicator?.symbol)
-    }
-
     private var accessibilityValue: String {
         model.accessibilityDetails
             + (model.presenceText.map { ", \($0)" } ?? "")
@@ -194,6 +188,56 @@ struct GroceryNeedRow: View, Equatable {
         "\(cartActionTitle) \(model.title)"
     }
 
+    @ViewBuilder
+    private var supportingDetailsControl: some View {
+        if let onEdit {
+            Button { onEdit(need) } label: { supportingDetails }
+                .buttonStyle(.plain)
+                // The name control already announces this complete summary.
+                .accessibilityHidden(true)
+        } else {
+            supportingDetails.accessibilityHidden(true)
+        }
+    }
+
+    private var details: some View { GroceryRowDetails(model: model) }
+
+    private var supportingDetails: some View { GroceryRowSupportingDetails(model: model) }
+
+    /// Commands are the screen's methods and read its current state when invoked, so a row
+    /// whose model is unchanged keeps those from an earlier render.
+    static func == (lhs: GroceryNeedRow, rhs: GroceryNeedRow) -> Bool {
+        lhs.need === rhs.need && lhs.model == rhs.model
+    }
+}
+
+/// A grocery row's name, person, urgency, supporting lines and store summary. Groceries and
+/// My cart both show it, so their rows match (SHOPPING-426).
+struct GroceryRowDetails: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let model: GroceryRowModel
+
+    var body: some View {
+        ShoppingItemRowContent(storeSummary: storeMetadata) {
+            VStack(alignment: .leading, spacing: 2) {
+                titleDetails
+                if !dynamicTypeSize.isAccessibilitySize && model.hasSupportingDetails {
+                    GroceryRowSupportingDetails(model: model)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var storeMetadata: ShoppingItemStoreSummary {
+        ShoppingItemStoreSummary(anyStore: model.anyStore, storeLabels: model.storeLabels,
+            hasSavedStores: model.hasSavedStores, hasResolvedIdentity: model.hasResolvedIdentity,
+            symbol: model.storeIndicator?.symbol)
+    }
+
     private var titleDetails: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             titleWithAssignment
@@ -207,32 +251,19 @@ struct GroceryNeedRow: View, Equatable {
         }
     }
 
-    @ViewBuilder
-    private var supportingDetailsControl: some View {
-        if let onEdit {
-            Button { onEdit(need) } label: { supportingDetails }
-                .buttonStyle(.plain)
-                // The name control already announces this complete summary.
-                .accessibilityHidden(true)
-        } else {
-            supportingDetails.accessibilityHidden(true)
+    private var titleWithAssignment: Text {
+        if let personLabel = model.personLabel {
+            return Text("\(Text(model.title).font(.body)) \(Text("(\(personLabel))").font(.caption).foregroundColor(Color.grocerySecondary))")
         }
+        return Text(model.title).font(.body)
     }
+}
 
-    private var details: some View {
-        ShoppingItemRowContent(storeSummary: storeMetadata) {
-            VStack(alignment: .leading, spacing: 2) {
-                titleDetails
-                if !dynamicTypeSize.isAccessibilitySize && model.hasSupportingDetails { supportingDetails }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
+/// The lines under a grocery row's name: One-time, notes and other shoppers' carts.
+struct GroceryRowSupportingDetails: View {
+    let model: GroceryRowModel
 
-    private var supportingDetails: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if model.isOneTime {
                 ViewThatFits(in: .horizontal) {
@@ -261,19 +292,5 @@ struct GroceryNeedRow: View, Equatable {
                 .labelStyle(.titleAndIcon)
                 .font(.caption).foregroundStyle(Color.grocerySecondary)
         }
-
-    }
-
-    private var titleWithAssignment: Text {
-        if let personLabel = model.personLabel {
-            return Text("\(Text(model.title).font(.body)) \(Text("(\(personLabel))").font(.caption).foregroundColor(Color.grocerySecondary))")
-        }
-        return Text(model.title).font(.body)
-    }
-
-    /// Commands are the screen's methods and read its current state when invoked, so a row
-    /// whose model is unchanged keeps those from an earlier render.
-    static func == (lhs: GroceryNeedRow, rhs: GroceryNeedRow) -> Bool {
-        lhs.need === rhs.need && lhs.model == rhs.model
     }
 }

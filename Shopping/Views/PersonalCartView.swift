@@ -9,6 +9,9 @@ struct PersonalCartView: View {
     @Environment(\.shoppingToastCenter) private var toastCenter
     @Environment(\.persistencePresentation) private var presentation
     @FetchRequest(fetchRequest: NavigationFetchRequests.categories()) private var categories: FetchedResults<Category>
+    @FetchRequest(fetchRequest: NavigationFetchRequests.needs()) private var needs: FetchedResults<Need>
+    @FetchRequest(fetchRequest: NavigationFetchRequests.people()) private var people: FetchedResults<Person>
+    @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
     @State private var sheet: PersonalCartSheet?
     @State private var error: String?
     @State private var isPreparingCheckout = false
@@ -17,27 +20,47 @@ struct PersonalCartView: View {
         cart.visibleEntries(matching: navigation.searchText)
     }
 
-    private var sections: [ItemCollectionSection<String, PersonalCartEntrySnapshot>] {
+    private var sections: [ItemCollectionSection<String, PersonalCartRow>] {
         let scoped = categories.filter { $0.household?.id == cart.householdID }
         let settingsOrder = CategoryGrouping.ordered(Array(scoped), household: scoped.first?.household)
         let ordered = settingsOrder.filter { !$0.isArchived } + settingsOrder.filter(\.isArchived)
-        return Self.sections(visibleEntries, categories: ordered.map { (id: $0.id, name: $0.name) })
+        return Self.sections(rows, categories: ordered.map { (id: $0.id, name: $0.name) })
+    }
+
+    /// Each visible entry with the row Groceries would show for it (SHOPPING-426).
+    private var rows: [PersonalCartRow] {
+        let homeStores = stores.filter { $0.household?.id == cart.householdID }
+        // A saved cart, or a cart of another home, has no Groceries store selection.
+        let storeID = savedHome == nil && cart.isSelected(in: selection) ? navigation.selectedStoreID : nil
+        let context = GroceryRowContext(commandScope: nil, people: Array(people), selectedStoreID: storeID,
+            activeStores: homeStores.filter { !$0.isArchived })
+        let storeNames = Dictionary(homeStores.map { ($0.id, $0.isArchived ? "\($0.name) (archived)" : $0.name) },
+            uniquingKeysWith: { first, _ in first })
+        let entries = visibleEntries
+        let wanted = Set(entries.map(\.needID))
+        let liveNeeds = Dictionary(needs.filter { wanted.contains($0.id) && $0.list?.id == cart.listID }.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        return entries.map { entry in
+            PersonalCartRow(entry: entry, model: context.model(forCartEntry: entry, need: liveNeeds[entry.needID],
+                otherCartCount: cart.presence.filter { $0.needID == entry.needID }.count, storeNames: storeNames))
+        }
     }
 
     /// The displayed grouping: `categories` in display order, then categories the home no
-    /// longer has, then `Uncategorized`. Checkout captures entries in this order too.
-    static func sections(_ entries: [PersonalCartEntrySnapshot],
-                         categories: [(id: UUID, name: String)]) -> [ItemCollectionSection<String, PersonalCartEntrySnapshot>] {
-        var remaining = entries
-        var result: [ItemCollectionSection<String, PersonalCartEntrySnapshot>] = []
+    /// longer has, then `Uncategorized`; within a group, the Groceries order. Checkout captures
+    /// entries in this order too.
+    static func sections(_ rows: [PersonalCartRow],
+                         categories: [(id: UUID, name: String)]) -> [ItemCollectionSection<String, PersonalCartRow>] {
+        var remaining = rows
+        var result: [ItemCollectionSection<String, PersonalCartRow>] = []
         for category in categories {
-            let entries = remaining.filter { $0.categoryID == category.id }
-            if !entries.isEmpty { result.append(.init(id: category.id.uuidString, title: category.name, items: sorted(entries))) }
-            remaining.removeAll { $0.categoryID == category.id }
+            let rows = remaining.filter { $0.entry.categoryID == category.id }
+            if !rows.isEmpty { result.append(.init(id: category.id.uuidString, title: category.name, items: sorted(rows))) }
+            remaining.removeAll { $0.entry.categoryID == category.id }
         }
-        for key in Set(remaining.map { $0.categoryID?.uuidString ?? "uncategorized" }).sorted() {
-            let entries = remaining.filter { ($0.categoryID?.uuidString ?? "uncategorized") == key }
-            result.append(.init(id: key, title: entries.first?.categoryName ?? "Uncategorized", items: sorted(entries)))
+        for key in Set(remaining.map { $0.entry.categoryID?.uuidString ?? "uncategorized" }).sorted() {
+            let rows = remaining.filter { ($0.entry.categoryID?.uuidString ?? "uncategorized") == key }
+            result.append(.init(id: key, title: rows.first?.entry.categoryName ?? "Uncategorized", items: sorted(rows)))
         }
         return result
     }
@@ -72,24 +95,12 @@ struct PersonalCartView: View {
             if cart.load.hasReadCart, visibleEntries.isEmpty {
                 Text("Your cart is empty in this view").foregroundStyle(.secondary)
             }
-            CompactGrocerySections(sections: sections, itemID: \.id) { _, entry in
+            CompactGrocerySections(sections: sections, itemID: \.id) { _, row in
+                let entry = row.entry
                 Button { present(.item(entry)) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(entry.title).foregroundStyle(Color.primary)
-                            Spacer()
-                            if let quantity = entry.quantity {
-                                Text("\(quantity)×").monospacedDigit().foregroundStyle(Color.secondary).fixedSize()
-                                    .accessibilityLabel("Quantity \(quantity)")
-                            }
-                        }
-                        if !entry.notes.isEmpty {
-                            Text(entry.notes).font(.caption).foregroundStyle(Color.grocerySecondary)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .shoppingItemRow()
+                    PersonalCartRowLabel(model: row.model)
                 }
+                .buttonStyle(.plain)
                 .disabled(isPending(entry))
                 .accessibilityIdentifier("shopping.personalCart.item.\(entry.needID.uuidString)")
                 .swipeActions {
@@ -111,7 +122,7 @@ struct PersonalCartView: View {
         .toolbar {
             if !visibleEntries.isEmpty {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Check out (\(visibleEntries.count))") { prepare(sections.flatMap(\.items)) }
+                    Button("Check out (\(visibleEntries.count))") { prepare(sections.flatMap(\.items).map(\.entry)) }
                         .buttonStyle(.borderedProminent)
                         // Only local pending edits disable checkout; household sync state never does.
                         .disabled(isPreparingCheckout || visibleEntries.isEmpty ||
@@ -135,11 +146,8 @@ struct PersonalCartView: View {
         } message: { Text(error ?? "") }
     }
 
-    private static func sorted(_ entries: [PersonalCartEntrySnapshot]) -> [PersonalCartEntrySnapshot] {
-        entries.sorted {
-            let comparison = $0.title.localizedStandardCompare($1.title)
-            return comparison == .orderedSame ? $0.id.uuidString < $1.id.uuidString : comparison == .orderedAscending
-        }
+    private static func sorted(_ rows: [PersonalCartRow]) -> [PersonalCartRow] {
+        rows.sorted { GroceryRowContext.shoppingOrder($0.model, $1.model) }
     }
 
     private func isPending(_ entry: PersonalCartEntrySnapshot) -> Bool {
@@ -175,6 +183,54 @@ struct PersonalCartView: View {
                 isPreparingCheckout = false
                 present(.checkout(PersonalCheckoutSheet(token: token)))
             } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// A My cart row: its entry and the Groceries row content for it.
+struct PersonalCartRow: Identifiable {
+    let entry: PersonalCartEntrySnapshot
+    let model: GroceryRowModel
+    var id: UUID { entry.id }
+}
+
+/// The Groceries row content, read-only: tapping opens the Cart item sheet instead of the editor.
+private struct PersonalCartRowLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let model: GroceryRowModel
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    GroceryRowDetails(model: model)
+                    if model.hasSupportingDetails || model.quantity != nil {
+                        HStack(alignment: .top, spacing: 8) {
+                            GroceryRowSupportingDetails(model: model).accessibilityHidden(true)
+                            quantity
+                        }
+                        .padding(.bottom, ShoppingListMetrics.itemTextVerticalPadding)
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    GroceryRowDetails(model: model)
+                    quantity
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .shoppingItemRow()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.title)
+        .accessibilityValue(model.accessibilityDetails + (model.presenceText.map { ", \($0)" } ?? ""))
+    }
+
+    @ViewBuilder
+    private var quantity: some View {
+        if let quantity = model.quantity {
+            Text("\(quantity)×").font(.subheadline.weight(.medium)).monospacedDigit()
+                .foregroundStyle(Color.grocerySecondary).fixedSize()
         }
     }
 }

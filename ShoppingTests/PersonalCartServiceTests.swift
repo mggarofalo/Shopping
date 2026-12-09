@@ -210,24 +210,74 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(rows.map(\.summary), ["Soap", "Bread, eggs, Milk"])
     }
 
+    private func cartRows(_ f: Fixture, selectedStoreID: UUID? = nil) throws -> [PersonalCartRow] {
+        let context = f.persistence.container.viewContext
+        let needs = try context.fetch(Need.fetchRequest())
+        let stores = try context.fetch(Store.fetchRequest())
+        let rowContext = GroceryRowContext(commandScope: nil, people: try context.fetch(Person.fetchRequest()),
+            selectedStoreID: selectedStoreID, activeStores: stores)
+        return try f.cart.entries(householdID: f.householdID, listID: f.listID).map { entry in
+            PersonalCartRow(entry: entry, model: rowContext.model(forCartEntry: entry,
+                need: needs.first { $0.id == entry.needID }, otherCartCount: 0,
+                storeNames: Dictionary(uniqueKeysWithValues: stores.map { ($0.id, $0.name) })))
+        }
+    }
+
     func testCheckoutCapturesEntriesInMyCartDisplayOrder() throws {
         let f = try makeFixture()
         let produce = try f.service.createCategory(name: "Produce", householdID: f.householdID)
         let dairy = try f.service.createCategory(name: "Dairy", householdID: f.householdID)
-        for (name, category) in [("Bananas", Optional(produce)), ("Yogurt", dairy), ("Apples", produce), ("Batteries", nil)] {
+        for (name, category, urgency) in [("Bananas", Optional(produce), NeedUrgency.urgent), ("Yogurt", dairy, .normal),
+                                          ("Apples", produce, .normal), ("Batteries", nil, .normal)] {
             let itemID = try f.service.createItem(name: name, categoryID: category, householdID: f.householdID)
             let needID = try f.service.addRememberedNeed(itemID: itemID, listID: f.listID,
-                householdID: f.householdID, quantity: nil)
+                householdID: f.householdID, quantity: nil, urgency: urgency)
             try f.cart.cart(needID: needID, householdID: f.householdID, listID: f.listID)
         }
-        let entries = try f.cart.entries(householdID: f.householdID, listID: f.listID)
-        let sections = PersonalCartView.sections(entries.shuffled(),
+        let sections = PersonalCartView.sections(try cartRows(f).shuffled(),
             categories: [(id: produce, name: "Produce"), (id: dairy, name: "Dairy")])
-        let displayed = sections.flatMap(\.items)
+        let displayed = sections.flatMap(\.items).map(\.entry)
         XCTAssertEqual(sections.map(\.title), ["Produce", "Dairy", "Uncategorized"])
-        XCTAssertEqual(displayed.map(\.title), ["Apples", "Bananas", "Yogurt", "Batteries"])
+        XCTAssertEqual(displayed.map(\.title), ["Bananas", "Apples", "Yogurt", "Batteries"],
+            "Urgent first within a category, like Groceries")
         let token = try f.cart.prepareCheckout(tokens: displayed.map(\.token))
         XCTAssertEqual(token.captures.map(\.entry.title), displayed.map(\.title))
+    }
+
+    func testMyCartRowShowsTheGroceriesRowContentWithTheCartQuantity() throws {
+        let f = try makeFixture()
+        let costco = try f.service.createStore(name: "Costco", householdID: f.householdID)
+        let personID = try f.service.createPerson(name: "Sam", householdID: f.householdID)
+        let itemID = try f.service.createItem(name: "Granola", storeIDs: [costco], householdID: f.householdID,
+            anyStore: false)
+        let needID = try f.service.addRememberedNeed(itemID: itemID, listID: f.listID, householdID: f.householdID,
+            quantity: 4, notes: "Low sugar", urgency: .urgent)
+        let context = fixtureLifetime.own(f.persistence.simulationContext())
+        try context.performAndWait {
+            let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == needID })
+            need.person = try XCTUnwrap(context.fetch(Person.fetchRequest()).first { $0.id == personID })
+            try context.save()
+        }
+        try f.cart.cart(needID: needID, householdID: f.householdID, listID: f.listID, initialQuantity: 2)
+        let row = try XCTUnwrap(cartRows(f, selectedStoreID: costco).first { $0.entry.needID == needID })
+        XCTAssertEqual(row.model.title, "Granola")
+        XCTAssertEqual(row.model.personLabel, "Sam")
+        XCTAssertTrue(row.model.isUrgent)
+        XCTAssertEqual(row.model.quantity, 2, "My cart shows the cart's quantity, not the request's")
+        XCTAssertEqual(row.model.notes, "Low sugar")
+        XCTAssertEqual(row.model.storeLabels, ["Costco"])
+        XCTAssertEqual(row.model.storeIndicator, .onlyBuyHere)
+
+        // Once the grocery is gone from this home, the row falls back to the entry's saved details.
+        try context.performAndWait {
+            for need in try context.fetch(Need.fetchRequest()) where need.id == needID { context.delete(need) }
+            try context.save()
+        }
+        let saved = try XCTUnwrap(cartRows(f, selectedStoreID: costco).first { $0.entry.needID == needID })
+        XCTAssertEqual(saved.model.title, "Granola")
+        XCTAssertNil(saved.model.personLabel)
+        XCTAssertEqual(saved.model.quantity, 2)
+        XCTAssertNil(saved.model.storeIndicator)
     }
 
     func testSavedCartsListOnlyHomesWithEntriesOrHistory() async throws {
