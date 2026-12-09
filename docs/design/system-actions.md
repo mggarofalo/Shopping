@@ -70,7 +70,7 @@ execution checks current Home-qualified identity and captured revisions.
 The iOS 27 adapter adopts `.reminders.createReminder` with a free-form title and
 returns the durable saved occurrence as a reminder entity. Only the selected
 Home’s grocery list is exposed. List lookup recognizes “shopping list”, “my shopping list”,
-“the shopping list”, “grocery list”, “groceries”, “shopping” and the app’s own
+“the shopping list”, “grocery list”, “my grocery list”, “the grocery list”, “groceries”, “shopping” and the app’s own
 name (“Milk and Bananas”, “Milk & Bananas”), since the app has one list per Home. This only resolves
 the list after Siri selects the app; it does not reserve unqualified requests or
 set a system default reminder app. Purchased or superseded occurrences are excluded

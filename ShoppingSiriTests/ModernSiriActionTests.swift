@@ -32,7 +32,7 @@ final class ModernSiriActionTests: XCTestCase {
         let definitions = try await registeredDefinitions()
         let lists = try await definitions.entities["GroceryListEntity"].entities(matching: "my shopping list")
         let list = try XCTUnwrap(lists.first)
-        for appName in ["Milk and Bananas", "Milk & Bananas"] {
+        for appName in ["Milk and Bananas", "Milk & Bananas", "my grocery list", "the grocery list"] {
             let named = try await definitions.entities["GroceryListEntity"].entities(matching: appName)
             XCTAssertEqual(named.map(\.identifier), [list.identifier], appName)
         }
