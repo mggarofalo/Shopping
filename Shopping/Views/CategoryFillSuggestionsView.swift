@@ -21,6 +21,7 @@ struct CategoryFillSuggestionsView: View {
     @State private var categoryRevision: Int64?
     @State private var selectedItemIDs: Set<UUID> = []
     @State private var isLoading = true
+    @State private var loadFailed = false
     @State private var isAdding = false
     @State private var loadRevision = 0
     @State private var notice: CategoryFillNotice?
@@ -28,15 +29,26 @@ struct CategoryFillSuggestionsView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if isLoading {
+                switch CategoryFillContent(isLoading: isLoading, loadFailed: loadFailed, candidates: candidates) {
+                case .loading:
                     ProgressView("Finding saved items…")
-                } else if candidates.isEmpty {
+                case .loadFailed:
+                    // A failed read is not an empty category (SHOPPING-482).
+                    ContentUnavailableView {
+                        Label("Couldn’t Load Suggestions", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(CategoryFillNotice.loadFailed.message)
+                    } actions: {
+                        Button("Try Again") { loadCandidates() }
+                            .accessibilityIdentifier("shopping.category.fill.retry")
+                    }
+                case .empty:
                     ContentUnavailableView(
                         "No Saved Items to Add",
                         systemImage: "checkmark.circle",
                         description: Text("Every eligible \(categoryName) item is already on the list, or there are no saved items in this category yet.")
                     )
-                } else {
+                case .candidates:
                     List(candidates) { candidate in
                         candidateRow(candidate)
                     }
@@ -51,7 +63,7 @@ struct CategoryFillSuggestionsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(addButtonTitle, action: addSelectedItems)
-                        .disabled(selectedItemIDs.isEmpty || isLoading || isAdding)
+                        .disabled(selectedItemIDs.isEmpty || isLoading || loadFailed || isAdding)
                         .accessibilityIdentifier("shopping.category.fill.add")
                 }
             }
@@ -113,6 +125,7 @@ struct CategoryFillSuggestionsView: View {
         }
         guard let coordinator = viewContext.persistentStoreCoordinator else {
             isLoading = false
+            loadFailed = true
             notice = .loadFailed
             return
         }
@@ -129,11 +142,13 @@ struct CategoryFillSuggestionsView: View {
                 guard revision == loadRevision, persistenceSelection == selection else { return }
                 candidates = snapshot.candidates
                 categoryRevision = snapshot.categoryRevision
+                loadFailed = false
                 selectedItemIDs.formIntersection(Set(candidates.map(\.itemID)))
                 isLoading = false
             } catch {
                 guard revision == loadRevision else { return }
                 isLoading = false
+                loadFailed = true
                 notice = .loadFailed
             }
         }
@@ -193,6 +208,18 @@ struct CategoryFillSuggestionsView: View {
                 loadCandidates()
             }
         }
+    }
+}
+
+/// What the category fill sheet shows: a failed read is never presented as an empty category.
+enum CategoryFillContent: Equatable {
+    case loading, loadFailed, empty, candidates
+
+    init(isLoading: Bool, loadFailed: Bool, candidates: [CategoryFillCandidate]) {
+        if isLoading { self = .loading }
+        else if loadFailed { self = .loadFailed }
+        else if candidates.isEmpty { self = .empty }
+        else { self = .candidates }
     }
 }
 

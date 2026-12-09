@@ -124,6 +124,17 @@ struct CategoryIntelligenceTests {
         ))
     }
 
+    @Test("Category fill shows a failed read as a failure, not as an empty category")
+    func categoryFillContentAfterLoadFailure() {
+        // SHOPPING-482
+        let candidate = CategoryFillCandidate(itemID: UUID(), itemRevision: 0, name: "Butter")
+        #expect(CategoryFillContent(isLoading: true, loadFailed: true, candidates: []) == .loading)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: true, candidates: []) == .loadFailed)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: true, candidates: [candidate]) == .loadFailed)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: false, candidates: []) == .empty)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: false, candidates: [candidate]) == .candidates)
+    }
+
     @Test("A late result or error is dropped once a newer request or a dismissal owns the picker")
     func lateResultNeedsTheSamePendingRequest() {
         // SHOPPING-409: the error path uses this check too.

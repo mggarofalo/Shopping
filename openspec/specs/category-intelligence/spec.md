@@ -110,11 +110,15 @@ The sheet, titled with the category name, SHALL show `Finding saved items…` an
 - **THEN** the item is offered again
 
 ### Requirement: Category fill empty and failed states
-With no candidates the sheet SHALL show `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.` A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`; after it is dismissed the sheet shows the `No Saved Items to Add` empty state. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.
+After a successful read with no candidates, the sheet SHALL show `No Saved Items to Add`. A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`, then that title and text in the sheet with `Try Again` (`shopping.category.fill.retry`) and `Add` disabled. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.
 
 #### Scenario: Nothing to add
 - **WHEN** every saved item in the category is already on the list
-- **THEN** the sheet shows `No Saved Items to Add`
+- **THEN** the sheet shows `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.`
+
+#### Scenario: Load failed
+- **WHEN** the category and saved items could not be read and the user dismisses the alert
+- **THEN** the sheet shows `Couldn’t Load Suggestions` with `Try Again`, not `No Saved Items to Add`, and `Try Again` reloads the candidates
 
 ### Requirement: Category fill adding
 Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with empty purchase notes and no person, with urgency `Urgent` when Groceries shows `Urgent only` and `Normal` otherwise.
