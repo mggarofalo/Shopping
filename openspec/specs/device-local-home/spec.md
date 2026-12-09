@@ -213,7 +213,7 @@ When an invitation accepted while the local home was open is about to open, and 
 - **THEN** the sheet shows `Couldn’t finish replacement. Review its status in Homes.`
 
 ### Requirement: Starter replacement never deletes on its own
-If the user's home choice or account changes before deletion is prepared, the starter SHALL be kept. Relaunch SHALL never start a deletion. An interrupted or failed replacement SHALL be reviewable in Homes under `Starter Home replacement`.
+If the user's home choice or account changes before deletion is prepared, the starter SHALL be kept. Relaunch SHALL never start a deletion. An interrupted or failed replacement SHALL be reviewable in Homes under `Starter Home replacement`. A starter kept without the user choosing Keep SHALL say why there: `<name> was kept because it changed.` or `<name> was kept because your Home choice changed.`
 
 #### Scenario: Interrupted replacement
 - **WHEN** the app is killed after the invited home opens but before the starter is deleted
@@ -230,6 +230,14 @@ If the user's home choice or account changes before deletion is prepared, the st
 #### Scenario: Review or keep fails
 - **WHEN** reviewing or keeping fails
 - **THEN** the section shows `Couldn’t finish. Keep your Homes and check again.`
+
+#### Scenario: Starter changed during the join
+- **WHEN** `My Home` gains an item after the user chose to replace it and before it is removed
+- **THEN** the starter stays and Homes reads `My Home was kept because it changed.`
+
+#### Scenario: Home choice changed during the join
+- **WHEN** the user opens another home before the starter's removal is prepared
+- **THEN** the starter stays and Homes reads `My Home was kept because your Home choice changed.`
 
 ### Requirement: Replacement notice
 While no replacement, retry or keep is running, the root screen SHALL show a top bar (identifier `shopping.replacement.notice`) that opens Homes when an unfinished replacement is recorded for the current account, including one found at launch, or when a replacement, retry or recovery check has failed in this run of the app. A finished replacement with no failure in this run SHALL appear only in Homes.

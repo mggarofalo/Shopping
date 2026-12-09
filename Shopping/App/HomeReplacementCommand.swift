@@ -26,10 +26,13 @@ struct HomeReplacementRecord: Codable, Equatable, Identifiable, Sendable {
     enum Stage: String, Codable, Sendable {
         case confirmed, joining, activating, targetActivated, cleanupPending, completed, sourceKept
     }
+    /// Why a sourceKept record kept the starter. Records from older builds have none.
+    enum KeptReason: String, Codable, Sendable { case chosen, starterChanged, choiceChanged }
     let proposal: HomeReplacementProposal
     var stage: Stage
     var target: ActiveHomeScope?
     var deletion: HomeDeletionCommand?
+    var keptReason: KeptReason?
     var id: UUID { proposal.id }
 
     var isTerminal: Bool { stage == .completed || stage == .sourceKept }

@@ -69,7 +69,7 @@ final class HomeReplacementUITests: XCTestCase {
         app.buttons["shopping.replacement.notice"].staticTexts["Homes"].tap()
         XCTAssertTrue(app.buttons["shopping.home.retainedLocal"].existsOrAppears(timeout: 5))
         reveal(app.staticTexts["shopping.replacement.status"], app)
-        XCTAssertEqual(app.staticTexts["shopping.replacement.status"].label, "My Home was kept.")
+        XCTAssertEqual(app.staticTexts["shopping.replacement.status"].label, "My Home was kept because it changed.")
         screenshot("Changed starter kept after joining", app)
     }
 

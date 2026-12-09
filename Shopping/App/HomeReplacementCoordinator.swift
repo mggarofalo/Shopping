@@ -88,10 +88,10 @@ actor HomeReplacementCoordinator {
         } catch HomeReplacementError.intentChanged {
             // No new source effect may start after navigation/account invalidation.
             // A previously pending exact deletion remains reconcilable separately.
-            if record.deletion == nil { try await keep(&record) }
+            if record.deletion == nil { try await keep(&record, because: .choiceChanged) }
             throw HomeReplacementError.intentChanged
         } catch HomeDeletionError.scopeChanged {
-            if record.deletion == nil { try await keep(&record) }
+            if record.deletion == nil { try await keep(&record, because: .starterChanged) }
             throw HomeDeletionError.scopeChanged
         }
     }
@@ -102,7 +102,7 @@ actor HomeReplacementCoordinator {
         defer { claim.release() }
         var record = try stored(id)
         guard !record.isTerminal else { return record }
-        try await keep(&record)
+        try await keep(&record, because: .chosen)
         return record
     }
 
@@ -146,11 +146,15 @@ actor HomeReplacementCoordinator {
     /// record without a prepared deletion is kept directly; one with a prepared
     /// deletion only under proof that the source root still exists, and the
     /// stage is durable before the local deletion entry is removed.
-    private func keep(_ record: inout HomeReplacementRecord) async throws {
-        guard let command = record.deletion else { return try await advance(&record, to: .sourceKept) }
+    private func keep(_ record: inout HomeReplacementRecord,
+                      because reason: HomeReplacementRecord.KeptReason) async throws {
+        guard let command = record.deletion else {
+            return try await advance(&record, to: .sourceKept, keptReason: reason)
+        }
         let previous = record
         var kept = record
         kept.stage = .sourceKept
+        kept.keptReason = reason
         let saved = kept
         let journal = journal
         try await effects.cancelCleanup(command) { try journal.update(saved, replacing: previous) }
@@ -165,9 +169,11 @@ actor HomeReplacementCoordinator {
         return record
     }
 
-    private func advance(_ record: inout HomeReplacementRecord, to stage: HomeReplacementRecord.Stage) async throws {
+    private func advance(_ record: inout HomeReplacementRecord, to stage: HomeReplacementRecord.Stage,
+                         keptReason: HomeReplacementRecord.KeptReason? = nil) async throws {
         let previous = record
         record.stage = stage
+        if let keptReason { record.keptReason = keptReason }
         try journal.update(record, replacing: previous)
         await progress(record)
     }
