@@ -36,6 +36,10 @@ extension PersonalCartService {
                 let rootsByScope = Dictionary(grouping: validRoots, by: { $0.0 })
                 let allScopes = Set(scopes).union(retained).union(rootsByScope.keys)
                 let sources = allScopes.map { scope -> HomePresentationSource in
+                    // A live home keeps its current name while a recorded deletion is unfinished (SHOPPING-479).
+                    if let matches = rootsByScope[scope], matches.count == 1 {
+                        return matches[0].1
+                    }
                     let matchingDeletions = deletions.filter {
                         $0.command.graph.householdID == scope.householdID
                             && $0.command.graph.listID == scope.listID
@@ -46,9 +50,6 @@ extension PersonalCartService {
                             return HomePresentationSource(scope: scope, name: name, role: .owner)
                         }
                         return HomePresentationSource(scope: scope, name: "Saved Home", role: .unknown)
-                    }
-                    if let matches = rootsByScope[scope], matches.count == 1 {
-                        return matches[0].1
                     }
                     return HomePresentationSource(scope: scope, name: "Saved Home", role: .unknown)
                 }

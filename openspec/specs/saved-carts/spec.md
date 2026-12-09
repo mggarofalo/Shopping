@@ -51,11 +51,15 @@ Opening a saved cart row SHALL show `Opening saved cart…` and then that home's
 - **THEN** the saved cart shows `Your cart is empty in this view`
 
 ### Requirement: Saved cart home names
-Deletion records SHALL be checked first, at any stage: a saved cart SHALL be named by the recorded home name when exactly one deletion record matches it, and `Saved Home` when more than one matches or the recorded name is blank, even if the home still exists.
+A saved cart SHALL be named by its home's current name when exactly one valid home root and list match it, even while a deletion of that home is recorded but unfinished. Otherwise deletion records SHALL be checked: the recorded home name when exactly one record matches, and `Saved Home` when more than one matches or the recorded name is blank.
 
 #### Scenario: Deleted home
 - **WHEN** the owner deleted `Beach House`, where I still have saved cart entries
 - **THEN** its saved cart is labelled `Beach House`
+
+#### Scenario: Deletion recorded but unfinished
+- **WHEN** a deletion of `Beach House` is recorded but the home still exists and was renamed `Lake House`
+- **THEN** its saved cart is labelled `Lake House`
 
 #### Scenario: Unresolvable home
 - **WHEN** a saved cart's home and deletion record are both unavailable on this device
@@ -66,7 +70,7 @@ Deletion records SHALL be checked first, at any stage: a saved cart SHALL be nam
 - **THEN** their saved carts are labelled `Home · Owner` and `Home · Member`
 
 ### Requirement: Saved cart names without a deletion record
-With no matching deletion record, it SHALL be named by the home's current name when exactly one valid home root and list match it, and `Saved Home` otherwise. Same-name labels follow home-lifecycle; an unresolved `Saved Home` gets a generated tag. Names SHALL be resolved against all known homes, so the same cart always gets the same label.
+With no valid live home and no matching deletion record, a saved cart SHALL be named `Saved Home`. Same-name labels follow home-lifecycle; an unresolved `Saved Home` gets a generated tag. Names SHALL be resolved against all known homes, so the same cart always gets the same label.
 
 #### Scenario: Saved cart names without a deletion record
 - **WHEN** no deletion record matches and exactly one valid home root and list match
