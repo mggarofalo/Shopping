@@ -100,8 +100,6 @@ struct CatalogFilterUnitTests {
         #expect(!PurchaseFilter(selectedStoreID: b).matches(oneTime, activeStoreIDs: [a, b]))
         let untagged = PurchaseRuleValue(explicitStoreIDs: [], anyStore: false)
         #expect(PurchaseFilter().availability(of: untagged, selectedStoreID: a, activeStoreIDs: [a, b]) == .flexibleHere)
-        #expect(PurchaseFilter(requiresAnyStore: true).matches(untagged, activeStoreIDs: [a, b]))
-        #expect(!PurchaseFilter(requiresAnyStore: false).matches(untagged, activeStoreIDs: [a, b]))
     }
 
     @Test("Store counts classify every active store using purchase rules")
@@ -175,8 +173,7 @@ struct CatalogFilterUnitTests {
             purchase: PurchaseFilter(
                 selectedStoreID: archivedStore,
                 includedStoreIDs: [activeStore, archivedStore],
-                excludedStoreIDs: [activeStore, archivedStore],
-                requiresAnyStore: false
+                excludedStoreIDs: [activeStore, archivedStore]
             ),
             text: "berries",
             categoryID: removedCategory,
@@ -190,7 +187,6 @@ struct CatalogFilterUnitTests {
         #expect(sanitized.purchase.selectedStoreID == nil)
         #expect(sanitized.purchase.includedStoreIDs == [activeStore])
         #expect(sanitized.purchase.excludedStoreIDs == [activeStore])
-        #expect(sanitized.purchase.requiresAnyStore == false)
         #expect(sanitized.text == "berries")
         #expect(sanitized.categoryID == nil)
         #expect(sanitized.carted == true)

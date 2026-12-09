@@ -19,18 +19,15 @@ struct PurchaseFilter: Equatable, Sendable {
     let selectedStoreID: UUID?
     let includedStoreIDs: Set<UUID>
     let excludedStoreIDs: Set<UUID>
-    let requiresAnyStore: Bool?
 
     init(
         selectedStoreID: UUID? = nil,
         includedStoreIDs: Set<UUID> = [],
-        excludedStoreIDs: Set<UUID> = [],
-        requiresAnyStore: Bool? = nil
+        excludedStoreIDs: Set<UUID> = []
     ) {
         self.selectedStoreID = selectedStoreID
         self.includedStoreIDs = includedStoreIDs
         self.excludedStoreIDs = excludedStoreIDs
-        self.requiresAnyStore = requiresAnyStore
     }
 
     func matches(_ value: PurchaseRuleValue, activeStoreIDs: Set<UUID>) -> Bool {
@@ -41,7 +38,6 @@ struct PurchaseFilter: Equatable, Sendable {
         }
         guard includedStoreIDs.isEmpty || !tags.isDisjoint(with: includedStoreIDs),
               tags.isDisjoint(with: excludedStoreIDs) else { return false }
-        if let requiresAnyStore, value.allowsAnyStore != requiresAnyStore { return false }
         return true
     }
 
@@ -104,8 +100,7 @@ struct GroceryNeedFilter: Equatable, Sendable {
                     activeStoreIDs.contains($0) ? $0 : nil
                 },
                 includedStoreIDs: purchase.includedStoreIDs.intersection(activeStoreIDs),
-                excludedStoreIDs: purchase.excludedStoreIDs.intersection(activeStoreIDs),
-                requiresAnyStore: purchase.requiresAnyStore
+                excludedStoreIDs: purchase.excludedStoreIDs.intersection(activeStoreIDs)
             ),
             text: text,
             categoryID: categoryID.flatMap { activeCategoryIDs.contains($0) ? $0 : nil },
