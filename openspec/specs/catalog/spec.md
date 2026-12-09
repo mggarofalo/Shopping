@@ -32,7 +32,7 @@ Each row SHALL show the name, the item notes when not blank, the store summary o
 - **THEN** its row shows `Coffee`, `Whole bean` and `Costco`
 
 ### Requirement: Catalog load states
-While the first read runs, Catalog SHALL show `Loading catalog…` (`shopping.catalog.loading`). A failed read SHALL show `Couldn’t load catalog` with `Try Again` (`shopping.catalog.loadFailed`) and an alert titled `Couldn’t update Catalog`. Two stored items sharing one UUID SHALL fail the whole read, with the alert text `Some shared items have conflicting identities. Your draft has been kept.`
+While the first read runs, Catalog SHALL show `Loading catalog…` (`shopping.catalog.loading`). A failed read SHALL show `Couldn’t load catalog` with `Try Again` (`shopping.catalog.loadFailed`) and an alert titled `Couldn’t update Catalog`. Two stored items sharing one UUID SHALL fail the whole read, with the alert text `Some shared items have conflicting identities.`
 
 #### Scenario: Empty catalog
 - **WHEN** a home has no active catalog items and nothing narrows the list
@@ -135,7 +135,7 @@ An item with one active grocery SHALL offer `Remove from list`. It SHALL clear t
 
 #### Scenario: Stale removal
 - **WHEN** the grocery was edited after Catalog read it and the user taps `Remove from list`
-- **THEN** an alert says `The household or selected details changed. Review your draft and try again.` and the grocery stays
+- **THEN** an alert says `The household or selected details changed. Try again.` and the grocery stays
 
 ### Requirement: Duplicate groceries block the list action
 An item with more than one active grocery SHALL offer `Review duplicates` instead of `Add to list` or `Remove from list`. Choosing it SHALL only show an alert titled `Couldn’t update Catalog` that says `This item has multiple grocery entries. Review them in Groceries before removing it here.`
@@ -171,11 +171,11 @@ Deleting SHALL permanently remove a catalog item only when no grocery, current o
 - **THEN** the item is archived and the alert `Catalog item archived` says `A grocery began using this item, so it was archived instead of permanently deleted.`
 
 ### Requirement: Stale delete is refused
-The command SHALL change nothing if the item was edited, archived or restored since that preview, raising `Couldn’t update Catalog` with `The household or selected details changed. Review your draft and try again.`, or `This catalog item is no longer available. Your draft has been kept.` when the item is gone.
+The command SHALL change nothing if the item was edited, archived or restored since that preview, raising `Couldn’t update Catalog` with `The household or selected details changed. Try again.`, or `This catalog item is no longer available.` when the item is gone.
 
 #### Scenario: Stale delete is refused
 - **WHEN** the user previews deleting `Milk` and another device renames it before the user confirms
-- **THEN** nothing changes and `Couldn’t update Catalog` says `The household or selected details changed. Review your draft and try again.`
+- **THEN** nothing changes and `Couldn’t update Catalog` says `The household or selected details changed. Try again.`
 
 ### Requirement: Catalog selection mode
 `Select` (`shopping.catalog.select`, disabled with no visible items) or a row's context `Select` SHALL start selection mode with the title `N Selected`, `Select All` / `Deselect All` (`shopping.catalog.selectAll`), `Done` (`shopping.catalog.done`) and a bottom bar of Delete, Archive, Restore and Add (`shopping.catalog.batchDelete`, `.batchArchive`, `.batchRestore`, `.batchAdd`).

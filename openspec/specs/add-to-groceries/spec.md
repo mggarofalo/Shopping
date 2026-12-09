@@ -44,7 +44,7 @@ Choosing an item with no active grocery SHALL add one with empty purchase notes,
 
 #### Scenario: Item changed meanwhile
 - **WHEN** another device renamed the item before the tap was applied
-- **THEN** the alert says `The household or selected details changed. Review your draft and try again.`
+- **THEN** the alert says `The household or selected details changed. Try again.`
 
 ### Requirement: Choice checked against the row
 If the item's active grocery is not the one the row showed, the choice SHALL open the current grocery without writing and without applying the person. The choice SHALL be refused when the item changed, no longer matches the store, filters, search or category, the home changed, or the grocery the row showed is gone. A refusal SHALL show the alert `Couldn’t add item` and keep the sheet open.

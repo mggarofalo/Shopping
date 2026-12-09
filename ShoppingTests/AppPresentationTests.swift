@@ -22,6 +22,22 @@ final class AppPresentationTests: XCTestCase {
         XCTAssertEqual(CountCopy.legacyCheckout(cleared: 0, skipped: 3), "Checked out 0; skipped 3 changed items")
     }
 
+    func testCatalogActionErrorsDoNotMentionADraft() {
+        // Catalog list actions and Add to Groceries have no draft (SHOPPING-406).
+        let errors: [NeedServiceError] = [.scopeChanged, .householdNotFound, .listNotFound, .itemNotFound,
+            .invalidCatalogIdentity, .invalidStoreIdentity]
+        for error in errors {
+            XCTAssertFalse(CatalogErrorCopy.actionMessage(error).localizedCaseInsensitiveContains("draft"), "\(error)")
+            XCTAssertTrue(CatalogErrorCopy.message(error).localizedCaseInsensitiveContains("draft"), "\(error)")
+        }
+        XCTAssertEqual(CatalogErrorCopy.actionMessage(NeedServiceError.itemNotFound),
+            "This catalog item is no longer available.")
+        XCTAssertEqual(CatalogErrorCopy.actionMessage(NeedServiceError.scopeChanged),
+            "The household or selected details changed. Try again.")
+        XCTAssertEqual(CatalogErrorCopy.actionMessage(NeedServiceError.invalidName),
+            CatalogErrorCopy.message(NeedServiceError.invalidName))
+    }
+
     func testBatchReviewRetainedPhraseAgreesWithItsCount() {
         func preview(retained: Int) -> ManagementBatchPreview {
             ManagementBatchPreview(token: ManagementBatchToken(id: UUID(), householdID: UUID(), listID: UUID(),

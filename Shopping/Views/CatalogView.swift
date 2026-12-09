@@ -612,7 +612,7 @@ struct CatalogView: View {
                 projectedIDs = .failed
                 removalTargets = [:]
                 renderedGroups = []
-                errorMessage = CatalogErrorCopy.message(error)
+                errorMessage = CatalogErrorCopy.actionMessage(error)
             }
         }
     }
@@ -654,7 +654,7 @@ struct CatalogView: View {
             guard isCurrent() else { return }
             clearMembership()
             // Keep catalog editing available even if grocery membership cannot be read safely.
-            errorMessage = CatalogErrorCopy.message(error)
+            errorMessage = CatalogErrorCopy.actionMessage(error)
         }
     }
 
@@ -758,7 +758,7 @@ struct CatalogView: View {
                 }.value
                 guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
                 refresh()
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -775,7 +775,7 @@ struct CatalogView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 removalTarget = CatalogRemovalTarget(itemID: itemID, householdID: householdID,
                     listID: listID, name: itemName, preview: preview)
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -802,7 +802,7 @@ struct CatalogView: View {
                 if target.preview.action == .delete, appliedAction == .archive {
                     removalNotice = "A grocery began using this item, so it was archived instead of permanently deleted."
                 }
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -818,7 +818,7 @@ struct CatalogView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if action == .delete { batchPreview = preview }
                 else { applyBatch(preview.token) }
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -854,12 +854,12 @@ struct CatalogView: View {
                             if restored == 0 {
                                 errorMessage = "The grocery changed after removal and could not be restored. Review the current list."
                             }
-                        } catch { errorMessage = CatalogErrorCopy.message(error) }
+                        } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
                     }
                     return true
                 })
             } catch {
-                errorMessage = CatalogErrorCopy.message(error)
+                errorMessage = CatalogErrorCopy.actionMessage(error)
                 refresh()
             }
         }
@@ -929,7 +929,7 @@ struct CatalogView: View {
             guard selection.householdID == householdID, selection.listID == listID else { return nil }
             return preview
         } catch {
-            errorMessage = CatalogErrorCopy.message(error)
+            errorMessage = CatalogErrorCopy.actionMessage(error)
             return nil
         }
     }
@@ -977,7 +977,7 @@ struct CatalogView: View {
             return result
         } catch {
             addConfirmation = nil
-            errorMessage = CatalogErrorCopy.message(error)
+            errorMessage = CatalogErrorCopy.actionMessage(error)
             return nil
         }
     }
@@ -1020,7 +1020,7 @@ struct CatalogView: View {
                     severity: result.retainedCount > 0 || result.changedCount > 0
                         || result.missingCount > 0 ? .notice : .success)
                 hapticFeedback.play(token.action == .delete ? .warning : .success)
-            } catch { batchPreview = nil; errorMessage = CatalogErrorCopy.message(error) }
+            } catch { batchPreview = nil; errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 

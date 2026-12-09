@@ -418,6 +418,7 @@ extension Item {
 
 }
 
+/// Catalog error text: `message` for the catalog editor, which keeps a draft; `actionMessage` elsewhere.
 enum CatalogErrorCopy {
     static let itemUnavailable = "This catalog item is no longer available. Your draft has been kept."
 
@@ -431,6 +432,18 @@ enum CatalogErrorCopy {
         case .itemNotFound: return itemUnavailable
         case .invalidCatalogIdentity, .invalidStoreIdentity: return "Some shared items have conflicting identities. Your draft has been kept."
         default: return error.localizedDescription
+        }
+    }
+
+    /// For Catalog list actions and Add to Groceries, which have no draft to keep (SHOPPING-406).
+    static func actionMessage(_ error: Error) -> String {
+        switch error as? NeedServiceError {
+        case .scopeChanged, .householdNotFound, .listNotFound:
+            return "The household or selected details changed. Try again."
+        case .itemNotFound: return "This catalog item is no longer available."
+        case .invalidCatalogIdentity, .invalidStoreIdentity:
+            return "Some shared items have conflicting identities."
+        default: return message(error)
         }
     }
 }
