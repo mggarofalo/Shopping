@@ -2823,7 +2823,8 @@ final class NeedService: @unchecked Sendable {
                 let existingToken = try self.decoder.decode(ClearCartedToken.self, from: snapshot)
                 // The stored token holds only what the first confirmation cleared.
                 guard existingToken.isNarrowing(of: token) else { throw NeedServiceError.scopeChanged }
-                return 0
+                // A retry after a committed clear reports that clear, not a fresh one (SHOPPING-424).
+                return existingToken.revisionsByNeedID.count
             }
 
             var cleared: [UUID: Int64] = [:]

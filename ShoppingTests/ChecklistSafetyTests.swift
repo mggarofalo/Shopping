@@ -446,7 +446,9 @@ final class ChecklistSafetyTests: XCTestCase {
         XCTAssertEqual(stored.map { Set($0.revisionsByNeedID.keys) }, [[kept]],
             "The operation holds only the grocery it cleared")
         XCTAssertEqual(stored.first?.revisionsByNeedID[kept], token.revisionsByNeedID[kept])
-        XCTAssertEqual(try service.clearCarted(using: token), 0, "Replaying the confirmed token stays idempotent")
+        XCTAssertEqual(try service.clearCarted(using: token), 1,
+            "Replaying the confirmed token clears nothing more and reports the original count")
+        XCTAssertEqual(try clearOperationTokens(persistence).map { Set($0.revisionsByNeedID.keys) }, [[kept]])
         let reused = ClearCartedToken(id: token.id, householdID: token.householdID, listID: token.listID,
             revisionsByNeedID: [kept: (token.revisionsByNeedID[kept] ?? 0) + 1])
         XCTAssertThrowsError(try service.clearCarted(using: reused)) {

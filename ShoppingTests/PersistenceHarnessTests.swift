@@ -130,7 +130,8 @@ final class PersistenceHarnessTests: XCTestCase {
             $0.revision += 1
         }
         XCTAssertEqual(try service.clearCarted(using: token), 1)
-        XCTAssertEqual(try service.clearCarted(using: token), 0, "Replaying a token is idempotent")
+        XCTAssertEqual(try service.clearCarted(using: token), 1,
+            "Replaying a token clears nothing more and reports what it cleared")
         XCTAssertFalse(try needState(changedID, in: persistence.simulationContext()).archived)
         XCTAssertTrue(try needState(stableID, in: persistence.simulationContext()).archived)
         XCTAssertFalse(try needState(newlyCartedID, in: persistence.simulationContext()).archived)
