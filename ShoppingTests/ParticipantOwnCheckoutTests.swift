@@ -248,6 +248,36 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
         XCTAssertTrue(try householdFulfilled(f.cart, homeID: f.homeID).contains(f.needID))
     }
 
+    private func presence(_ f: Fixture) throws -> [HouseholdPresenceEvent] {
+        try f.cart.transact(save: false) { repository in
+            Array(try PersonalCartRepository.sharedValues(HouseholdPresenceEvent.self, kind: "presence",
+                householdID: f.homeID, in: repository.context).values)
+        }
+    }
+
+    /// SHOPPING-457: a removal made while the home is read-only is held, counts as settled and
+    /// leaves the dirty set; only the next resumePending() after access returns publishes it.
+    func testRemovalWhileReadOnlyRepublishesPresenceOnceWritableAgain() throws {
+        let f = try fixture()
+        try verify(f.persistence, f.shares, cart: f.cart, homeID: f.homeID, listID: f.listID)
+        XCTAssertEqual(try presence(f).map(\.removed), [false])
+        try f.cart.recordReadOnlyHome(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            operationID: UUID())
+        let entry = try XCTUnwrap(f.cart.entries(householdID: f.homeID, listID: f.listID).first)
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID],
+            "Held presence counts as settled, so the coalescer drops it")
+        try f.cart.uncart(entry.token, presencePolicy: .deferred)
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID])
+        XCTAssertFalse(try presence(f).contains(where: \.removed), "The removal is held while read-only")
+
+        try f.cart.recordWritableHome(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            observedRestrictionIDs: f.cart.homePermissionBoundary(householdID: f.homeID, listID: f.listID), operationID: UUID())
+        XCTAssertFalse(try presence(f).contains(where: \.removed), "Nothing republishes it until resumePending()")
+        try f.cart.resumePending()
+        XCTAssertTrue(try presence(f).contains { $0.removed && $0.needID == f.needID },
+            "Access returned, so resumePending() publishes the held removal")
+    }
+
     func testReAddAfterOfflineCheckoutRenewsTheSameNeedAndNeverDuplicates() throws {
         let f = try fixture(remembered: true)
         _ = try checkout(f)
