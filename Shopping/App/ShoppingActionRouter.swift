@@ -48,7 +48,8 @@ final class ShoppingActionRouter: ObservableObject {
 
     /// Siri AI re-runs a create action that returns no reminder, seconds later, while the
     /// editor it opened is still up (SHOPPING-271). The same name for the same Home, queued
-    /// or open, is that re-run rather than a new request.
+    /// or open, is that re-run rather than a new request. Any other pending request also
+    /// refuses the creation here, so a handoff fails before it asks to continue (SHOPPING-430).
     func rejectRepeatedCreation(_ name: String, presentationID: UUID?, now: Date = Date()) throws {
         expire(now: now)
         let creation = Creation(name: CatalogProjection.normalizedName(name), presentationID: presentationID)
@@ -56,8 +57,8 @@ final class ShoppingActionRouter: ObservableObject {
             guard case .createItem(let name) = request.destination else { return nil }
             return Creation(name: CatalogProjection.normalizedName(name), presentationID: request.presentationID)
         }
-        guard creation == openCreation || creation == queued else { return }
-        throw ShoppingActionError.creationOpen
+        if creation == openCreation || creation == queued { throw ShoppingActionError.creationOpen }
+        guard pending == nil else { throw ShoppingActionError.busy }
     }
 
     func creationClosed() { openCreation = nil }

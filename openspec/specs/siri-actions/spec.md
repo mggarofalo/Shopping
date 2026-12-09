@@ -152,7 +152,7 @@ The action SHALL record every candidate with its revision before asking anything
 - **THEN** no grocery is created
 
 ### Requirement: Unknown names hand off to the app
-An unknown name SHALL create nothing from Siri. When the app is not in front, the action SHALL ask `No catalog match for <name>. Continue in Milk & Bananas to create it?` and, once the user continues, SHALL queue the app's `New catalog item` editor for that name. If the user declines, nothing SHALL be queued.
+An unknown name SHALL create nothing from Siri. When the app is not in front, the action SHALL ask `No catalog match for <name>. Continue in Milk & Bananas to create it?` and, once the user continues, SHALL queue the app's `New catalog item` editor for that name. If the user declines, nothing SHALL be queued. While another request is pending, the action SHALL fail before asking.
 
 #### Scenario: New item
 - **WHEN** the user asks `Add item` for `Space pears`, which is not in the catalog, and continues
@@ -163,8 +163,8 @@ An unknown name SHALL create nothing from Siri. When the app is not in front, th
 - **THEN** no editor is queued and nothing is saved
 
 #### Scenario: Another request already pending
-- **WHEN** a quick action or another handoff is pending and the user asks `Add item` for `Space pears` with the app not in front
-- **THEN** Siri asks to continue and, once the user continues, fails with `Finish or cancel the pending action in Milk & Bananas first.`; with the app in front, either add fails at once with that message. Nothing is queued
+- **WHEN** a quick action or another handoff is pending and the user asks `Add item` or `Add grocery by voice` for `Space pears`
+- **THEN** the action fails at once with `Finish or cancel the pending action in Milk & Bananas first.`, without asking to continue, whether or not the app is in front. Nothing is queued
 
 ### Requirement: Handoff prompt and reply per action
 Both add actions SHALL ask to continue only when the app is not in front, and otherwise SHALL queue the editor directly. `Add item` SHALL then reply `Review <name> in the app, then save and add it.` `Add grocery by voice` SHALL reply `Review <name> in Milk & Bananas, then save and add it.` and return no reminder.

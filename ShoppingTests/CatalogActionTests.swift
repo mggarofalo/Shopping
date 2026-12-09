@@ -158,6 +158,10 @@ struct CatalogActionTests {
         await #expect(throws: ShoppingActionError.busy) {
             try await AddGroceryIntent.handOff(unknown, appInFront: true) { _, _ in asked += 1 }
         }
+        // SHOPPING-430: with another request pending, the handoff fails before it asks.
+        await #expect(throws: ShoppingActionError.busy) {
+            try await AddGroceryIntent.handOff(unknown, appInFront: false) { _, _ in asked += 1 }
+        }
         #expect(asked == 1)
         #expect(router.pending?.destination == .groceries)
         router.cancel()

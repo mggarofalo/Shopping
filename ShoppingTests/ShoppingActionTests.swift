@@ -12,8 +12,12 @@ struct ShoppingActionTests {
         #expect(throws: ShoppingActionError.busy) {
             try router.enqueue(.catalog("milk"), presentationID: scope)
         }
+        #expect(throws: ShoppingActionError.busy) {
+            try router.rejectRepeatedCreation("Space pears", presentationID: scope)
+        }
         #expect(try router.take(presentationID: scope) == .addItem)
         #expect(try router.take(presentationID: scope) == nil)
+        try router.rejectRepeatedCreation("Space pears", presentationID: scope)
     }
 
     /// SHOPPING-271: Siri AI re-ran a handed-off create while its editor was open. The same
