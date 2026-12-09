@@ -2,6 +2,8 @@
 
 SHOPPING-170 · Phase 24 · Design proposal · October 2, 2026
 
+> Historical proposal. What the app does today is specified in `openspec/specs/home-lifecycle`, `home-membership`, `home-invitations` and `device-local-home`; where this document differs, the specs are right.
+
 Give people one visible home name, one place to switch homes, and one direct invitation flow. An accepted invitation opens that home's grocery list as soon as it is ready. Setup, import, and recovery work happen behind this flow.
 
 The [interactive HTML prototype](home-experience.html) illustrates the proposed experience. It does not demonstrate working CloudKit sharing. Native implementation and two-phone validation remain separate work.
@@ -63,7 +65,7 @@ Dismissal does not pretend to revoke a CloudKit acceptance already in progress. 
 
 Use one grouped Form with these rows:
 
-- Name, editable by the owner.
+- Name, editable by the owner and by members with editing access.
 - Members, with `You` and `Owner` where useful.
 - `Invite` for owners, using `person.badge.plus` alongside its label.
 - A pending invitation row with resend and cancel actions when needed.
@@ -89,7 +91,7 @@ After deleting or leaving the active home, open a sole remaining eligible home. 
 
 The UI may show `Deleting…` or `Leaving…` while remote confirmation is pending. It must not claim that every device has already removed its offline copy. Persist intent before retiring the current graph, and resume after relaunch.
 
-Owner deletion is a new capability proposal. No current code or mockup proves that complete managed CloudKit deletion works. Establish its supported native operation, retained-data disposition, and recovery behavior before enabling the production control.
+Owner deletion shipped with durable recovery (SHOPPING-173); see `openspec/specs/home-lifecycle` (deletion requirements). Real managed CloudKit deletion across devices is still unproven until SHOPPING-30.
 
 `Recoverable deletion` in the implementation backlog means that an interrupted command can resume safely. It does not promise Undo. Home deletion is irreversible once committed, as the confirmation states. Private cart and recovery evidence remains retained, but it is not a backup that can recreate the home.
 
@@ -117,7 +119,7 @@ Use short labels for actions and recognizable symbols for navigation. Keep visib
 | No homes after leave or delete | `No Homes` | Create Home |
 | Owner invitation | `Invite` | person.badge.plus |
 | Link disclosure | `Anyone with this link can join. One person per link.` | Inline secondary text |
-| Owner removal | `Remove [name]?`; `They’ll lose access to this home.` | Cancel; Remove Member |
+| Owner removal | `Remove “[name]”?`; `They’ll lose access to “[home]”.` | Cancel; Remove Member |
 | Owner deletion | `Delete “[home]”?`; `Deletes its list, catalog, and settings for everyone. This can’t be undone.` | Cancel; Delete Home |
 | Member departure | `Leave “[home]”?`; `You’ll need another invite to rejoin.` | Cancel; Leave Home |
 | Proven unsent work during departure | `Unsent checkouts and undos won’t reach this home.` | Add only when relevant |
@@ -187,7 +189,7 @@ The evidence below comes from the current main checkout. Line numbers are naviga
 | `Shopping/App/PersistenceBootstrap.swift:1490` | Invited-home activation performs serialized verification and rejoin checks. | Reuse behind automatic completion of current user intent. |
 | `Shopping/App/PersistenceBootstrap.swift:1601` | Home creation has a durable command journal and guarded selection. | Expose it through the new creation UI. |
 | `Shopping/App/ShoppingSceneDelegate.swift:7` | Cold and warm CloudKit callbacks already reach the invitation controller. | Feed one presentation router from both entry paths. |
-| `Shopping/Views/HomeDetailsView.swift:72` | Stop sharing and member leave exist; owner deletion is absent. | Add an explicit deletion command and recovery policy. |
+| `Shopping/Views/HomeDetailsView.swift` | Member leave and owner deletion exist; Stop sharing was removed. | Done (SHOPPING-173). |
 
 The present screens already use many native SwiftUI controls. The main problem is the navigation and state model exposed to the user. A visual reskin alone would retain that problem.
 

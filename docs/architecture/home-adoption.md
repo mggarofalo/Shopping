@@ -1,5 +1,7 @@
 # Keeping homes separate when joining
 
+> Historical (SHOPPING-127). The setup question in "Local groceries before account setup" no longer exists: connecting or joining keeps the local home as `On This iPhone`, and copying it is the separate `Use iCloud` command in Home Settings. What the app does today is in `openspec/specs/device-local-home` and `home-invitations`.
+
 SHOPPING-127 separates accepting a CloudKit invitation from opening its home.
 The invitation inbox may accept and import a share while the current home remains
 selected. Once the exact imported graph is available, the UI names the current and

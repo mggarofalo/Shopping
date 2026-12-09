@@ -62,10 +62,11 @@ authority. The owner uses the [private one-time-link flow](0003-home-invitations
 without an email lookup. A pending link reserves one participant; the share
 sheet's completion does not prove acceptance or grocery delivery.
 
-Remove contributor, Cancel invitation and Stop sharing capture exact non-owner
-participants and retain a durable private operation before native effects.
-Stop sharing preserves the owner share, home, groceries and identities; it does
-not purge a zone. A later invitation is outside an earlier captured removal.
+Remove member and Cancel invitation capture exact non-owner participants and
+retain a durable private operation before native effects. They preserve the
+owner share, home, groceries and identities and do not purge a zone. (Stop
+sharing was removed from the app; saved removals with that purpose still
+recover.) A later invitation is outside an earlier captured removal.
 Uncertain outcomes require fresh observations before explicit retry.
 
 Observed access loss records an account/home/share-qualified boundary in the
