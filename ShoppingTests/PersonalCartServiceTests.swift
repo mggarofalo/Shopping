@@ -872,8 +872,6 @@ final class PersonalCartServiceTests: XCTestCase {
         let preActivationToken = try beforeActivation(f) {
             try f.service.captureCarted(householdID: f.householdID, listID: f.listID)
         }
-        let catalogAdd = try f.service.captureCatalogAdd(itemIDs: [f.itemID], householdID: f.householdID,
-            listID: f.listID, selectedStoreID: nil)
         let commands: [(String, () throws -> Void)] = [
             ("setCarted", { try f.service.setCarted(false, needID: f.needID) }),
             ("setNeedCarted", { try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID,
@@ -884,8 +882,6 @@ final class PersonalCartServiceTests: XCTestCase {
             ("clearCarted", { _ = try f.service.clearCarted(using: preActivationToken) }),
             ("cartedProjection", { _ = try f.service.groceryNeedProjection(householdID: f.householdID,
                 listID: f.listID, filter: GroceryNeedFilter(carted: true)) }),
-            ("catalogAddToCart", { _ = try f.service.applyCatalogAdd(catalogAdd.token, renewCarted: false,
-                destination: .cart) }),
         ]
         for (name, command) in commands {
             XCTAssertThrowsError(try command(), name) {

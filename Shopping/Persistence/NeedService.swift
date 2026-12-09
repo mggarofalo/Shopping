@@ -271,7 +271,6 @@ enum CatalogAddDisposition: String, Codable, Equatable, Sendable {
     case outsideFilters
 }
 
-enum CatalogAddDestination: Sendable { case list, cart }
 
 struct CatalogAddScopeConstraint: Equatable, Sendable {
     let purchaseFilter: PurchaseFilter
@@ -673,14 +672,12 @@ final class NeedService: @unchecked Sendable {
     func applyCatalogAdd(
         _ token: CatalogAddToken,
         renewCarted: Bool,
-        destination: CatalogAddDestination = .list,
         scopeConstraint: CatalogAddScopeConstraint? = nil,
         personID: UUID? = nil
     ) throws -> CatalogAddResult {
         let signpostID = OSSignpostID(log: ShoppingPerformanceTrace.log)
         os_signpost(.begin, log: ShoppingPerformanceTrace.log, name: "Catalog add apply", signpostID: signpostID)
         defer { os_signpost(.end, log: ShoppingPerformanceTrace.log, name: "Catalog add apply", signpostID: signpostID) }
-        if destination == .cart { try requireLegacyCartMode() }
         return try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: token.householdID, listID: token.listID, in: context
@@ -752,20 +749,13 @@ final class NeedService: @unchecked Sendable {
                     created.item = item
                     created.urgency = (scopeConstraint?.newNeedUrgency ?? .normal).rawValue
                     created.person = selectedPerson
-                    if destination == .cart { self.setCartedState(true, for: created) }
                     added.append(created.id)
                 case .focusExisting:
                     guard let need, !self.legacyCartFlagIsLive(need) else { changed += 1; continue }
-                    if destination == .cart {
-                        try self.recordEdit(of: need)
-                        self.setCartedState(true, for: need)
-                    }
                     existing.append(need.id)
                 case .needAgain:
                     guard let need, self.legacyCartFlagIsLive(need) else { changed += 1; continue }
-                    if destination == .cart {
-                        existing.append(need.id)
-                    } else if renewCarted {
+                    if renewCarted {
                         try self.recordEdit(of: need)
                         self.renewLegacyCartFlag(for: need)
                         need.urgency = NeedUrgency.normal.rawValue

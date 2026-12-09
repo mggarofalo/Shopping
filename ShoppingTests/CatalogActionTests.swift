@@ -35,9 +35,9 @@ struct CatalogActionTests {
         let items = try await context.items()
         #expect(items.first?.purchaseRules == "Corner shop")
         let first = try await context.capture(items)
-        #expect(try await context.add(itemID: id, using: first))
+        #expect(try await context.addReceipt(itemID: id, using: first).added)
         let second = try await context.capture(try await context.items())
-        #expect(!(try await context.add(itemID: id, using: second)))
+        #expect(!(try await context.addReceipt(itemID: id, using: second).added))
         let state = try environment.persistence.writer.performAndWait {
             let needs = try environment.persistence.writer.fetch(Need.fetchRequest())
             let need = try #require(needs.first)
@@ -57,7 +57,7 @@ struct CatalogActionTests {
         try environment.service.setCarted(true, needID: needID)
         let token = try await context.capture(try await context.items())
         #expect(token.entries.first?.disposition == .needAgain)
-        #expect(!(try await context.add(itemID: id, using: token)))
+        #expect(!(try await context.addReceipt(itemID: id, using: token).added))
         let state = try environment.persistence.writer.performAndWait {
             let need = try #require(environment.persistence.writer.fetch(Need.fetchRequest()).first)
             return (need.carted, need.quantity, need.notes, need.urgency)
@@ -72,7 +72,7 @@ struct CatalogActionTests {
         let token = try await context.capture(items)
         try environment.service.saveCatalogItem(itemID: id, householdID: context.householdID,
             values: CatalogItemValues(name: "Oat milk", notes: "", categoryID: nil, anyStore: true, storeIDs: []))
-        await #expect(throws: ShoppingActionError.scopeChanged) { try await context.add(itemID: id, using: token) }
+        await #expect(throws: ShoppingActionError.scopeChanged) { try await context.addReceipt(itemID: id, using: token).added }
         await #expect(throws: ShoppingActionError.scopeChanged) { try await context.capture(items) }
         #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).isEmpty)
     }
@@ -83,7 +83,7 @@ struct CatalogActionTests {
         let token = try await context.capture(try await context.items())
         context.ready.presentation.retire()
         await #expect(throws: ShoppingActionError.scopeChanged) { try await context.items() }
-        await #expect(throws: ShoppingActionError.scopeChanged) { try await context.add(itemID: id, using: token) }
+        await #expect(throws: ShoppingActionError.scopeChanged) { try await context.addReceipt(itemID: id, using: token).added }
         #expect(throws: ShoppingActionError.scopeChanged) { try context.createInApp(name: "Bread") }
         #expect(context.runtime.actions.pending == nil)
     }
@@ -214,7 +214,7 @@ struct CatalogActionTests {
         let (environment, context) = try await fixture()
         let id = try create("Milk", in: environment)
         let token = try await context.capture(try await context.items())
-        let action = Task { @MainActor in try await context.add(itemID: id, using: token) }
+        let action = Task { @MainActor in try await context.addReceipt(itemID: id, using: token).added }
         action.cancel()
         await #expect(throws: CancellationError.self) { try await action.value }
         let handoff = Task { @MainActor in try context.createInApp(name: "Rice") }
@@ -245,7 +245,7 @@ struct CatalogActionTests {
         let token = try await context.capture(try await context.items())
         // SHOPPING-355: a read-only member hears why, not a generic failure.
         await #expect(throws: ShoppingActionError.readOnly) {
-            try await context.add(itemID: itemID, using: token)
+            try await context.addReceipt(itemID: itemID, using: token).added
         }
         #expect(try service.allActiveNeedIDs(householdID: ids.householdID).isEmpty)
         #expect(try await context.items().map(\.id) == [itemID])
