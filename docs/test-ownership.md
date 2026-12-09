@@ -2503,7 +2503,7 @@ recovery behavior. The failed baseline is retained in the validation record.
 
 ## Phase 33 system actions (SHOPPING-217)
 
-`ShoppingActionTests` owns pending-request exclusivity, expiry/cancellation, Home/presentation invalidation, the three quick-action identities and concurrent background startup without a mounted view. Existing `ActiveHomeBootstrapTests` and presentation-retirement tests retain account/store lifecycle proof. `SystemActionUITests/testHomeScreenAddOpensCatalogAddWithoutChangingList` owns actual SpringBoard quick-action delivery into the existing grocery add sheet. Existing catalog save/add tests retain persistence and duplicate-add proof.
+`ShoppingActionTests` owns pending-request exclusivity, expiry/cancellation, Home/presentation invalidation, the three quick-action identities and concurrent background startup without a mounted view. Existing `ActiveHomeBootstrapTests` and presentation-retirement tests retain account/store lifecycle proof. `SystemActionUITests/testHomeScreenAddOpensCatalogAddWithoutChangingList` owns actual SpringBoard quick-action delivery into the existing grocery add sheet. `SystemActionUITests/testQuickActionWaitsBehindAnOpenSheet` (SHOPPING-458) owns `ShoppingActionDelivery` waiting behind an open sheet: the waiting banner is present, the sheet stays open, and `Search catalog` opens Catalog only after the sheet closes. Each SpringBoard step can wait 60 seconds for SpringBoard to idle on the iOS 27 simulator (SHOPPING-242), so this scenario stays out of `ShoppingAcceptance`. Existing catalog save/add tests retain persistence and duplicate-add proof.
 
 
 ## Phase 33 · Siri catalog actions (SHOPPING-218)
