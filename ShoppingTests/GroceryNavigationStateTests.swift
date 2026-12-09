@@ -128,6 +128,32 @@ final class GroceryNavigationStateTests: XCTestCase {
         XCTAssertEqual(state.searchText, "")
     }
 
+    /// SHOPPING-415: an unresolved list has no known active stores; it must not erase the saved view.
+    func testUnresolvedListKeepsTheSavedView() throws {
+        let suite = "GroceryNavigationStateTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let household = UUID(), costco = UUID(), publix = UUID(), category = UUID()
+        let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        state.configure(householdID: household, activeStoreIDs: [costco, publix], activeCategoryIDs: [category])
+        state.selectStore(costco)
+        state.setIncluded(true, storeID: publix)
+        state.categoryID = category
+
+        state.configure(householdID: household, activeStoreIDs: nil)
+        XCTAssertEqual(state.selectedStoreID, costco)
+        XCTAssertEqual(state.includedStoreIDs, [publix])
+        XCTAssertEqual(state.categoryID, category)
+
+        let relaunched = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        relaunched.configure(householdID: household, activeStoreIDs: nil)
+        XCTAssertEqual(relaunched.selectedStoreID, costco)
+        XCTAssertEqual(relaunched.categoryID, category)
+        relaunched.configure(householdID: household, activeStoreIDs: [publix], activeCategoryIDs: [category])
+        XCTAssertNil(relaunched.selectedStoreID, "a resolved list still drops an inactive store")
+        XCTAssertEqual(relaunched.categoryID, category)
+    }
+
     func testSanitizeRemovesMissingAndArchivedStoreIDs() throws {
         let suite = "GroceryNavigationStateTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

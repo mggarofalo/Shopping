@@ -330,7 +330,7 @@ struct CartedGroceriesView: View {
         guard presentation?.isActive != false else { return }
         navigation.configure(
             householdID: selection.householdID,
-            activeStoreIDs: Set(validActiveStores.map(\.id)),
+            activeStoreIDs: canonicalList == nil ? nil : Set(validActiveStores.map(\.id)),
             activeCategoryIDs: Set(activeCategories.map(\.id))
         )
         refreshProjection()

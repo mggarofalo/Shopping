@@ -817,7 +817,7 @@ struct GroceriesView: View {
         guard presentation?.isActive != false else { return }
         navigation.configure(
             householdID: selection.householdID,
-            activeStoreIDs: Set(activeStores.map(\.id)),
+            activeStoreIDs: canonicalList == nil ? nil : Set(activeStores.map(\.id)),
             activeCategoryIDs: Set(activeCategories.map(\.id)),
             scopeNamespace: selection.homeScope?.preferenceNamespace
         )
