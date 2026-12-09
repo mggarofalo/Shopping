@@ -28,6 +28,30 @@ final class CatalogManagementTests: XCTestCase {
         }
     }
 
+    func testCatalogErrorCopyNamesTheFixForEachRefusal() {
+        let cases: [(NeedServiceError, String)] = [
+            (.invalidName, "Enter an item name."),
+            (.storeNotFound, "Choose an active store or turn on Any store. Check for unavailable stores."),
+            (.categoryNotFound, "Choose an available category or Uncategorized."),
+            (.catalogNameCollision([UUID()]),
+             "An item with this name already exists. Choose it or confirm a distinct item."),
+            (.itemNotFound, "This catalog item is no longer available. Your draft has been kept."),
+            (.invalidCatalogIdentity, "Some shared items have conflicting identities. Your draft has been kept."),
+            (.invalidStoreIdentity, "Some shared items have conflicting identities. Your draft has been kept."),
+        ]
+        for (error, copy) in cases {
+            XCTAssertEqual(CatalogErrorCopy.message(error), copy, "\(error)")
+        }
+        let changed = "The household or selected details changed. Review your draft and try again."
+        for error in [NeedServiceError.scopeChanged, .householdNotFound, .listNotFound] {
+            XCTAssertEqual(CatalogErrorCopy.message(error), changed, "\(error)")
+        }
+        XCTAssertEqual(CatalogErrorCopy.message(NeedServiceError.itemArchived),
+                       NeedServiceError.itemArchived.localizedDescription)
+        let other = NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Disk full"])
+        XCTAssertEqual(CatalogErrorCopy.message(other), "Disk full")
+    }
+
     func testAtomicCatalogSaveChangesMetadataAndRulesWithoutChangingNeedFieldsAfterReload() throws {
         let storeURL = temporaryStoreURL()
         var householdID: UUID!
