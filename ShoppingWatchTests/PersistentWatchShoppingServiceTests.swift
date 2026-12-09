@@ -792,6 +792,33 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(PersonalCartError.alreadyRestored.localizedDescription, "This purchase was already restored.")
     }
 
+    /// SHOPPING-493: a checkout that will never be sent is not "Sync pending".
+    func testRecentlyClearedSaysNotSentAfterLeavingTheHome() async throws {
+        let f = try fixture()
+        f.persistence.homeNativeShares = OfflineParticipantShares()
+        let service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        _ = try await service.execute(.add(token: groceryRow(initial, "Milk").commandToken, quantity: 2))
+        let preview = try await service.captureCheckout(storeID: f.storeID)
+        let result = try await service.checkout(token: preview.token)
+        XCTAssertEqual(result.snapshot.recentCheckouts.first?.summary, "1 purchased · Sync pending")
+        try f.cart.blockHomeEffects(householdID: f.householdID, listID: f.listID, share: OfflineParticipantShares.share,
+            reason: .left, operationID: UUID())
+        let snapshot = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(snapshot.recentCheckouts.first?.summary, "1 purchased · Not sent: you left this Home")
+    }
+
+    func testRecentlyClearedSummaries() {
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: false, publication: .published), "2 purchased")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: false, publication: .held),
+            "2 purchased · Sync pending")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: true, publication: .pending), "Purchase restored")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: false, publication: .notSent(.homeDeleted)),
+            "2 purchased · Not sent: Home deleted")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 1, restored: true,
+            publication: .notSent(.lostAccess, undoOnly: true)), "Purchase restored · Undo not sent: access lost")
+    }
+
     /// A durable observation that finishes after the snapshot still blocks Restore.
     func testObservedPermissionLossBlocksCapturedRestoreButAllowsOwnRemoval() async throws {
         let f = try fixture()

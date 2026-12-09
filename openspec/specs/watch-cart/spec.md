@@ -205,11 +205,19 @@ A cart entry with an Already purchased notice SHALL show `Already purchased.` an
 - **THEN** the Watch row shows `Already purchased.`, not a purchase by another shopper
 
 ### Requirement: Recently cleared
-`Recently cleared`, reached from `Stores`, SHALL list this shopper's checkouts in the current home, newest first, headed by the store name or `Saved purchase`, with `N purchased` (adding ` · Sync pending` until published) or `Purchase restored` when every item was restored. With none it SHALL read `Nothing to recover`. It SHALL survive relaunch.
+`Recently cleared`, reached from `Stores`, SHALL list this shopper's checkouts in the current home, newest first, headed by the store name or `Saved purchase`, with `N purchased` (adding ` · Sync pending` until published) or `Purchase restored` when every item was restored. One never to be sent SHALL instead add ` · Not sent: ` (` · Undo not sent: ` for an undo) and its reason. With none it SHALL read `Nothing to recover`. It SHALL survive relaunch.
 
 #### Scenario: Just checked out
 - **WHEN** the shopper opens `Recently cleared` right after a checkout of two items
 - **THEN** the first entry reads `2 purchased · Sync pending`
+
+#### Scenario: Left the home
+- **WHEN** the shopper checked out two items offline and then left the home
+- **THEN** the entry reads `2 purchased · Not sent: you left this Home`
+
+#### Scenario: Reasons a checkout is not sent
+- **WHEN** a checkout will never be sent
+- **THEN** its reason reads `Home deleted`, `saved without access`, `you left this Home` or `access lost`, matching My purchases on iPhone
 
 ### Requirement: Restore cleared items
 `Restore items` SHALL be enabled when the home accepts changes, the checkout purchased something that is not all restored, and no edit or action is in flight. It SHALL confirm with `Restore your cleared items?` and `Newer changes will be kept. Other shoppers’ carts are unchanged.`, offering `Restore items` and `Cancel`, then show `Restore saved` with `N restored; M skipped.` (adding ` Household update will sync later.` when it cannot be published yet) and skipped names under `Left unchanged`.

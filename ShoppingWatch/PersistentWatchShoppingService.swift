@@ -233,7 +233,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         let operations = try loaded.history.map { operation in
             try rows.recoveryOperation(id: operation.id, storeName: operation.storeName,
                 purchasedCount: operation.entries.count, restored: operation.restored,
-                pendingPublication: operation.pendingPublication)
+                publication: operation.publication)
         }
         let attention: String? = !writable ? Self.householdChangesUnavailable
             : loaded.importPending ? "Some household items are still arriving. Your cart is saved."
@@ -378,7 +378,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         // A checkout that purchased nothing is not recoverable history (SHOPPING-361).
         guard outcome.purchasedCount > 0 else { return patchedResult() }
         let operation = try rows.recoveryOperation(id: outcome.operationID, storeName: storeName,
-            purchasedCount: outcome.purchasedCount, restored: false, pendingPublication: true)
+            purchasedCount: outcome.purchasedCount, restored: false, publication: .pending)
         lastSnapshot.recentCheckouts.removeAll { $0.id == operation.id }
         lastSnapshot.recentCheckouts.insert(operation, at: 0)
         return patchedResult()
@@ -478,7 +478,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             lastSnapshot.recentCheckouts[index] = try rows.recoveryOperation(id: operation.id, storeName: operation.storeName,
                 purchasedCount: operation.entries.count,
                 restored: !accepted.isEmpty && accepted.isSubset(of: operation.restoredNeedIDs.union(result.purchasedNeedIDs)),
-                pendingPublication: true)
+                publication: .pending)
         }
         let snapshot = patchedResult()
         return WatchActionResult(id: result.operationID, title: "Restore saved",
@@ -579,12 +579,13 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         }
 
         func recoveryOperation(id: UUID, storeName: String?, purchasedCount: Int, restored: Bool,
-                               pendingPublication: Bool) throws -> WatchRecoveryOperation {
+                               publication: PersonalPublicationState) throws -> WatchRecoveryOperation {
             let token = WatchRestoreToken(authorityID: authorityID, accountBinding: accountBinding,
                 householdID: scope.householdID, listID: scope.listID, checkoutID: id, operationID: UUID())
             return WatchRecoveryOperation(id: id, token: try WatchTokenCoding.encode(token),
                 storeName: storeName ?? "Saved purchase",
-                summary: restored ? "Purchase restored" : "\(purchasedCount) purchased\(pendingPublication ? " · Sync pending" : "")",
+                summary: WatchRecoveryOperation.summary(purchasedCount: purchasedCount, restored: restored,
+                    publication: publication),
                 canRestore: writable && !restored && purchasedCount > 0)
         }
 

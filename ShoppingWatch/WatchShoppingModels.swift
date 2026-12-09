@@ -203,6 +203,25 @@ struct WatchRecoveryOperation: Identifiable, Equatable {
     let canRestore: Bool
 }
 
+extension WatchRecoveryOperation {
+    /// `Recently cleared` copy: what was bought, then whether the home has it yet.
+    static func summary(purchasedCount: Int, restored: Bool, publication: PersonalPublicationState) -> String {
+        let base = restored ? "Purchase restored" : "\(purchasedCount) purchased"
+        switch publication {
+        case .published: return base
+        case .pending, .held: return restored ? base : base + " · Sync pending"
+        case .notSent(let reason, let undoOnly):
+            let cause = switch reason {
+            case .homeDeleted: "Home deleted"
+            case .savedWithoutAccess: "saved without access"
+            case .leftHome: "you left this Home"
+            case .lostAccess: "access lost"
+            }
+            return base + " · \(undoOnly ? "Undo not sent" : "Not sent"): \(cause)"
+        }
+    }
+}
+
 struct WatchActionResult: Identifiable, Equatable {
     let id: UUID
     let title: String
