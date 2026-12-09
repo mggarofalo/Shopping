@@ -39,6 +39,15 @@ struct PurchaseRulesPicker: View {
         return GroceryRowScope.canonicalList(Array(lists), households: Array(households), selection: selection)
     }
 
+    private var choice: PurchaseRuleChoice { PurchaseRuleChoice(storeIDs: storeIDs, anyStore: anyStore) }
+
+    private func update(_ change: (inout PurchaseRuleChoice) -> Void) {
+        var updated = choice
+        change(&updated)
+        anyStore = updated.anyStore
+        storeIDs = updated.storeIDs
+    }
+
     var body: some View {
         Group {
             Section("Where to buy") {
@@ -48,43 +57,80 @@ struct PurchaseRulesPicker: View {
                 PillFlowLayout {
                     SelectionPill(
                         title: CatalogSuggestionPurchaseSummary.anyStoreLabel,
-                        isSelected: anyStore || storeIDs.isEmpty,
+                        isSelected: choice.isAnyStoreSelected,
                         identifier: "shopping.purchase.anyStore"
-                    ) { anyStore = storeIDs.isEmpty ? false : !anyStore }
+                    ) { update { $0.toggleAnyStore() } }
                     ForEach(validStores.filter { !$0.isArchived || storeIDs.contains($0.id) }, id: \.objectID) { store in
                         SelectionPill(
                             title: store.isArchived ? "\(store.name) · Archived" : store.name,
                             isSelected: storeIDs.contains(store.id),
                             identifier: "shopping.purchase.store.\(store.id.uuidString)"
-                        ) {
-                            if storeIDs.contains(store.id) {
-                                storeIDs.remove(store.id)
-                                if storeIDs.isEmpty { anyStore = false }
-                            } else {
-                                if storeIDs.isEmpty { anyStore = false }
-                                storeIDs.insert(store.id)
-                            }
+                        ) { update { $0.toggle(store.id) } }
+                    }
+                }
+                let validStoreIDs = Set(validStores.map(\.id))
+                ForEach(choice.hints(validStoreIDs: validStoreIDs,
+                                     activeStoreIDs: Set(validStores.filter { !$0.isArchived }.map(\.id))), id: \.self) { hint in
+                    Text(hint.text).font(.footnote).foregroundStyle(.secondary)
+                    if hint == .removeUnavailableStores {
+                        Button("Remove unavailable stores", systemImage: "xmark.circle") {
+                            update { $0.removeStores(notIn: validStoreIDs) }
                         }
                     }
                 }
-                if anyStore && !storeIDs.isEmpty {
-                    Text("Can buy at any store; the saved stores remain available if you turn this off.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                let unavailable = storeIDs.subtracting(Set(validStores.map(\.id)))
-                if !unavailable.isEmpty {
-                    Text("Remove unavailable stores, then choose where to buy.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Button("Remove unavailable stores", systemImage: "xmark.circle") {
-                        storeIDs.subtract(unavailable)
-                    }
-                }
-                if !anyStore && !storeIDs.isEmpty &&
-                    !validStores.contains(where: { !$0.isArchived && storeIDs.contains($0.id) }) {
-                    Text("Choose an active store or turn on Any store.").font(.footnote).foregroundStyle(.secondary)
-                }
             }
         }
+    }
+}
+
+/// The editor's `Where to buy` choice and the rules its pills and hints follow.
+struct PurchaseRuleChoice: Equatable {
+    enum Hint: Hashable {
+        case anyStoreKeepsSavedStores
+        case removeUnavailableStores
+        case chooseActiveStore
+
+        var text: String {
+            switch self {
+            case .anyStoreKeepsSavedStores:
+                "Can buy at any store; the saved stores remain available if you turn this off."
+            case .removeUnavailableStores: "Remove unavailable stores, then choose where to buy."
+            case .chooseActiveStore: "Choose an active store or turn on Any store."
+            }
+        }
+    }
+
+    var storeIDs: Set<UUID>
+    var anyStore: Bool
+
+    /// No store chosen means Any store, so the pill reads selected then too.
+    var isAnyStoreSelected: Bool { anyStore || storeIDs.isEmpty }
+
+    /// With no store chosen there is nothing to keep, so Any store stays implicit.
+    mutating func toggleAnyStore() {
+        anyStore = storeIDs.isEmpty ? false : !anyStore
+    }
+
+    /// Choosing the first store, or removing the last, turns the explicit Any store off.
+    mutating func toggle(_ storeID: UUID) {
+        if storeIDs.isEmpty { anyStore = false }
+        if storeIDs.remove(storeID) == nil { storeIDs.insert(storeID) }
+        if storeIDs.isEmpty { anyStore = false }
+    }
+
+    mutating func removeStores(notIn validStoreIDs: Set<UUID>) {
+        storeIDs.formIntersection(validStoreIDs)
+    }
+
+    /// `validStoreIDs` are the home's stores, archived ones included; `activeStoreIDs` the unarchived ones.
+    func hints(validStoreIDs: Set<UUID>, activeStoreIDs: Set<UUID>) -> [Hint] {
+        var hints: [Hint] = []
+        if anyStore && !storeIDs.isEmpty { hints.append(.anyStoreKeepsSavedStores) }
+        if !storeIDs.isSubset(of: validStoreIDs) { hints.append(.removeUnavailableStores) }
+        if !anyStore && !storeIDs.isEmpty && storeIDs.isDisjoint(with: activeStoreIDs) {
+            hints.append(.chooseActiveStore)
+        }
+        return hints
     }
 }
 

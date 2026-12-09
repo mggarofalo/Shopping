@@ -176,7 +176,11 @@ enum ShoppingPreviewFixtures {
         let granola = granolaGrocery.itemID
         let strawberries = try service.createItem(name: "Strawberries", categoryID: produce, storeIDs: [costco], householdID: householdID, anyStore: false)
         let chipotles = try service.createItem(name: "Chipotles in adobo", categoryID: pantry, storeIDs: [publix], householdID: householdID, anyStore: false)
-        let rolls = try service.createItem(name: "Dinner rolls", categoryID: bakery, storeIDs: [costco, walmart], householdID: householdID, anyStore: false)
+        // Dinner rolls carries the same notes on its catalog item and grocery, so the
+        // appearance comparison includes a row with notes (SHOPPING-455).
+        let rollsNotes = "Soft, not crusty"
+        let rolls = try service.createItem(name: "Dinner rolls", notes: rollsNotes, categoryID: bakery,
+            storeIDs: [costco, walmart], householdID: householdID, anyStore: false)
         let needsStore = try service.createItem(name: "Local honey", categoryID: pantry, storeIDs: [archived], householdID: householdID, anyStore: false)
         try service.setStoreArchived(true, storeID: archived, householdID: householdID)
         ids.itemIDs = [
@@ -190,7 +194,7 @@ enum ShoppingPreviewFixtures {
         try service.setCarted(true, needID: strawberriesNeed)
         ids.needIDs["strawberries"] = strawberriesNeed
         ids.needIDs["chipotles"] = try service.addRememberedNeed(itemID: chipotles, listID: listID)
-        ids.needIDs["rolls"] = try service.addRememberedNeed(itemID: rolls, listID: listID)
+        ids.needIDs["rolls"] = try service.addRememberedNeed(itemID: rolls, listID: listID, notes: rollsNotes)
         ids.needIDs["needsStore"] = try service.addRememberedNeed(itemID: needsStore, listID: listID)
         ids.needIDs["oneTime"] = try service.addOneTimeNeed(
             title: "Birthday candles",

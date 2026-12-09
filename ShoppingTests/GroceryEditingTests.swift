@@ -949,4 +949,71 @@ private final class GroceryCreationThrowingJournal: ShareAssociationJournal {
             XCTAssertFalse(hint.contains("All"), hint)
         }
     }
+
+    /// SHOPPING-455: the `Where to buy` pills. No store chosen reads as Any store; Any store can be
+    /// explicit beside chosen stores, and choosing the first or removing the last store turns it off.
+    func testPurchaseRuleChoicePillRules() {
+        let costco = UUID(), publix = UUID()
+        var choice = PurchaseRuleChoice(storeIDs: [], anyStore: false)
+        XCTAssertTrue(choice.isAnyStoreSelected)
+        choice.toggleAnyStore()
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [], anyStore: false), "Any store stays implicit")
+
+        choice.toggle(costco)
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [costco], anyStore: false))
+        XCTAssertFalse(choice.isAnyStoreSelected)
+        choice.toggleAnyStore()
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [costco], anyStore: true))
+        XCTAssertTrue(choice.isAnyStoreSelected, "Any store pill with stores chosen")
+        choice.toggle(publix)
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [costco, publix], anyStore: true))
+        choice.toggle(costco)
+        choice.toggle(publix)
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [], anyStore: false), "removing the last store")
+
+        var explicit = PurchaseRuleChoice(storeIDs: [], anyStore: true)
+        explicit.toggle(costco)
+        XCTAssertEqual(explicit, PurchaseRuleChoice(storeIDs: [costco], anyStore: false), "choosing the first store")
+    }
+
+    /// SHOPPING-455: the hints under `Where to buy`.
+    func testPurchaseRuleChoiceHints() {
+        let active = UUID(), archived = UUID(), deleted = UUID()
+        let valid: Set<UUID> = [active, archived], activeIDs: Set<UUID> = [active]
+        func hints(_ storeIDs: Set<UUID>, anyStore: Bool) -> [PurchaseRuleChoice.Hint] {
+            PurchaseRuleChoice(storeIDs: storeIDs, anyStore: anyStore).hints(validStoreIDs: valid, activeStoreIDs: activeIDs)
+        }
+        XCTAssertEqual(hints([], anyStore: false), [])
+        XCTAssertEqual(hints([active], anyStore: false), [])
+        XCTAssertEqual(hints([active], anyStore: true), [.anyStoreKeepsSavedStores])
+        XCTAssertEqual(hints([archived], anyStore: false), [.chooseActiveStore])
+        XCTAssertEqual(hints([archived], anyStore: true), [.anyStoreKeepsSavedStores])
+        XCTAssertEqual(hints([deleted], anyStore: false), [.removeUnavailableStores, .chooseActiveStore])
+        XCTAssertEqual(hints([active, deleted], anyStore: false), [.removeUnavailableStores])
+        XCTAssertEqual(PurchaseRuleChoice.Hint.chooseActiveStore.text, "Choose an active store or turn on Any store.")
+        XCTAssertEqual(PurchaseRuleChoice.Hint.removeUnavailableStores.text,
+                       "Remove unavailable stores, then choose where to buy.")
+        XCTAssertEqual(PurchaseRuleChoice.Hint.anyStoreKeepsSavedStores.text,
+                       "Can buy at any store; the saved stores remain available if you turn this off.")
+
+        var choice = PurchaseRuleChoice(storeIDs: [active, deleted], anyStore: false)
+        choice.removeStores(notIn: valid)
+        XCTAssertEqual(choice.storeIDs, [active])
+    }
+
+    /// SHOPPING-455: a row's store summary drops trailing stores into `+<n>`, noting archived ones.
+    func testStoreSummaryTruncation() {
+        let labels = ["Costco", "Publix", "Walmart (archived)"]
+        func summary(_ count: Int, anyStore: Bool = false) -> String {
+            ShoppingItemStoreSummary.summary(anyStore: anyStore, storeLabels: labels, showing: count)
+        }
+        XCTAssertEqual(summary(3), "Costco, Publix, Walmart (archived)")
+        XCTAssertEqual(summary(2), "Costco, Publix, +1 (includes archived)")
+        XCTAssertEqual(summary(1), "Costco, +2 (includes archived)")
+        XCTAssertEqual(summary(0), "+3 (includes archived)")
+        XCTAssertEqual(ShoppingItemStoreSummary.summary(anyStore: false, storeLabels: ["Costco", "Publix"], showing: 1),
+                       "Costco, +1")
+        XCTAssertEqual(summary(1, anyStore: true),
+                       "\(CatalogSuggestionPurchaseSummary.anyStoreLabel), Costco, +2 (includes archived)")
+    }
 }
