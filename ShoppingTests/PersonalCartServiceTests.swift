@@ -230,6 +230,46 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(token.captures.map(\.entry.title), displayed.map(\.title))
     }
 
+    func testSavedCartsListOnlyHomesWithEntriesOrHistory() async throws {
+        let f = try makeFixture()
+        let entry = try add(f)
+        let other = try f.service.createHousehold(name: "Apartment")
+        let otherItem = try f.service.createItem(name: "Soap", householdID: other.householdID)
+        let otherNeed = try f.service.addRememberedNeed(itemID: otherItem, listID: other.listID,
+            householdID: other.householdID, quantity: nil)
+        try f.cart.cart(needID: otherNeed, householdID: other.householdID, listID: other.listID)
+        let removed = try XCTUnwrap(f.cart.entries(householdID: other.householdID, listID: other.listID).first)
+        try f.cart.uncart(removed.token)
+
+        XCTAssertEqual(try f.cart.retainedScopes().count, 2, "The removed edit is still saved")
+        let rows = try await f.cart.savedCartRows()
+        XCTAssertEqual(rows.map(\.home.name), ["Household"])
+        XCTAssertEqual(rows.map(\.summary), [entry.title])
+        let recovery = try f.cart.recoverySnapshot(householdID: f.householdID, listID: f.listID)
+        XCTAssertTrue(recovery.otherSavedScopes.isEmpty)
+    }
+
+    func testEntryReadWithoutTheHouseholdProjectionHasUnknownAvailability() throws {
+        let f = try makeFixture()
+        let entry = try add(f)
+        XCTAssertFalse(entry.demandUnknown)
+        let context = fixtureLifetime.own(f.persistence.simulationContext())
+        try context.performAndWait {
+            let household = try XCTUnwrap(context.fetch(Household.fetchRequest()).first { $0.id == f.householdID })
+            let record = HouseholdCartRecord(context: context)
+            record.id = UUID(); record.kind = "demand"; record.payload = Data("not a record".utf8)
+            record.household = household
+            try context.save()
+        }
+        let unread = try XCTUnwrap(f.cart.entries(householdID: f.householdID, listID: f.listID).first)
+        XCTAssertEqual(unread.token, entry.token)
+        XCTAssertFalse(unread.demandAvailable)
+        XCTAssertTrue(unread.demandUnknown)
+        let encoded = try JSONEncoder().encode(unread)
+        XCTAssertEqual(try JSONDecoder().decode(PersonalCartEntrySnapshot.self, from: encoded).demandUnknown, false,
+            "The flag is display-only and never stored")
+    }
+
     func testSavedCartNameUsesWholeHomeRosterWhenOnlyOneCartScopeIsRequested() async throws {
         let f = try makeFixture()
         let original = PersonalCartScopeSnapshot(householdID: f.householdID, listID: f.listID)
@@ -1150,6 +1190,7 @@ final class PersonalCartServiceTests: XCTestCase {
         let retained = try XCTUnwrap(f.cart.entries(householdID: f.householdID, listID: f.listID).first)
         XCTAssertEqual(retained.title, "Milk")
         XCTAssertFalse(retained.demandAvailable)
+        XCTAssertFalse(retained.demandUnknown, "A grocery known to be gone is not unknown")
         XCTAssertEqual(retained.token, entry.token)
         try f.cart.uncart(retained.token)
         XCTAssertTrue(try f.cart.entries(householdID: f.householdID, listID: f.listID).isEmpty)

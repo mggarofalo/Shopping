@@ -7,14 +7,14 @@ Covers personal carts kept for homes other than the one on screen, including hom
 ## Requirements
 
 ### Requirement: Every cart scope stays reachable
-Every home and list that has my cart edits or checkouts SHALL remain reachable as a saved cart, even when that home is no longer available, without recreating the home.
+Every home and list where my saved cart has entries or purchase history SHALL remain reachable as a saved cart, even when that home is no longer available, without recreating the home.
 
 #### Scenario: Home deleted
 - **WHEN** a home with items in my cart is deleted by its owner
 - **THEN** the cart is still listed under Saved carts and its entries can be removed
 
 ### Requirement: Saved carts entry points
-In the selected home, My cart SHALL link `Carts from other homes` (identifier `shopping.personalCart.otherHomes`) when another home's saved cart has entries or purchase history, and the link SHALL open `Saved carts` limited to those homes. Every entry screen SHALL link `Saved personal carts` (identifier `shopping.home.savedCarts`) to `Saved carts` for every home with my cart edits or checkouts.
+In the selected home, My cart SHALL link `Carts from other homes` (identifier `shopping.personalCart.otherHomes`) when another home's saved cart has entries or purchase history, and the link SHALL open `Saved carts` limited to those homes. Every entry screen SHALL link `Saved personal carts` (identifier `shopping.home.savedCarts`) to `Saved carts`.
 
 #### Scenario: Other home has only history
 - **WHEN** my only activity in another home is a past checkout
@@ -25,7 +25,7 @@ In the selected home, My cart SHALL link `Carts from other homes` (identifier `s
 - **THEN** it offers `Saved personal carts`
 
 ### Requirement: Saved carts list
-The `Saved carts` list SHALL show one row per home with a cart icon, the home's label and a summary: its first three entry titles in Finder order, joined by `, `, or `Purchase history` when the cart has no entries (including a home where I only added and removed entries). Rows SHALL be ordered by home label in Finder order, then home UUID and list UUID. Each row's accessibility label SHALL be `Saved personal cart, <home label>, <summary>`. A read failure SHALL show its error text.
+The `Saved carts` list SHALL show one row per home whose saved cart has entries or purchase history, with a cart icon, the home's label and a summary: its first three entry titles in Finder order, joined by `, `, or `Purchase history` when it has no entries. Rows SHALL be ordered by home label in Finder order, then home UUID and list UUID. Each row's accessibility label SHALL be `Saved personal cart, <home label>, <summary>`. A read failure SHALL show its error text.
 
 #### Scenario: Summary
 - **WHEN** a saved cart holds `Tea`, `Milk`, `Eggs` and `Bread`
@@ -38,6 +38,10 @@ The `Saved carts` list SHALL show one row per home with a cart icon, the home's 
 #### Scenario: History only
 - **WHEN** a saved cart has no entries but has a past checkout
 - **THEN** its row summary reads `Purchase history`
+
+#### Scenario: Only added and removed
+- **WHEN** my only activity in a home was adding `Milk` to my cart and removing it
+- **THEN** `Saved carts` lists no row for that home
 
 ### Requirement: Saved cart detail
 Opening a saved cart row SHALL show `Opening saved cart…` and then that home's cart on the My cart screen, with its own search (prompt `Search groceries`) and no store selection or filters, so `Check out` captures for `All stores`, a `Saved cart home` header (identifier `shopping.personalCart.savedHome`) whose value is the home label, and a `My purchases` toolbar link to that home's purchase history. Review and other-home links SHALL appear only when that home is the selected one.

@@ -19,11 +19,8 @@ extension PersonalCartService {
             pending = []
             legacyError = error.localizedDescription
         }
-        let otherScopes = try retainedScopes().filter {
+        let otherScopes = try savedCartScopes().filter {
             $0.householdID != householdID || $0.listID != listID
-        }.filter {
-            try !entries(householdID: $0.householdID, listID: $0.listID).isEmpty
-                || !history(householdID: $0.householdID, listID: $0.listID).isEmpty
         }
         let earlierHistory = try transact(save: false) { repository in
             let request = ClearOperation.fetchRequest()

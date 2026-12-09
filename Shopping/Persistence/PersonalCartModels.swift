@@ -32,6 +32,14 @@ struct PersonalCartEntrySnapshot: Identifiable, Codable, Equatable, Sendable {
     let token: PersonalCartEntryToken
     let purchaseNotices: [PersonalPurchaseNotice]
     let demandAvailable: Bool
+    /// Read without the household projection, so whether the request still exists is
+    /// unknown (`demandAvailable` is then false). Display only: never stored (SHOPPING-421).
+    var demandUnknown = false
+
+    private enum CodingKeys: String, CodingKey {
+        case title, quantity, notes, categoryID, categoryName, categoryOrder, urgency, anyStore, storeIDs
+        case purchaseRulesResolved, token, purchaseNotices, demandAvailable
+    }
 }
 
 struct PersonalCheckoutCapture: Codable, Equatable, Sendable {

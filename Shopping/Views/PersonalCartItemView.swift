@@ -20,7 +20,7 @@ struct PersonalCartItemView: View {
                 Section {
                     Text(current.title).font(.headline)
                     if !current.notes.isEmpty { Text(current.notes) }
-                    if !current.demandAvailable { Text("The original request is no longer available. Your cart entry is saved.").foregroundStyle(.secondary) }
+                    if !current.demandAvailable, !current.demandUnknown { Text("The original request is no longer available. Your cart entry is saved.").foregroundStyle(.secondary) }
                 }
                 Section("My quantity") {
                     Toggle("Specify quantity", isOn: Binding(

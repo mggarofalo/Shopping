@@ -110,11 +110,11 @@ A cart entry SHALL keep the title, notes, quantity, category, urgency and purcha
 - **THEN** the entry stays in My cart with its saved title and can be removed
 
 ### Requirement: Unreadable household projection
-If the household projection cannot be read, the cart SHALL still show its private entries with their saved details; every entry then reads `The original request is no longer available. Your cart entry is saved.`, shows no notices, and cannot be checked out (`This item is no longer available. Your saved cart is retained.`).
+If the household projection cannot be read, the cart SHALL still show its private entries with their saved details. Because their requests' state is unknown, entries SHALL NOT read `The original request is no longer available. Your cart entry is saved.`; they show no notices and cannot be checked out (`This item is no longer available. Your saved cart is retained.`).
 
 #### Scenario: Unreadable household projection
 - **WHEN** the household records cannot be read
-- **THEN** My cart lists my entries, each reading `The original request is no longer available. Your cart entry is saved.`
+- **THEN** My cart lists my entries, and an entry's `Cart item` sheet shows its title and notes without saying the request is gone
 
 ### Requirement: Entries show current household details
 While the grocery exists in the home, an entry SHALL show the grocery's current title (the catalog item's name for a remembered grocery), notes, category, urgency and stores, but its quantity SHALL always come from the cart. The entry's request SHALL count as available only while the grocery exists, is not cleared or archived, and its purchase rules are resolved.

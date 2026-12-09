@@ -61,9 +61,18 @@ extension PersonalCartService {
         }.value
     }
 
+    /// Scopes worth listing as saved carts: those with entries or purchase history. A scope
+    /// with only cancelled-out edits or an all-skipped checkout has nothing to show.
+    func savedCartScopes() throws -> [PersonalCartScopeSnapshot] {
+        try retainedScopes().filter {
+            try !entries(householdID: $0.householdID, listID: $0.listID).isEmpty
+                || !history(householdID: $0.householdID, listID: $0.listID).isEmpty
+        }
+    }
+
     /// The `Saved carts` rows, limited to `includedScopes` when given, in display order.
     func savedCartRows(includedScopes: [PersonalCartScopeSnapshot]? = nil) async throws -> [SavedCartRow] {
-        let scopes = try retainedScopes().filter { includedScopes?.contains($0) ?? true }
+        let scopes = try savedCartScopes().filter { includedScopes?.contains($0) ?? true }
         let homes = try await savedCartHomeDisplays(for: scopes)
         let byScope = Dictionary(uniqueKeysWithValues: homes.map { ($0.scope, $0) })
         return try scopes.map { scope in
