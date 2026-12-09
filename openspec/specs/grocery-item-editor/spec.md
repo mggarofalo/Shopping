@@ -121,11 +121,15 @@ Each suggestion SHALL show its name, `<category> · <store summary>` (where `<ca
 - **THEN** its row reads `On grocery list` and is labelled `Edit current <name>`
 
 ### Requirement: Suggestions footer
-The footer SHALL read `Showing saved items available for <store>. Use All on Groceries to reuse other Catalog items.` when a store was selected, and `Choosing a suggestion is explicit. Typing does not change your Catalog or grocery list.` otherwise.
+The footer SHALL read `Showing saved items available for <store>. Clear the store on Groceries to reuse other Catalog items.` when a store was selected, and `Choosing a suggestion is explicit. Typing does not change your Catalog or grocery list.` otherwise.
 
 #### Scenario: No store
 - **WHEN** no store was selected
 - **THEN** the footer says choosing a suggestion is explicit
+
+#### Scenario: Store selected
+- **WHEN** the editor opened with Costco selected
+- **THEN** the footer reads `Showing saved items available for Costco. Clear the store on Groceries to reuse other Catalog items.`
 
 ### Requirement: Choose a suggestion
 Choosing a suggestion with no active grocery SHALL add that catalog item with its saved details, its item notes as temporary notes, urgency `Normal`, no quantity and the person chosen in the editor, discarding the typed name, quantity, notes and urgency, and close the editor. Choosing one that has an active grocery SHALL discard the draft and open that grocery's editor without changing it.
@@ -178,7 +182,7 @@ With `Use existing`, name, category and purchase rules SHALL give way to the cho
 - **THEN** the editor says `That Catalog item is already on the current list. Both items were kept; you can view the existing item or choose another Catalog item.` and offers `View existing item`
 
 ### Requirement: Catalog name collision
-When a save would give a catalog item the same name as another item, the editor SHALL say `A remembered item already has this name. Choose an existing match above or explicitly create a distinct item.` and offer `Create distinct item` (`shopping.grocery.createDistinct`). While remembering a one-time item it SHALL also offer `Use existing <name>` for each active match. Changing the name SHALL clear the message.
+When a save would give a catalog item the same name as another item, the editor SHALL show the collision message ("Collision message names what is shown") and offer `Create distinct item` (`shopping.grocery.createDistinct`). While remembering a one-time item it SHALL also offer `Use existing <name>` for each active match. Changing the name SHALL clear the message.
 
 #### Scenario: Create distinct
 - **WHEN** the user taps `Create distinct item`
@@ -251,3 +255,18 @@ The grocery editor SHALL keep one draft per grocery and one shared draft for all
 #### Scenario: Prefill wins over a swiped-away new item
 - **WHEN** the user swipes away a new item named `Balloons`, then taps `Add One-Time Item` for `candles`
 - **THEN** the editor opens with `candles`
+
+### Requirement: Collision message names what is shown
+The message SHALL read `A remembered item already has this name. ` followed by `Choose an existing match above or explicitly create a distinct item.` when a colliding item is among the Suggestions, `Use an existing item below or explicitly create a distinct item.` when `Use existing <name>` is offered, and `Change the name or explicitly create a distinct item.` otherwise.
+
+#### Scenario: Rename an existing grocery
+- **WHEN** the user renames grocery `Oat milk` to `Milk`, which another catalog item already has
+- **THEN** the editor says `A remembered item already has this name. Change the name or explicitly create a distinct item.`
+
+#### Scenario: Promotion collides
+- **WHEN** remembering a one-time `milk` collides with active `Milk`
+- **THEN** the editor says `A remembered item already has this name. Use an existing item below or explicitly create a distinct item.` above `Use existing Milk`
+
+#### Scenario: Archived match
+- **WHEN** a new item's name matches only an archived catalog item
+- **THEN** the editor says `A remembered item already has this name. Change the name or explicitly create a distinct item.`

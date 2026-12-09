@@ -644,7 +644,7 @@ struct GroceryEditorView: View {
                 Text("Suggestions")
             } footer: {
                 if let selectedStoreName = target.scope.selectedStoreName {
-                    Text("Showing saved items available for \(selectedStoreName). Use All on Groceries to reuse other Catalog items.")
+                    Text("Showing saved items available for \(selectedStoreName). Clear the store on Groceries to reuse other Catalog items.")
                 } else {
                     Text("Choosing a suggestion is explicit. Typing does not change your Catalog or grocery list.")
                 }
@@ -671,12 +671,31 @@ struct GroceryEditorView: View {
         return "shopping.grocery.suggestion.\(item.id.uuidString)"
     }
 
+    /// Where the editor shows the items a name collides with, if anywhere.
+    enum CollisionMatches { case above, below, none }
+
+    static func collisionMessage(shownMatches: CollisionMatches) -> String {
+        let lead = "A remembered item already has this name."
+        switch shownMatches {
+        case .above: return "\(lead) Choose an existing match above or explicitly create a distinct item."
+        case .below: return "\(lead) Use an existing item below or explicitly create a distinct item."
+        case .none: return "\(lead) Change the name or explicitly create a distinct item."
+        }
+    }
+
+    /// Mirrors what the form shows: `collisionChoices` below the message while promoting, Suggestions above it otherwise.
+    private func shownCollisionMatches(_ ids: [UUID]) -> CollisionMatches {
+        if mode.isPromoting {
+            return scopedItems.contains { ids.contains($0.id) && !$0.isArchived } ? .below : .none
+        }
+        return suggestedItems.contains { ids.contains($0.id) } ? .above : .none
+    }
+
     private func message(for error: Error) -> String {
         guard let serviceError = error as? NeedServiceError else { return error.localizedDescription }
         switch serviceError {
-        case .catalogNameCollision:
-            return
-                "A remembered item already has this name. Choose an existing match above or explicitly create a distinct item."
+        case .catalogNameCollision(let ids):
+            return Self.collisionMessage(shownMatches: shownCollisionMatches(ids))
         case .activeRememberedNeedConflict:
             return
                 "That Catalog item is already on the current list. Both items were kept; you can view the existing item or choose another Catalog item."

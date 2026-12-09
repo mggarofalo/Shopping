@@ -115,7 +115,7 @@ With personal carts, when a complete read succeeded earlier and a later cart or 
 - **THEN** the earlier rows stay and the notice offers `Try Again`
 
 ### Requirement: Empty states
-When a completed read shows no rows, Groceries SHALL distinguish an empty list from a filtered one. With no outstanding grocery outside my cart it SHALL show `Your grocery list`, `Add an item to get started.` and `Add item`. Otherwise it SHALL show `No matching groceries`, `Try All, another store, search, or filters. Your shared grocery list is unchanged.` and `Reset filters`. The state SHALL carry the identifier `shopping.emptyState`.
+When a completed read shows no rows, Groceries SHALL distinguish an empty list from a filtered one. With no outstanding grocery outside my cart it SHALL show `Your grocery list`, `Add an item to get started.` and `Add item`. Otherwise it SHALL show `No matching groceries`, the filtered hint and `Reset filters`. The state SHALL carry the identifier `shopping.emptyState`.
 
 #### Scenario: Empty list
 - **WHEN** nothing is outstanding
@@ -299,3 +299,14 @@ When the selected home's list cannot be resolved, `Undo` SHALL restore nothing, 
 #### Scenario: List not resolved
 - **WHEN** the user taps `Undo` while the selected home's list is not resolved
 - **THEN** nothing is restored, the `Item removed` toast stays and the app says `The list isn’t ready yet. Try Undo again in a moment.`
+
+### Requirement: Filtered empty-state hint
+With a store selected the filtered hint SHALL read `Clear the selected store, or try another store, search, or filters. Your shared grocery list is unchanged.`; with none selected it SHALL read `Try another search or filters. Your shared grocery list is unchanged.` It SHALL NOT name an `All` control.
+
+#### Scenario: Store selected
+- **WHEN** Costco is selected and no outstanding grocery can be bought there
+- **THEN** the hint begins `Clear the selected store`
+
+#### Scenario: No store selected
+- **WHEN** no store is selected and the search matches nothing
+- **THEN** the hint reads `Try another search or filters. Your shared grocery list is unchanged.`

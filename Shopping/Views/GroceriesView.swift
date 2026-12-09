@@ -548,7 +548,14 @@ struct GroceriesView: View {
     private var emptyDescription: String {
         !hasActiveUncartedNeeds
             ? "Add an item to get started."
-            : "Try All, another store, search, or filters. Your shared grocery list is unchanged."
+            : Self.filteredEmptyHint(storeSelected: navigation.selectedStoreID != nil)
+    }
+
+    /// Names only controls that are on screen: the store's clear button exists only while a store is selected.
+    static func filteredEmptyHint(storeSelected: Bool) -> String {
+        storeSelected
+            ? "Clear the selected store, or try another store, search, or filters. Your shared grocery list is unchanged."
+            : "Try another search or filters. Your shared grocery list is unchanged."
     }
 
     private func presentSystemAdd() {
