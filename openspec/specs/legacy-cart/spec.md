@@ -200,7 +200,7 @@ An old cart entry SHALL be pending while it has no decision and its grocery is s
 - **THEN** the entry resolves as claimed
 
 ### Requirement: Decision conflicts
-Once one decision is recorded, the other SHALL fail; repeating the same decision SHALL be harmless. A claim SHALL fail when the grocery is no longer active, and an entry claimed by another account SHALL NOT be claimed or discarded. Each conflict SHALL say what happened.
+Once one decision is recorded, the other SHALL fail; repeating the same decision SHALL be harmless. A claim SHALL fail when the grocery is no longer active, or, like `Add to cart`, when the home does not permit adding, recording nothing. An entry claimed by another account SHALL NOT be claimed or discarded. Each conflict SHALL say what happened.
 
 #### Scenario: Discard after claim
 - **WHEN** an entry was claimed, for example on another device, and a discard for it is attempted
@@ -217,6 +217,10 @@ Once one decision is recorded, the other SHALL fail; repeating the same decision
 #### Scenario: Claimed by another account
 - **WHEN** the user claims or discards an entry another account already claimed
 - **THEN** it fails with `Another shopper already claimed this entry.`
+
+#### Scenario: Home does not permit adding
+- **WHEN** the shopper left the home and taps `Claim as mine`
+- **THEN** it fails with the same error as `Add to cart`, the cart is unchanged and the entry stays pending
 
 ### Requirement: Earlier clear history stays recoverable
 `Old cart entries` SHALL link `Earlier cleared groceries` (identifier `shopping.personalCart.earlierHistory`) to `Recently cleared` under the same rule as `My purchases` (purchase-history Earlier cleared groceries link), including after the last old entry is decided. Restoring them SHALL return demand to the shared list without creating personal cart ownership, and SHALL NOT replace a newer occurrence.

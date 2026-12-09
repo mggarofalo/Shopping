@@ -32,6 +32,18 @@ extension PersonalCartService {
         return try add(needID: needID, householdID: householdID, listID: listID, quantityOverride: .some(initialQuantity), expectedStoreID: expectedStoreID, operationID: operationID, presencePolicy: presencePolicy)
     }
 
+    /// The home authority a new cart entry records. Adding is refused in a read-only or lost
+    /// home, or one whose effects may not be published; `Claim as mine` uses the same rule.
+    func addAuthority(householdID: UUID, listID: UUID, repository: PersonalCartRepository) throws -> HomeEffectAuthority {
+        let home = try repository.household(householdID)
+        let access = try repository.homeEffectAccess(householdID: householdID, listID: listID)
+        let native = repository.ledgerNativeCommandAccess(for: home, access: access)
+        guard native != .readOnly, native != .lost else { throw PersonalCartError.quarantined }
+        let authority = access.capturedAuthority
+        guard access.permitsPublication(authority) else { throw PersonalCartError.quarantined }
+        return authority
+    }
+
     private func add(needID: UUID, householdID: UUID, listID: UUID, quantityOverride: Int64??, expectedStoreID: UUID?, operationID: UUID, presencePolicy: PersonalCartEffectPolicy) throws -> PersonalCartReceipt {
         let command: PersonalCartCommand
         if let quantity = quantityOverride {
@@ -43,12 +55,7 @@ extension PersonalCartService {
             if let replay = try repository.replay(id: operationID, kind: "cart", command: command, as: PersonalCartCommandResult.self) {
                 return try self.receipt(for: needID, householdID: householdID, listID: listID, successor: replay.edit, repository)
             }
-            let home = try repository.household(householdID)
-            let access = try repository.homeEffectAccess(householdID: householdID, listID: listID)
-            let native = repository.ledgerNativeCommandAccess(for: home, access: access)
-            guard native != .readOnly, native != .lost else { throw PersonalCartError.quarantined }
-            let authority = access.capturedAuthority
-            guard access.permitsPublication(authority) else { throw PersonalCartError.quarantined }
+            let authority = try self.addAuthority(householdID: householdID, listID: listID, repository: repository)
             // Membership is private: a half-imported shared record degrades only its
             // own household projection, never this command.
             let existing = try self.displayEntries(householdID: householdID, listID: listID, repository: repository)

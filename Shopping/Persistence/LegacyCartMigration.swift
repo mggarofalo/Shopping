@@ -142,6 +142,9 @@ extension PersonalCartService {
             }
             let review = try PersonalCartCoding.decode(LegacyCartReviewSnapshot.self, record.payload)
             if claim {
+                // A claim adds to the cart, so it needs the access Add to cart needs (SHOPPING-423).
+                let authority = try self.addAuthority(householdID: review.householdID, listID: review.listID,
+                    repository: repository)
                 guard !review.archived,
                       let need = try repository.need(review.needID, householdID: review.householdID, listID: review.listID),
                       need.lifecycle.isActive else { throw PersonalCartError.unavailable }
@@ -151,7 +154,8 @@ extension PersonalCartService {
                     let ancestors = try self.evidence(needID: review.needID, repository: repository)
                     let snapshot = try PersonalCartSnapshotBuilder.make(need: need, session: repository.session,
                         generation: UUID(),
-                        evidence: ancestors.union([operationID]), quantity: review.quantity)
+                        evidence: ancestors.union([operationID]), quantity: review.quantity,
+                        homeEffectAuthority: authority)
                     let edit = PersonalCartEdit(id: operationID, action: .add, snapshot: snapshot, ancestors: ancestors)
                     try repository.insert(id: operationID, kind: "cart", command: PersonalCartCommand.cart(needID: review.needID,
                         householdID: review.householdID, listID: review.listID), value: PersonalCartCommandResult(edit: edit, skipped: false))

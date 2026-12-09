@@ -971,6 +971,32 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(try f.cart.legacyReview().first?.decision, .claimed)
     }
 
+    func testClaimAsMineNeedsTheHomeAccessAddToCartNeeds() throws {
+        let f = try makeFixture()
+        try seedLegacyCart(f, needID: f.needID)
+        try f.cart.captureLegacyReview()
+        let review = try XCTUnwrap(f.cart.legacyReview().first)
+        let share = HomeEffectShare(recordName: "share", zoneName: "zone", zoneOwnerName: "owner")
+        try f.cart.blockHomeEffects(householdID: f.householdID, listID: f.listID, share: share,
+            reason: .left, operationID: UUID())
+        XCTAssertThrowsError(try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)) {
+            XCTAssertEqual($0 as? PersonalCartError, .quarantined)
+        }
+        XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: true)) {
+            XCTAssertEqual($0 as? PersonalCartError, .quarantined)
+        }
+        XCTAssertTrue(try f.cart.entries(householdID: f.householdID, listID: f.listID).isEmpty)
+        XCTAssertEqual(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).map(\.id), [review.id])
+
+        try f.cart.grantHomeEffects(householdID: f.householdID, listID: f.listID, share: share,
+            observedBlockIDs: f.cart.homeEffectBoundary(householdID: f.householdID, listID: f.listID),
+            operationID: UUID())
+        try f.cart.decideLegacyReview(id: review.id, claim: true)
+        let claimed = try XCTUnwrap(f.cart.entries(householdID: f.householdID, listID: f.listID).first)
+        XCTAssertEqual(claimed.needID, f.needID)
+        XCTAssertNotNil(claimed.token.homeEffectAuthority, "A claim records the authority it was added under")
+    }
+
     func testOldCartEntryClaimedByAnotherShopperSaysSo() throws {
         let f = try makeFixture()
         try seedLegacyCart(f, needID: f.needID)
