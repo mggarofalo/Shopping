@@ -39,6 +39,18 @@ final class StoreManagementTests: XCTestCase {
         XCTAssertEqual(try service.applyManagementBatch(restore.token).restoredCount, 1)
     }
 
+    func testAddStoreSavingBlocksCommandsWithoutReportingTheHomeUnavailable() {
+        let saving = StoreCreationAvailability(scopeAvailable: true, isSaving: true)
+        XCTAssertFalse(saving.showsUnavailableNote)
+        XCTAssertFalse(saving.canChoose)
+        let idle = StoreCreationAvailability(scopeAvailable: true, isSaving: false)
+        XCTAssertFalse(idle.showsUnavailableNote)
+        XCTAssertTrue(idle.canChoose)
+        let unavailable = StoreCreationAvailability(scopeAvailable: false, isSaving: false)
+        XCTAssertTrue(unavailable.showsUnavailableNote)
+        XCTAssertFalse(unavailable.canChoose)
+    }
+
     func testStoreNameMatchesIgnoreCaseAccentsAndSpacingAndIncludeArchivedStores() throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)
