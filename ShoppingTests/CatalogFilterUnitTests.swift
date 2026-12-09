@@ -207,6 +207,12 @@ struct CatalogFilterUnitTests {
             anyStore: false, savedStoreLabels: ["Walmart", "Costco"]
         ) == "Costco, Walmart")
         #expect(CatalogSuggestionPurchaseSummary.text(
+            anyStore: false, savedStoreLabels: ["Costco", "aldi", "Store 10", "Store 9"]
+        ) == "aldi, Costco, Store 9, Store 10")
+        let caseOnly = ["costco", "Costco (archived)", "Costco"]
+        #expect(CatalogSuggestionPurchaseSummary.sortedStoreLabels(caseOnly)
+            == CatalogSuggestionPurchaseSummary.sortedStoreLabels(caseOnly.reversed()))
+        #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: [], hasSavedStores: false
         ) == "Any store")
         #expect(CatalogSuggestionPurchaseSummary.text(

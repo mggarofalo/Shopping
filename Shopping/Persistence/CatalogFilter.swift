@@ -189,6 +189,17 @@ enum CatalogSuggestionPurchaseSummary {
     /// The one spelling of the Any store rule in summaries and the picker.
     static let anyStoreLabel = "Any store"
 
+    /// Store names in the order people read them: Finder-style, ignoring case, then code points to break ties.
+    static func sortedStoreLabels(_ labels: [String]) -> [String] {
+        labels.sorted {
+            switch $0.localizedStandardCompare($1) {
+            case .orderedAscending: true
+            case .orderedDescending: false
+            case .orderedSame: $0 < $1
+            }
+        }
+    }
+
     static func text(
         anyStore: Bool,
         savedStoreLabels: [String],
@@ -196,7 +207,7 @@ enum CatalogSuggestionPurchaseSummary {
         hasResolvedIdentity: Bool = true
     ) -> String {
         guard hasResolvedIdentity else { return "Unresolved purchase rules" }
-        let labels = savedStoreLabels.sorted()
+        let labels = sortedStoreLabels(savedStoreLabels)
         if anyStore || !hasSavedStores {
             return labels.isEmpty
                 ? anyStoreLabel

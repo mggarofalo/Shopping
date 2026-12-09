@@ -51,7 +51,8 @@ struct GroceryRowModel: Equatable {
         self.cartActionAvailable = cartActionAvailable
         self.quantityActionAvailable = quantityActionAvailable
         anyStore = need.item?.anyStore ?? (isOneTime && need.oneTimeAnyStore)
-        storeLabels = assignedStores.map { $0.isArchived ? "\($0.name) (archived)" : $0.name }.sorted()
+        storeLabels = CatalogSuggestionPurchaseSummary.sortedStoreLabels(
+            assignedStores.map { $0.isArchived ? "\($0.name) (archived)" : $0.name })
         hasSavedStores = !assignedStores.isEmpty
         hasResolvedIdentity = isOneTime || need.item != nil
         storeIndicator = GroceryStoreScopeIndicator.value(
