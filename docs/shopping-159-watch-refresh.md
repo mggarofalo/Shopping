@@ -1,5 +1,11 @@
 # SHOPPING-159: Watch Add during local refresh
 
+> **Historical record (September 2026).** The design below has since been replaced:
+> cart edits, checkout, restore and store switching no longer wait for a read in
+> progress (a read that overlaps a save is discarded and repeated), and item details
+> Add and Remove close the card as soon as the session accepts the edit. The
+> `watch-sync` and `watch-cart` specs in `openspec/specs/` describe current behaviour.
+
 The September 28 store incident included a green swipe Add that appeared to do
 nothing and a flickering Add button in item details. Its installed source/build,
 watchOS version, connectivity, and trace were not captured. CloudKit correlation

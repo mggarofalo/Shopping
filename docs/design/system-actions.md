@@ -1,4 +1,4 @@
-# System actions · 1.6.3 candidate
+# System actions
 
 Milk & Bananas advertises two actions: Add item and Search catalog. The
 Open grocery list intent remains callable for existing saved shortcuts. The icon menu is a UIKit Home Screen Quick Action surface. Siri and
@@ -166,9 +166,9 @@ donate UI actions only. So these donate:
 
 - choosing an item, or saving a new catalog item, in the Add sheet;
 - saving a new catalog grocery in the editor, including choosing one of its suggestions;
-- Need again on a purchased catalog item;
 - adding suggested items to a category;
-- adding from the Catalog tab, one item or a selection, once the add has applied.
+- adding from the Catalog tab, one item or a selection, including Need again on a
+  purchased catalog item there, once the add has applied.
   A batch where any item failed donates nothing, because the result does not say
   which items applied.
 
@@ -242,6 +242,12 @@ Both Add actions log start, outcome and the error's type, domain and code, witho
 sysdiagnose archives keep. A request with no “started” line never reached the app.
 
 ## Validation evidence
+
+> **Historical record.** The runs below were captured in October 2026 and
+> name the APIs of that time. The modern voice add now hands off with
+> `continueInForeground` and `Add item` with `requestToContinueInForeground`, both
+> only when the app is not in front. Current behaviour is in the `siri-actions`,
+> `system-navigation` and `add-donations` specs in `openspec/specs/`.
 
 On October 9, Xcode 27 / iPhone 18 Pro simulator iOS 27.0 (24A434), an isolated AppIntentsTesting probe queried `CatalogItemEntity` for the seeded Bananas item and executed all three intents through Apple's native out-of-process interface. The query returned one entity; Add completed, Search opened Catalog, and Open returned to Groceries. `/tmp/shopping-phase33-native-intents-seeded.xcresult` passed 1/1 without skips. The SDK 27-only diagnostic was not added to the iOS 17/Xcode 16.4 CI sources.
 

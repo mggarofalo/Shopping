@@ -425,13 +425,16 @@ and physical accessibility remain SHOPPING-30 evidence.
 
 ## Watch commands during refresh (SHOPPING-159)
 
-`WatchShoppingSessionTests` owns a user Add arriving during a deterministically
-held local load: the read does not set command busy, the captured action waits,
-repeated import notifications and the periodic coordinator coalesce, and the
-service executes the exact original command once. Replacement account/home
-rejects that deferred action before service execution. Explicit store selection
-waits for its selected snapshot so the chooser can dismiss after success.
-Same-authority background refresh cannot erase command failure feedback. Existing
+`WatchShoppingSessionTests/testAddDuringHeldRefreshIsRetainedOnceAndImportsCoalesce`
+owns a user Add arriving during a deterministically held local load: the read does
+not set command busy, the Add is dispatched without waiting for the read, the
+service executes the exact original command once, and repeated import
+notifications and the periodic coordinator merge into one follow-up read.
+`testQueuedAddCannotRunUnderReplacementAuthority` owns rejection of a queued Add
+under a replacement account or home before service execution, and
+`testPeriodicRefreshCoalescesWhileLoadHeldAndStoreChoiceNeverWaitsForIt` owns store
+choice never waiting for a held read. (The SHOPPING-159 design, in which the Add
+waited behind the read, was later replaced.) Same-authority background refresh cannot erase command failure feedback. Existing
 service tests continue to own opaque-token validation, private ownership,
 read-only restrictions, and stale persistence mutations.
 
