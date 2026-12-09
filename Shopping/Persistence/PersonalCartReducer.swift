@@ -15,7 +15,7 @@ struct PersonalCartReducer {
                 && $0.snapshot.listID == listID
         }
         let groups = Dictionary(grouping: scoped, by: { $0.snapshot.needID })
-        return try groups.compactMap { needID, events in
+        return try groups.compactMap { needID, events -> PersonalCartEntrySnapshot? in
             let allIDs = Set(events.map(\.id))
             guard events.allSatisfy({ $0.ancestors.isSubset(of: allIDs) && !$0.ancestors.contains($0.id) }) else {
                 throw PersonalCartError.incompleteImport
@@ -56,5 +56,12 @@ struct PersonalCartReducer {
                 demandAvailable: saved.demandAvailable
             )
         }
+        .sorted(by: Self.titleOrder)
+    }
+
+    /// A stable order for a cart read from a dictionary: title in Finder order, then grocery ID.
+    static func titleOrder(_ lhs: PersonalCartEntrySnapshot, _ rhs: PersonalCartEntrySnapshot) -> Bool {
+        let comparison = lhs.title.localizedStandardCompare(rhs.title)
+        return comparison == .orderedSame ? lhs.needID.uuidString < rhs.needID.uuidString : comparison == .orderedAscending
     }
 }

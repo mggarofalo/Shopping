@@ -188,6 +188,28 @@ final class PersonalCartServiceTests: XCTestCase {
         }
     }
 
+    func testCartEntriesAndSavedCartRowsKeepAStableOrder() async throws {
+        let f = try makeFixture()
+        for name in ["Tea", "eggs", "Bread"] {
+            let itemID = try f.service.createItem(name: name, householdID: f.householdID)
+            let needID = try f.service.addRememberedNeed(itemID: itemID, listID: f.listID,
+                householdID: f.householdID, quantity: nil)
+            try f.cart.cart(needID: needID, householdID: f.householdID, listID: f.listID)
+        }
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        XCTAssertEqual(try f.cart.entries(householdID: f.householdID, listID: f.listID).map(\.title),
+            ["Bread", "eggs", "Milk", "Tea"])
+
+        let other = try f.service.createHousehold(name: "Apartment")
+        let otherItem = try f.service.createItem(name: "Soap", householdID: other.householdID)
+        let otherNeed = try f.service.addRememberedNeed(itemID: otherItem, listID: other.listID,
+            householdID: other.householdID, quantity: nil)
+        try f.cart.cart(needID: otherNeed, householdID: other.householdID, listID: other.listID)
+        let rows = try await f.cart.savedCartRows()
+        XCTAssertEqual(rows.map(\.home.name), ["Apartment", "Household"])
+        XCTAssertEqual(rows.map(\.summary), ["Soap", "Bread, eggs, Milk"])
+    }
+
     func testSavedCartNameUsesWholeHomeRosterWhenOnlyOneCartScopeIsRequested() async throws {
         let f = try makeFixture()
         let original = PersonalCartScopeSnapshot(householdID: f.householdID, listID: f.listID)

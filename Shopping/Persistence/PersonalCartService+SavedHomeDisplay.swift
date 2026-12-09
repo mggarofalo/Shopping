@@ -61,6 +61,19 @@ extension PersonalCartService {
         }.value
     }
 
+    /// The `Saved carts` rows, limited to `includedScopes` when given, in display order.
+    func savedCartRows(includedScopes: [PersonalCartScopeSnapshot]? = nil) async throws -> [SavedCartRow] {
+        let scopes = try retainedScopes().filter { includedScopes?.contains($0) ?? true }
+        let homes = try await savedCartHomeDisplays(for: scopes)
+        let byScope = Dictionary(uniqueKeysWithValues: homes.map { ($0.scope, $0) })
+        return try scopes.map { scope in
+            let names = try entries(householdID: scope.householdID, listID: scope.listID).prefix(3).map(\.title)
+            return SavedCartRow(home: byScope[scope] ?? .unknown(scope),
+                summary: names.isEmpty ? "Purchase history" : names.joined(separator: ", "))
+        }
+        .sorted(by: SavedCartRow.displayOrder)
+    }
+
     private static func usableHomeName(_ value: String) -> String? {
         let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? nil : name

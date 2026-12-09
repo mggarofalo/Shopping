@@ -1,11 +1,5 @@
 import SwiftUI
 
-private struct SavedCartRow: Identifiable, Sendable {
-    let home: SavedCartHomeDisplay
-    let summary: String
-    var id: PersonalCartScopeSnapshot { home.scope }
-}
-
 struct PersonalRetainedCartsView: View {
     let service: PersonalCartService
     var includedScopes: [PersonalCartScopeSnapshot]? = nil
@@ -32,16 +26,8 @@ struct PersonalRetainedCartsView: View {
         .task {
             do {
                 let includedScopes = includedScopes
-                let loaded = try await Task.detached(priority: .userInitiated) { () async throws -> [SavedCartRow] in
-                    let scopes = try service.retainedScopes().filter { includedScopes?.contains($0) ?? true }
-                    let homes = try await service.savedCartHomeDisplays(for: scopes)
-                    let byScope = Dictionary(uniqueKeysWithValues: homes.map { ($0.scope, $0) })
-                    return try scopes.map { scope in
-                        let entries = try service.entries(householdID: scope.householdID, listID: scope.listID)
-                        let names = entries.prefix(3).map(\.title)
-                        return SavedCartRow(home: byScope[scope] ?? .unknown(scope),
-                            summary: names.isEmpty ? "Purchase history" : names.joined(separator: ", "))
-                    }
+                let loaded = try await Task.detached(priority: .userInitiated) {
+                    try await service.savedCartRows(includedScopes: includedScopes)
                 }.value
                 guard !Task.isCancelled else { return }
                 rows = loaded
