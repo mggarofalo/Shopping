@@ -19,6 +19,8 @@ struct GroceriesView: View {
         var published = 0
         /// A share tapped while a newer read ran; that read presents it when it publishes.
         var shareWhenPublished = false
+        /// Save feedback waiting for the read that includes the save (SHOPPING-414).
+        var saveFeedback = AwaitingRead<PendingSavedNeed>()
     }
 
     private struct VisibleNeedRows: Equatable {
@@ -664,12 +666,23 @@ struct GroceriesView: View {
         guard !pending.wasEditing || categoryID(for: need) == pending.savedCategoryID else { return }
         pendingSavedNeed = nil
         refreshProjection()
-        let savedWhileFiltered = !isInMyCart(need) && hasViewNarrowing &&
-            visibleNeedObjectIDs?.contains(need.objectID) != true
-        let name = need.item?.name ?? need.title
         if pending.donatesAdd, let householdID = pending.scope.householdID, let listID = pending.scope.listID {
+            let name = need.item?.name ?? need.title
             ShoppingApplicationRuntime.shared.donations.userAdded([name], householdID: householdID, listID: listID)
         }
+        // Whether filters hide the need is decided from the read just requested, which
+        // includes the save, never from the rows of an earlier read (SHOPPING-414).
+        projectionRevision.saveFeedback.hold(pending, untilRead: projectionRevision.requested)
+    }
+
+    /// Shows the save's feedback once the read that includes it has published `visibleObjectIDs`.
+    private func showSaveFeedback(_ pending: PendingSavedNeed, visibleObjectIDs: Set<NSManagedObjectID>) {
+        guard selection.householdID == pending.scope.householdID, selection.listID == pending.scope.listID,
+              let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+                .first(where: { $0.id == pending.id && !$0.archived }) else { return }
+        let savedWhileFiltered = !isInMyCart(need) && hasViewNarrowing &&
+            !visibleObjectIDs.contains(need.objectID)
+        let name = need.item?.name ?? need.title
         if pending.wasEditing, pending.originalCategoryID != pending.savedCategoryID {
             let message = "\(name) moved to \(categoryName(for: need))."
             if savedWhileFiltered {
@@ -872,10 +885,15 @@ struct GroceriesView: View {
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
+                if let pending = projectionRevision.saveFeedback.take(published: revision),
+                   case .loaded(let published) = rows {
+                    showSaveFeedback(pending, visibleObjectIDs: published.objectIDs)
+                }
                 if staleProjectionMessage != nil { staleProjectionMessage = nil }
             } catch {
                 guard isCurrent() else { return }
                 projectionRevision.shareWhenPublished = false
+                projectionRevision.saveFeedback.drop()
                 // Rows this list already showed stay, with the stale notice, rather than blanking it.
                 if visibleNeedObjectIDs != nil {
                     staleProjectionMessage = error.localizedDescription

@@ -355,6 +355,21 @@ final class AppPresentationTests: XCTestCase {
         XCTAssertEqual(center.toasts.map(\.severity), [.notice])
     }
 
+    /// SHOPPING-414: save feedback is decided from the read requested after the save, not an earlier one.
+    func testAwaitingReadReleasesOnlyAtOrAfterItsRead() {
+        var gate = AwaitingRead<String>()
+        XCTAssertNil(gate.take(published: 1))
+        gate.hold("Milk", untilRead: 3)
+        XCTAssertNil(gate.take(published: 2), "an earlier read must not decide")
+        XCTAssertEqual(gate.take(published: 3), "Milk")
+        XCTAssertNil(gate.take(published: 3), "released once")
+        gate.hold("Eggs", untilRead: 4)
+        XCTAssertEqual(gate.take(published: 6), "Eggs", "a later read includes the save too")
+        gate.hold("Soap", untilRead: 7)
+        gate.drop()
+        XCTAssertNil(gate.take(published: 7))
+    }
+
     func testCategoryFillNoticeTitlesMatchOutcome() {
         XCTAssertEqual(CategoryFillNotice.loadFailed.title, "Couldn’t Load Suggestions")
         XCTAssertEqual(CategoryFillNotice.addFailed("Nothing was added.").title, "Couldn’t Add Items")
