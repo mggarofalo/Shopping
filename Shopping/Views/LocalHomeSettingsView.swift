@@ -1,5 +1,9 @@
 import SwiftUI
 
+/// Deliberately outside `HomeActivity` (SHOPPING-439): a device-local home has no
+/// membership or invitation commands to share a presentation with. Its two surfaces
+/// cannot overlap: Rename is disabled while a deletion is being prepared, and the
+/// deletion confirmation covers the screen until it is answered.
 struct LocalHomeSettingsView: View {
     @ObservedObject var bootstrap: PersistenceBootstrap
     @Environment(\.dismiss) private var dismiss

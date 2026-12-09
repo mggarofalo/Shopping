@@ -1182,6 +1182,8 @@ final class HomeDetailsModelTests: XCTestCase {
         await details.invite()
         XCTAssertEqual(details.delivery?.id, actions.delivery.id)
         XCTAssertFalse(details.activity.request(.homeNameEditor), "A sheet cannot open over the share sheet")
+        XCTAssertFalse(details.activity.request(.inviteRequirement),
+            "The iOS 18 invite alert cannot open over the share sheet (SHOPPING-439)")
         let record = HomeInvitationRecord(id: UUID(), name: "Beka", origin: actions.value.scope, share: nil,
             participantIDs: ["named"], lastHandoffAt: nil)
         await invitations.createOrShare(record, share: true)

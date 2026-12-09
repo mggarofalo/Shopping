@@ -9,7 +9,6 @@ struct HomeDetailsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var bootstrap: PersistenceBootstrap
-    @State private var showingInviteRequirement = false
     @State private var name = ""
     let initialName: String
     let initialAccess: HomeCandidate.Access?
@@ -186,7 +185,7 @@ struct HomeDetailsView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refresh() } }
         }
-        .alert("Inviting requires iOS 18 or later.", isPresented: $showingInviteRequirement) {
+        .alert("Inviting requires iOS 18 or later.", isPresented: activity.isPresenting(.inviteRequirement)) {
             Button("OK", role: .cancel) {}
         }
         // Any source: a named share that finishes after its detail view was popped
@@ -319,7 +318,7 @@ struct HomeDetailsView: View {
 
     private func invite() {
         guard supportsLinks else {
-            showingInviteRequirement = true
+            activity.request(.inviteRequirement)
             return
         }
         if invitations.available { activity.request(.invitationName(nil)) }
@@ -370,7 +369,7 @@ struct HomeDetailsView: View {
     private var continueInvitationButton: some View {
         Button(!model.isCurrent ? "Check members again" : model.needsPreparationRetry ? "Retry sharing preparation" : "Continue invitation") {
             guard supportsLinks else {
-                showingInviteRequirement = true
+                activity.request(.inviteRequirement)
                 return
             }
             Task {

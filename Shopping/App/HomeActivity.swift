@@ -79,6 +79,8 @@ final class HomeActivity: ObservableObject {
     /// sheet and a confirmation can never be presented together.
     enum Presentation: Equatable {
         case homeNameEditor
+        /// The alert explaining that inviting needs iOS 18 or later.
+        case inviteRequirement
         case invitationName(HomeInvitationRoute?)
         case delivery(HomeInvitationDelivery, DeliverySource)
         case removal(HomeMembershipRemovalConfirmation)
@@ -87,7 +89,7 @@ final class HomeActivity: ObservableObject {
 
         static func == (lhs: Presentation, rhs: Presentation) -> Bool {
             switch (lhs, rhs) {
-            case (.homeNameEditor, .homeNameEditor): return true
+            case (.homeNameEditor, .homeNameEditor), (.inviteRequirement, .inviteRequirement): return true
             case (.invitationName(let a), .invitationName(let b)): return a == b
             case (.delivery(let a, let x), .delivery(let b, let y)): return a.id == b.id && x == y
             case (.removal(let a), .removal(let b)): return a.id == b.id
