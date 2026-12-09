@@ -466,9 +466,7 @@ struct CartedGroceriesView: View {
                 let result = CheckoutResult(operationID: token.id,
                     householdID: draft.householdID, listID: draft.listID,
                     cleared: cleared, skipped: rowCount - cleared)
-                let message = result.skipped == 0
-                    ? "Checked out \(result.cleared) items"
-                    : "Checked out \(result.cleared); skipped \(result.skipped) changed items"
+                let message = CountCopy.legacyCheckout(cleared: result.cleared, skipped: result.skipped)
                 // A clear that cleared nothing recorded nothing to undo.
                 toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice,
                     duration: cleared > 0 ? .undo : nil,
@@ -499,7 +497,7 @@ struct CartedGroceriesView: View {
     }
 
     private func checkoutLabel(count: Int) -> String {
-        count == 1 ? "Checkout 1 item" : "Checkout \(count) items"
+        "Checkout \(CountCopy.items(count))"
     }
 
     private func showRestoreNotice(restored: Int, expected: Int) {
@@ -516,7 +514,7 @@ struct CartedGroceriesView: View {
             )
         } else {
             toastCenter?.show(
-                restored == 1 ? "Restored 1 item" : "Restored \(restored) items",
+                "Restored \(CountCopy.items(restored))",
                 severity: .success
             )
         }

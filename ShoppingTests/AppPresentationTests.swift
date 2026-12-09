@@ -4,6 +4,38 @@ import XCTest
 @testable import Shopping
 
 final class AppPresentationTests: XCTestCase {
+    func testCheckoutAndUndoCopyUsesTheSingularForOne() {
+        XCTAssertEqual(CountCopy.items(1), "1 item")
+        XCTAssertEqual(CountCopy.items(0), "0 items")
+        XCTAssertEqual(CountCopy.items(3), "3 items")
+        XCTAssertEqual(CountCopy.personalCheckout(purchased: 1, skipped: 1, pendingPublication: false),
+            "Checked out 1 item. Kept 1 changed item.")
+        XCTAssertEqual(CountCopy.personalCheckout(purchased: 2, skipped: 3, pendingPublication: true),
+            "Checked out 2 items. Kept 3 changed items. Household sync pending.")
+        XCTAssertEqual(CountCopy.personalRestore(restored: 1, unchanged: 1, pendingPublication: false),
+            "Restored 1 item; left 1 unchanged. Other shoppers’ purchases and newer requests are retained.")
+        XCTAssertEqual(CountCopy.personalRestore(restored: 0, unchanged: 1, pendingPublication: true),
+            "Restored 0 items; left 1 unchanged. Other shoppers’ purchases and newer requests are retained."
+                + " Saved undo awaiting home processing.")
+        XCTAssertEqual(CountCopy.legacyCheckout(cleared: 1, skipped: 0), "Checked out 1 item")
+        XCTAssertEqual(CountCopy.legacyCheckout(cleared: 2, skipped: 1), "Checked out 2; skipped 1 changed item")
+        XCTAssertEqual(CountCopy.legacyCheckout(cleared: 0, skipped: 3), "Checked out 0; skipped 3 changed items")
+    }
+
+    func testBatchReviewRetainedPhraseAgreesWithItsCount() {
+        func preview(retained: Int) -> ManagementBatchPreview {
+            ManagementBatchPreview(token: ManagementBatchToken(id: UUID(), householdID: UUID(), listID: UUID(),
+                entity: .store, action: .delete, entries: []),
+                archiveCount: 0, restoreCount: 0, deleteCount: 0, retainedCount: retained)
+        }
+        XCTAssertEqual(ManagementBatchCopy.message(preview(retained: 1)),
+            "1 will be retained because it is already in that state or must remain recoverable."
+                + " Changes made after this review will be skipped.")
+        XCTAssertEqual(ManagementBatchCopy.message(preview(retained: 2)),
+            "2 will be retained because they are already in that state or must remain recoverable."
+                + " Changes made after this review will be skipped.")
+    }
+
     @MainActor
     func testQuantityEntryDistinguishesBlankFromInvalidText() {
         for text in ["", "1", "9", "10", "99", "01"] {
@@ -276,7 +308,7 @@ final class AppPresentationTests: XCTestCase {
     func testToastSeverityIsIndependentOfDuration() throws {
         let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
         center.show("Checked out 2 items.", severity: .success)
-        center.show("Checked out 1 items. Kept 1 changed items.", severity: .notice)
+        center.show("Checked out 1 item. Kept 1 changed item.", severity: .notice)
         center.show("Couldn’t remove Milk.", severity: .failure)
         center.show("Item removed", severity: .success, duration: .undo)
         XCTAssertEqual(center.toasts.map(\.severity), [.success, .notice, .failure, .success])

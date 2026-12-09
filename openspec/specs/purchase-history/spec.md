@@ -66,7 +66,7 @@ A checkout SHALL count as published once its receipts and those of every undo of
 
 #### Scenario: Undo after replacement
 - **WHEN** the user checks out `Milk` and `Bread`, `Milk` is added again, and the user undoes the purchase
-- **THEN** only `Bread` returns to My cart and the toast reads `Restored 1 items; left 1 unchanged. Other shoppers’ purchases and newer requests are retained.`
+- **THEN** only `Bread` returns to My cart and the toast reads `Restored 1 item; left 1 unchanged. Other shoppers’ purchases and newer requests are retained.`
 
 #### Scenario: Partial undo
 - **WHEN** a checkout of `Milk` and `Eggs` is undone after `Milk`'s quantity was changed
@@ -87,7 +87,7 @@ An undo SHALL work only on the shopper's own checkouts and SHALL never create a 
 - **THEN** `Milk` returns to Alice's cart with an `Already purchased` notice for Bob's receipt and stays off the Groceries list
 
 ### Requirement: Undo result toast
-After an undo, a toast SHALL read `Restored <restored> items; left <unchanged> unchanged. Other shoppers’ purchases and newer requests are retained.`, followed by ` Saved undo awaiting home processing.` when the retraction cannot be published yet. `<unchanged>` SHALL count the checkout's accepted groceries that neither this undo nor an earlier undo of it restored. It SHALL use the success style only when nothing was unchanged or pending.
+After an undo, a toast SHALL read `Restored <restored> items; left <unchanged> unchanged. Other shoppers’ purchases and newer requests are retained.` (`Restored 1 item` for one), followed by ` Saved undo awaiting home processing.` when the retraction cannot be published yet. `<unchanged>` SHALL count the checkout's accepted groceries that neither this undo nor an earlier undo of it restored. It SHALL use the success style only when nothing was unchanged or pending.
 
 #### Scenario: Undo while held
 - **WHEN** the shopper undoes a purchase while the home cannot be updated

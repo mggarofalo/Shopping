@@ -66,8 +66,8 @@ struct PersonalPurchaseHistoryView: View {
             do {
                 let result = try await cart.restore(checkoutID: id)
                 // Transient, like every other undo outcome, so it never outlives the undo it describes.
-                var message = "Restored \(result.purchasedCount) items; left \(result.skippedCount) unchanged. Other shoppers’ purchases and newer requests are retained."
-                if result.pendingPublication { message += " Saved undo awaiting home processing." }
+                let message = CountCopy.personalRestore(restored: result.purchasedCount,
+                    unchanged: result.skippedCount, pendingPublication: result.pendingPublication)
                 let complete = result.skippedCount == 0 && !result.pendingPublication
                 toastCenter?.show(message, severity: complete ? .success : .notice)
             } catch { self.error = error.localizedDescription }
