@@ -29,6 +29,8 @@ struct ManagementNameEditor: View {
     var draftIdentity: String? = nil
     var suggestionsTitle = ""
     var suggestions: [ManagementNameSuggestion] = []
+    /// A failed save, shown in the sheet: an alert on the screen behind an open sheet may not appear.
+    var errorMessage: String? = nil
 
     private var canSave: Bool {
         available && !busy && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -53,6 +55,10 @@ struct ManagementNameEditor: View {
                 if !available {
                     Text(unavailableMessage)
                         .foregroundStyle(.secondary)
+                }
+                if let errorMessage {
+                    Text(errorMessage)
+                        .foregroundStyle(.red)
                 }
             }
             .onAppear {

@@ -75,6 +75,7 @@ struct StoreManagementView: View {
     @State private var requestedDeletion = false
     @State private var removalNotice: String?
     @State private var error: Error?
+    @State private var editorError: Error?
     @State private var selectedIDs: Set<UUID> = []
     @State private var editMode: EditMode = .inactive
     @State private var batchPreview: ManagementBatchPreview?
@@ -158,7 +159,7 @@ struct StoreManagementView: View {
                 .background(.bar)
             }
         }
-        .sheet(item: $editor) { session in
+        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
             let available = StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
                 && (session.store.map(householdStores.contains) ?? true)
             ManagementNameEditor(
@@ -177,7 +178,8 @@ struct StoreManagementView: View {
                 onCancel: { editor = nil },
                 draftIdentity: "store." + (session.store?.id.uuidString ?? "new"),
                 suggestionsTitle: "Existing stores",
-                suggestions: session.store == nil && available ? existingStoreSuggestions(session) : []
+                suggestions: session.store == nil && available ? existingStoreSuggestions(session) : [],
+                errorMessage: editorError?.localizedDescription
             )
         }
         .alert("Store archived", isPresented: Binding(
@@ -369,6 +371,7 @@ struct StoreManagementView: View {
         let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "store." + (session.store?.id.uuidString ?? "new"))
         isSaving = true
+        editorError = nil
         let name = editorName, storeID = session.store?.id
         let householdID = session.scope.householdID, listID = session.scope.listID
         Task {
@@ -387,7 +390,7 @@ struct StoreManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 editor = nil
-            } catch { self.error = error }
+            } catch { editorError = error }
         }
     }
 
@@ -409,6 +412,7 @@ struct StoreManagementView: View {
         let storeID = store.id, archived = store.isArchived
         let householdID = session.scope.householdID, listID = session.scope.listID
         isSaving = true
+        editorError = nil
         Task {
             defer { isSaving = false }
             do {
@@ -422,7 +426,7 @@ struct StoreManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if archived { hapticFeedback.play(.success) }
                 editor = nil
-            } catch { self.error = error }
+            } catch { editorError = error }
         }
     }
 

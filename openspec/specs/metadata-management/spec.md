@@ -36,7 +36,7 @@ Adding or renaming SHALL use a sheet titled `Add store`, `Rename store`, `Add ca
 
 #### Scenario: Save fails
 - **WHEN** saving a category fails
-- **THEN** the draft stays and the screen raises an alert titled `Couldn’t update categories`
+- **THEN** the draft stays and the sheet shows the error's description in red
 
 ### Requirement: Name editor enablement
 Save, including the keyboard's Done key, SHALL work only when the trimmed name is not empty, the target is available and no save is running. While saving, the field and `Cancel` SHALL be disabled and the sheet SHALL NOT be swiped away.
@@ -61,7 +61,7 @@ The store, category and person name editors and the `Add store` and `Add categor
 - **THEN** the field is empty
 
 ### Requirement: Management errors
-A failed management command SHALL leave the data unchanged and raise an alert titled `Couldn’t update stores`, `Couldn’t update categories` or `Couldn’t update people` with an `OK` button and the error's system description. The exceptions are a category delete or undo refused because the category changed, which show only the toast in household-metadata.
+A failed save from a name editor SHALL leave the data unchanged and show the error's system description in red in that sheet until the next save or the sheet closes. Any other failed management command SHALL leave the data unchanged and raise an alert titled `Couldn’t update stores`, `Couldn’t update categories` or `Couldn’t update people` with `OK` and the error's description, except a category delete or undo refused because it changed, which shows only the household-metadata toast.
 
 #### Scenario: Stale reorder
 - **WHEN** a reorder fails because another device added a store

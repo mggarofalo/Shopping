@@ -47,6 +47,7 @@ struct CategoryManagementView: View {
     @State private var editorName = ""
     @State private var isSaving = false
     @State private var error: Error?
+    @State private var editorError: Error?
     @State private var selectedIDs: Set<UUID> = []
     @State private var editMode: EditMode = .inactive
     @State private var batchNotice: String?
@@ -131,7 +132,7 @@ struct CategoryManagementView: View {
                     .background(.bar)
             }
         }
-        .sheet(item: $editor) { session in
+        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
             ManagementNameEditor(
                 title: session.category == nil ? "Add category" : "Rename category",
                 name: $editorName,
@@ -147,7 +148,8 @@ struct CategoryManagementView: View {
                 busy: isSaving,
                 onSave: { save(session) },
                 onCancel: { editor = nil },
-                draftIdentity: "category." + (session.category?.id.uuidString ?? "new")
+                draftIdentity: "category." + (session.category?.id.uuidString ?? "new"),
+                errorMessage: editorError?.localizedDescription
             )
         }
         .alert("Couldn’t update categories", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -360,6 +362,7 @@ struct CategoryManagementView: View {
         let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "category." + (session.category?.id.uuidString ?? "new"))
         isSaving = true
+        editorError = nil
         let name = editorName, categoryID = session.category?.id
         let householdID = session.scope.householdID, listID = session.scope.listID
         Task {
@@ -378,7 +381,7 @@ struct CategoryManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 editor = nil
-            } catch { self.error = error }
+            } catch { editorError = error }
         }
     }
 

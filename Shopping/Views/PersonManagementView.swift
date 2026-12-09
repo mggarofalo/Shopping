@@ -14,6 +14,7 @@ struct PersonManagementView: View {
     @State private var isSaving = false
     @State private var removal: PersonRemovalSession?
     @State private var error: Error?
+    @State private var editorError: Error?
     @State private var editMode: EditMode = .inactive
     @State private var selectedIDs: Set<UUID> = []
     @State private var batchPreview: ManagementBatchPreview?
@@ -103,7 +104,7 @@ struct PersonManagementView: View {
         .alert("People updated", isPresented: Binding(
             get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
-        .sheet(item: $editor) { session in
+        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
             ManagementNameEditor(
                 title: session.person == nil ? "Add person" : "Rename person",
                 name: $editorName, fieldTitle: "Person name",
@@ -116,7 +117,8 @@ struct PersonManagementView: View {
                     && (session.person.map(householdPeople.contains) ?? true),
                 busy: isSaving,
                 onSave: { save(session) }, onCancel: { editor = nil },
-                draftIdentity: "person." + (session.person?.id.uuidString ?? "new")
+                draftIdentity: "person." + (session.person?.id.uuidString ?? "new"),
+                errorMessage: editorError?.localizedDescription
             )
         }
         .alert("Couldn’t update people", isPresented: Binding(
@@ -298,6 +300,7 @@ struct PersonManagementView: View {
         let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "person." + (session.person?.id.uuidString ?? "new"))
         isSaving = true
+        editorError = nil
         let name = editorName, personID = session.person?.id
         let householdID = session.scope.householdID, listID = session.scope.listID
         Task {
@@ -315,7 +318,7 @@ struct PersonManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 editor = nil
-            } catch { self.error = error }
+            } catch { editorError = error }
         }
     }
 
