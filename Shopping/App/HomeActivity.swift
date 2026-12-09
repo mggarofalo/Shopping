@@ -13,7 +13,8 @@ final class HomeActivity: ObservableObject {
         case preparingRemoval, removing, preparingLeave, leaving
         case preparingDeletion, deleting, checkingDeletion
         case savingInvitation, creatingInvitation(UUID), preparingInvitation(UUID)
-        case renamingInvitation(UUID?), checkingInvitation(UUID), removingDraft(UUID)
+        case renamingInvitation(UUID?), checkingInvitation(UUID), retryingPreparation(UUID)
+        case preparingCancellation(UUID), removingDraft(UUID)
 
         var label: String {
             switch self {
@@ -30,6 +31,8 @@ final class HomeActivity: ObservableObject {
             case .savingInvitation: return "Saving invitation…"
             case .renamingInvitation: return "Saving invitation name…"
             case .checkingInvitation: return "Checking invitation…"
+            case .retryingPreparation: return "Preparing sharing…"
+            case .preparingCancellation: return "Preparing to cancel…"
             case .removingDraft: return "Removing draft…"
             }
         }
@@ -37,7 +40,8 @@ final class HomeActivity: ObservableObject {
         /// The named invitation this command is working on, if any.
         var invitationID: UUID? {
             switch self {
-            case .creatingInvitation(let id), .preparingInvitation(let id), .checkingInvitation(let id), .removingDraft(let id):
+            case .creatingInvitation(let id), .preparingInvitation(let id), .checkingInvitation(let id),
+                 .retryingPreparation(let id), .preparingCancellation(let id), .removingDraft(let id):
                 return id
             case .renamingInvitation(let id): return id
             default: return nil
@@ -52,7 +56,8 @@ final class HomeActivity: ObservableObject {
             case .preparingLeave, .leaving: return .leave
             case .preparingDeletion, .deleting, .checkingDeletion: return .deletion
             case .savingInvitation, .creatingInvitation, .preparingInvitation,
-                 .renamingInvitation, .checkingInvitation, .removingDraft: return .namedInvitation
+                 .renamingInvitation, .checkingInvitation, .retryingPreparation, .preparingCancellation,
+                 .removingDraft: return .namedInvitation
             }
         }
     }

@@ -107,8 +107,12 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **THEN** the copy has the name, stores, categories, people and all catalog items, and only the unarchived groceries
 
 #### Scenario: Progress
-- **WHEN** the copy is running, or `Use iCloud` or `Open iCloud Homes` is switching the app to the account
-- **THEN** `Home Settings` shows `Copying home…` (identifier `shopping.home.copyingToICloud`), even when `Open iCloud Homes` copies nothing
+- **WHEN** the copy is running, or `Use iCloud` is switching the app to the account
+- **THEN** `Home Settings` shows `Copying home…` (identifier `shopping.home.copyingToICloud`)
+
+#### Scenario: Opening iCloud Homes
+- **WHEN** `Open iCloud Homes` is switching the app to the account, which copies nothing
+- **THEN** the same row reads `Opening iCloud Homes…`
 
 #### Scenario: Copy refused
 - **WHEN** the local home cannot be captured because it changed or its records are inconsistent

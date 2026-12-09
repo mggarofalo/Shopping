@@ -68,7 +68,7 @@ struct LocalHomeSettingsView: View {
                 .accessibilityIdentifier(opensICloudHomes
                     ? "shopping.home.openICloud" : "shopping.home.useICloud")
                 if model.operation == .connecting || isCopyingRetainedHome {
-                    ProgressView("Copying home…")
+                    ProgressView(opensICloudHomes && !isCopyingRetainedHome ? "Opening iCloud Homes…" : "Copying home…")
                         .accessibilityIdentifier("shopping.home.copyingToICloud")
                 }
             } footer: {

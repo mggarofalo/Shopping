@@ -307,6 +307,21 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
         return share
     }
 
+    /// A member's role from share permission; the viewer's own row follows their access,
+    /// which also needs an editable home (SHOPPING-476).
+    static func memberRole(_ participant: HomeBackendParticipant, isCurrentUser: Bool,
+                           access: HomeMembershipSnapshot.Access) -> HomeMember.Role {
+        if isCurrentUser {
+            switch access {
+            case .owner: return .owner
+            case .contributor: return .contributor
+            case .restricted: return .restricted
+            }
+        }
+        if participant.role == .owner { return .owner }
+        return participant.permission == .readWrite ? .contributor : .restricted
+    }
+
     private func snapshot(_ share: HomeBackendShare, scope: ActiveHomeScope, graph: Graph,
                           role: PersistenceStoreRole) throws -> HomeMembershipSnapshot {
         guard share.publicPermission == .none, let current = share.participants.first(where: { $0.id == share.currentParticipantID }),
@@ -331,8 +346,7 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
             case .pending: status = .pending
             default: status = .unknown
             }
-            let role: HomeMember.Role = participant.role == .owner ? .owner
-                : (participant.permission == .readWrite ? .contributor : .restricted)
+            let role = Self.memberRole(participant, isCurrentUser: participant.id == current.id, access: access)
             let name = participant.name
             let canResend: Bool
             if #available(iOS 18.0, *) {

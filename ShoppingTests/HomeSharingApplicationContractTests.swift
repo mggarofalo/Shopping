@@ -115,6 +115,15 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         } catch { XCTAssertEqual(error as? HomeMembershipError, .unsupportedAccess) }
     }
 
+    /// SHOPPING-476: the viewer's own row reads their access, not just share permission.
+    func testOwnRowRoleFollowsAccess() {
+        let readWrite = HomeBackendParticipant(id: "me", role: .privateUser, permission: .readWrite,
+            acceptance: .accepted, name: nil, email: nil, hasInvitationURL: false)
+        XCTAssertEqual(ManagedHomeMembershipTransport.memberRole(readWrite, isCurrentUser: true, access: .restricted), .restricted)
+        XCTAssertEqual(ManagedHomeMembershipTransport.memberRole(readWrite, isCurrentUser: false, access: .restricted), .contributor)
+        XCTAssertEqual(ManagedHomeMembershipTransport.memberRole(readWrite, isCurrentUser: true, access: .contributor), .contributor)
+    }
+
     func testCurrentUserFollowsTheOwnerInMembers() {
         func member(_ id: String, _ name: String, role: HomeMember.Role = .contributor, current: Bool = false) -> HomeMember {
             HomeMember(id: id, name: name, role: role, acceptance: .accepted, isCurrentUser: current, canResend: false)

@@ -122,8 +122,8 @@ final class HomeNamedInvitationsModel: ObservableObject {
     }
 
     func createOrShare(_ record: HomeInvitationRecord, share: Bool) async {
-        guard active, let actions,
-              let request = begin(share ? .preparingInvitation(record.id) : .creatingInvitation(record.id)) else { return }
+        guard active, let actions, let request = begin(Self.operation(for: record, share: share,
+              retryingPreparation: needsPreparationRetry)) else { return }
         do {
             let result = try await actions.create(record.id, needsPreparationRetry)
             guard current(request), result.scope == scope else { throw HomeMembershipError.scopeChanged }
@@ -134,6 +134,14 @@ final class HomeNamedInvitationsModel: ObservableObject {
             }
         } catch { recordFailure(error, request: request) }
         await finish(request)
+    }
+
+    /// The progress an invitation page's button starts, matching its title (SHOPPING-476).
+    static func operation(for record: HomeInvitationRecord, share: Bool,
+                          retryingPreparation: Bool) -> HomeActivity.Operation {
+        if share { return .preparingInvitation(record.id) }
+        if retryingPreparation { return .retryingPreparation(record.id) }
+        return record.participantIDs.isEmpty ? .creatingInvitation(record.id) : .checkingInvitation(record.id)
     }
 
     func rename(_ record: HomeInvitationRecord, name: String) async -> Bool {
@@ -160,7 +168,7 @@ final class HomeNamedInvitationsModel: ObservableObject {
 
     @discardableResult
     func prepareCancellation(_ record: HomeInvitationRecord, participantID: String? = nil) async -> HomeMembershipRemovalConfirmation? {
-        guard active, let actions, let request = begin(.checkingInvitation(record.id)) else { return nil }
+        guard active, let actions, let request = begin(.preparingCancellation(record.id)) else { return nil }
         var result: HomeMembershipRemovalConfirmation?
         do {
             let confirmation: HomeMembershipRemovalConfirmation

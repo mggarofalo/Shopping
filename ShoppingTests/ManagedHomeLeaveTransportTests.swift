@@ -250,6 +250,22 @@ final class ManagedHomeLeaveTransportTests: XCTestCase {
         XCTAssertEqual(try Self.committed(f).1[command.quarantineID], command.quarantine)
     }
 
+    /// SHOPPING-476: a second leave of a home with an unfinished leave says so, not "before joining".
+    func testUnfinishedEarlierLeaveRefusesAnotherLeaveWithLeaveCopy() async throws {
+        let f = try fixture()
+        let command = try await f.transport.prepare(identity: f.identity)
+        f.backend.purgeAction = { _ in throw Failure.native }
+        do { _ = try await f.transport.execute(command); XCTFail("Native failure must remain visible") }
+        catch { XCTAssertTrue(error is Failure) }
+        do {
+            _ = try await f.transport.prepare(identity: f.identity)
+            XCTFail("An unfinished leave must refuse another")
+        } catch {
+            guard case HomeLeaveError.earlierLeaveUnfinished = error else { return XCTFail("Unexpected error: \(error)") }
+            XCTAssertEqual(error.localizedDescription, "An earlier leave of this home is unfinished. Finish it from Homes first.")
+        }
+    }
+
     func testUncertainSubmissionSurvivesSQLiteReopenAndNeverPurgesAgain() async throws {
         let original = try fixture()
         let command = try await original.transport.prepare(identity: original.identity)

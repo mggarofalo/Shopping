@@ -371,7 +371,7 @@ struct HomeDetailsView: View {
                     .accessibilityIdentifier("shopping.home.resend.\(member.id)")
             }
             if hasActions(member, in: snapshot) {
-                Button(member.acceptance == .pending ? "Cancel invitation" : "Remove contributor", role: .destructive) {
+                Button(member.acceptance == .pending ? "Cancel invitation" : "Remove member", role: .destructive) {
                     Task { await model.prepareRemoval(.removeMember, participantID: member.id) }
                 }
                 .disabled(!model.canManageMembers)
