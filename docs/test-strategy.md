@@ -107,9 +107,10 @@ The September 8 `ShoppingFast` baselines are toolchain-specific because Xcode 16
 | --- | ---: | ---: |
 | Whole `Shopping.app` target, Xcode 16.4 | 39.33% | 31.86% |
 | Whole `Shopping.app` target, Xcode 26.6 | 41.71% | 34.84% |
+| Whole `Shopping.app` target, Xcode 27.2 (local, December 8, 2026) | 57.19% | 58.30% |
 | Deterministic domain and service files | 96.42% | Not gated |
 
-The gate allows a 0.5 percentage-point change before it treats the result as a material regression. Raise the committed baseline when coverage grows. Do not lower it to make a change pass.
+The Xcode 27.2 row comes from a clean local `ShoppingFast` run (1,125 passed, 1 skipped) at `a85f879` on the iPhone 18 Pro iOS 27.2 simulator, so `check-coverage.sh` can run on the current build Mac. Hosted CI still gates on Xcode 16.4. The gate allows a 0.5 percentage-point change before it treats the result as a material regression. Raise the committed baseline when coverage grows. Do not lower it to make a change pass.
 
 The deterministic scope includes `CatalogFilter.swift`, `GroceryNavigationState.swift`, `NeedService.swift`, `PersistenceConfiguration.swift`, and `PersistenceModels.swift`. It exceeds the 90% goal. The fast whole-app number remains below 80% because `ShoppingFast` deliberately does not render the large SwiftUI view files. `ShoppingFull` owns those paths; its final local validation reached 89.83% line coverage and 82.73% function coverage for `Shopping.app`, clearing the maintained-source goal without slowing required pull-request feedback. Generated Core Data accessors need no exclusion because this project defines its managed object properties in maintained source.
 
