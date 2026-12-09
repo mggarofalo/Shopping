@@ -116,18 +116,21 @@ extension PersonalCartService {
                 throw PersonalCartError.unavailable
             }
             guard matches.allSatisfy({ $0.claimedAccount.isEmpty || $0.claimedAccount == repository.session.accountBinding }) else {
-                throw PersonalCartError.accountChanged
+                throw PersonalCartError.legacyClaimedByAnotherShopper
             }
             let record = matches[0]
             let immutableClaimID = PersonalCartCoding.stableID("claim", id.uuidString)
             if try repository.values(UUID.self, kind: "legacyClaim").values.contains(id)
                 || repository.privateRecords(kind: "cart").contains(where: { $0.id == immutableClaimID }) {
-                guard claim else { throw PersonalCartError.reusedOperationID }
+                guard claim else { throw PersonalCartError.legacyAlreadyClaimed }
                 return nil
             }
             let decision: LegacyReviewDecision = claim ? .claimed : .discarded
             let existing = try self.legacyReview(repository: repository).first { $0.id == id }?.decision
-            guard let existing, existing.canBecome(decision) else { throw PersonalCartError.reusedOperationID }
+            guard let existing else { throw PersonalCartError.reusedOperationID }
+            guard existing.canBecome(decision) else {
+                throw existing == .claimed ? PersonalCartError.legacyAlreadyClaimed : PersonalCartError.legacyAlreadyDiscarded
+            }
             if decision == .claimed && existing == .claimed {
                 // Build 13 could record a successful claim without adding a cart command.
                 // Retrying that decision must not resurrect a membership removed later.

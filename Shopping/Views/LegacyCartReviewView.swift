@@ -82,7 +82,11 @@ struct LegacyCartReviewView: View {
                 toastCenter?.show(claim ? "Claimed as mine" : "Old cart status discarded", severity: .success)
                 await refresh()
                 cart.refresh()
-            } catch { decisionError = error.localizedDescription }
+            } catch {
+                decisionError = error.localizedDescription
+                // The entry may have been decided elsewhere; show the current pending list.
+                await refresh()
+            }
         }
     }
 }

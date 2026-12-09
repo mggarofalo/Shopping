@@ -170,7 +170,7 @@ An old cart entry SHALL be pending while it has no decision and its grocery is s
 - **THEN** its entry no longer appears in `Old cart entries`
 
 ### Requirement: Old cart entries screen
-`Review old cart entries` SHALL open `Old cart entries`, which says `Claim your old cart entries or discard their cart status.` and lists pending entries by title. Each SHALL show its title, `Quantity: <n>` when it had one and `One-time item` for a one-time grocery, with `Claim as mine` and `Discard old cart status`, disabled while its decision saves. A failed decision SHALL show the alert `Couldn’t update entry` with the error.
+`Review old cart entries` SHALL open `Old cart entries`, which says `Claim your old cart entries or discard their cart status.` and lists pending entries by title. Each SHALL show its title, `Quantity: <n>` when it had one and `One-time item` for a one-time grocery, with `Claim as mine` and `Discard old cart status`, disabled while its decision saves. A failed decision SHALL show the alert `Couldn’t update entry` with the error and reload the pending entries.
 
 #### Scenario: Review screen
 - **WHEN** the user opens `Old cart entries`
@@ -179,6 +179,10 @@ An old cart entry SHALL be pending while it has no decision and its grocery is s
 #### Scenario: Loading and failure
 - **WHEN** the pending entries are still being read, or the read fails
 - **THEN** the screen shows `Loading old cart entries…`, or `Couldn’t load old cart entries` with the error and `Try again`
+
+#### Scenario: Decided elsewhere
+- **WHEN** the user discards an entry that another device already claimed
+- **THEN** the alert says `This entry was already claimed.` and the entry leaves the list
 
 ### Requirement: Claim and discard decisions
 `Claim as mine` SHALL add the grocery to the current shopper's cart with the old quantity, unless it is already there, and record the claim for this account. `Discard old cart status` SHALL record the discard without changing the grocery or the catalog. Either decision SHALL remove the entry from the pending list and persist across relaunch. A claim SHALL win over a discard, including across devices.
@@ -196,19 +200,23 @@ An old cart entry SHALL be pending while it has no decision and its grocery is s
 - **THEN** the entry resolves as claimed
 
 ### Requirement: Decision conflicts
-Once one decision is recorded, the other SHALL fail; repeating the same decision SHALL be harmless. A claim SHALL fail when the grocery is no longer active, and an entry claimed by another account SHALL NOT be claimable.
+Once one decision is recorded, the other SHALL fail; repeating the same decision SHALL be harmless. A claim SHALL fail when the grocery is no longer active, and an entry claimed by another account SHALL NOT be claimed or discarded. Each conflict SHALL say what happened.
 
 #### Scenario: Discard after claim
-- **WHEN** an entry was claimed and a discard for it is attempted
-- **THEN** it fails with `This action identifier was already used for a different action.`
+- **WHEN** an entry was claimed, for example on another device, and a discard for it is attempted
+- **THEN** it fails with `This entry was already claimed.`
+
+#### Scenario: Claim after discard
+- **WHEN** an entry was discarded on this device and a claim for it is attempted
+- **THEN** it fails with `This entry's old cart status was already discarded.`
 
 #### Scenario: Grocery gone
 - **WHEN** the user claims an entry whose grocery was archived
 - **THEN** it fails with `This item is no longer available. Your saved cart is retained.`
 
 #### Scenario: Claimed by another account
-- **WHEN** the user claims an entry another account already claimed
-- **THEN** it fails with `Your account changed. Reopen your cart after account setup.`
+- **WHEN** the user claims or discards an entry another account already claimed
+- **THEN** it fails with `Another shopper already claimed this entry.`
 
 ### Requirement: Earlier clear history stays recoverable
 `Old cart entries` SHALL link `Earlier cleared groceries` (identifier `shopping.personalCart.earlierHistory`) to `Recently cleared` under the same rule as `My purchases` (purchase-history Earlier cleared groceries link), including after the last old entry is decided. Restoring them SHALL return demand to the shared list without creating personal cart ownership, and SHALL NOT replace a newer occurrence.

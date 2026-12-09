@@ -952,7 +952,10 @@ final class PersonalCartServiceTests: XCTestCase {
         try f.cart.decideLegacyReview(id: review.id, claim: false)
         XCTAssertEqual(try f.cart.legacyReview().first?.decision, .discarded)
         XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: true),
-            "A discard is final for later local decisions")
+            "A discard is final for later local decisions") {
+            XCTAssertEqual($0 as? PersonalCartError, .legacyAlreadyDiscarded)
+            XCTAssertEqual($0.localizedDescription, "This entry's old cart status was already discarded.")
+        }
         // Another device claimed before it saw this discard; its decision record syncs in afterwards.
         try f.cart.transact { repository in
             try repository.insert(id: PersonalCartCoding.stableID("legacy-claim", review.id.uuidString),
@@ -961,8 +964,31 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(try f.cart.legacyReview().first?.decision, .claimed)
         XCTAssertTrue(try f.cart.pendingLegacyReview(householdID: f.householdID, listID: f.listID).isEmpty)
         XCTAssertNoThrow(try f.cart.decideLegacyReview(id: review.id, claim: true))
-        XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: false))
+        XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: false)) {
+            XCTAssertEqual($0 as? PersonalCartError, .legacyAlreadyClaimed)
+            XCTAssertEqual($0.localizedDescription, "This entry was already claimed.")
+        }
         XCTAssertEqual(try f.cart.legacyReview().first?.decision, .claimed)
+    }
+
+    func testOldCartEntryClaimedByAnotherShopperSaysSo() throws {
+        let f = try makeFixture()
+        try seedLegacyCart(f, needID: f.needID)
+        try f.cart.captureLegacyReview()
+        let review = try XCTUnwrap(f.cart.legacyReview().first)
+        try f.cart.transact { repository in
+            let request = NSFetchRequest<LegacyCartReview>(entityName: "LegacyCartReview")
+            for record in try repository.context.fetch(request) {
+                record.decision = "claimed"; record.claimedAccount = "another-shopper"
+            }
+        }
+        for claim in [true, false] {
+            XCTAssertThrowsError(try f.cart.decideLegacyReview(id: review.id, claim: claim)) {
+                XCTAssertEqual($0 as? PersonalCartError, .legacyClaimedByAnotherShopper)
+                XCTAssertEqual($0.localizedDescription, "Another shopper already claimed this entry.")
+            }
+        }
+        XCTAssertTrue(try f.cart.entries(householdID: f.householdID, listID: f.listID).isEmpty)
     }
 
     func testEquivalentLegacyReviewCopiesClaimOnceWithoutDuplicateOwnership() throws {

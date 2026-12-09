@@ -142,6 +142,8 @@ enum PersonalCartError: Error, Equatable, LocalizedError {
     case accountChanged, unavailable, scopeChanged, staleEntry, invalidQuantity
     case reusedOperationID, corruptRecord, incompleteImport, purchasedNoticeRequired, permissionDenied, quarantined
     case purchaseRulesNeedReview, notSoldAtStore, alreadyRestored
+    /// Old cart entry review conflicts (SHOPPING-422).
+    case legacyClaimedByAnotherShopper, legacyAlreadyClaimed, legacyAlreadyDiscarded
 
     var errorDescription: String? {
         switch self {
@@ -159,6 +161,9 @@ enum PersonalCartError: Error, Equatable, LocalizedError {
         case .purchaseRulesNeedReview: return "This item’s purchase rules need review. Your cart entry is kept."
         case .notSoldAtStore: return "This item can’t be bought at the selected store. Your cart entry is kept."
         case .alreadyRestored: return "This purchase was already restored."
+        case .legacyClaimedByAnotherShopper: return "Another shopper already claimed this entry."
+        case .legacyAlreadyClaimed: return "This entry was already claimed."
+        case .legacyAlreadyDiscarded: return "This entry's old cart status was already discarded."
         }
     }
 }
