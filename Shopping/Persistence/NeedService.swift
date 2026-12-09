@@ -1716,7 +1716,7 @@ final class NeedService: @unchecked Sendable {
             item.name = validated.name
             item.notes = validated.notes
             item.category = validated.category
-            item.anyStore = values.anyStore
+            item.anyStore = validated.anyStore
             item.stores = validated.stores
             try self.advanceRevision(of: item)
         }
@@ -2728,7 +2728,8 @@ final class NeedService: @unchecked Sendable {
             item.id = UUID()
             item.name = name
             item.notes = self.trimmedNotes(itemNotes)
-            item.anyStore = need.oneTimeAnyStore
+            // Same stored rule as every validated catalog save: no stores reads, and is saved, as Any store.
+            item.anyStore = need.oneTimeAnyStore || stores.isEmpty
             item.isArchived = false
             self.route(item, with: household, in: context)
             item.household = household

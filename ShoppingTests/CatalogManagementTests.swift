@@ -3,6 +3,31 @@ import XCTest
 @testable import Shopping
 
 final class CatalogManagementTests: XCTestCase {
+    func testSavingWithAnyStoreOffAndNoStoresStoresAnyStoreOnEveryPath() throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let costcoID = try service.createStore(name: "Costco", householdID: home.householdID)
+        let saved = try service.createCatalogItem(
+            values: CatalogItemValues(name: "Eggs", notes: "", categoryID: nil, anyStore: false, storeIDs: [costcoID]),
+            householdID: home.householdID)
+        try service.saveCatalogItem(
+            itemID: saved, householdID: home.householdID,
+            values: CatalogItemValues(name: "Eggs", notes: "", categoryID: nil, anyStore: false, storeIDs: []))
+        let oneTime = try service.addOneTimeNeed(title: "Candles", anyStore: false, listID: home.listID)
+        let remembered = try service.rememberOneTimeNeedCreatingItem(needID: oneTime)
+
+        let context = persistence.container.newBackgroundContext()
+        try context.performAndWait {
+            let items = try context.fetch(Item.fetchRequest())
+            for id in [saved, remembered] {
+                let item = try XCTUnwrap(items.first { $0.id == id })
+                XCTAssertTrue(item.stores?.isEmpty ?? true)
+                XCTAssertTrue(item.anyStore, "\(item.name) saved Any store off with no stores")
+            }
+        }
+    }
+
     func testAtomicCatalogSaveChangesMetadataAndRulesWithoutChangingNeedFieldsAfterReload() throws {
         let storeURL = temporaryStoreURL()
         var householdID: UUID!
