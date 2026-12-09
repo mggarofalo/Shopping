@@ -95,3 +95,10 @@ The share control SHALL be disabled when there is nothing to share. Its accessib
 #### Scenario: Everything carted
 - **WHEN** every grocery available at the selected store is in my cart
 - **THEN** `Share store list` is disabled
+
+### Requirement: Add stays reachable while searching
+While the Groceries search is active, the navigation bar SHALL keep its title and buttons, including `Add item` (`shopping.addGrocery`), so the user can open Add to Groceries with the search text.
+
+#### Scenario: Add while searching
+- **WHEN** the user types `gran` in `Search groceries`
+- **THEN** `Add item` is still shown and tapping it opens Add to Groceries with `gran` in its search field

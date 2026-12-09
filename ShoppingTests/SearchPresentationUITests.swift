@@ -57,6 +57,26 @@ final class SearchPresentationUITests: XCTestCase {
         assertSearchField("Search catalog", in: app, screen: "Catalog after Add to Groceries")
     }
 
+    /// SHOPPING-491: on iOS 26 and later active search hid the navigation bar, and Add with it.
+    func testGrocerySearchKeepsAddAndCarriesIntoAddToGroceries() {
+        let app = launchApp(fixture: "populated")
+        let search = app.searchFields["Search groceries"]
+        XCTAssertTrue(search.existsOrAppears(timeout: 3))
+        search.tap()
+        search.typeText("gran")
+        let addButton = app.buttons["shopping.addGrocery"]
+        let searching = XCTAttachment(screenshot: app.screenshot())
+        searching.name = "Groceries searching keeps Add"
+        searching.lifetime = .keepAlways
+        add(searching)
+        XCTAssertTrue(addButton.exists && addButton.isHittable, "Add is hidden while typing a search")
+        search.typeText("\n")
+        XCTAssertTrue(addButton.exists && addButton.isHittable, "Add is hidden after submitting a search")
+        addButton.tap()
+        XCTAssertTrue(app.navigationBars["Add to Groceries"].existsOrAppears(timeout: 3))
+        XCTAssertEqual(app.searchFields["Search catalog"].value as? String, "gran")
+    }
+
     func testPersonalCartShowsTheSearchThatFiltersIt() {
         let app = launchApp(fixture: "populated", personalCart: true)
         openCart(in: app, titled: "My cart")

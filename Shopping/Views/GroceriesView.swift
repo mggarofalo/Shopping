@@ -281,6 +281,7 @@ struct GroceriesView: View {
         .toolbarBackground(Color(uiColor: .systemBackground), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .shoppingSearchable(text: $navigation.searchText, prompt: "Search groceries")
+        .shoppingSearchKeepsToolbar()
         .onSubmit(of: .search, requestProjection)
         .onChange(of: navigation.searchText) { _, _ in requestProjection() }
         .toolbar {

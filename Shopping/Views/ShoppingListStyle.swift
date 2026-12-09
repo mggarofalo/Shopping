@@ -41,6 +41,16 @@ extension View {
         modifier(ShoppingSearchPresentation(text: text, isPresented: isPresented, prompt: prompt))
     }
 
+    /// Keeps the navigation bar's title and buttons, such as Add, while search is active (SHOPPING-491).
+    @ViewBuilder
+    func shoppingSearchKeepsToolbar() -> some View {
+        if #available(iOS 17.1, *) {
+            searchPresentationToolbarBehavior(.avoidHidingContent)
+        } else {
+            self
+        }
+    }
+
     func shoppingListRowInsets() -> some View {
         listRowInsets(ShoppingListMetrics.rowInsets)
     }
