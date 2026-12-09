@@ -131,7 +131,7 @@ struct PersonalCartPresenceSnapshot: Equatable, Sendable {
 enum PersonalCartError: Error, Equatable, LocalizedError {
     case accountChanged, unavailable, scopeChanged, staleEntry, invalidQuantity
     case reusedOperationID, corruptRecord, incompleteImport, purchasedNoticeRequired, permissionDenied, quarantined
-    case purchaseRulesNeedReview, notSoldAtStore
+    case purchaseRulesNeedReview, notSoldAtStore, alreadyRestored
 
     var errorDescription: String? {
         switch self {
@@ -148,6 +148,7 @@ enum PersonalCartError: Error, Equatable, LocalizedError {
         case .permissionDenied: return "Household changes are unavailable. Your personal cart is retained."
         case .purchaseRulesNeedReview: return "This item’s purchase rules need review. Your cart entry is kept."
         case .notSoldAtStore: return "This item can’t be bought at the selected store. Your cart entry is kept."
+        case .alreadyRestored: return "This purchase was already restored."
         }
     }
 }

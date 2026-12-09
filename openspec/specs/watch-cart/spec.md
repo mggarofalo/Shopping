@@ -226,6 +226,10 @@ A cart entry with an Already purchased notice SHALL show `Already purchased.` an
 - **WHEN** the home is read-only
 - **THEN** the history is listed and `Restore items` is disabled
 
+#### Scenario: Already restored elsewhere
+- **WHEN** the checkout is restored on iPhone while the Watch's `Restore your cleared items?` confirmation is open, and the shopper then taps `Restore items`
+- **THEN** nothing is restored and the alert reads `This purchase was already restored.`
+
 ### Requirement: Restore follows the iPhone rules
 Which items return SHALL follow purchase-history's Undo only restores matching groceries.
 

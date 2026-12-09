@@ -448,8 +448,10 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         let (cart, session) = try await resolve()
         try validate(authority: captured.authorityID, binding: captured.accountBinding, session: session)
         guard var rows, rows.authorityID == captured.authorityID else { throw PersonalCartError.scopeChanged }
-        guard lastSnapshot.recentCheckouts.contains(where: { $0.id == captured.checkoutID && $0.canRestore }) else {
-            throw PersonalCartError.permissionDenied
+        let recovery = lastSnapshot.recentCheckouts.first { $0.id == captured.checkoutID }
+        guard let recovery, recovery.canRestore else {
+            // A writable home lists a checkout without Restore only once it is restored.
+            throw recovery != nil && rows.writable ? PersonalCartError.alreadyRestored : PersonalCartError.permissionDenied
         }
         try await requirePublication(cart, scope: PersonalCartScopeSnapshot(householdID: captured.householdID,
             listID: captured.listID))

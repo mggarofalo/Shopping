@@ -756,6 +756,24 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(moved.homeName, "Lake House", "Previously this showed Set up Shopping forever")
     }
 
+    /// A confirmation opened before another device restored the checkout names the real reason.
+    func testStaleRestoreOfAnAlreadyRestoredCheckoutSaysSoNotHomeAccess() async throws {
+        let f = try fixture()
+        let service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(initial.grocerySections.first?.items.first)
+        _ = try await service.execute(.add(token: row.commandToken, quantity: 2))
+        let preview = try await service.captureCheckout(storeID: f.storeID)
+        let result = try await service.checkout(token: preview.token)
+        let confirming = try XCTUnwrap(result.snapshot.recentCheckouts.first)
+        XCTAssertTrue(confirming.canRestore)
+        let restored = try await service.restore(token: confirming.token)
+        XCTAssertFalse(try XCTUnwrap(restored.snapshot.recentCheckouts.first).canRestore)
+        do { _ = try await service.restore(token: confirming.token); XCTFail("A second restore must fail") }
+        catch { XCTAssertEqual(error as? PersonalCartError, .alreadyRestored) }
+        XCTAssertEqual(PersonalCartError.alreadyRestored.localizedDescription, "This purchase was already restored.")
+    }
+
     /// A durable observation that finishes after the snapshot still blocks Restore.
     func testObservedPermissionLossBlocksCapturedRestoreButAllowsOwnRemoval() async throws {
         let f = try fixture()
