@@ -82,23 +82,7 @@ struct RecentlyClearedView: View {
                     return (expected, restored)
                 }.value
                 guard selection.householdID == householdID, selection.listID == listID else { return }
-                let skipped = max(0, expected - restored)
-                if restored == 0 {
-                    toastCenter?.show(
-                        "Nothing restored. These groceries were already restored or have newer changes.",
-                        severity: .notice
-                    )
-                } else if skipped > 0 {
-                    toastCenter?.show(
-                        "Restored \(restored); skipped \(skipped) with newer changes.",
-                        severity: .notice
-                    )
-                } else {
-                    toastCenter?.show(
-                        restored == 1 ? "Restored 1 item" : "Restored \(restored) items",
-                        severity: .success
-                    )
-                }
+                toastCenter?.showRestoreNotice(restored: restored, expected: expected)
             } catch { self.error = error }
         }
     }

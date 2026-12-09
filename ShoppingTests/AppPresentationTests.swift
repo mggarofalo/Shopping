@@ -315,6 +315,30 @@ final class AppPresentationTests: XCTestCase {
         XCTAssertEqual(center.toasts.map(\.duration), [.short, .long, .long, .undo])
     }
 
+    /// SHOPPING-391: every Undo of a clear, including Groceries' single-item Undo, reports what came back.
+    func testClearRestoreNoticeReportsWhatWasRestored() {
+        let cases: [(restored: Int, expected: Int, message: String, severity: ShoppingToastSeverity)] = [
+            (1, 1, "Restored 1 item", .success),
+            (3, 3, "Restored 3 items", .success),
+            (1, 2, "Restored 1; skipped 1 with newer changes.", .notice),
+            (0, 1, "Nothing restored. These groceries were already restored or have newer changes.", .notice),
+        ]
+        for item in cases {
+            let notice = ClearRestoreNotice(restored: item.restored, expected: item.expected)
+            XCTAssertEqual(notice.message, item.message)
+            XCTAssertEqual(notice.severity, item.severity, item.message)
+        }
+    }
+
+    @MainActor
+    func testRestoreNoticeIsShownAsAToast() {
+        let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
+        center.showRestoreNotice(restored: 0, expected: 1)
+        XCTAssertEqual(center.toasts.map(\.message),
+                       ["Nothing restored. These groceries were already restored or have newer changes."])
+        XCTAssertEqual(center.toasts.map(\.severity), [.notice])
+    }
+
     func testCategoryFillNoticeTitlesMatchOutcome() {
         XCTAssertEqual(CategoryFillNotice.loadFailed.title, "Couldn’t Load Suggestions")
         XCTAssertEqual(CategoryFillNotice.addFailed("Nothing was added.").title, "Couldn’t Add Items")

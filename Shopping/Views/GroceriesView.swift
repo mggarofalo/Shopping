@@ -765,22 +765,28 @@ struct GroceriesView: View {
     private func undo(_ operationID: UUID, scope: GroceryAddScope) async -> Bool {
         guard let service, let householdID = scope.householdID,
               let listID = scope.listID,
-              selection.householdID == householdID, selection.listID == listID,
-              canonicalList != nil else {
+              selection.householdID == householdID, selection.listID == listID else {
             toastCenter?.show(
                 "Return to the household where you removed the item to undo it.",
                 severity: .failure
             )
             return false
         }
+        guard canonicalList != nil else {
+            toastCenter?.show("The list isn’t ready yet. Try Undo again in a moment.", severity: .notice)
+            return false
+        }
         do {
             // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
-            _ = try await BlockingWriterWork.run {
+            let restored = try await BlockingWriterWork.run {
                 try service.undoClear(operationID: operationID,
                     expectedHouseholdID: householdID, expectedListID: listID)
             }
-            // The restore stands even if the home changed meanwhile; only refresh the list it belongs to.
-            if selection.householdID == householdID, selection.listID == listID { refreshProjection() }
+            // The restore stands even if the home changed meanwhile; only report and refresh in its own list.
+            if selection.householdID == householdID, selection.listID == listID {
+                refreshProjection()
+                toastCenter?.showRestoreNotice(restored: restored, expected: 1)
+            }
             return true
         } catch {
             failure = GroceryActionFailure(action: .undoRemove, error: error)

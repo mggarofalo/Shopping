@@ -120,6 +120,8 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertFalse(grocery.exists)
         app.buttons["shopping.grocery.undoRemove"].tap()
         XCTAssertTrue(grocery.existsOrAppears(timeout: 3))
+        // SHOPPING-391: Undo reports what it restored.
+        XCTAssertTrue(app.staticTexts["Restored 1 item"].existsOrAppears(timeout: 3))
     }
 
     /// The legacy cart never shows "Nothing in cart" before its read finishes (SHOPPING-319).

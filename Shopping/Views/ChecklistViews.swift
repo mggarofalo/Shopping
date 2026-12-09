@@ -490,7 +490,7 @@ struct CartedGroceriesView: View {
                         expectedHouseholdID: householdID, expectedListID: listID)
                 }.value
                 guard selection.householdID == householdID, selection.listID == listID else { return }
-                showRestoreNotice(restored: restored, expected: result.cleared)
+                toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
             } catch { failureMessage = error.localizedDescription }
         }
         return true
@@ -498,26 +498,6 @@ struct CartedGroceriesView: View {
 
     private func checkoutLabel(count: Int) -> String {
         "Checkout \(CountCopy.items(count))"
-    }
-
-    private func showRestoreNotice(restored: Int, expected: Int) {
-        let skipped = max(0, expected - restored)
-        if restored == 0 {
-            toastCenter?.show(
-                "Nothing restored. These groceries were already restored or have newer changes.",
-                severity: .notice
-            )
-        } else if skipped > 0 {
-            toastCenter?.show(
-                "Restored \(restored); skipped \(skipped) with newer changes.",
-                severity: .notice
-            )
-        } else {
-            toastCenter?.show(
-                "Restored \(CountCopy.items(restored))",
-                severity: .success
-            )
-        }
     }
 
     private enum ContentState { case loading, failed, empty, rows }
