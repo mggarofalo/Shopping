@@ -386,7 +386,12 @@ struct CatalogEditorView: View {
                     try service.setCatalogItemArchived(itemID: itemID, householdID: householdID,
                         listID: listID, archived: archived)
                 }.value
-                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                // The archive stands, so the editor ends even when the home changed meanwhile;
+                // it only skips the refresh that belongs to the old home (SHOPPING-490).
+                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else {
+                    finishEditing()
+                    return
+                }
                 onSaved(CatalogSaveResult(itemID: itemID, itemName: name, wasCreated: false))
                 finishEditing()
             } catch { errorMessage = CatalogErrorCopy.message(error) }
