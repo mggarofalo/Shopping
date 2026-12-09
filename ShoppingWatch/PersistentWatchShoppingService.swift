@@ -244,7 +244,6 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             grocerySections: projection.sections(grocery) { try rows.item($0, inCart: false) },
             cartSections: projection.sections(visibleCart) { try rows.item($0, inCart: true) },
             recentCheckouts: operations,
-            statusMessage: attention ?? bootstrap?.accountStatusMessage,
             syncStatus: bootstrap?.syncStatus(additionalMessage: attention)
                 ?? WatchSyncStatus(attentionMessages: [attention].compactMap { $0 }))
         snapshot.canCheckout = snapshot.hasCheckoutRows

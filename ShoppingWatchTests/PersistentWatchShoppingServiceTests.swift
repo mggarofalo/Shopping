@@ -1480,7 +1480,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         snapshot = try await service.load(storeID: f.storeID)
         XCTAssertEqual(snapshot.cartSections.flatMap(\.items).map(\.name), ["Milk"])
         XCTAssertTrue(snapshot.grocerySections.isEmpty)
-        XCTAssertEqual(snapshot.statusMessage, "Some household items are still arriving. Your cart is saved.")
+        XCTAssertTrue(snapshot.syncStatus.details.contains("Some household items are still arriving. Your cart is saved."))
         let changed = try await service.execute(.setQuantity(token: cartRow(snapshot, "Milk").commandToken, quantity: 4))
         XCTAssertEqual(try cartRow(changed, "Milk").quantity, 4)
         let removed = try await service.execute(.remove(token: cartRow(changed, "Milk").commandToken))

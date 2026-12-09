@@ -23,12 +23,6 @@ final class WatchAssociationStatus {
     private var latestRefresh = UUID()
     var message: String? { state.message }
 
-    func projectedMessage(cloudStatus: CloudSyncStatus, cachedAccount: Bool, otherMessage: String?) -> String {
-        if cloudStatus.hasFailure { return cloudStatus.message }
-        if cachedAccount { return Self.savedAccountMessage }
-        return otherMessage ?? message ?? cloudStatus.message
-    }
-
     func reset() {
         generation = UUID()
         update(.clear)

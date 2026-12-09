@@ -43,17 +43,11 @@ final class WatchShoppingSession {
         return isBusy ? .busy : .available
     }
     var canRunCommand: Bool { commandAvailability == .available }
-    /// Cart edits are still saving. Unconfirmed edits instead wait for a read (`hasUnconfirmedAdd`).
-    var isSavingCartEdits: Bool { commandAvailability == .savingEdits }
     private(set) var notice: WatchNotice?
     var sheet: WatchShoppingSheet?
     var checkoutPreview: WatchCheckoutPreview? {
         guard case .checkout(let preview) = sheet else { return nil }
         return preview
-    }
-    var result: WatchActionResult? {
-        guard case .result(let result) = sheet else { return nil }
-        return result
     }
     private let service: any WatchShoppingService
     private var reloadRequested = false
@@ -403,9 +397,7 @@ final class WatchShoppingSession {
     func prepareCheckout() async {
         guard snapshot.canCheckout, let storeID = snapshot.selectedStore?.id else { return }
         await run {
-            let preview = try await self.service.captureCheckout(storeID: storeID)
-            guard !preview.rows.isEmpty else { return .emptyCapture(try await self.service.load(storeID: storeID)) }
-            return .checkout(preview)
+            .checkout(try await self.service.captureCheckout(storeID: storeID))
         }
     }
 
@@ -423,7 +415,6 @@ final class WatchShoppingSession {
         case snapshot(WatchShoppingSnapshot)
         /// A local result patched from its own outcome. A later read confirms it.
         case receipt(WatchShoppingSnapshot)
-        case emptyCapture(WatchShoppingSnapshot)
         case checkout(WatchCheckoutPreview)
         case result(WatchActionResult)
     }
@@ -471,9 +462,6 @@ final class WatchShoppingSession {
         case .receipt(let value):
             applySnapshot(value)
             reloadRequested = true
-        case .emptyCapture(let value):
-            applySnapshot(value)
-            notice = .info("Your cart changed. There are no eligible items to check out.")
         case .checkout(let preview): sheet = .checkout(preview)
         case .result(let result):
             let sameAuthority = snapshot.authorityID == result.snapshot.authorityID

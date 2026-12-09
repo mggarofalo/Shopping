@@ -28,7 +28,6 @@ final class WatchPreviewService: WatchShoppingService {
                 ended: finished ? Date(timeIntervalSince1970: 2) : nil,
                 failure: scenario == "syncError" ? .quota : nil))
             value.syncStatus = WatchSyncStatus(cloud: cloud)
-            value.statusMessage = cloud.message
         }
         items = Self.sample.grocerySections.flatMap(\.items) + Self.sample.cartSections.flatMap(\.items)
         if scenario == "longList" {
@@ -71,7 +70,6 @@ final class WatchPreviewService: WatchShoppingService {
             cloud.record(.init(store: "fixture", operation: .upload, started: Date(timeIntervalSince1970: 1),
                 ended: Date(timeIntervalSince1970: 2), failure: nil))
             value.syncStatus = WatchSyncStatus(cloud: cloud)
-            value.statusMessage = cloud.message
         }
         switch command {
         case .add(let token, let quantity):

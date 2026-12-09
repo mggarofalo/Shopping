@@ -556,7 +556,7 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertTrue(session.snapshot.item(id: "bananas")?.isAddUnconfirmed ?? false)
         XCTAssertTrue(session.notice?.message.contains("may already be saved") ?? false)
         XCTAssertFalse(session.canRunCommand, "Checkout and restore wait for the unconfirmed add")
-        XCTAssertFalse(session.isSavingCartEdits, "An unconfirmed add is not still saving")
+        XCTAssertFalse(session.commandAvailability == .savingEdits, "An unconfirmed add is not still saving")
         let repeated = await session.perform(command)
         XCTAssertFalse(repeated)
         service.shouldFail = false
@@ -863,7 +863,7 @@ final class WatchShoppingSessionTests: XCTestCase {
             service.value = self.savedBananas(service.value, quantity: 3)
             service.value.grocerySections[1].items.removeAll { $0.id == "granola" }
             service.value.cartSections.append(WatchItemSection(id: "Pantry", title: "Pantry", items: [granola]))
-            service.value.statusMessage = "Incoming phone change"
+            service.value.homeName = "Incoming phone change"
             return .item(occurrenceID: "granola", item: granola)
         }
         XCTAssertTrue(session.submit(.add(token: "bananas", quantity: 3)))
@@ -876,7 +876,7 @@ final class WatchShoppingSessionTests: XCTestCase {
         held?.resume(returning: .item(occurrenceID: "bananas", item: localItem("bananas", token: "local-bananas", quantity: 3)))
         await fulfillment(of: [imported], timeout: 2)
         await Task.yield()
-        XCTAssertEqual(session.snapshot.statusMessage, "Incoming phone change")
+        XCTAssertEqual(session.snapshot.homeName, "Incoming phone change")
         XCTAssertEqual(session.snapshot.item(id: "granola")?.quantity, 6)
         XCTAssertEqual(session.snapshot.cartCount, 3)
         XCTAssertEqual(service.commands.count, 2)
@@ -933,6 +933,22 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertFalse(row.isInOwnCart)
         XCTAssertNil(row.quantity)
         XCTAssertEqual(session.quantityDraft(for: row), 2)
+    }
+
+    /// Leaves a busy notice: Restore is refused while a removal is still saving.
+    private func showBusyNotice(_ session: WatchShoppingSession, _ service: SpyService) async {
+        let started = expectation(description: "Save held for busy notice")
+        service.suspendCommand = true
+        service.commandStarted = { started.fulfill() }
+        let save = Task { await session.perform(.remove(token: "milk")) }
+        await fulfillment(of: [started], timeout: 2)
+        await session.restore(WatchRecoveryOperation(id: UUID(), token: "receipt", storeName: "Costco",
+            summary: "1 item", canRestore: true))
+        service.suspendCommand = false
+        service.commandStarted = nil
+        service.commandContinuation?.resume(returning: service.value)
+        _ = await save.value
+        guard case .busy = session.notice else { return XCTFail("Expected busy notice, got \(String(describing: session.notice))") }
     }
 
     private func localItem(_ occurrence: String, token: String, quantity: Int?) -> WatchShoppingItem {
@@ -1003,14 +1019,14 @@ final class WatchShoppingSessionTests: XCTestCase {
         let originalAuthority = session.snapshot.authorityID
         let imported = expectation(description: "Imported data loaded")
         service.onLoad = { if service.loadCount == 2 { imported.fulfill() } }
-        service.value.statusMessage = "Imported grocery change"
+        service.value.homeName = "Imported grocery change"
 
         service.onChange?(.dataChanged)
 
         await fulfillment(of: [imported], timeout: 2)
         await Task.yield()
         XCTAssertEqual(service.loadCount, 2)
-        XCTAssertEqual(session.snapshot.statusMessage, "Imported grocery change")
+        XCTAssertEqual(session.snapshot.homeName, "Imported grocery change")
         XCTAssertEqual(session.snapshot.authorityID, originalAuthority)
     }
 
@@ -1204,13 +1220,11 @@ final class WatchShoppingSessionTests: XCTestCase {
     }
 
     // SHOPPING-313: notice clearing rules.
-    func testInformationalAndBusyNoticesAreNotFailures() async throws {
+    func testBusyNoticeIsNotAFailure() async throws {
         let service = SpyService()
-        service.captureRows = []
         let session = WatchShoppingSession(service: service)
         await session.reload()
-        await session.prepareCheckout()
-        XCTAssertEqual(session.notice, .info("Your cart changed. There are no eligible items to check out."))
+        await showBusyNotice(session, service)
         XCTAssertNotEqual(session.notice?.title, WatchNotice.failure("").title)
 
         let started = expectation(description: "Save held")
@@ -1241,14 +1255,12 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.notice)
 
         service.value = WatchPreviewService.sample
-        service.value.canCheckout = true
-        service.captureRows = []
+        service.shouldFail = false
         await session.reload()
-        await session.prepareCheckout()
-        guard case .info = session.notice else { return XCTFail("Expected informational notice") }
+        await showBusyNotice(session, service)
         service.value.availability = .setupRequired("Sign in again")
         await session.reload()
-        XCTAssertNil(session.notice, "Informational feedback belongs to the scope that produced it")
+        XCTAssertNil(session.notice, "Busy feedback belongs to the scope that produced it")
     }
 
     func testAuthorityChangeClearsFailure() async {
@@ -1302,14 +1314,12 @@ final class WatchShoppingSessionTests: XCTestCase {
 
     func testReadErrorReplacesOnlyTransientNotices() async {
         let service = SpyService()
-        service.captureRows = []
         let session = WatchShoppingSession(service: service)
         await session.reload()
-        await session.prepareCheckout()
-        guard case .info = session.notice else { return XCTFail("Expected informational notice") }
+        await showBusyNotice(session, service)
         service.failLoad = true
         await session.reload()
-        XCTAssertEqual(session.notice, .failure("Save failed"), "A read error outranks informational feedback")
+        XCTAssertEqual(session.notice, .failure("Save failed"), "A read error outranks busy feedback")
 
         // An unconfirmed edit keeps its notice: a failed read cannot resolve it.
         service.shouldFail = true
@@ -1456,11 +1466,11 @@ final class WatchShoppingSessionTests: XCTestCase {
         await fulfillment(of: [started], timeout: 2)
         XCTAssertFalse(session.isBusy, "A queued edit is not a running command")
         XCTAssertFalse(session.canRunCommand, "Clear must be unavailable while a cart edit is saving")
-        XCTAssertTrue(session.isSavingCartEdits)
+        XCTAssertEqual(session.commandAvailability, .savingEdits)
         held?.resume(returning: .item(occurrenceID: "bananas", item: localItem("bananas", token: "bananas-saved", quantity: 3)))
         for _ in 0..<1_000 where !session.canRunCommand { await Task.yield() }
         XCTAssertTrue(session.canRunCommand, "Clear becomes available once edits finish")
-        XCTAssertFalse(session.isSavingCartEdits)
+        XCTAssertNotEqual(session.commandAvailability, .savingEdits)
         await session.confirmCheckout(preview)
         XCTAssertNil(session.notice?.message)
         XCTAssertEqual(service.checkoutTokens, [preview.token])
@@ -1468,7 +1478,6 @@ final class WatchShoppingSessionTests: XCTestCase {
 
     func testOfflineSnapshotAllowsOwnerRemovalAndRestoreUsesExactToken() async {
         let service = SpyService()
-        service.value.statusMessage = "Saved on watch"
         service.value.canCheckout = false
         let session = WatchShoppingSession(service: service)
         await session.reload()
@@ -1477,17 +1486,6 @@ final class WatchShoppingSessionTests: XCTestCase {
         let operation = WatchRecoveryOperation(id: UUID(), token: "owner-scoped-receipt", storeName: "Costco", summary: "2 items", canRestore: true)
         await session.restore(operation)
         XCTAssertEqual(service.restoreTokens, [operation.token])
-    }
-
-    func testEmptyCaptureRefreshesInsteadOfShowingFalseConfirmation() async {
-        let service = SpyService()
-        service.captureRows = []
-        let session = WatchShoppingSession(service: service)
-        await session.reload()
-        await session.prepareCheckout()
-        XCTAssertNil(session.checkoutPreview)
-        XCTAssertEqual(session.notice, .info("Your cart changed. There are no eligible items to check out."))
-        XCTAssertTrue(service.checkoutTokens.isEmpty)
     }
 
     func testUnavailableAndChangedAuthorityClearOldCheckout() async {
@@ -1548,6 +1546,14 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.checkoutPreview)
         XCTAssertEqual(WatchPurchaseRule.onlyHere.symbol, "lock.fill")
         XCTAssertEqual(WatchPurchaseRule.canBuyHere.symbol, "lock.open.fill")
+    }
+}
+
+extension WatchShoppingSession {
+    /// The result sheet's value, for assertions.
+    var result: WatchActionResult? {
+        guard case .result(let result) = sheet else { return nil }
+        return result
     }
 }
 
