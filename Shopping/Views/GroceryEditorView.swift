@@ -82,12 +82,12 @@ struct GroceryEditorView: View {
     @State private var didRequestInitialFocus = false
     @FocusState private var focusedField: GroceryEditorField?
     let target: GroceryEditorTarget
-    let onSaved: (UUID, UUID?) -> Void
+    let onSaved: (UUID, GroceryEditorSave, UUID?) -> Void
     let onFocusNeed: (UUID) -> Void
     let onRemoved: (UUID, GroceryAddScope) -> Void
 
     init(
-        target: GroceryEditorTarget, onSaved: @escaping (UUID, UUID?) -> Void, onFocusNeed: @escaping (UUID) -> Void,
+        target: GroceryEditorTarget, onSaved: @escaping (UUID, GroceryEditorSave, UUID?) -> Void, onFocusNeed: @escaping (UUID) -> Void,
         onRemoved: @escaping (UUID, GroceryAddScope) -> Void
     ) {
         self.target = target
@@ -725,6 +725,8 @@ struct GroceryEditorView: View {
         }
         do {
             let savedID: UUID
+            let save: GroceryEditorSave = target.needID != nil ? .edited
+                : remembered ? .addedCatalogItem : .addedOneTime
             let catalog = CatalogItemValues(
                 name: name, notes: catalogNotes, categoryID: categoryID,
                 anyStore: anyStore, storeIDs: storeIDs)
@@ -763,7 +765,7 @@ struct GroceryEditorView: View {
             }
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
-                onSaved(savedID, savedCategoryID)
+                onSaved(savedID, save, savedCategoryID)
             }
         } catch { self.error = error }
     }
@@ -833,7 +835,7 @@ struct GroceryEditorView: View {
             }
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
-                onSaved(needID, savedCategoryID)
+                onSaved(needID, .edited, savedCategoryID)
             }
         } catch {
             self.error = error
@@ -904,9 +906,14 @@ struct GroceryEditorView: View {
                         renewCarted: renewLegacyCart, personID: personID)
                 }.value
                 switch result {
-                case .added(let needID), .renewed(let needID):
+                case .added(let needID):
                     finishCommittedWrite(householdID: householdID, listID: listID) {
-                        onSaved(needID, itemCategoryID)
+                        onSaved(needID, .addedCatalogItem, itemCategoryID)
+                    }
+                case .renewed(let needID):
+                    // Renewing a legacy cart flag only moves the grocery out of the cart.
+                    finishCommittedWrite(householdID: householdID, listID: listID) {
+                        onSaved(needID, .movedOutOfCart, itemCategoryID)
                     }
                 case .focusExisting(let needID):
                     guard presentation?.isActive != false,
@@ -915,7 +922,7 @@ struct GroceryEditorView: View {
                        let entry = personalCart.entries.first(where: { $0.needID == needID }) {
                         try await personalCart.uncart(entry).value
                         finishCommittedWrite(householdID: householdID, listID: listID) {
-                            onSaved(needID, itemCategoryID)
+                            onSaved(needID, .movedOutOfCart, itemCategoryID)
                         }
                     } else {
                         clearDraft()
@@ -956,7 +963,7 @@ private struct GroceryEditorPreview: View {
                 scope: GroceryAddScope(
                     householdID: selection.householdID, listID: selection.listID, selectedStoreID: nil,
                     selectedStoreName: nil), need: nil),
-            onSaved: { _, _ in }, onFocusNeed: { _ in }, onRemoved: { _, _ in }
+            onSaved: { _, _, _ in }, onFocusNeed: { _ in }, onRemoved: { _, _ in }
         )
     }
 }

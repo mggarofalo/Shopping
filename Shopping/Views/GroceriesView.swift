@@ -633,9 +633,9 @@ struct GroceriesView: View {
         focus(need)
     }
 
-    private func saved(_ id: UUID, categoryID: UUID?) {
+    private func saved(_ id: UUID, save: GroceryEditorSave, categoryID: UUID?) {
         if let editor = sheets.editorTarget {
-            pendingSavedNeed = .editorSave(id, target: editor, savedCategoryID: categoryID,
+            pendingSavedNeed = .editorSave(id, target: editor, save: save, savedCategoryID: categoryID,
                                            expectsUncarted: editor.need.map(isInMyCart) != true)
         }
         sheets.closeEditor()

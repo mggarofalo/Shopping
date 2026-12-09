@@ -165,7 +165,7 @@ The session also says that iOS already learns from Siri and Shortcuts runs, and 
 donate UI actions only. So these donate:
 
 - choosing an item, or saving a new catalog item, in the Add sheet;
-- saving a new grocery in the editor, including choosing one of its suggestions;
+- saving a new catalog grocery in the editor, including choosing one of its suggestions;
 - Need again on a purchased catalog item;
 - adding suggested items to a category;
 - adding from the Catalog tab, one item or a selection, once the add has applied.
@@ -173,7 +173,9 @@ donate UI actions only. So these donate:
   which items applied.
 
 These never donate: both Siri actions, adds in an Add sheet or editor opened by a
-Siri or Shortcuts handoff, editing a grocery, moving one out of the cart, sync and
+Siri or Shortcuts handoff, editing a grocery, a one-time grocery (SHOPPING-431),
+moving one out of the cart (including the editor's Need again on a carted
+suggestion), sync and
 imports, Watch receipts, previews and every test host. The icon menu's Add item
 opens the normal Add sheet, and adds there donate. Only the UI layer calls the donor (`GroceryAddDonor`); persistence, sync and
 Watch code cannot reach it.

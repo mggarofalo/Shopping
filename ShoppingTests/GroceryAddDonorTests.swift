@@ -19,13 +19,22 @@ struct GroceryAddDonorTests {
         }
 
         #expect(PendingSavedNeed.catalogAdd(UUID(), scope: scope).donatesAdd)
-        #expect(PendingSavedNeed.editorSave(UUID(), target: GroceryEditorTarget(scope: scope, need: nil),
+        let newGrocery = GroceryEditorTarget(scope: scope, need: nil)
+        #expect(PendingSavedNeed.editorSave(UUID(), target: newGrocery, save: .addedCatalogItem,
                                             savedCategoryID: nil, expectsUncarted: true).donatesAdd)
         #expect(PendingSavedNeed.needAgain(UUID(), scope: scope, savedCategoryID: nil, addedToList: true).donatesAdd)
 
         #expect(editing.needID == needID)
-        let edit = PendingSavedNeed.editorSave(needID, target: editing, savedCategoryID: nil, expectsUncarted: true)
+        let edit = PendingSavedNeed.editorSave(needID, target: editing, save: .edited,
+                                               savedCategoryID: nil, expectsUncarted: true)
         #expect(edit.wasEditing && !edit.donatesAdd)
+        // SHOPPING-431: a one-time grocery and Need again on a carted suggestion are not adds of
+        // a catalog item, so neither is donated.
+        #expect(!PendingSavedNeed.editorSave(UUID(), target: newGrocery, save: .addedOneTime,
+                                             savedCategoryID: nil, expectsUncarted: true).donatesAdd)
+        let cartMove = PendingSavedNeed.editorSave(needID, target: newGrocery, save: .movedOutOfCart,
+                                                   savedCategoryID: nil, expectsUncarted: true)
+        #expect(!cartMove.wasEditing && !cartMove.donatesAdd)
         #expect(!PendingSavedNeed.needAgain(needID, scope: scope, savedCategoryID: nil, addedToList: false).donatesAdd)
         #expect(!PendingSavedNeed.uncarted(needID, scope: scope).donatesAdd)
     }
@@ -40,7 +49,7 @@ struct GroceryAddDonorTests {
         #expect(!PendingSavedNeed.catalogAdd(UUID(), scope: handoff).donatesAdd)
         // "Add as one-time" in that sheet opens the editor with the same scope.
         #expect(!PendingSavedNeed.editorSave(UUID(), target: GroceryEditorTarget(scope: handoff, need: nil),
-                                             savedCategoryID: nil, expectsUncarted: true).donatesAdd)
+                                             save: .addedCatalogItem, savedCategoryID: nil, expectsUncarted: true).donatesAdd)
     }
 
     @Test func donationNamesTheListSiriResolvesOffTheMainThread() async throws {
