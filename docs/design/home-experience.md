@@ -113,9 +113,7 @@ Use short labels for actions and recognizable symbols for navigation. Keep visib
 | Accepted invitation | Home name; `Joining…` | Progress indicator; dismiss |
 | Import takes longer | `Still Loading` | Keep loading automatically; dismiss |
 | Failed join with connectivity error | `Couldn’t Join`; `Check your connection and try again.` | Retry; Not Now |
-| Expired or revoked invitation | `Invite Unavailable`; `Ask for a new invite.` | Close |
 | iCloud unavailable for joining | `Sign In to iCloud`; `Sign in in Settings, then return here.` | Open Settings; Not Now |
-| Account changed | `iCloud Account Changed`; `Switch back to continue joining.` | Close |
 | No homes after leave or delete | `No Homes` | Create Home |
 | Owner invitation | `Invite` | person.badge.plus |
 | Link disclosure | `Anyone with this link can join. One person per link.` | Inline secondary text |

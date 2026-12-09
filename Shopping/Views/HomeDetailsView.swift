@@ -351,8 +351,7 @@ struct HomeDetailsView: View {
             activity.request(.inviteRequirement)
             return
         }
-        if invitations.available { activity.request(.invitationName(nil)) }
-        else { Task { await model.invite() } }
+        activity.request(.invitationName(nil))
     }
 
     private func hasActions(_ member: HomeMember, in snapshot: HomeMembershipSnapshot) -> Bool {
@@ -417,11 +416,6 @@ struct HomeDetailsView: View {
         }
         .disabled(!model.canManageMembers)
         .accessibilityIdentifier("shopping.home.cancelInvitation")
-    }
-
-    private var removalPrompt: MembershipRemovalPrompt? {
-        guard let confirmation = model.removalConfirmation else { return nil }
-        return MembershipRemovalPrompt(confirmation: confirmation, members: model.snapshot?.members ?? [])
     }
 }
 

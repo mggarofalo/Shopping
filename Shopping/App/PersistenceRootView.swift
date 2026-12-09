@@ -67,8 +67,6 @@ struct PersistenceRootView: View {
         .environment(\.presentHomes) { present(.homes) }
         .environment(\.presentInvitation) { present(.invitation($0)) }
         .environment(\.homeEditorDraftStore, bootstrap.editorDrafts)
-        .environment(\.sharingStatusDescription, bootstrap.sharingStatusDescription)
-        .environment(\.sharingStatusPresentation, bootstrap.sharingStatusPresentation)
         .onChange(of: requestedInvitationID, initial: true) { _, id in
             sheets.requestedInvitationChanged(id)
         }

@@ -121,7 +121,7 @@ final class HomeInvitationControllerTests: XCTestCase {
         defer { Task { await transport.complete() } }
         f.controller.configure(session: f.session, sharedStoreIdentifier: "shared", transport: transport)
         try await waitUntilAccepting(transport)
-        f.controller.dismiss(f.entry.id)
+        try await f.controller.dismissAndWait(f.entry.id)
         await transport.complete()
         try await settle(f.controller)
         guard case .failed = f.controller.entries.first?.state else {
@@ -139,7 +139,7 @@ final class HomeInvitationControllerTests: XCTestCase {
         f.controller.configure(session: f.session, sharedStoreIdentifier: "shared", transport: transport)
         try await settle(f.controller)
         XCTAssertEqual(f.controller.entries.first?.state, .loading)
-        f.controller.dismiss(f.entry.id)
+        try await f.controller.dismissAndWait(f.entry.id)
         try await settle(f.controller)
         XCTAssertTrue(f.controller.entries.isEmpty)
         XCTAssertTrue(f.controller.hasPendingActivation)

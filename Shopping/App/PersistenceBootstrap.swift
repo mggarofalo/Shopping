@@ -16,17 +16,6 @@ struct SharingStatusPresentation: Equatable {
     let details: String
 }
 
-private struct SharingStatusPresentationEnvironmentKey: EnvironmentKey {
-    static let defaultValue = SharingStatusPresentation(
-        symbol: "internaldrive", title: "Saved on this device",
-        details: "Saved on this device. iCloud setup has not been completed."
-    )
-}
-
-private struct SharingStatusEnvironmentKey: EnvironmentKey {
-    static let defaultValue = "Saved on this device. iCloud setup has not been completed."
-}
-
 private struct PersistencePresentationEnvironmentKey: EnvironmentKey {
     static let defaultValue: PersistenceBootstrap.Presentation? = nil
 }
@@ -40,14 +29,6 @@ private struct PersistenceSelectionEnvironmentKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var sharingStatusPresentation: SharingStatusPresentation {
-        get { self[SharingStatusPresentationEnvironmentKey.self] }
-        set { self[SharingStatusPresentationEnvironmentKey.self] = newValue }
-    }
-    var sharingStatusDescription: String {
-        get { self[SharingStatusEnvironmentKey.self] }
-        set { self[SharingStatusEnvironmentKey.self] = newValue }
-    }
     var persistencePresentation: PersistenceBootstrap.Presentation? {
         get { self[PersistencePresentationEnvironmentKey.self] }
         set { self[PersistencePresentationEnvironmentKey.self] = newValue }
@@ -215,7 +196,6 @@ final class PersistenceBootstrap: ObservableObject {
     @Published private(set) var cartResumeFailed = false
     @Published private(set) var homeDiscoveryError: Error?
     @Published private(set) var isCheckingSharingStatus = false
-    @Published private(set) var sharingStatusCheckMessage: String?
     private enum SharingCheckProblem {
         case failed, timedOut, alreadyRunning
         var message: String {
@@ -494,12 +474,6 @@ final class PersistenceBootstrap: ObservableObject {
             cacheDirectory: base.appendingPathComponent("Bindings", isDirectory: true))
     }
 
-    var sharingStatusDescription: String {
-        sharingStatusPresentation.details
-    }
-
-    var sharingStatusPresentation: SharingStatusPresentation { homeSharingStatus.summary }
-
     var homeSharingStatus: HomeSharingStatus { homeSharingStatus(for: nil) }
 
     func homeSharingStatus(for requestedScope: ActiveHomeScope?) -> HomeSharingStatus {
@@ -591,7 +565,6 @@ final class PersistenceBootstrap: ObservableObject {
         guard !isCheckingSharingStatus else { return }
         guard !sharingCheck.isRunning else {
             sharingCheckProblem = .alreadyRunning
-            sharingStatusCheckMessage = "The previous check is still finishing. Saved data is retained; you can return to your home and try again later."
             return
         }
         let id = UUID(), requestedGeneration = generation
@@ -605,7 +578,6 @@ final class PersistenceBootstrap: ObservableObject {
         // after that safe account/access refresh, not before it can run.
         sharingCheckID = id
         isCheckingSharingStatus = true
-        sharingStatusCheckMessage = nil
         sharingCheckProblem = nil
         let outcome = await sharingCheck.run { [weak self] in
             guard let self else { throw CancellationError() }
@@ -648,22 +620,16 @@ final class PersistenceBootstrap: ObservableObject {
                 sharingWorkPresentationID = ready.presentation.id
             }
             sharingWorkNeedsAttention = false
-            sharingStatusCheckMessage = retry
-                ? "Available observations were checked. This does not confirm delivery to another device."
-                : "Saved work was checked on this device. iCloud activity is shown from existing observations."
         case .failed:
             sharingCheckProblem = .failed
             sharingWork = nil
             sharingWorkNeedsAttention = true
-            sharingStatusCheckMessage = "Some status information could not be checked. Saved data is retained. Try again later."
         case .timedOut:
             sharingCheckProblem = .timedOut
             sharingWork = nil
-            sharingStatusCheckMessage = "The check is taking longer than expected. Saved data is retained; you can return to your home and check again later."
         case .cancelled: break
         case .alreadyRunning:
             sharingCheckProblem = .alreadyRunning
-            sharingStatusCheckMessage = "A previous check is still finishing. Try again later."
         }
     }
 
@@ -675,7 +641,6 @@ final class PersistenceBootstrap: ObservableObject {
         sharingCheck.invalidate()
         sharingCheckID = nil
         isCheckingSharingStatus = false
-        sharingStatusCheckMessage = nil
         sharingCheckProblem = nil
         sharingWork = nil
         sharingWorkScope = nil

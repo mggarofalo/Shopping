@@ -115,8 +115,8 @@ struct HomeInvitationsView: View {
                         .padding(.top, 20)
                 }
             case .failed(let failure):
-                stateTitle(failureTitle(failure))
-                Text(failureMessage(failure))
+                stateTitle("Couldn’t Join")
+                Text("Try again.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 7)
@@ -126,10 +126,8 @@ struct HomeInvitationsView: View {
                         .padding(.top, 7)
                 }
             case .dismissed:
-                stateTitle("Invite Unavailable")
-                Text("Ask for a new invite.")
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 7)
+                // Dismissed invitations are not listed; read like a missing one.
+                stateTitle("Invitation unavailable")
             }
         }
     }
@@ -158,20 +156,6 @@ struct HomeInvitationsView: View {
         guard let invitation else { return "The invitation is no longer available." }
         if case .failed(.acceptance(let message)) = invitation.state { return message }
         return bootstrap.homeEntry.joinError ?? "Try again."
-    }
-
-    private func failureTitle(_ failure: HomeInvitationInbox.Failure) -> String {
-        switch failure {
-        case .accountChanged: "iCloud Account Changed"
-        case .interrupted, .acceptance: "Couldn’t Join"
-        }
-    }
-
-    private func failureMessage(_ failure: HomeInvitationInbox.Failure) -> String {
-        switch failure {
-        case .accountChanged: "Switch back to continue joining."
-        case .interrupted, .acceptance: "Try again."
-        }
     }
 
     private func retry() {

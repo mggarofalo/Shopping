@@ -11,7 +11,7 @@ struct HomeInvitationIdentity: Codable, Equatable, Sendable {
 /// Production access is confined to HomeInvitationWorker's private serial queue.
 final class HomeInvitationInbox {
     enum Failure: Codable, Equatable, Sendable {
-        case interrupted, accountChanged, acceptance(String)
+        case interrupted, acceptance(String)
     }
 
     enum State: Codable, Equatable, Sendable {
