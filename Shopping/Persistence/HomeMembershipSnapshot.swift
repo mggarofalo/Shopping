@@ -48,6 +48,17 @@ struct HomeMember: Equatable, Identifiable, Sendable {
         case .restricted: return "Member"
         }
     }
+
+    /// Members list order: the owner, then the current user, then by label (SHOPPING-399).
+    static func listedBefore(_ a: HomeMember, _ b: HomeMember) -> Bool {
+        if (a.role == .owner) != (b.role == .owner) { return a.role == .owner }
+        if a.isCurrentUser != b.isCurrentUser { return a.isCurrentUser }
+        switch a.label.localizedCaseInsensitiveCompare(b.label) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return a.id < b.id
+        }
+    }
 }
 
 struct HomeInviteMaterial: Codable, Equatable, Sendable {

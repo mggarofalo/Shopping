@@ -342,7 +342,7 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
             return HomeMember(id: participant.id, name: name, role: role,
                 acceptance: status, isCurrentUser: participant.id == current.id, canResend: canResend,
                 email: participant.email)
-        }.sorted { $0.id < $1.id }
+        }.sorted(by: HomeMember.listedBefore)
         return HomeMembershipSnapshot(scope: scope, share: Self.identity(share), homeName: graph.name, access: access,
             currentParticipantID: current.id, members: members, changeTag: share.changeTag,
             observedAt: Date(), source: .server)

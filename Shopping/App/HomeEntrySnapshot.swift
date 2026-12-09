@@ -168,10 +168,17 @@ struct HomeEntrySnapshot: Equatable {
                 name: retainedLocalHomeName, role: .local))
         }
         let presentations = HomePresentationNames.resolve(sources)
+        // Listed by the title users read, so every device shows the same order (SHOPPING-399).
         self.homes = homes.map {
             let scope = PersonalCartScopeSnapshot(householdID: $0.graph.householdID, listID: $0.graph.listID)
             return Home(candidate: $0, isSelected: $0.graph == active?.graph,
                 presentation: presentations[scope] ?? HomePresentationName(name: $0.name, context: nil))
+        }.sorted {
+            switch $0.presentation.title.localizedCaseInsensitiveCompare($1.presentation.title) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            case .orderedSame: return $0.candidate.graph.rootURI < $1.candidate.graph.rootURI
+            }
         }
         self.currentHomeName = currentHomeName
         self.retainedLocalHomeName = retainedLocalHomeName

@@ -173,6 +173,21 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(snapshot([pending]).invitationToReview?.id, pending.id)
     }
 
+    /// SHOPPING-399: Homes are listed by title, case-insensitively, not by object URI.
+    func testHomesAreListedByTitle() throws {
+        let (coordinator, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        coordinator.bind(try session())
+        let homes = [home("cabin"), home("Beach"), home("apartment")]
+        try discover(homes, using: coordinator)
+        let entry = HomeEntrySnapshot(store: .account, readiness: coordinator.readiness,
+            discovery: coordinator.discoveryState, homes: coordinator.homes,
+            currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+            invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+            invitationProblem: nil, importProblems: [:], isCreatingHome: false, homeDiscoveryFailed: false)
+        XCTAssertEqual(entry.homes.map(\.name), ["apartment", "Beach", "cabin"])
+    }
+
     func testDuplicateHomeNamesKeepStableContextAcrossDiscoveryAndStoreMounts() throws {
         let firstID = UUID(), firstListID = UUID(), secondID = UUID(), secondListID = UUID()
         func candidate(_ householdID: UUID, _ listID: UUID, store: String, uri: String,
@@ -189,8 +204,11 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
                 invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
                 invitationProblem: nil, importProblems: [:], isCreatingHome: false, homeDiscoveryFailed: false)
         }
+        func title(_ snapshot: HomeEntrySnapshot, _ householdID: UUID) -> String? {
+            snapshot.homes.first { $0.id.householdID == householdID }?.presentation.title
+        }
         let initial = try snapshot([first, second], selected: first)
-        let titles = initial.homes.map(\.presentation.title)
+        let titles = [title(initial, firstID), title(initial, secondID)].compactMap { $0 }
         XCTAssertEqual(Set(titles).count, 2)
         XCTAssertTrue(titles.allSatisfy { $0.hasPrefix("Home · ") })
         XCTAssertEqual(initial.currentHomeDisplayName, titles[0])
@@ -199,9 +217,9 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         let remountedSecond = candidate(secondID, secondListID, store: "another-device-share", uri: "new-second")
         let added = home("Other home")
         let rediscovered = try snapshot([added, remountedSecond, remountedFirst], selected: remountedFirst)
-        XCTAssertEqual(rediscovered.homes[2].presentation.title, titles[0])
-        XCTAssertEqual(rediscovered.homes[1].presentation.title, titles[1])
-        XCTAssertEqual(rediscovered.homes[0].presentation.title, "Other home")
+        XCTAssertEqual(title(rediscovered, firstID), titles[0])
+        XCTAssertEqual(title(rediscovered, secondID), titles[1])
+        XCTAssertEqual(title(rediscovered, added.graph.householdID), "Other home")
         XCTAssertEqual(rediscovered.currentHomeDisplayName, titles[0])
     }
 

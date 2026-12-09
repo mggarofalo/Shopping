@@ -18,11 +18,15 @@ Home details SHALL list members under `Members` (`shopping.home.membersHeading`)
 - **THEN** Members lists the owner and the contributor, and the pending participant appears only under Invitations
 
 ### Requirement: Who is listed in Members
-Removed participants SHALL be omitted, pending participants SHALL be listed under Invitations (participants whose acceptance is unknown stay in Members), and members SHALL be ordered by CloudKit participant ID.
+Removed participants SHALL be omitted, pending participants SHALL be listed under Invitations (participants whose acceptance is unknown stay in Members), and members SHALL be ordered owner first, then the current user, then by title compared localized and case-insensitively, with participant ID as tie-break.
 
 #### Scenario: Who is listed in Members
 - **WHEN** a participant's acceptance is unknown
 - **THEN** it is listed in Members, not under Invitations
+
+#### Scenario: Owner first
+- **WHEN** a contributor `Amy` views a home owned by `Zed` with member `Bea`
+- **THEN** Members lists `Zed`, then `Amy · You`, then `Bea`
 
 ### Requirement: Unsupported shares are refused
 The app SHALL accept a share only when it has no public permission and the current user is an accepted owner or private user whose role matches the store it was read from. Otherwise it SHALL keep the home's data and hide members and member actions. A share whose participant IDs are empty or repeated, or that has other than one owner, SHALL also be refused.
