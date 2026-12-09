@@ -1,4 +1,6 @@
-# SHOPPING-131 offline Settings contract review
+# SHOPPING-131 iOS Settings app contract review (system text size)
+
+This review covers the UI tests that drive Apple's Settings app to change the system text size. It is not about the Shopping app's own Settings screen.
 
 Prepared September 30, 2026, against remote head `d7099994c735554bfacbf1e03ce33eb885a7150d`. The repair is local and unvalidated in UI automation. This review accounts for the entire Settings path; it does not establish passing sharing checks, Full attestation or SHOPPING-30 two-phone proof.
 

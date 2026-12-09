@@ -21,7 +21,7 @@ Ordinary reveal gestures use normal pans to engage native List/search scrolling.
 
 Small catalog captions initially failed the contrast threshold while fully visible. They now use the stronger adaptive supporting-text color already used by grocery rows. The focused row-contrast regression passes in `/tmp/Shopping-feedback-catalog-contrast-fixed.xcresult` (compact light) and `/tmp/Shopping-feedback-catalog-contrast-dark.xcresult` (large dark). It fails every finding inside the unique visible catalog row and retains outside-row reports as diagnostics; it does not claim a full-catalog contrast audit.
 
-Primary-screen control audits cover element detection, hit regions, descriptions and traits. Separate tests measure title, caption and quantity growth across four text sizes, exercise long names at accessibility XXXL, and run the full grocery-row audit with the visible remeasurement described above. SHOPPING-9 remains In Progress until physical checks are recorded.
+Primary-screen control audits cover element detection, hit regions, descriptions and traits. Separate tests measure title, caption and quantity growth across four text sizes, exercise long names at accessibility XXXL, and run the full grocery-row audit with the visible remeasurement described above. SHOPPING-9 completed once the physical checks below were recorded.
 
 ## SHOPPING-65 offline edit latency
 
@@ -50,7 +50,7 @@ No physical devices were connected during the initial simulator validation above
 
 Simulator checks do not validate VoiceOver behavior on hardware, airplane-mode persistence, or live CloudKit sharing.
 
-Record device model, OS version, build, date, and pass/fail evidence for each physical check. SHOPPING-30 owns real invitation, transport, permissions, and convergence evidence; Apple Developer enrollment (SHOPPING-10) remains a prerequisite.
+Record device model, OS version, build, date, and pass/fail evidence for each physical check. SHOPPING-30 owns real invitation, transport, permissions, and convergence evidence; its prerequisite, Apple Developer enrollment and CloudKit setup (SHOPPING-10), is complete.
 
 ## September 7 physical pass
 

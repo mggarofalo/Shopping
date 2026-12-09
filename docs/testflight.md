@@ -1,6 +1,6 @@
 # TestFlight distribution plan
 
-SHOPPING-94 defines the release automation before the Apple signing account is ready. It does not prove that Shopping can be signed, accepted by App Store Connect, or installed through TestFlight. SHOPPING-10 owns enrollment and signing readiness, SHOPPING-30 owns two-iPhone household-sharing proof, and SHOPPING-5 owns the validated TestFlight release.
+SHOPPING-94 defined the release automation before the Apple signing account was ready. SHOPPING-10 has since completed enrollment and signing readiness, and SHOPPING-132 proved the hosted upload with separate iPhone and Watch profiles; release 1.6.0 and later use it. The hosted workflow is the default upload route. SHOPPING-30 still owns two-iPhone household-sharing proof, and SHOPPING-5 the validated shared-MVP TestFlight release.
 
 ## Rollout
 
@@ -102,8 +102,9 @@ fallback are rejected early: Xcode refuses them under manual signing. A local
 manual archive of this change confirmed that refusal for both build 27 profiles;
 their production capabilities and certificate compatibility alone are insufficient. Generating new credentials, changing protected secrets
 or access, or accepting a new Apple agreement requires explicit approval. Local
-fixtures and local signing compatibility do not prove hosted signing. Retain the
-fallback until an approved hosted archive/export succeeds with these assets.
+fixtures and local signing compatibility do not prove hosted signing. An approved
+hosted archive/export has since succeeded with these assets (SHOPPING-132), so the
+hosted route is the default; the local fallback remains for a hosted outage only.
 
 After the workflow reaches `main`:
 
@@ -203,7 +204,8 @@ Sentry or implement SHOPPING-115 symbol upload.
 
 ## Local automatic-signing fallback
 
-While SHOPPING-132 is open, use a clean detached worktree at the exact merged
+Use this only when the hosted upload is unavailable (SHOPPING-132 proved the
+hosted route, which is the default). Use a clean detached worktree at the exact merged
 `main` SHA. Do not archive from a root checkout with unrelated local edits.
 With the intended Apple team signed in to Xcode, archive the Release scheme for
 `generic/platform=iOS` using `-allowProvisioningUpdates`,
