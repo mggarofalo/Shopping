@@ -144,11 +144,15 @@ Catalog item and grocery editors SHALL offer `Add store` and `Add category` shee
 - **THEN** a `Frozen` category is created and selected for the item
 
 ### Requirement: Editor creation sheet states
-The name field SHALL take focus, Save SHALL be disabled while the name is blank, the home is unavailable or a save is running, `Cancel` and swipe-dismiss SHALL be disabled while saving, and a failure SHALL appear in the sheet in red with the draft kept. In `Add store`, the keyboard's Done skips the blank-name check and shows the system's error.
+The name field SHALL take focus, Save and the keyboard's Done SHALL do nothing while the name is blank, the home is unavailable or a save is running, `Cancel` and swipe-dismiss SHALL be disabled while saving, and a failure SHALL appear in the sheet in red with the draft kept.
 
 #### Scenario: Blank name
 - **WHEN** the field holds only spaces
 - **THEN** Save is disabled
+
+#### Scenario: Done on a blank name
+- **WHEN** the `Add store` field holds only spaces and the user presses the keyboard's Done
+- **THEN** nothing is saved and no error appears
 
 ### Requirement: Editor creation sheet identifiers
 Identifiers SHALL be `shopping.tags.storeName`, `shopping.tags.storeSave`, `shopping.tags.storeCancel`, `shopping.category.name`, `shopping.category.save` and `shopping.category.cancel`.

@@ -51,6 +51,15 @@ final class StoreManagementTests: XCTestCase {
         XCTAssertFalse(unavailable.canChoose)
     }
 
+    func testAddStoreSaveNeedsANonBlankNameFromEveryEntryPoint() {
+        let idle = StoreCreationAvailability(scopeAvailable: true, isSaving: false)
+        XCTAssertFalse(idle.canSave(name: ""))
+        XCTAssertFalse(idle.canSave(name: " \n\t "))
+        XCTAssertTrue(idle.canSave(name: " Aldi "))
+        XCTAssertFalse(StoreCreationAvailability(scopeAvailable: true, isSaving: true).canSave(name: "Aldi"))
+        XCTAssertFalse(StoreCreationAvailability(scopeAvailable: false, isSaving: false).canSave(name: "Aldi"))
+    }
+
     func testStoreNameMatchesIgnoreCaseAccentsAndSpacingAndIncludeArchivedStores() throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)

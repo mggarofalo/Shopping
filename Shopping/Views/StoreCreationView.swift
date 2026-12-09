@@ -8,6 +8,9 @@ struct StoreCreationAvailability: Equatable {
 
     var showsUnavailableNote: Bool { !scopeAvailable }
     var canChoose: Bool { scopeAvailable && !isSaving }
+
+    /// Save store, from the button or the keyboard's Done, needs a non-blank name.
+    func canSave(name: String) -> Bool { canChoose && !CatalogProjection.normalizedName(name).isEmpty }
 }
 
 struct StoreCreationView: View {
@@ -85,7 +88,7 @@ struct StoreCreationView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save store", systemImage: "checkmark", action: save)
-                        .disabled(!availability.canChoose || CatalogProjection.normalizedName(name).isEmpty)
+                        .disabled(!availability.canSave(name: name))
                         .accessibilityIdentifier("shopping.tags.storeSave")
                 }
             }
@@ -118,7 +121,7 @@ struct StoreCreationView: View {
     }
 
     private func save() {
-        guard availability.canChoose, let service, let capturedScope else { return }
+        guard availability.canSave(name: name), let service, let capturedScope else { return }
         let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.draftScope, editor: $0 + ".new-store") }
         isSaving = true
         let name = self.name
