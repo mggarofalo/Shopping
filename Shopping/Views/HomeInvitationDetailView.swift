@@ -43,7 +43,6 @@ struct HomeInvitationDetailView: View {
             } else {
                 Text("This invitation is no longer available.")
             }
-            if details.isRefreshing { ProgressView("Checking members…") }
             if let operation = activity.operation {
                 ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
             }

@@ -183,8 +183,8 @@ An invitation's page SHALL show its name as the title and one status (`shopping.
 - **THEN** the page says `This invitation is no longer available.`
 
 #### Scenario: Members refreshing
-- **WHEN** an invitation page is open while members are being read
-- **THEN** it shows `Checking members…`
+- **WHEN** an invitation page is open while members are being read in the background
+- **THEN** it shows no progress row; the page updates when the read finishes
 
 ### Requirement: Terminal invitations leave the list
 An invitation SHALL become terminal, and leave the Invitations list, when every link it bound has been accepted or has a recorded removal, or when its draft is removed. A terminal invitation's page SHALL offer no share, create or cancel action.
