@@ -750,7 +750,6 @@ final class NeedService: @unchecked Sendable {
                     }
                     let created = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
                     created.item = item
-                    created.notes = item.notes
                     created.urgency = (scopeConstraint?.newNeedUrgency ?? .normal).rawValue
                     created.person = selectedPerson
                     if destination == .cart { self.setCartedState(true, for: created) }
@@ -2463,7 +2462,6 @@ final class NeedService: @unchecked Sendable {
             }
             let need = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
             need.item = item
-            need.notes = item.notes
             need.urgency = newNeedUrgency.rawValue
             need.person = selectedPerson
             return .added(need.id)

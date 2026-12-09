@@ -36,7 +36,7 @@ An item with more than one active grocery SHALL be listed as `Add <name>` with n
 - **THEN** its row reads `Add <name>` with no status
 
 ### Requirement: Choosing an item
-Choosing an item with no active grocery SHALL add one with the item's notes, urgency `Normal` and the chosen person, and close the sheet. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second.
+Choosing an item with no active grocery SHALL add one with empty purchase notes, urgency `Normal` and the chosen person, and close the sheet; the item's own notes stay on the item. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second.
 
 #### Scenario: Existing grocery focused
 - **WHEN** the user chooses `Milk`, which is already on the list

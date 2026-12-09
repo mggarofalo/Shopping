@@ -113,7 +113,7 @@ With no candidates the sheet SHALL show `No Saved Items to Add` with `Every elig
 - **THEN** the sheet shows `No Saved Items to Add`
 
 ### Requirement: Category fill adding
-Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with its notes and no person, with urgency `Urgent` when Groceries shows `Urgent only` and `Normal` otherwise.
+Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with empty purchase notes and no person, with urgency `Urgent` when Groceries shows `Urgent only` and `Normal` otherwise.
 
 #### Scenario: Nothing selected
 - **WHEN** no candidate is selected

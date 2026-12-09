@@ -45,7 +45,7 @@ struct CatalogActionTests {
         }
         #expect(state.0 == 1)
         #expect(state.1 == [store])
-        #expect(state.2 == "Brown")
+        #expect(state.2 == "", "Catalog notes stay on the item (SHOPPING-397)")
         #expect(state.3 == NeedUrgency.normal.rawValue)
     }
 

@@ -613,7 +613,8 @@ final class CatalogManagementTests: XCTestCase {
         let need = try needSnapshot(needID, persistence: reopened)
         XCTAssertEqual(need.itemID, itemID)
         XCTAssertEqual(need.title, "Coffee")
-        XCTAssertEqual(need.notes, "Whole bean")
+        XCTAssertEqual(need.notes, "", "Catalog notes stay on the item (SHOPPING-397)")
+        XCTAssertEqual(try itemSnapshot(itemID, persistence: reopened).notes, "Whole bean")
         XCTAssertEqual(need.urgency, NeedUrgency.normal.rawValue)
         XCTAssertFalse(need.carted)
         let item = try itemSnapshot(itemID, persistence: reopened)
@@ -846,7 +847,8 @@ final class CatalogManagementTests: XCTestCase {
             return XCTFail("Expected a newly added need")
         }
         let addedNeed = try needSnapshot(addedNeedID, persistence: persistence)
-        XCTAssertEqual(addedNeed.notes, "Saved details")
+        XCTAssertEqual(addedNeed.notes, "", "Catalog notes stay on the item (SHOPPING-397)")
+        XCTAssertEqual(try itemSnapshot(freshID, persistence: persistence).notes, "Saved details")
         XCTAssertEqual(addedNeed.urgency, NeedUrgency.normal.rawValue)
 
         let changedRevision = try itemRevision(changedID, persistence: persistence)
