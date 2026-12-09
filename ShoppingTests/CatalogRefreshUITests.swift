@@ -210,9 +210,9 @@ final class CatalogRefreshUITests: XCTestCase {
 
         // The label carries the trailing symbol's action, plus or pencil, and the value the caption lines.
         // Searching the catalog implies an item is saved there, so no row says "Saved in Catalog".
-        assertCatalogResult("Add Apples", value: "Any Store", in: app)
+        assertCatalogResult("Add Apples", value: "Any store", in: app)
         assertCatalogResult("Add Basil", value: "Publix", in: app)
-        assertCatalogResult("Edit Bananas", value: "Any Store · On grocery list", in: app)
+        assertCatalogResult("Edit Bananas", value: "Any store · On grocery list", in: app)
         assertCatalogResult("Edit Blueberries", value: "Costco · In cart", in: app)
         attachScreenshot(named: "Add to Groceries need states", app: app)
         // The state trails the name, so a needed item is no taller than the same unneeded item.
@@ -234,7 +234,7 @@ final class CatalogRefreshUITests: XCTestCase {
 
         let bananas = catalogResult("Edit Bananas", in: app)
         XCTAssertTrue(bananas.existsOrAppears(timeout: 2))
-        XCTAssertEqual(bananas.value as? String, "Any Store · On grocery list")
+        XCTAssertEqual(bananas.value as? String, "Any store · On grocery list")
         XCTAssertTrue(bananas.isHittable)
         attachScreenshot(named: "Add to Groceries need states at accessibility text size", app: app)
     }

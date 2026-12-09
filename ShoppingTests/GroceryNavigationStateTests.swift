@@ -260,12 +260,12 @@ final class GroceryNavigationStateTests: XCTestCase {
                 anyStore: remembered.item!.anyStore,
                 stores: remembered.item!.stores ?? [],
                 activeStores: Array(remembered.item!.stores ?? []).filter { !$0.isArchived }
-            ), "Any Store, Costco")
+            ), "Any store, Costco")
             XCTAssertEqual(GroceryPurchaseRuleLabel.text(
                 anyStore: oneTime.oneTimeAnyStore,
                 stores: oneTime.oneTimeStores ?? [],
                 activeStores: Array(oneTime.oneTimeStores ?? []).filter { !$0.isArchived }
-            ), "Any Store, Costco")
+            ), "Any store, Costco")
             XCTAssertNil(GroceryPurchaseRuleLabel.text(
                 anyStore: archived.item!.anyStore,
                 stores: archived.item!.stores ?? [],

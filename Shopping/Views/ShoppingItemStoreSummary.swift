@@ -39,7 +39,7 @@ struct ShoppingItemStoreSummary: View {
 
     private func summary(showing count: Int) -> String {
         var labels = Array(storeLabels.prefix(count))
-        if anyStore { labels.insert("Any Store", at: 0) }
+        if anyStore { labels.insert(CatalogSuggestionPurchaseSummary.anyStoreLabel, at: 0) }
         let omitted = storeLabels.count - count
         if omitted > 0 {
             let archived = storeLabels.dropFirst(count).contains { $0.hasSuffix(" (archived)") }

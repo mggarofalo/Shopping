@@ -199,16 +199,16 @@ struct CatalogFilterUnitTests {
         #expect(CatalogProjection.normalizedName("Ｍｉｌｋ") == "milk")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: true, savedStoreLabels: ["Costco"]
-        ) == "Any Store, Costco")
+        ) == "Any store, Costco")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: true, savedStoreLabels: ["Publix"]
-        ) == "Any Store, Publix")
+        ) == "Any store, Publix")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: ["Walmart", "Costco"]
         ) == "Costco, Walmart")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: [], hasSavedStores: false
-        ) == "Any Store")
+        ) == "Any store")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: [], hasSavedStores: false, hasResolvedIdentity: false
         ) == "Unresolved purchase rules")

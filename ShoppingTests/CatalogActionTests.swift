@@ -400,7 +400,7 @@ struct CatalogActionTests {
     }
 
     private func item(_ name: String) -> CatalogActionItem {
-        CatalogActionItem(id: UUID(), revision: 1, name: name, category: "Dairy", purchaseRules: "Any Store")
+        CatalogActionItem(id: UUID(), revision: 1, name: name, category: "Dairy", purchaseRules: "Any store")
     }
 }
 

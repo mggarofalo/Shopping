@@ -263,7 +263,7 @@ enum GroceryPurchaseRuleLabel {
     static func text(anyStore: Bool, stores: Set<Store>, activeStores: [Store]) -> String? {
         let names = activeStores.filter { stores.contains($0) }.map(\.name).sorted()
         if anyStore {
-            return (["Any Store"] + names).joined(separator: ", ")
+            return ([CatalogSuggestionPurchaseSummary.anyStoreLabel] + names).joined(separator: ", ")
         }
         guard !names.isEmpty else { return nil }
         return names.joined(separator: ", ")

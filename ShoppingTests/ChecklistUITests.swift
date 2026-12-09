@@ -201,7 +201,7 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertFalse(item.exists)
         app.buttons["Remove filter: Archived"].tap()
         XCTAssertTrue(item.existsOrAppears(timeout: 3))
-        XCTAssertTrue(item.label.contains("Any Store"))
+        XCTAssertTrue(item.label.contains("Any store"))
     }
 
     func testCartInheritsGroceryScopeAndCheckoutCapturesVisibleItems() {

@@ -121,7 +121,7 @@ With an active store selected, the groceries offered by `Share store list` SHALL
 - **THEN** both are shareable
 
 ### Requirement: Store summary text
-Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for an unresolved identity or a restricted item with no store names to show; `Any Store`, followed by any explicit store names, for an item that allows any store; otherwise the store names. Names SHALL be sorted in plain string order, which is case-sensitive and includes the suffix, and an archived store SHALL read `<name> (archived)`. Rows SHALL NOT show `Needs store`.
+Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for an unresolved identity or a restricted item with no store names to show; `Any store`, followed by any explicit store names, for an item that allows any store; otherwise the store names. Names SHALL be sorted in plain string order, which is case-sensitive and includes the suffix, and an archived store SHALL read `<name> (archived)`. Rows SHALL NOT show `Needs store`.
 
 #### Scenario: Archived store in the summary
 - **WHEN** an item is restricted to Costco, which is archived
@@ -129,7 +129,7 @@ Rows SHALL summarise purchase rules in one line: `Unresolved purchase rules` for
 
 #### Scenario: Any store with saved stores
 - **WHEN** an item is `Any store` and also names Publix and Costco
-- **THEN** its row reads `Any Store, Costco, Publix`
+- **THEN** its row reads `Any store, Costco, Publix`
 
 ### Requirement: Where the summary is read
 On grocery rows the full summary SHALL stay in the row's VoiceOver value; Catalog rows read it in their label (catalog). `Add to Groceries` rows use the Catalog row summary (add-to-groceries); Siri has its own form (siri-actions).
@@ -139,7 +139,7 @@ On grocery rows the full summary SHALL stay in the row's VoiceOver value; Catalo
 - **THEN** the full store summary is in the row's value
 
 ### Requirement: Store summary truncation
-When the full summary does not fit, the row SHALL show the leading store names that fit in full, then the number omitted as `+N`, adding `(includes archived)` when an omitted store is archived. `Any Store` SHALL always stay first when it applies.
+When the full summary does not fit, the row SHALL show the leading store names that fit in full, then the number omitted as `+N`, adding `(includes archived)` when an omitted store is archived. `Any store` SHALL always stay first when it applies.
 
 #### Scenario: Narrow row
 - **WHEN** an item names Aldi, Costco and Publix and only one name fits

@@ -69,7 +69,7 @@ The row's edit control (`shopping.grocery.row.<need id>`) SHALL be labelled `Edi
 
 #### Scenario: Urgent assigned grocery
 - **WHEN** an urgent `Milk` for Alex with quantity 2 may be bought anywhere and no store is selected
-- **THEN** the value is `Urgent, Any Store, Quantity 2, For Alex`
+- **THEN** the value is `Urgent, Any store, Quantity 2, For Alex`
 
 ### Requirement: Selected-store row symbols
 When a store is selected, each row SHALL show a symbol before its store summary: a closed padlock for `Only buy here` and an open padlock for `Can buy here`, with that title in the row's accessibility value. Without a selected store, rows SHALL show no symbol. Rows SHALL NOT repeat the rule as visible text.

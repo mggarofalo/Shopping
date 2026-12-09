@@ -47,7 +47,7 @@ struct PurchaseRulesPicker: View {
                     .disabled(canonicalList == nil)
                 PillFlowLayout {
                     SelectionPill(
-                        title: "Any store",
+                        title: CatalogSuggestionPurchaseSummary.anyStoreLabel,
                         isSelected: anyStore || storeIDs.isEmpty,
                         identifier: "shopping.purchase.anyStore"
                     ) { anyStore = storeIDs.isEmpty ? false : !anyStore }

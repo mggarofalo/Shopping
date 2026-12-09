@@ -186,6 +186,9 @@ struct CatalogSuggestion: Equatable {
 }
 
 enum CatalogSuggestionPurchaseSummary {
+    /// The one spelling of the Any store rule in summaries and the picker.
+    static let anyStoreLabel = "Any store"
+
     static func text(
         anyStore: Bool,
         savedStoreLabels: [String],
@@ -196,8 +199,8 @@ enum CatalogSuggestionPurchaseSummary {
         let labels = savedStoreLabels.sorted()
         if anyStore || !hasSavedStores {
             return labels.isEmpty
-                ? "Any Store"
-                : (["Any Store"] + labels).joined(separator: ", ")
+                ? anyStoreLabel
+                : ([anyStoreLabel] + labels).joined(separator: ", ")
         }
         return labels.isEmpty ? "Unresolved purchase rules" : labels.joined(separator: ", ")
     }

@@ -90,11 +90,15 @@ When 2 to 20 items match, the action SHALL ask `Which catalog item do you mean?`
 - **THEN** Siri asks `Which catalog item do you mean?` with `Oat milk, option 1` and `Whole milk, option 2`
 
 ### Requirement: Siri purchase-rules subtitle
-Purchase rules SHALL read `Any Store` for an item that allows any store or has no saved stores, followed by `, ` and its saved store names when it has any; otherwise the saved store names. Names SHALL be sorted in code-point order (so case-sensitively), each archived store followed by ` (archived)`. Unlike list rows, a restricted item with no stores SHALL read `Any Store` here, not `Unresolved purchase rules`, with ` (archived)` after an archived store.
+Purchase rules SHALL read `Any store` for an item that allows any store or has no saved stores, followed by `, ` and its saved store names when it has any; otherwise the saved store names. Names SHALL be sorted in code-point order (so case-sensitively), each archived store followed by ` (archived)`. Unlike list rows, a restricted item with no stores SHALL read `Any store` here, not `Unresolved purchase rules`, with ` (archived)` after an archived store.
 
 #### Scenario: Siri purchase-rules subtitle
 - **WHEN** Siri lists `Paper towels`, restricted to `costco` and `Aldi`
 - **THEN** its subtitle names `Aldi, costco` in that order
+
+#### Scenario: Any store subtitle
+- **WHEN** Siri lists `Milk`, which may be bought at any store
+- **THEN** its subtitle reads `Any store`
 
 ### Requirement: Saved shortcut catalog items
 A saved shortcut's catalog item SHALL follow the item through renames and SHALL resolve only in the home it was made in. It SHALL NOT resolve once the item is archived. A search for catalog items SHALL use the catalog matching rules, and the app SHALL offer no catalog item suggestions. When both a name and a catalog item are given, the name SHALL be one that matches that item under the matching rules.

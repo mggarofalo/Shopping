@@ -20,10 +20,10 @@ The [shared UI reference](ui-layout.md) owns rows, scope controls, search and to
 
     PRODUCE
     Frozen strawberries (!)      [closed padlock] Costco   2×
-    Bananas                         [open padlock] Any Store
+    Bananas                         [open padlock] Any store
 
     DAIRY
-    Milk (Alex)                     [open padlock] Any Store
+    Milk (Alex)                     [open padlock] Any store
 
     Groceries       Catalog       Settings
 
