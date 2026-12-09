@@ -332,6 +332,30 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.notice?.message)
     }
 
+    func testFailedAddWithDroppedQuantityShowsTheErrorAndTheDroppedEdits() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        let started = expectation(description: "Add held")
+        service.suspendCommand = true
+        service.commandStarted = { started.fulfill() }
+        let adding = Task { await session.perform(.add(token: "bananas", quantity: 1)) }
+        await fulfillment(of: [started], timeout: 2)
+        let reserved = expectation(description: "Quantity accepted")
+        let editing = Task { reserved.fulfill(); return await session.perform(.setQuantity(token: "bananas", quantity: 5)) }
+        await fulfillment(of: [reserved], timeout: 2)
+        service.commandContinuation?.resume(throwing: NSError(domain: "test", code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "Save failed"]))
+        let added = await adding.value
+        let edited = await editing.value
+        XCTAssertFalse(added)
+        XCTAssertFalse(edited)
+        XCTAssertFalse(session.snapshot.item(id: "bananas")?.isInOwnCart ?? true, "The read shows no cart entry")
+        XCTAssertEqual(session.notice, .failure(
+            "Save failed Later changes to this item were not applied. Check your cart before trying again."))
+        XCTAssertEqual(session.notice?.title, "Couldn’t update Shopping")
+    }
+
     func testCommittedAddReadFailureReconcilesWithoutReexecuting() async {
         let service = SpyService()
         let model = WatchShoppingSession(service: service)
@@ -486,14 +510,17 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertEqual(session.snapshot.item(id: "bananas")?.quantity, 4)
         XCTAssertTrue(session.snapshot.item(id: "milk")?.isInOwnCart ?? false)
         XCTAssertFalse(session.hasUnconfirmedAdd)
-        XCTAssertEqual(session.notice, .uncertain("Later changes to this item were not applied. Check your cart before trying again."))
+        let removalError = NSError(domain: "Independent removal failed", code: 1).localizedDescription
+        let combined = WatchNotice.failure(removalError
+            + " Later changes to this item were not applied. Check your cart before trying again.")
+        XCTAssertEqual(session.notice, combined, "The removal's own error is shown with the dropped-edits sentence")
         await session.reload()
-        XCTAssertEqual(session.notice, .uncertain("Later changes to this item were not applied. Check your cart before trying again."))
+        XCTAssertEqual(session.notice, combined)
         service.onLoad = { service.value.selectedStoreID = WatchPreviewService.secondStoreID }
         await session.reload()
         XCTAssertEqual(session.snapshot.selectedStoreID, WatchPreviewService.secondStoreID,
             "The returned snapshot must actually change store scope despite the previously requested selection")
-        XCTAssertNil(session.notice?.message, "An automatic store-selection change must clear feedback from the old scope")
+        XCTAssertEqual(session.notice, combined, "A failure stays until dismissed, even across a store change")
     }
 
     func testUnconfirmedAddBlocksOnlyThatOccurrenceUntilReconnectReadResolvesIt() async {

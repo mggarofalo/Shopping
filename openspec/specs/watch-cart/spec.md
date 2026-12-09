@@ -51,7 +51,7 @@ A queued edit SHALL be saved only in the account, home access and store where it
 - **THEN** it is not saved and the Watch says `The shopping scope changed. Review the cart again.`
 
 ### Requirement: Failed saves are checked once, never retried
-When a save fails, the Watch SHALL read its store once to learn whether the change was written, and SHALL NOT submit it again. If the change is there, no error SHALL be shown. If it is not, the Watch SHALL show the save's error, unless later queued edits to the same item were dropped: then it SHALL show `Later changes to this item were not applied. Check your cart before trying again.` under `Check your cart` instead of the error.
+When a save fails, the Watch SHALL read its store once to learn whether the change was written, and SHALL NOT submit it again. If the change is there, no error SHALL be shown. If it is not, the Watch SHALL show the save's error under `Couldn’t update Shopping`, followed by ` Later changes to this item were not applied. Check your cart before trying again.` when later queued edits to the same item were dropped.
 
 #### Scenario: Failed add
 - **WHEN** an add fails and the read shows no cart entry
@@ -67,7 +67,7 @@ When a save fails, the Watch SHALL read its store once to learn whether the chan
 
 #### Scenario: Failed add with a dropped edit
 - **WHEN** an add fails, the read shows no entry, and a quantity change was queued behind it
-- **THEN** the alert is titled `Check your cart` and reads `Later changes to this item were not applied. Check your cart before trying again.`, not the add's error
+- **THEN** the alert is titled `Couldn’t update Shopping` and reads the add's error followed by `Later changes to this item were not applied. Check your cart before trying again.`
 
 ### Requirement: Queued edits after a failed save
 Later queued edits to the same item SHALL be dropped; edits to other items SHALL continue.

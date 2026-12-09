@@ -337,9 +337,11 @@ final class WatchShoppingSession {
                 if unresolved {
                     let uncertaintyMessage = "Your cart update could not be confirmed. It may already be saved. Check the cart before trying again."
                     notice = .uncertain([uncertaintyMessage, cancellationNotice?.message].compactMap { $0 }.joined(separator: " "))
+                } else if !applied {
+                    notice = .failure([message, cancellationNotice?.message].compactMap { $0 }.joined(separator: " "))
                 } else if let cancellationNotice {
                     notice = cancellationNotice
-                } else if !applied { notice = .failure(message) }
+                }
                 complete(intent.id, success: applied)
             }
         }
