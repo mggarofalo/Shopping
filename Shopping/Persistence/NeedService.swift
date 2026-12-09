@@ -2635,7 +2635,7 @@ final class NeedService: @unchecked Sendable {
             }
             let token = ClearCartedToken(
                 id: UUID(), householdID: householdID, listID: listID, revisionsByNeedID: snapshot)
-            let rows = CartedNeedOrdering.ordered(
+            let rows = CategoryGrouping.orderedNeeds(
                 captured,
                 categories: Array(household.categories ?? []),
                 household: household

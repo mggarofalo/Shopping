@@ -320,15 +320,7 @@ private struct PersonalCartEnvironmentKey: EnvironmentKey {
     static let defaultValue: PersonalCartPresentation? = nil
 }
 
-private struct PersonalCartActivationActionKey: EnvironmentKey {
-    static let defaultValue: ((Bool) -> Void)? = nil
-}
-
 extension EnvironmentValues {
-    var activatePersonalCart: ((Bool) -> Void)? {
-        get { self[PersonalCartActivationActionKey.self] }
-        set { self[PersonalCartActivationActionKey.self] = newValue }
-    }
     var personalCart: PersonalCartPresentation? {
         get { self[PersonalCartEnvironmentKey.self] }
         set { self[PersonalCartEnvironmentKey.self] = newValue }

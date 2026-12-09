@@ -39,11 +39,6 @@ extension PersonalCartService {
 
     private static let outboxLog = Logger(subsystem: "com.mggarofalo.shopping", category: "CheckoutOutbox")
 
-    /// Republishes cart presence for every need with a recorded edit, each on its own.
-    func republishPresence() throws {
-        if let failure = drainOutbox(receipts: nil, presence: true).first { throw failure.error }
-    }
-
     private enum PendingReceipts { case all, unpublished }
 
     private func drainOutbox(receipts: PendingReceipts?, presence: Bool) -> [PersonalOutboxFailure] {

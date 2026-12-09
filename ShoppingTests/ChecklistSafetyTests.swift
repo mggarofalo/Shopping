@@ -149,7 +149,7 @@ final class ChecklistSafetyTests: XCTestCase {
             values.first { $0.id == normalProduce }?.cartedAt = Date(timeIntervalSinceNow: 3_600)
             values.first { $0.id == uncategorized }?.cartedAt = nil
             try context.save()
-            XCTAssertEqual(CartedNeedOrdering.ordered(
+            XCTAssertEqual(CategoryGrouping.orderedNeeds(
                 values, categories: try context.fetch(Shopping.Category.fetchRequest()),
                 household: household
             ).map(\.id), expected)
@@ -177,7 +177,7 @@ final class ChecklistSafetyTests: XCTestCase {
             context.refreshAllObjects()
             let values = try context.fetch(Need.fetchRequest()).filter(\.carted)
             let household = try XCTUnwrap(context.fetch(Household.fetchRequest()).first)
-            XCTAssertEqual(CartedNeedOrdering.ordered(
+            XCTAssertEqual(CategoryGrouping.orderedNeeds(
                 values, categories: try context.fetch(Shopping.Category.fetchRequest()),
                 household: household
             ).map(\.id), expected)

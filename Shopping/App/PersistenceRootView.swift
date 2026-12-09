@@ -130,7 +130,6 @@ struct PersistenceRootView: View {
         .environment(\.managedObjectContext, ready.persistence.container.viewContext)
         .environment(\.needService, ready.service)
         .environment(\.personalCart, ready.personalCart)
-        .environment(\.activatePersonalCart, { bootstrap.activatePersonalCarts(importLegacy: $0) })
         .environment(\.persistenceSelection, PersistenceSelection(
             householdID: ready.householdID,
             listID: ready.listID,

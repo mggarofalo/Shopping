@@ -1263,11 +1263,11 @@ final class PersonalCartServiceTests: XCTestCase {
             try context.save()
         }
         XCTAssertEqual(try f.cart.entries(householdID: f.householdID, listID: f.listID).count, 1)
-        try f.cart.republishPresence()
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID])
         let before = try f.cart.transact(save: false) { repository in
             try repository.context.count(for: NSFetchRequest<HouseholdCartRecord>(entityName: "HouseholdCartRecord"))
         }
-        try f.cart.republishPresence()
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID])
         let after = try f.cart.transact(save: false) { repository in
             try repository.context.count(for: NSFetchRequest<HouseholdCartRecord>(entityName: "HouseholdCartRecord"))
         }
@@ -1384,9 +1384,9 @@ final class PersonalCartServiceTests: XCTestCase {
             householdID: event.householdID, listID: event.listID, needID: event.needID,
             quantity: event.quantity, generation: legacyGeneration, evidence: event.evidence, removed: event.removed)
         try replacePresence(legacy, in: f)
-        // republishPresence is called directly: quarantining the old generation must
+        // Presence is republished directly: quarantining the old generation must
         // not masquerade as successful recovery of the currently authorized one.
-        try f.cart.republishPresence()
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID])
         try assertPresenceReplayUnchanged(f)
     }
 
