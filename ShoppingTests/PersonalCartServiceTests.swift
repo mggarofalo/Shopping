@@ -210,6 +210,26 @@ final class PersonalCartServiceTests: XCTestCase {
         XCTAssertEqual(rows.map(\.summary), ["Soap", "Bread, eggs, Milk"])
     }
 
+    func testCheckoutCapturesEntriesInMyCartDisplayOrder() throws {
+        let f = try makeFixture()
+        let produce = try f.service.createCategory(name: "Produce", householdID: f.householdID)
+        let dairy = try f.service.createCategory(name: "Dairy", householdID: f.householdID)
+        for (name, category) in [("Bananas", Optional(produce)), ("Yogurt", dairy), ("Apples", produce), ("Batteries", nil)] {
+            let itemID = try f.service.createItem(name: name, categoryID: category, householdID: f.householdID)
+            let needID = try f.service.addRememberedNeed(itemID: itemID, listID: f.listID,
+                householdID: f.householdID, quantity: nil)
+            try f.cart.cart(needID: needID, householdID: f.householdID, listID: f.listID)
+        }
+        let entries = try f.cart.entries(householdID: f.householdID, listID: f.listID)
+        let sections = PersonalCartView.sections(entries.shuffled(),
+            categories: [(id: produce, name: "Produce"), (id: dairy, name: "Dairy")])
+        let displayed = sections.flatMap(\.items)
+        XCTAssertEqual(sections.map(\.title), ["Produce", "Dairy", "Uncategorized"])
+        XCTAssertEqual(displayed.map(\.title), ["Apples", "Bananas", "Yogurt", "Batteries"])
+        let token = try f.cart.prepareCheckout(tokens: displayed.map(\.token))
+        XCTAssertEqual(token.captures.map(\.entry.title), displayed.map(\.title))
+    }
+
     func testSavedCartNameUsesWholeHomeRosterWhenOnlyOneCartScopeIsRequested() async throws {
         let f = try makeFixture()
         let original = PersonalCartScopeSnapshot(householdID: f.householdID, listID: f.listID)

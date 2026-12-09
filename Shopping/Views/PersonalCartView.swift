@@ -21,9 +21,16 @@ struct PersonalCartView: View {
         let scoped = categories.filter { $0.household?.id == cart.householdID }
         let settingsOrder = CategoryGrouping.ordered(Array(scoped), household: scoped.first?.household)
         let ordered = settingsOrder.filter { !$0.isArchived } + settingsOrder.filter(\.isArchived)
-        var remaining = visibleEntries
+        return Self.sections(visibleEntries, categories: ordered.map { (id: $0.id, name: $0.name) })
+    }
+
+    /// The displayed grouping: `categories` in display order, then categories the home no
+    /// longer has, then `Uncategorized`. Checkout captures entries in this order too.
+    static func sections(_ entries: [PersonalCartEntrySnapshot],
+                         categories: [(id: UUID, name: String)]) -> [ItemCollectionSection<String, PersonalCartEntrySnapshot>] {
+        var remaining = entries
         var result: [ItemCollectionSection<String, PersonalCartEntrySnapshot>] = []
-        for category in ordered {
+        for category in categories {
             let entries = remaining.filter { $0.categoryID == category.id }
             if !entries.isEmpty { result.append(.init(id: category.id.uuidString, title: category.name, items: sorted(entries))) }
             remaining.removeAll { $0.categoryID == category.id }
@@ -104,7 +111,7 @@ struct PersonalCartView: View {
         .toolbar {
             if !visibleEntries.isEmpty {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Check out (\(visibleEntries.count))") { prepare(visibleEntries) }
+                    Button("Check out (\(visibleEntries.count))") { prepare(sections.flatMap(\.items)) }
                         .buttonStyle(.borderedProminent)
                         // Only local pending edits disable checkout; household sync state never does.
                         .disabled(isPreparingCheckout || visibleEntries.isEmpty ||
@@ -128,7 +135,7 @@ struct PersonalCartView: View {
         } message: { Text(error ?? "") }
     }
 
-    private func sorted(_ entries: [PersonalCartEntrySnapshot]) -> [PersonalCartEntrySnapshot] {
+    private static func sorted(_ entries: [PersonalCartEntrySnapshot]) -> [PersonalCartEntrySnapshot] {
         entries.sorted {
             let comparison = $0.title.localizedStandardCompare($1.title)
             return comparison == .orderedSame ? $0.id.uuidString < $1.id.uuidString : comparison == .orderedAscending
