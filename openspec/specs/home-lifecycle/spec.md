@@ -314,7 +314,7 @@ A deletion SHALL hide the home as soon as it is recorded, at any stage; until it
 - **THEN** the home is gone from Homes and its deletion appears only in the `Home deletion` section
 
 ### Requirement: Deletion errors
-Deletion failures SHALL appear in the details list (identifier `shopping.home.error`). When a confirmation fails and a deletion may have been recorded, the details SHALL show the failure with the recorded stage, or `Deletion needs attention.` when the check cannot tell, and `Check Deletion`, which retries the same command; `Delete Home` SHALL stay disabled meanwhile. A check that proves nothing was recorded SHALL clear the stage and `Check Deletion` and re-enable `Delete Home`.
+Deletion failures SHALL appear in the deletion section (identifier `shopping.home.error`). When a confirmation fails and a deletion may have been recorded, the details SHALL show the failure with the recorded stage, or `Deletion needs attention.` when the check cannot tell, and `Check Deletion`, which retries the same command; `Delete Home` SHALL stay disabled meanwhile. A check that proves nothing was recorded SHALL clear the stage and `Check Deletion` and re-enable `Delete Home`.
 
 #### Scenario: Error messages
 - **WHEN** deletion is refused

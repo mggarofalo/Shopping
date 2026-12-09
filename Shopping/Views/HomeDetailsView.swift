@@ -41,8 +41,27 @@ struct HomeDetailsView: View {
     }
     private var supportsLinks: Bool { if #available(iOS 18.0, *) { true } else { false } }
     private var activity: HomeActivity { model.activity }
-    /// The rename sheet shows its own failure; the list shows every other membership failure.
-    private var listError: String? { activity.message(in: HomeDetailsModel.failureScopes.subtracting([.homeName])) }
+    private var showsInvitations: Bool {
+        guard model.showsMembers else { return false }
+        guard let snapshot = model.snapshot else { return initialAccess == .owner }
+        return snapshot.canInvite
+    }
+    private var showsLeave: Bool {
+        guard let snapshot = model.snapshot else { return false }
+        return snapshot.access != .owner && snapshot.source == .server
+    }
+    private var deletionStageText: String? {
+        model.deletionStatus.flatMap { StagedHomeOperationText.deletion($0.stage) }
+    }
+    private var showsDelete: Bool { model.snapshot?.access == .owner && model.hasDeletionAction }
+    /// Sections shown now; feedback for a hidden section falls back to Members.
+    private var shownSections: Set<HomeActivity.DetailsSection> {
+        var shown: Set<HomeActivity.DetailsSection> = [.members]
+        if showsInvitations { shown.insert(.invitations) }
+        if showsLeave { shown.insert(.leave) }
+        if deletionStageText != nil || showsDelete { shown.insert(.deletion) }
+        return shown
+    }
 
     var body: some View {
         List {
@@ -67,15 +86,13 @@ struct HomeDetailsView: View {
                         Button("Check members again") { Task { await model.refresh() } }
                     }
                 }
+                commandFeedback(in: .members)
             } header: {
                 Text("Members").accessibilityIdentifier("shopping.home.membersHeading")
             }
             // Invitations name the home's invitees; a revoked or retired presentation hides them with its members.
-            if model.snapshot == nil && initialAccess == .owner && model.showsMembers { invitationSection }
+            if showsInvitations { invitationSection }
             if let snapshot = model.snapshot {
-                if snapshot.canInvite && model.showsMembers {
-                    invitationSection
-                }
                 if snapshot.access == .owner && snapshot.source == .server {
                     let pendingRemovals = snapshot.removals.filter { !$0.isComplete }
                     if !pendingRemovals.isEmpty {
@@ -98,40 +115,35 @@ struct HomeDetailsView: View {
                 Text(text)
                     .accessibilityIdentifier("shopping.home.leaveStatus")
             }
-            if let status = model.deletionStatus, let text = StagedHomeOperationText.deletion(status.stage) {
+            if let text = deletionStageText {
                 Section {
                     Text(text)
                         .accessibilityIdentifier("shopping.home.deletionStatus")
                     Button("Check Deletion") { Task { await model.retryDeletion() } }
                         .disabled(model.busy)
                         .accessibilityIdentifier("shopping.home.checkDeletion")
+                    commandFeedback(in: .deletion)
                 }
             }
             sharingSection
-            if let snapshot = model.snapshot {
-                if snapshot.access != .owner && snapshot.source == .server {
-                    Section {
-                        Button("Leave Home", role: .destructive) {
-                            Task { await model.prepareLeave() }
-                        }
-                        .disabled(!model.canLeave)
-                        .accessibilityIdentifier("shopping.home.leave")
+            if showsLeave {
+                Section {
+                    Button("Leave Home", role: .destructive) {
+                        Task { await model.prepareLeave() }
                     }
-                }
-                if snapshot.access == .owner && model.hasDeletionAction {
-                    Section {
-                        Button("Delete Home", role: .destructive) {
-                            Task { await model.prepareDeletion() }
-                        }
-                        .disabled(!model.canDelete)
-                        .accessibilityIdentifier("shopping.home.delete")
-                    }
+                    .disabled(!model.canLeave)
+                    .accessibilityIdentifier("shopping.home.leave")
+                    commandFeedback(in: .leave)
                 }
             }
-            if let error = listError {
-                Text(error).foregroundStyle(.red).accessibilityIdentifier("shopping.home.error")
-                if model.snapshot == nil {
-                    Button("Check members again") { Task { await model.refresh() } }.disabled(model.busy)
+            if showsDelete {
+                Section {
+                    Button("Delete Home", role: .destructive) {
+                        Task { await model.prepareDeletion() }
+                    }
+                    .disabled(!model.canDelete)
+                    .accessibilityIdentifier("shopping.home.delete")
+                    if deletionStageText == nil { commandFeedback(in: .deletion) }
                 }
             }
         }
@@ -261,11 +273,28 @@ struct HomeDetailsView: View {
                 Text(error).foregroundStyle(.secondary)
                 Button("Check again") { Task { await refresh() } }
             }
-            if let operation = model.operation {
-                ProgressView(operation.label).accessibilityIdentifier("shopping.home.progress")
-            }
-            if let operation = invitations.operation {
-                ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
+        }
+    }
+
+    /// A command's progress and failure, in the section holding its button (SHOPPING-417).
+    @ViewBuilder
+    private func commandFeedback(in section: HomeActivity.DetailsSection) -> some View {
+        let shown = shownSections
+        let belongs = { (scope: HomeActivity.FailureScope) in
+            scope.detailsSection == section || (section == .members && !shown.contains(scope.detailsSection))
+        }
+        if let operation = model.operation, belongs(operation.failureScope) {
+            ProgressView(operation.label).accessibilityIdentifier("shopping.home.progress")
+        }
+        if let operation = invitations.operation, belongs(operation.failureScope) {
+            ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
+        }
+        // The rename sheet shows its own failure.
+        if let failure = activity.failure, failure.scope != .homeName,
+           HomeDetailsModel.failureScopes.contains(failure.scope), belongs(failure.scope) {
+            Text(failure.message).foregroundStyle(.red).accessibilityIdentifier("shopping.home.error")
+            if model.snapshot == nil {
+                Button("Check members again") { Task { await model.refresh() } }.disabled(model.busy)
             }
         }
     }
@@ -313,6 +342,7 @@ struct HomeDetailsView: View {
                     .accessibilityIdentifier("shopping.home.invite")
             } else { Text("Inviting someone requires iOS 18 or later.").foregroundStyle(.secondary) }
             if let error = invitations.refreshError { Text(error).foregroundStyle(.secondary) }
+            commandFeedback(in: .invitations)
         } header: { Text("Invitations") } footer: { Text("Each invitation is for one person.") }
     }
 

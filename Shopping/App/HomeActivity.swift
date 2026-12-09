@@ -63,7 +63,21 @@ final class HomeActivity: ObservableObject {
 
         /// Everything except the home-name editor, which shows its own failure.
         static let outsideHomeName = Set(allCases).subtracting([.homeName])
+
+        /// The Home details section holding this kind of command's button, where its
+        /// progress and failure show (SHOPPING-417). Renaming happens in a sheet.
+        var detailsSection: DetailsSection {
+            switch self {
+            case .invitationLink, .namedInvitation: return .invitations
+            case .leave: return .leave
+            case .deletion: return .deletion
+            case .membership, .homeName: return .members
+            }
+        }
     }
+
+    /// Home details sections that show command feedback. Members is always shown.
+    enum DetailsSection: Equatable { case members, invitations, leave, deletion }
 
     struct Failure: Equatable {
         let scope: FailureScope

@@ -1231,4 +1231,17 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertTrue(model.canInvite)
     }
 
+
+    /// SHOPPING-417: each command reports in the section holding its button.
+    func testCommandFeedbackBelongsToTheSectionOfItsButton() {
+        let expected: [HomeActivity.FailureScope: HomeActivity.DetailsSection] = [
+            .invitationLink: .invitations, .namedInvitation: .invitations, .leave: .leave,
+            .deletion: .deletion, .membership: .members, .homeName: .members]
+        for scope in HomeActivity.FailureScope.allCases {
+            XCTAssertEqual(scope.detailsSection, expected[scope], "\(scope)")
+        }
+        XCTAssertEqual(HomeActivity.Operation.resending(participantID: "p").failureScope.detailsSection, .invitations)
+        XCTAssertEqual(HomeActivity.Operation.removing.failureScope.detailsSection, .members)
+    }
+
 }
