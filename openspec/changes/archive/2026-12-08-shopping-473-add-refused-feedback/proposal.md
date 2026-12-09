@@ -9,6 +9,8 @@
 
 No Core Data model version, migration or CloudKit schema change. Watch and Siri are unchanged.
 
+Out of scope: the refusal rules and their reason copy (unchanged), undoing the committed save, and the grocery editor.
+
 ## Capabilities
 
 ### Modified Capabilities

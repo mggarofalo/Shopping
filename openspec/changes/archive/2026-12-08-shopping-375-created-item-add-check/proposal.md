@@ -9,6 +9,8 @@ After `Create` in `Add to Groceries`, the add check still required the saved ite
 
 No Core Data model version, migration or CloudKit schema change. The captured add disposition gains an `outsideFilters` value, used only by this flow. Watch and Siri actions are unchanged apart from the shared create handoff.
 
+Out of scope: how existing catalog items are matched and added from the sheet (SHOPPING-376 owns the sheet's search), store eligibility rules themselves, and the Create form.
+
 ## Capabilities
 
 ### Modified Capabilities
