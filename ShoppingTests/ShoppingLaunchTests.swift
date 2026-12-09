@@ -490,7 +490,9 @@ final class ShoppingLaunchTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit catalog item"].existsOrAppears(timeout: 2))
         reveal(app.buttons["shopping.catalog.archive"], in: app)
         app.buttons["shopping.catalog.archive"].tap()
-        tapArchiveStateConfirmation(in: "Archive this catalog item?", app: app)
+        // An unchanged form archives at once, with no discard-edits alert (SHOPPING-408).
+        XCTAssertFalse(app.navigationBars["Edit catalog item"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.alerts["Archive this catalog item?"].exists)
         XCTAssertFalse(app.staticTexts["Granola"].waitForExistence(timeout: 2))
 
         app.buttons["shopping.catalog.filters"].tap()
@@ -755,17 +757,6 @@ final class ShoppingLaunchTests: XCTestCase {
         reveal(archived, in: app)
         archived.tap()
         XCTAssertTrue(archived.isSelected)
-    }
-
-    private func tapArchiveStateConfirmation(in title: String, app: XCUIApplication) {
-        let confirmation = app.alerts[title]
-        XCTAssertTrue(confirmation.existsOrAppears(timeout: 2))
-        let action = confirmation.buttons["shopping.catalog.confirmArchiveState"].firstMatch
-        XCTAssertTrue(action.existsOrAppears(timeout: 2))
-        action.tap()
-        XCTAssertFalse(confirmation.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.navigationBars["Catalog"].existsOrAppears(timeout: 2))
-        XCTAssertFalse(app.navigationBars["Edit catalog item"].exists)
     }
 
     private func catalogItem(named name: String, in app: XCUIApplication) -> XCUIElement {

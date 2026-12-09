@@ -164,7 +164,8 @@ struct CatalogEditorView: View {
                             item.isArchived ? "Restore item" : "Archive item",
                             systemImage: item.isArchived ? "arrow.uturn.backward" : "archivebox"
                         ) {
-                            if item.isArchived && values == item.catalogValues { archive(false) }
+                            // Only edits are lost here, so an unchanged form applies at once (SHOPPING-408).
+                            if values == item.catalogValues { archive(!item.isArchived) }
                             else { requestedArchived = !item.isArchived; showingArchiveConfirmation = true }
                         }
                         .accessibilityIdentifier("shopping.catalog.archive")
