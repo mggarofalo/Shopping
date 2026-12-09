@@ -45,8 +45,9 @@ struct WatchShoppingItem: Identifiable, Equatable {
     var isCheckoutReady: Bool { isInOwnCart && purchasedNotice == nil && unavailableReason == nil }
 
     /// The grocery row a pending remove shows at once. It isn't addable until the
-    /// remove's own receipt mints an Add token, which replaces it.
-    func returnedToList() -> WatchShoppingItem? {
+    /// remove's own receipt mints an Add token, which replaces it. An unconfirmed
+    /// remove says so rather than showing as still saving.
+    func returnedToList(unconfirmed: Bool) -> WatchShoppingItem? {
         guard isInOwnCart, let listReturn else { return nil }
         var row = self
         row.id = occurrenceID
@@ -56,7 +57,7 @@ struct WatchShoppingItem: Identifiable, Equatable {
         row.unavailableReason = nil
         row.listReturn = nil
         row.isSavePending = true
-        row.isAddUnconfirmed = false
+        row.isAddUnconfirmed = unconfirmed
         row.canAdd = false
         row.canRemove = false
         row.canChangeQuantity = false

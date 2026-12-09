@@ -92,11 +92,11 @@ When the read after a failed save also fails, the edit SHALL stay shown as uncon
 - **THEN** it reads `A cart update could not be confirmed.` with `Check cart` (identifier `watch.cartEdits.check`)
 
 ### Requirement: Unconfirmed removes
-An unconfirmed Remove SHALL instead show as a grocery row still saving (clock, `Saving your cart`), or no row when the grocery would not return to the list, with its controls disabled.
+An unconfirmed Remove SHALL instead show as a grocery row marked unconfirmed (clock, `Cart update not yet confirmed`), or no row when the grocery would not return to the list, with its controls disabled.
 
 #### Scenario: Unconfirmed removes
 - **WHEN** a Remove fails and the check read also fails
-- **THEN** the grocery row shows the clock and `Saving your cart`, with its controls disabled
+- **THEN** the grocery row shows the clock and `Cart update not yet confirmed`, with its controls disabled
 
 ### Requirement: Actions wait for cart saves
 Checkout, its confirmation, Buy anyway, Restore and store switching SHALL be disabled while any cart edit is saving or unconfirmed, or while another of these actions is running. Add and Remove from the card and swipe SHALL be disabled while one of these actions is running.

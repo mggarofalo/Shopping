@@ -1582,7 +1582,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(restored.snapshot.recentCheckouts.first?.canRestore, false)
         // A restored row removed before any read returns to groceries.
         let restoredRow = try cartRow(restored.snapshot, "Milk")
-        XCTAssertEqual(restoredRow.returnedToList()?.occurrenceID, restoredRow.occurrenceID)
+        XCTAssertEqual(restoredRow.returnedToList(unconfirmed: false)?.occurrenceID, restoredRow.occurrenceID)
         let removal = try await service.commit(.remove(token: restoredRow.commandToken))
         guard case .item(_, let groceryRow, _) = removal else { return XCTFail("Expected removal receipt") }
         XCTAssertTrue(groceryRow.map { !$0.isInOwnCart && $0.canAdd } ?? false, "Milk is back on the list")

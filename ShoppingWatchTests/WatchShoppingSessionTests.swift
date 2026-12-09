@@ -523,6 +523,24 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertEqual(session.notice, combined, "A failure stays until dismissed, even across a store change")
     }
 
+    func testUnconfirmedRemovalReturnsRowMarkedUnconfirmedNotSaving() async {
+        let service = SpyService()
+        service.value = savedBananas(service.value, quantity: 1)
+        service.value.cartSections[0].items[0].listReturn = WatchListReturn(quantity: 2)
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        service.shouldFail = true
+        service.failLoad = true
+        let success = await session.perform(.remove(token: "saved-token"))
+        XCTAssertFalse(success)
+        XCTAssertTrue(session.hasUnconfirmedAdd)
+        let row = session.snapshot.grocerySections.flatMap(\.items).first { $0.occurrenceID == "bananas" }
+        XCTAssertEqual(row?.quantity, 2)
+        XCTAssertTrue(row?.isAddUnconfirmed ?? false, "The card reads Update unconfirmed, not Saving cart…")
+        XCTAssertTrue(row?.accessibilityValue.contains("Cart update not yet confirmed") ?? false)
+        XCTAssertFalse(row?.canAdd ?? true)
+    }
+
     func testUnconfirmedAddBlocksOnlyThatOccurrenceUntilReconnectReadResolvesIt() async {
         let service = SpyService()
         let session = WatchShoppingSession(service: service)
