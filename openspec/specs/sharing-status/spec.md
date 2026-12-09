@@ -130,7 +130,7 @@ The screen SHALL show one invitation notice for all invitations, chosen in the p
 - **THEN** the screen shows no `Invitation needs attention` for it
 
 ### Requirement: iCloud failure notice
-The screen SHALL show at most one `iCloud needs attention` notice, for the most important failure across this account's stores in the order account, quota, permission, configuration, network, service, unknown. This cross-store order differs from the within-event order in cloud-sync-status. Network and service failures SHALL be suppressed while using a cached account, and permission failures while the home is unavailable.
+The screen SHALL show at most one `iCloud needs attention` notice, for the most important failure across this account's stores in the order account, quota, permission, configuration, network, service, unknown. It is the same ranking cloud-sync-status uses within one event. Network and service failures SHALL be suppressed while using a cached account, and permission failures while the home is unavailable.
 
 #### Scenario: Quota and network together
 - **WHEN** iCloud reports both a quota failure and a network failure
