@@ -39,7 +39,8 @@ final class HomeReplacementUITests: XCTestCase {
         app.buttons["shopping.invitation.notNow"].tap()
         XCTAssertTrue(app.buttons["shopping.home.invitationReady"].existsOrAppears(timeout: 5))
         XCTAssertFalse(app.buttons["shopping.replacement.replace"].exists)
-        app.buttons["shopping.home.invitationReady"].tap()
+        // The banner sits under the status bar; its centre misses on Dynamic Island simulators.
+        app.buttons["shopping.home.invitationReady"].staticTexts["Open"].tap()
         XCTAssertTrue(app.buttons["shopping.replacement.replace"].existsOrAppears(timeout: 10))
     }
 
@@ -65,7 +66,7 @@ final class HomeReplacementUITests: XCTestCase {
         app.alerts.buttons["Replace Home"].tap()
         XCTAssertTrue(app.navigationBars["Groceries"].existsOrAppears(timeout: 10))
         XCTAssertTrue(app.buttons["shopping.replacement.notice"].existsOrAppears(timeout: 5))
-        app.buttons["shopping.replacement.notice"].tap()
+        app.buttons["shopping.replacement.notice"].staticTexts["Homes"].tap()
         XCTAssertTrue(app.buttons["shopping.home.retainedLocal"].existsOrAppears(timeout: 5))
         reveal(app.staticTexts["shopping.replacement.status"], app)
         XCTAssertEqual(app.staticTexts["shopping.replacement.status"].label, "My Home was kept.")
