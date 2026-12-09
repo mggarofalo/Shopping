@@ -133,7 +133,7 @@ artifacts="$(mktemp -d "${TMPDIR:-/tmp}/shopping-timing.XXXXXX")"
 .github/scripts/test-timing.py run --phases "$artifacts/Phases.jsonl" --phase test --record-command \
   --log "$artifacts/Test.log" -- \
   xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFull \
-  -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   -only-testing:ShoppingTests/ChecklistUITests \
   -resultBundlePath "$artifacts/Results.xcresult"
 .github/scripts/test-timing.py report --plan ShoppingFull --metadata "$artifacts/Metadata.json" \
@@ -157,7 +157,7 @@ The six UI workflows using `SystemTextSize` need the host Simulator driver:
 ```sh
 .github/scripts/with-system-text-size.py -- xcodebuild test \
   -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFull \
-  -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   -only-testing:ShoppingTests/HomeSharingStatusUITests/testStatusCheckAndReturnKeepSavedHomeAtAccessibilityTextSize
 ```
 

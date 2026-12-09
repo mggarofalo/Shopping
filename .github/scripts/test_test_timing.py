@@ -146,7 +146,12 @@ if [[ "$1" == test-without-building ]]; then
 fi
 exit 0
 """)
-        self.tool("xcrun", "#!/bin/bash\nexit 0\n")
+        self.tool("xcrun", """#!/bin/bash
+if [[ "$1 $2" == "simctl list" ]]; then
+    echo '{"devices": {"runtime": [{"name": "iPhone 18 Pro", "udid": "FIXTURE-UDID"}]}}'
+fi
+exit 0
+""")
         self.tool("gh", """#!/usr/bin/env python3
 import json, os, subprocess, sys
 if sys.argv[1] == 'repo':
@@ -195,6 +200,17 @@ else:
                          ["snapshot", "simulator", "build", "test", "summary"])
         self.assertEqual(report["phases"][3]["command"][:4],
                          [".github/scripts/with-system-text-size.py", "--", "xcodebuild", "test-without-building"])
+
+    def test_simulator_is_resolved_by_name(self):
+        result = self.run_local()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("simulator=FIXTURE-UDID", self.attestation().read_text())
+
+    def test_missing_simulator_fails_before_running(self):
+        result = self.run_local(SHOPPING_SIMULATOR_NAME="iPhone 1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Need exactly one available simulator named 'iPhone 1'", result.stderr)
+        self.assertFalse(self.attestation().exists())
 
     def assert_workers(self, expected_count, expected_parallel, **environment):
         result = self.run_local(**environment)
