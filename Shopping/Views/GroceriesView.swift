@@ -685,9 +685,8 @@ struct GroceriesView: View {
                         }
                     )
                 )
-                announce(message)
             } else {
-                showActionFeedback(message)
+                toastCenter?.show(message, severity: .success)
             }
         } else if savedWhileFiltered {
             toastCenter?.show(
@@ -980,15 +979,6 @@ struct GroceriesView: View {
         guard let id = categoryID(for: need),
               let category = activeCategories.first(where: { $0.id == id }) else { return "Uncategorized" }
         return category.name
-    }
-
-    private func showActionFeedback(_ message: String) {
-        toastCenter?.show(message, severity: .success)
-        announce(message)
-    }
-
-    private func announce(_ message: String) {
-        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
     private func setQuantity(_ need: Need, _ quantity: Int64?) {
