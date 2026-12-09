@@ -131,6 +131,48 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertTrue(snapshot.invitations.first?.acceptanceAttempted == true)
     }
 
+    /// SHOPPING-489: every `Invitation needs attention` has its inbox message or an invitation to open.
+    func testInvitationAttentionAlwaysHasAnInvitationToOpenOrAMessage() throws {
+        let session = try session()
+        func entry(_ state: HomeInvitationInbox.State, dismissing: Bool = false) -> HomeInvitationInbox.Entry {
+            let identity = HomeInvitationIdentity(containerIdentifier: session.containerIdentifier,
+                environment: session.environment,
+                share: HomeShareIdentity(recordName: UUID().uuidString, zoneName: "zone", zoneOwnerName: "owner"))
+            var entry = HomeInvitationInbox.Entry(id: UUID(), identity: identity, metadataArchive: Data(), session: session)
+            entry.state = state
+            entry.acceptanceAttempted = dismissing
+            entry.dismissalRequested = dismissing
+            return entry
+        }
+        func snapshot(_ invitations: [HomeInvitationInbox.Entry], problem: String? = nil,
+                      importProblems: [UUID: String] = [:]) -> HomeEntrySnapshot {
+            HomeEntrySnapshot(store: .account, readiness: .choiceRequired, discovery: .complete, homes: [],
+                currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+                invitations: invitations, hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+                invitationProblem: problem, importProblems: importProblems, isCreatingHome: false,
+                homeDiscoveryFailed: false)
+        }
+        // A failed join the user asked to dismiss stays listed; the notice opens it.
+        let pending = entry(.joining)
+        let failedWhileDismissing = entry(.failed(.interrupted), dismissing: true)
+        let dismissed = snapshot([pending, failedWhileDismissing])
+        XCTAssertEqual(dismissed.sharingInvitation, .attention)
+        XCTAssertEqual(dismissed.invitationToReview?.id, failedWhileDismissing.id)
+        // An import problem for an invitation that is no longer listed raises nothing.
+        let stale = snapshot([], importProblems: [UUID(): "Check your connection and try again."])
+        XCTAssertEqual(stale.sharingInvitation, .none)
+        let loading = entry(.loading)
+        let importing = snapshot([pending, loading], importProblems: [loading.id: "Check your connection and try again."])
+        XCTAssertEqual(importing.sharingInvitation, .attention)
+        XCTAssertEqual(importing.invitationToReview?.id, loading.id)
+        // An inbox problem alone keeps its message as the way forward.
+        let inbox = snapshot([], problem: "Saved invitations could not be opened.")
+        XCTAssertEqual(inbox.sharingInvitation, .attention)
+        XCTAssertNil(inbox.invitationToReview)
+        XCTAssertEqual(snapshot([pending]).sharingInvitation, .joining)
+        XCTAssertEqual(snapshot([pending]).invitationToReview?.id, pending.id)
+    }
+
     func testDuplicateHomeNamesKeepStableContextAcrossDiscoveryAndStoreMounts() throws {
         let firstID = UUID(), firstListID = UUID(), secondID = UUID(), secondListID = UUID()
         func candidate(_ householdID: UUID, _ listID: UUID, store: String, uri: String,

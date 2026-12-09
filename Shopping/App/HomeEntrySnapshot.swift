@@ -110,6 +110,34 @@ struct HomeEntrySnapshot: Equatable {
         HomePresentationName(name: name, context: homes.first { $0.id == graph }?.presentation.context).title
     }
 
+    /// Sharing status's one invitation notice, read from the listed invitations so an
+    /// attention notice always has its inbox message or an invitation to open (SHOPPING-489).
+    var sharingInvitation: HomeSharingStatus.Invitation {
+        if invitationProblem != nil || invitations.contains(where: needsAttention) { return .attention }
+        // The most urgent progressed state wins; entries that have not started read as joining.
+        let progressed = Set(invitations.compactMap { invitation -> HomeSharingStatus.Invitation? in
+            switch invitation.state {
+            case .joining: return .joining
+            case .loading: return .loading
+            case .ready: return .ready
+            case .failed, .queued, .dismissed: return nil
+            }
+        })
+        let priority: [HomeSharingStatus.Invitation] = [.joining, .loading, .ready]
+        return priority.first(where: progressed.contains) ?? (invitations.isEmpty ? .none : .joining)
+    }
+
+    /// `Open invitation` opens the first listed invitation that needs attention,
+    /// else the first not being dismissed.
+    var invitationToReview: Invitation? {
+        invitations.first(where: needsAttention) ?? invitations.first { !$0.dismissalRequested }
+    }
+
+    private func needsAttention(_ invitation: Invitation) -> Bool {
+        if case .failed = invitation.state { return true }
+        return importProblems[invitation.id] != nil
+    }
+
     var joinPresentation: JoinPresentation {
         if let invitation = invitations.first(where: \.mayAutoOpen) { return .active(invitation) }
         if let invitation = invitations.first(where: {

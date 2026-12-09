@@ -551,7 +551,7 @@ final class PersistenceBootstrap: ObservableObject {
             }
         }
         var input = HomeSharingStatus.Input(account: account, home: home,
-            invitation: canShowAttachedObservations ? sharingInvitationStatus : .none)
+            invitation: canShowAttachedObservations ? homeEntry.sharingInvitation : .none)
         if canShowAttachedObservations { input.invitationProblem = invitations?.problem }
         if canShowAttachedObservations, case .ready(let ready) = state {
             if let store = ready.persistence.store(for: .ownerPrivate) {
@@ -571,26 +571,6 @@ final class PersistenceBootstrap: ObservableObject {
             input.leavePendingCount = homeLeaveStatuses.filter(\.requiresResolution).count
         }
         return HomeSharingStatus(input: input)
-    }
-
-    private var sharingInvitationStatus: HomeSharingStatus.Invitation {
-        guard let invitations else { return .none }
-        if invitations.problem != nil || !invitations.importProblems.isEmpty { return .attention }
-        let entries = invitations.entries
-        let progressed = Set(entries.compactMap { Self.sharingInvitationProgress($0.state) })
-        // The most urgent progressed state wins; entries that have not started read as joining.
-        let priority: [HomeSharingStatus.Invitation] = [.attention, .joining, .loading, .ready]
-        return priority.first(where: progressed.contains) ?? (entries.isEmpty ? .none : .joining)
-    }
-
-    private static func sharingInvitationProgress(_ state: HomeInvitationInbox.State) -> HomeSharingStatus.Invitation? {
-        switch state {
-        case .failed: return .attention
-        case .joining: return .joining
-        case .loading: return .loading
-        case .ready: return .ready
-        case .queued, .dismissed: return nil
-        }
     }
 
     /// A timed-out or cancelled callback can still be draining after its UI wait ends.

@@ -65,7 +65,7 @@ struct HomeSharingStatusView: View {
             Button("Homes", action: presentHomes)
             .accessibilityIdentifier("shopping.sharing.homes")
         case .reviewInvitation:
-            if let invitation = bootstrap.homeEntry.invitations.first(where: { !$0.dismissalRequested }) {
+            if let invitation = bootstrap.homeEntry.invitationToReview {
                 Button("Open invitation") { presentInvitation(invitation.id) }
                 .accessibilityIdentifier("shopping.sharing.invitation")
             }
