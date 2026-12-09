@@ -73,9 +73,8 @@ struct ShoppingActionTests {
         #expect(router.pending == nil)
     }
 
-    @Test func knownQuickActionsMapToOnlyThreeDestinations() {
+    @Test func knownQuickActionsMapToOnlyTwoDestinations() {
         #expect(ShoppingActionDestination(shortcutType: "com.mggarofalo.shopping.add") == .addItem)
-        #expect(ShoppingActionDestination(shortcutType: "com.mggarofalo.shopping.groceries") == .groceries)
         #expect(ShoppingActionDestination(shortcutType: "com.mggarofalo.shopping.catalog") == .catalog(""))
         #expect(ShoppingActionDestination(shortcutType: "unexpected") == nil)
     }

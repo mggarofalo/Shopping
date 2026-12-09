@@ -9,7 +9,6 @@ enum ShoppingActionDestination: Equatable {
     init?(shortcutType: String) {
         switch shortcutType {
         case "com.mggarofalo.shopping.add": self = .addItem
-        case "com.mggarofalo.shopping.groceries": self = .groceries
         case "com.mggarofalo.shopping.catalog": self = .catalog("")
         default: return nil
         }
