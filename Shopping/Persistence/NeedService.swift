@@ -1889,25 +1889,6 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
-    func uncartNeed(needID: UUID, householdID: UUID, listID: UUID) throws {
-        try requireLegacyCartMode()
-        try write { context in
-            let resolved = try self.validatedActiveNeed(
-                needID: needID, householdID: householdID, listID: listID, in: context
-            )
-            guard resolved.need.isUnpromotedOneTime,
-                  resolved.need.carted else {
-                throw NeedServiceError.scopeChanged
-            }
-            try self.recordEdit(of: resolved.need)
-            self.setCartedState(false, for: resolved.need)
-        }
-    }
-
-    func setStoreTags(itemID: UUID, storeIDs: Set<UUID>) throws {
-        try setPurchaseRules(itemID: itemID, anyStore: nil, storeIDs: storeIDs)
-    }
-
     func setPurchaseRules(itemID: UUID, anyStore: Bool?, storeIDs: Set<UUID>) throws {
         try write { context in
             guard let item = try self.item(id: itemID, in: context) else {
@@ -2438,26 +2419,6 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
-    @discardableResult
-    func copyCatalogItemAsOneTimeNeed(itemID: UUID, listID: UUID) throws -> UUID {
-        try write { context in
-            guard let item = try self.item(id: itemID, in: context) else { throw NeedServiceError.itemNotFound }
-            guard !item.isArchived else { throw NeedServiceError.itemArchived }
-            guard let list = try self.list(id: listID, in: context),
-                  let household = list.household,
-                  item.household == household,
-                  item.objectID.persistentStore == list.objectID.persistentStore else {
-                throw NeedServiceError.scopeChanged
-            }
-            let need = self.makeNeed(title: item.name, kind: .oneTime, list: list, context: context)
-            need.notes = item.notes
-            need.oneTimeAnyStore = item.anyStore
-            need.oneTimeCategory = item.category
-            need.oneTimeStores = item.stores
-            return need.id
-        }
-    }
-
     func setCarted(_ carted: Bool, needID: UUID) throws {
         try requireLegacyCartMode()
         try editNeed(id: needID) { self.setCartedState(carted, for: $0) }
@@ -2492,76 +2453,6 @@ final class NeedService: @unchecked Sendable {
 
     func setUrgency(_ urgency: NeedUrgency, needID: UUID) throws {
         try editNeed(id: needID) { $0.urgency = urgency.rawValue }
-    }
-
-    func setPurchaseNote(_ notes: String, needID: UUID) throws {
-        try editNeed(id: needID) { $0.notes = self.trimmedNotes(notes) }
-    }
-
-    func updateOneTimeNeed(
-        needID: UUID,
-        title: String,
-        notes: String,
-        categoryID: UUID?,
-        storeIDs: Set<UUID>,
-        anyStore: Bool
-    ) throws {
-        let title = try validatedName(title)
-        try write { context in
-            guard let need = try self.need(id: needID, in: context) else { throw NeedServiceError.needNotFound }
-            guard need.lifecycle.isActive, need.isUnpromotedOneTime,
-                  let household = need.list?.household else { throw NeedServiceError.scopeChanged }
-            let stores = try self.validatedStores(
-                ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore,
-                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
-                in: context
-            )
-            let category = try self.validatedCategory(
-                id: categoryID, household: household,
-                allowingArchivedID: need.oneTimeCategory?.id,
-                in: context
-            )
-            try self.recordEdit(of: need)
-            need.title = title
-            need.notes = self.trimmedNotes(notes)
-            need.oneTimeCategory = category
-            need.oneTimeStores = stores
-            need.oneTimeAnyStore = anyStore
-        }
-    }
-
-    func rememberOneTimeNeed(needID: UUID, existingItemID: UUID) throws -> UUID {
-        try write { context in
-            let resolved = try self.validatedOneTimeNeedInferringScope(needID: needID, in: context)
-            guard let item = try self.item(id: existingItemID, in: context) else {
-                throw NeedServiceError.itemNotFound
-            }
-            guard !item.isArchived else { throw NeedServiceError.itemArchived }
-            try self.validate(item: item, belongsTo: resolved.household)
-            let conflicts = try self.activeRememberedNeeds(
-                itemID: existingItemID,
-                listID: resolved.list.id,
-                in: context
-            )
-            if let conflict = conflicts.first {
-                guard conflicts.count == 1 else {
-                    throw NeedServiceError.activeRememberedNeedDuplicates(
-                        try self.duplicateGroup(itemID: existingItemID, needs: conflicts)
-                    )
-                }
-                throw NeedServiceError.activeRememberedNeedConflict(conflict.id)
-            }
-            try self.promote(
-                resolved.need,
-                to: item,
-                values: RememberedNeedValues(
-                    quantity: resolved.need.quantity,
-                    purchaseNotes: resolved.need.notes,
-                    urgency: NeedUrgency(rawValue: resolved.need.urgency) ?? .normal
-                )
-            )
-            return item.id
-        }
     }
 
     func rememberOneTimeGroceryCreatingItem(
@@ -2621,53 +2512,6 @@ final class NeedService: @unchecked Sendable {
                 allowingArchivedID: resolved.need.person?.id, in: context
             )
             try self.promote(resolved.need, to: item, values: values)
-            return item.id
-        }
-    }
-
-    func rememberOneTimeNeedCreatingItem(needID: UUID, itemNotes: String = "") throws -> UUID {
-        try write { context in
-            let resolved = try self.validatedOneTimeNeedInferringScope(needID: needID, in: context)
-            let need = resolved.need
-            let household = resolved.household
-            let name = try self.validatedName(need.title)
-            let normalized = CatalogProjection.normalizedName(name)
-            let itemRequest = Item.fetchRequest()
-            itemRequest.predicate = NSPredicate(format: "household.id == %@", household.id as CVarArg)
-            let collisions = try context.fetch(itemRequest)
-                .filter { CatalogProjection.normalizedName($0.name) == normalized }
-                .map(\.id)
-                .sorted { $0.uuidString < $1.uuidString }
-            guard collisions.isEmpty else { throw NeedServiceError.catalogNameCollision(collisions) }
-            let stores = try self.validatedStores(
-                ids: Set(need.oneTimeStores?.map(\.id) ?? []),
-                household: household,
-                requiringActiveStoreUnless: need.oneTimeAnyStore,
-                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
-                in: context
-            )
-            let category = try self.validatedCategory(id: need.oneTimeCategory?.id, household: household, in: context)
-
-            let item: Item = self.insert("Item", in: context)
-            item.id = UUID()
-            item.name = name
-            item.notes = self.trimmedNotes(itemNotes)
-            // Same stored rule as every validated catalog save: no stores reads, and is saved, as Any store.
-            item.anyStore = need.oneTimeAnyStore || stores.isEmpty
-            item.isArchived = false
-            self.route(item, with: household, in: context)
-            item.household = household
-            item.category = category
-            item.stores = stores
-            try self.promote(
-                need,
-                to: item,
-                values: RememberedNeedValues(
-                    quantity: need.quantity,
-                    purchaseNotes: need.notes,
-                    urgency: NeedUrgency(rawValue: need.urgency) ?? .normal
-                )
-            )
             return item.id
         }
     }
@@ -3487,29 +3331,6 @@ final class NeedService: @unchecked Sendable {
             throw NeedServiceError.scopeChanged
         }
         return (need, list, household)
-    }
-
-    private func validatedOneTimeNeedInferringScope(
-        needID: UUID,
-        in context: NSManagedObjectContext
-    ) throws -> (need: Need, list: GroceryList, household: Household) {
-        guard let need = try self.need(id: needID, in: context) else {
-            throw NeedServiceError.needNotFound
-        }
-        guard need.lifecycle.isActive,
-              need.isUnpromotedOneTime,
-              let listID = need.list?.id,
-              let householdID = need.list?.household?.id else {
-            throw NeedServiceError.scopeChanged
-        }
-        let resolved = try validatedActiveNeed(
-            needID: needID,
-            householdID: householdID,
-            listID: listID,
-            in: context
-        )
-        guard resolved.need === need else { throw NeedServiceError.invalidOccurrenceIdentity }
-        return resolved
     }
 
     private func apply(_ values: RememberedNeedValues, to need: Need) throws {

@@ -207,9 +207,7 @@ final class PersistenceHarnessTests: XCTestCase {
         let first = try service.createHousehold(name: "First")
         let second = try service.createHousehold(name: "Second")
         let itemID = try service.createItem(name: "Milk", householdID: first.householdID)
-        let foreignStoreID = try service.createStore(name: "Foreign", householdID: second.householdID)
         XCTAssertThrowsError(try service.addRememberedNeed(itemID: itemID, listID: second.listID))
-        XCTAssertThrowsError(try service.setStoreTags(itemID: itemID, storeIDs: [foreignStoreID]))
         let needID = try service.addOneTimeNeed(title: "Milk", listID: first.listID)
         XCTAssertThrowsError(try service.setQuantity(0, needID: needID))
     }

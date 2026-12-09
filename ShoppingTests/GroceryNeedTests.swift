@@ -8,9 +8,8 @@ final class GroceryNeedTests: XCTestCase {
         let service = NeedService(persistence: persistence)
         let ids = try service.createHousehold()
         let itemID = try service.createItem(name: "Milk", householdID: ids.householdID)
-        let needID = try service.addRememberedNeed(itemID: itemID, listID: ids.listID)
+        let needID = try service.addRememberedNeed(itemID: itemID, listID: ids.listID, notes: "Get lactose free")
         try service.setQuantity(7, needID: needID)
-        try service.setPurchaseNote("Get lactose free", needID: needID)
         try service.setCarted(true, needID: needID)
         try service.setUrgency(.urgent, needID: needID)
 
@@ -96,66 +95,6 @@ final class GroceryNeedTests: XCTestCase {
         XCTAssertThrowsError(try service.setQuantity(0, needID: valid))
         XCTAssertThrowsError(try service.setQuantity(100, needID: valid))
         XCTAssertEqual(try state(valid, persistence: persistence).quantity, 99)
-    }
-
-    func testCatalogCopyCreatesIndependentOneTimeNeedWithoutMutatingCatalog() throws {
-        let persistence = try makePersistence()
-        let service = NeedService(persistence: persistence)
-        let ids = try service.createHousehold()
-        let storeID = try service.createStore(name: "Aldi", householdID: ids.householdID)
-        let itemID = try service.createItem(
-            name: "Coffee", notes: "Dark roast", storeIDs: [storeID],
-            householdID: ids.householdID, anyStore: false
-        )
-        let needID = try service.copyCatalogItemAsOneTimeNeed(itemID: itemID, listID: ids.listID)
-        try service.updateOneTimeNeed(
-            needID: needID, title: "Decaf coffee", notes: "Guests", categoryID: nil,
-            storeIDs: [storeID], anyStore: false
-        )
-        let context = persistence.simulationContext()
-        try context.performAndWait {
-            let need = try self.fetchNeed(needID, context: context)
-            XCTAssertNil(need.item)
-            XCTAssertEqual(need.kind, NeedKind.oneTime.rawValue)
-            XCTAssertEqual(need.title, "Decaf coffee")
-            let request = Item.fetchRequest()
-            request.predicate = NSPredicate(format: "id == %@", itemID as CVarArg)
-            let item = try XCTUnwrap(context.fetch(request).first)
-            XCTAssertEqual(item.name, "Coffee")
-            XCTAssertEqual(item.notes, "Dark roast")
-            XCTAssertEqual(Set(item.stores?.map(\.id) ?? []), [storeID])
-        }
-    }
-
-    func testRememberRequiresExplicitMatchResolutionAndFailurePreservesOneTimeData() throws {
-        let persistence = try makePersistence()
-        let service = NeedService(persistence: persistence)
-        let ids = try service.createHousehold()
-        let existingItem = try service.createItem(name: "Vanilla Ice Cream", householdID: ids.householdID)
-        let oneTime = try service.addOneTimeNeed(title: " vanilla   ice cream ", notes: "For cake", listID: ids.listID)
-
-        XCTAssertThrowsError(try service.rememberOneTimeNeedCreatingItem(needID: oneTime)) {
-            XCTAssertEqual($0 as? NeedServiceError, .catalogNameCollision([existingItem]))
-        }
-        XCTAssertNil(try state(oneTime, persistence: persistence).itemID)
-        XCTAssertEqual(try state(oneTime, persistence: persistence).notes, "For cake")
-        XCTAssertEqual(try service.rememberOneTimeNeed(needID: oneTime, existingItemID: existingItem), existingItem)
-        XCTAssertEqual(try state(oneTime, persistence: persistence).itemID, existingItem)
-    }
-
-    func testRememberConflictLeavesOneTimeIndependent() throws {
-        let persistence = try makePersistence()
-        let service = NeedService(persistence: persistence)
-        let ids = try service.createHousehold()
-        let itemID = try service.createItem(name: "Rice", householdID: ids.householdID)
-        let activeID = try service.addRememberedNeed(itemID: itemID, listID: ids.listID)
-        let oneTimeID = try service.addOneTimeNeed(title: "Rice", notes: "Special bag", listID: ids.listID)
-        XCTAssertThrowsError(try service.rememberOneTimeNeed(needID: oneTimeID, existingItemID: itemID)) {
-            XCTAssertEqual($0 as? NeedServiceError, .activeRememberedNeedConflict(activeID))
-        }
-        let unchanged = try state(oneTimeID, persistence: persistence)
-        XCTAssertNil(unchanged.itemID)
-        XCTAssertEqual(unchanged.notes, "Special bag")
     }
 
     func testCapturedSubsetClearsOnlyCapturedUnchangedOccurrences() throws {
@@ -387,35 +326,12 @@ final class GroceryNeedTests: XCTestCase {
         }
     }
 
-    func testRememberCreatingCatalogRejectsBlankImportedOneTimeTitleWithoutMutation() throws {
-        let persistence = try makePersistence()
-        let service = NeedService(persistence: persistence)
-        let ids = try service.createHousehold()
-        let needID = try service.addOneTimeNeed(title: "Temporary", notes: "Keep me", listID: ids.listID)
-        let context = persistence.simulationContext()
-        try context.performAndWait {
-            let need = try self.fetchNeed(needID, context: context)
-            need.title = " \n "
-            try context.save()
-        }
-
-        XCTAssertThrowsError(try service.rememberOneTimeNeedCreatingItem(needID: needID)) {
-            XCTAssertEqual($0 as? NeedServiceError, .invalidName)
-        }
-        let unchanged = try state(needID, persistence: persistence)
-        XCTAssertNil(unchanged.itemID)
-        XCTAssertEqual(unchanged.notes, "Keep me")
-        let verify = persistence.simulationContext()
-        XCTAssertEqual(try verify.performAndWait { try verify.count(for: Item.fetchRequest()) }, 0)
-    }
-
     func testEveryCreationPathStoresItsKindAtInsert() throws {
         let persistence = try makePersistence()
         let service = NeedService(persistence: persistence)
         let ids = try service.createHousehold()
         let milkID = try service.createItem(name: "Milk", householdID: ids.householdID)
         let eggsID = try service.createItem(name: "Eggs", householdID: ids.householdID)
-        let soapID = try service.createItem(name: "Soap", householdID: ids.householdID)
 
         // Record the kind of every Need each creation path inserts, as it reaches the store.
         // makeNeed requiring a NeedKind is the compile-time guarantee; this pins the stored values.
@@ -432,7 +348,6 @@ final class GroceryNeedTests: XCTestCase {
 
         let rememberedID = try service.addRememberedNeed(itemID: milkID, listID: ids.listID)
         let oneTimeID = try service.addOneTimeNeed(title: "Party ice", listID: ids.listID)
-        let copiedID = try service.copyCatalogItemAsOneTimeNeed(itemID: soapID, listID: ids.listID)
         let preview = try service.captureCatalogAdd(
             itemIDs: [eggsID], householdID: ids.householdID, listID: ids.listID, selectedStoreID: nil
         )
@@ -443,14 +358,12 @@ final class GroceryNeedTests: XCTestCase {
         XCTAssertEqual(savedKinds.snapshot, [
             rememberedID: NeedKind.remembered.rawValue,
             oneTimeID: NeedKind.oneTime.rawValue,
-            copiedID: NeedKind.oneTime.rawValue,
             catalogAddID: NeedKind.remembered.rawValue,
         ])
         let context = persistence.simulationContext()
         try context.performAndWait {
             XCTAssertFalse(try fetchNeed(rememberedID, context: context).isUnpromotedOneTime)
             XCTAssertTrue(try fetchNeed(oneTimeID, context: context).isUnpromotedOneTime)
-            XCTAssertTrue(try fetchNeed(copiedID, context: context).isUnpromotedOneTime)
             let blank = Need.fetchRequest()
             blank.predicate = NSPredicate(format: "kind == %@", "")
             XCTAssertEqual(try context.count(for: blank), 0)

@@ -15,7 +15,10 @@ final class CatalogManagementTests: XCTestCase {
             itemID: saved, householdID: home.householdID,
             values: CatalogItemValues(name: "Eggs", notes: "", categoryID: nil, anyStore: false, storeIDs: []))
         let oneTime = try service.addOneTimeNeed(title: "Candles", anyStore: false, listID: home.listID)
-        let remembered = try service.rememberOneTimeNeedCreatingItem(needID: oneTime)
+        let remembered = try service.rememberOneTimeGroceryCreatingItem(
+            needID: oneTime, householdID: home.householdID, listID: home.listID,
+            catalog: CatalogItemValues(name: "Candles", notes: "", categoryID: nil, anyStore: false, storeIDs: []),
+            need: RememberedNeedValues())
 
         let context = persistence.container.newBackgroundContext()
         try context.performAndWait {

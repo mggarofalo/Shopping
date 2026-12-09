@@ -22,7 +22,6 @@ struct GroceryAddDonorTests {
         let newGrocery = GroceryEditorTarget(scope: scope, need: nil)
         #expect(PendingSavedNeed.editorSave(UUID(), target: newGrocery, save: .addedCatalogItem,
                                             savedCategoryID: nil, expectsUncarted: true).donatesAdd)
-        #expect(PendingSavedNeed.needAgain(UUID(), scope: scope, savedCategoryID: nil, addedToList: true).donatesAdd)
 
         #expect(editing.needID == needID)
         let edit = PendingSavedNeed.editorSave(needID, target: editing, save: .edited,
@@ -35,7 +34,6 @@ struct GroceryAddDonorTests {
         let cartMove = PendingSavedNeed.editorSave(needID, target: newGrocery, save: .movedOutOfCart,
                                                    savedCategoryID: nil, expectsUncarted: true)
         #expect(!cartMove.wasEditing && !cartMove.donatesAdd)
-        #expect(!PendingSavedNeed.needAgain(needID, scope: scope, savedCategoryID: nil, addedToList: false).donatesAdd)
         #expect(!PendingSavedNeed.uncarted(needID, scope: scope).donatesAdd)
     }
 

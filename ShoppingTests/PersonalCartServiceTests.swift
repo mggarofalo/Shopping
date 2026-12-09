@@ -876,7 +876,6 @@ final class PersonalCartServiceTests: XCTestCase {
             ("setCarted", { try f.service.setCarted(false, needID: f.needID) }),
             ("setNeedCarted", { try f.service.setNeedCarted(needID: f.needID, householdID: f.householdID,
                 listID: f.listID, carted: false) }),
-            ("uncartNeed", { try f.service.uncartNeed(needID: ice, householdID: f.householdID, listID: f.listID) }),
             ("captureCarted", { _ = try f.service.captureCarted(householdID: f.householdID, listID: f.listID) }),
             ("prepareCheckout", { _ = try f.service.prepareCheckout(householdID: f.householdID, listID: f.listID) }),
             ("clearCarted", { _ = try f.service.clearCarted(using: preActivationToken) }),

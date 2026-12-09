@@ -89,12 +89,6 @@ struct PendingSavedNeed {
              wasEditing: target.needID != nil, addsCatalogItem: save == .addedCatalogItem)
     }
 
-    /// Need again re-added a purchased catalog item, or only moved a need out of the cart.
-    static func needAgain(_ id: UUID, scope: GroceryAddScope, savedCategoryID: UUID?, addedToList: Bool) -> Self {
-        Self(id: id, scope: scope, expectsUncarted: true, originalCategoryID: nil,
-             savedCategoryID: savedCategoryID, wasEditing: false, addsCatalogItem: addedToList)
-    }
-
     /// Undoing a cart move restored a need that was already on the list.
     static func uncarted(_ id: UUID, scope: GroceryAddScope) -> Self {
         Self(id: id, scope: scope, expectsUncarted: true, originalCategoryID: nil,

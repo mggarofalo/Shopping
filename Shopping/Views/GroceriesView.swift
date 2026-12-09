@@ -58,7 +58,6 @@ struct GroceriesView: View {
     @State private var staleProjectionMessage: String?
     @State private var pendingCartActionNeedIDs: Set<UUID> = []
     @State private var pendingNeedQuantityIDs: Set<UUID> = []
-    @State private var pendingNeedAgainIDs: Set<UUID> = []
     @State private var sheets = GrocerySheetQueue()
     @State private var pendingSavedNeed: PendingSavedNeed?
     @State private var failure: GroceryActionFailure?
@@ -715,46 +714,6 @@ struct GroceriesView: View {
                     }
                 )
             )
-        }
-    }
-
-    private func needAgain(_ need: Need) {
-        guard let service, let canonicalList, let householdID = canonicalList.household?.id,
-              GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).contains(need),
-              !need.archived else { return }
-        let needID = need.id, itemID = need.item?.id, listID = canonicalList.id
-        guard pendingNeedAgainIDs.insert(needID).inserted else { return }
-        let isOneTime = need.kind == NeedKind.oneTime.rawValue
-        let savedCategoryID = categoryID(for: need)
-        let scope = GroceryAddScope(householdID: householdID, listID: listID,
-            selectedStoreID: navigation.selectedStoreID, selectedStoreName: selectedStoreName)
-        let personalCart = self.personalCart
-        Task {
-            defer { pendingNeedAgainIDs.remove(needID) }
-            do {
-                let id: UUID
-                var addedToList = false
-                if let personalCart, let entry = personalCart.entries.first(where: { $0.needID == needID }) {
-                    try await personalCart.uncart(entry).value
-                    id = needID
-                } else if let itemID {
-                    id = try await Task.detached(priority: .userInitiated) {
-                        try service.addRememberedNeed(itemID: itemID, listID: listID, householdID: householdID)
-                    }.value
-                    addedToList = true
-                } else if isOneTime {
-                    try await Task.detached(priority: .userInitiated) {
-                        try service.uncartNeed(needID: needID, householdID: householdID, listID: listID)
-                    }.value
-                    id = needID
-                } else { return }
-                guard presentation?.isActive != false,
-                      selection.householdID == householdID, selection.listID == listID else { return }
-                pendingSavedNeed = .needAgain(id, scope: scope, savedCategoryID: savedCategoryID,
-                                              addedToList: addedToList)
-                refreshProjection()
-                completeSaveFeedback()
-            } catch { failure = GroceryActionFailure(action: .needAgain, error: error) }
         }
     }
 

@@ -105,7 +105,7 @@ struct NeedLifecycleTests {
 @Suite("Need lifecycle through NeedService", .tags(.integration, .persistence))
 struct NeedLifecycleServiceTests {
     @Test("Editing a one-time need drops a stray clear operation from an older write")
-    func oneTimeEditDropsStrayClearOperation() throws {
+    func oneTimeEditDropsStrayClearOperation() async throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)
         let selection = try service.createHousehold()
@@ -114,8 +114,9 @@ struct NeedLifecycleServiceTests {
         try mutate(id, persistence) { $0.clearOperationID = UUID() }
         let before = try storedLifecycle(id, persistence).revision
 
-        try service.updateOneTimeNeed(
-            needID: id, title: "Oat milk", notes: "", categoryID: nil, storeIDs: [], anyStore: true)
+        try await service.saveOneTimeGrocery(
+            needID: id, householdID: selection.householdID, listID: selection.listID, title: "Oat milk",
+            categoryID: nil, storeIDs: [], anyStore: true, need: RememberedNeedValues())
 
         let stored = try storedLifecycle(id, persistence)
         #expect(stored.archived == false)

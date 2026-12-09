@@ -188,7 +188,7 @@ final class GrocerySheetQueueTests: XCTestCase {
         let error = NSError(domain: "test", code: 1)
         XCTAssertEqual(GroceryActionFailure(action: .load, error: error).title, "Couldn’t load groceries")
         let actions: [GroceryActionFailure.Action] = [.addToCart, .removeFromCart, .changeQuantity,
-                                                      .needAgain, .undoRemove]
+                                                      .undoRemove]
         let titles = actions.map { GroceryActionFailure(action: $0, error: error).title }
         XCTAssertFalse(titles.contains("Couldn’t load groceries"), "Action failures aren't load failures")
         XCTAssertEqual(Set(titles).count, actions.count)

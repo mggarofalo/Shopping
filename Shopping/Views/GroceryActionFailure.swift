@@ -7,7 +7,6 @@ struct GroceryActionFailure {
         case addToCart
         case removeFromCart
         case changeQuantity
-        case needAgain
         case undoRemove
     }
 
@@ -20,7 +19,6 @@ struct GroceryActionFailure {
         case .addToCart: "Couldn’t move to In cart"
         case .removeFromCart: "Couldn’t move out of In cart"
         case .changeQuantity: "Couldn’t change quantity"
-        case .needAgain: "Couldn’t add again"
         case .undoRemove: "Couldn’t undo remove"
         }
     }

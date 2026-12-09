@@ -473,42 +473,13 @@ final class GroceryNavigationStateTests: XCTestCase {
 
         XCTAssertNil(navigation.selectedStoreID)
         XCTAssertEqual(scope.selectedStoreID, storeID, "The presented draft keeps its original store scope")
-        XCTAssertThrowsError(try scope.addOneTime(
-            title: "Milk",
-            usesSelectedStore: true,
-            currentSelection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID),
-            service: service
+        XCTAssertThrowsError(try service.addOneTimeNeed(
+            title: "Milk", storeIDs: [try XCTUnwrap(scope.selectedStoreID)], anyStore: false, listID: selection.listID
         )) { XCTAssertEqual($0 as? NeedServiceError, .storeNotFound) }
         XCTAssertTrue(try service.allActiveNeedIDs(householdID: selection.householdID).isEmpty)
 
-        let anyStoreID = try scope.addOneTime(
-            title: "Milk",
-            usesSelectedStore: false,
-            currentSelection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID),
-            service: service
-        )
+        let anyStoreID = try service.addOneTimeNeed(title: "Milk", storeIDs: [], anyStore: true, listID: selection.listID)
         XCTAssertEqual(try service.allActiveNeedIDs(householdID: selection.householdID), [anyStoreID])
-    }
-
-    func testAddScopeRejectsHouseholdSwitchWithoutWritingEitherList() throws {
-        let persistence = try PersistenceController(inMemory: true)
-        let service = NeedService(persistence: persistence)
-        let first = try service.createHousehold(name: "First")
-        let second = try service.createHousehold(name: "Second")
-        let scope = GroceryAddScope(
-            householdID: first.householdID,
-            listID: first.listID,
-            selectedStoreID: nil,
-            selectedStoreName: nil
-        )
-        XCTAssertThrowsError(try scope.addOneTime(
-            title: "Milk",
-            usesSelectedStore: false,
-            currentSelection: PersistenceSelection(householdID: second.householdID, listID: second.listID),
-            service: service
-        )) { XCTAssertEqual($0 as? GroceryAddError, .selectionChanged) }
-        XCTAssertTrue(try service.allActiveNeedIDs(householdID: first.householdID).isEmpty)
-        XCTAssertTrue(try service.allActiveNeedIDs(householdID: second.householdID).isEmpty)
     }
 
     private func insertSecondaryGraph(

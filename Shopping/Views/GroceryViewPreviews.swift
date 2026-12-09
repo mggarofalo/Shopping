@@ -30,24 +30,6 @@ extension Color {
     static let groceryAccent = Color("AccentColor")
 }
 
-private struct AddGroceryPreview: View {
-    @Environment(\.persistenceSelection) private var selection
-    @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
-
-    var body: some View {
-        let store = stores.first { $0.name == "Costco" && !$0.isArchived }
-        OneTimeGrocerySheet(
-            scope: GroceryAddScope(
-                householdID: selection.householdID,
-                listID: selection.listID,
-                selectedStoreID: store?.id,
-                selectedStoreName: store?.name
-            ),
-            onSaved: {}
-        )
-    }
-}
-
 private struct GroceryFiltersPreview: View {
     @Environment(\.persistenceSelection) private var selection
     @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
@@ -78,13 +60,6 @@ private struct CompactCostcoPreview: View {
     }
 }
 
-#Preview("Add one-time item · Costco") { ShoppingPreviewHost(.populated) { AddGroceryPreview() } }
-#Preview("Add one-time item · unavailable") {
-    OneTimeGrocerySheet(
-        scope: GroceryAddScope(householdID: nil, listID: nil, selectedStoreID: nil, selectedStoreName: nil),
-        onSaved: {}
-    )
-}
 #Preview("Grocery filters") { ShoppingPreviewHost(.populated) { GroceryFiltersPreview() } }
 #Preview("Groceries in cart") {
     ShoppingPreviewHost(.populated) {

@@ -163,36 +163,6 @@ struct CatalogFilterUnitTests {
         #expect(StorePurchaseCounts.summarize([resolved], activeStoreIDs: []).isEmpty)
     }
 
-    @Test("Filter sanitization drops inactive scope")
-    func groceryFilterSanitizationDropsInactiveScopeAndPreservesOtherCriteria() {
-        let activeStore = UUID()
-        let archivedStore = UUID()
-        let activeCategory = UUID()
-        let removedCategory = UUID()
-        let filter = GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: archivedStore,
-                includedStoreIDs: [activeStore, archivedStore],
-                excludedStoreIDs: [activeStore, archivedStore]
-            ),
-            text: "berries",
-            categoryID: removedCategory,
-            carted: true,
-            urgency: NeedUrgency.urgent.rawValue
-        )
-
-        let sanitized = filter.sanitized(
-            activeStoreIDs: [activeStore], activeCategoryIDs: [activeCategory])
-
-        #expect(sanitized.purchase.selectedStoreID == nil)
-        #expect(sanitized.purchase.includedStoreIDs == [activeStore])
-        #expect(sanitized.purchase.excludedStoreIDs == [activeStore])
-        #expect(sanitized.text == "berries")
-        #expect(sanitized.categoryID == nil)
-        #expect(sanitized.carted == true)
-        #expect(sanitized.urgency == NeedUrgency.urgent.rawValue)
-    }
-
     @Test("Suggestion normalization folds case, spacing, width, and diacritics")
     func suggestionNormalization() {
         #expect(CatalogProjection.normalizedName("  CAFÉ\t au   lait  ") == "cafe au lait")
@@ -395,10 +365,6 @@ struct GroceryNavigationUnitTests {
         #expect(
             GroceryAddError.householdUnavailable.errorDescription ==
                 "This household is not available yet. Try again when loading finishes."
-        )
-        #expect(
-            GroceryAddError.selectionChanged.errorDescription ==
-                "The selected household changed. Close this draft and add the grocery again."
         )
     }
 }

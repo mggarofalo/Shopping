@@ -471,44 +471,6 @@ final class GroceryEditingTests: XCTestCase {
         XCTAssertEqual(try snapshot(needID, persistence: persistence), before)
     }
 
-    func testScopedOneTimeUncartPreservesDraftValuesAndCatalogIsolation() throws {
-        let persistence = try makePersistence()
-        let service = NeedService(persistence: persistence)
-        let selected = try service.createHousehold()
-        let foreign = try service.createHousehold()
-        let storeID = try service.createStore(name: "Costco", householdID: selected.householdID)
-        let needID = try service.addOneTimeNeed(
-            title: "Napkins",
-            notes: "Blue",
-            storeIDs: [storeID],
-            anyStore: false,
-            quantity: 4,
-            urgency: .urgent,
-            householdID: selected.householdID,
-            listID: selected.listID
-        )
-        try service.setCarted(true, needID: needID)
-        let before = try snapshot(needID, persistence: persistence)
-
-        XCTAssertThrowsError(try service.uncartNeed(
-            needID: needID, householdID: foreign.householdID, listID: foreign.listID
-        )) { XCTAssertEqual($0 as? NeedServiceError, .scopeChanged) }
-        XCTAssertEqual(try snapshot(needID, persistence: persistence), before)
-
-        try service.uncartNeed(
-            needID: needID, householdID: selected.householdID, listID: selected.listID
-        )
-        let after = try snapshot(needID, persistence: persistence)
-        XCTAssertFalse(after.carted)
-        XCTAssertEqual(after.title, before.title)
-        XCTAssertEqual(after.quantity, before.quantity)
-        XCTAssertEqual(after.notes, before.notes)
-        XCTAssertEqual(after.urgency, before.urgency)
-        XCTAssertEqual(after.oneTimeStoreIDs, before.oneTimeStoreIDs)
-        XCTAssertEqual(after.revision, before.revision + 1)
-        XCTAssertTrue(try service.allCatalogItemIDs(householdID: selected.householdID).isEmpty)
-    }
-
     func testUndoSafelySkipsImportedRevisionThatCannotAdvance() throws {
         let persistence = try makePersistence()
         let service = NeedService(persistence: persistence)
