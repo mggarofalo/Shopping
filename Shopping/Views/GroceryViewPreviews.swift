@@ -2,16 +2,28 @@ import CoreData
 import SwiftUI
 import UIKit
 
-extension Color {
-    static let grocerySecondary = Color(UIColor { traits in
-        UIColor(white: traits.userInterfaceStyle == .dark ? 0.75 : 0.35, alpha: 1)
-    })
+extension UIColor {
+    /// Each custom colour has a stronger variant for Increase Contrast, as the accent asset does.
+    static let grocerySecondary = UIColor { traits in
+        let high = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(white: high ? 0.88 : 0.75, alpha: 1)
+            : UIColor(white: high ? 0.22 : 0.35, alpha: 1)
+    }
 
-    static let groceryUrgent = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.95, green: 0.58, blue: 0.30, alpha: 1)
-            : UIColor(red: 0.60, green: 0.20, blue: 0.07, alpha: 1)
-    })
+    static let groceryUrgent = UIColor { traits in
+        let high = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark
+            ? (high ? UIColor(red: 1.00, green: 0.72, blue: 0.48, alpha: 1)
+                    : UIColor(red: 0.95, green: 0.58, blue: 0.30, alpha: 1))
+            : (high ? UIColor(red: 0.45, green: 0.12, blue: 0.03, alpha: 1)
+                    : UIColor(red: 0.60, green: 0.20, blue: 0.07, alpha: 1))
+    }
+}
+
+extension Color {
+    static let grocerySecondary = Color(uiColor: .grocerySecondary)
+    static let groceryUrgent = Color(uiColor: .groceryUrgent)
 
     // The app's global accent and explicit selection styling share this
     // adaptive asset so native controls never fall back to a separate blue.

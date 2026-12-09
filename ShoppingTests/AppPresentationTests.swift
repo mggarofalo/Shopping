@@ -4,6 +4,31 @@ import XCTest
 @testable import Shopping
 
 final class AppPresentationTests: XCTestCase {
+    func testCustomColoursStrengthenWithIncreaseContrast() throws {
+        func luminance(_ color: UIColor) -> CGFloat {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            XCTAssertTrue(color.getRed(&r, green: &g, blue: &b, alpha: &a))
+            func linear(_ c: CGFloat) -> CGFloat { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+        func contrast(_ a: UIColor, _ b: UIColor) -> CGFloat {
+            let (x, y) = (luminance(a), luminance(b))
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        let accent = try XCTUnwrap(UIColor(named: "AccentColor", in: Bundle(for: NeedService.self), compatibleWith: nil))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let normal = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = .normal }
+            let high = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = .high }
+            let background = UIColor.systemBackground.resolvedColor(with: normal)
+            for (name, color) in [("secondary", UIColor.grocerySecondary), ("urgent", .groceryUrgent), ("accent", accent)] {
+                XCTAssertGreaterThan(
+                    contrast(color.resolvedColor(with: high), background),
+                    contrast(color.resolvedColor(with: normal), background),
+                    "\(name) in \(style == .dark ? "dark" : "light") appearance")
+            }
+        }
+    }
+
     func testCheckoutAndUndoCopyUsesTheSingularForOne() {
         XCTAssertEqual(CountCopy.items(1), "1 item")
         XCTAssertEqual(CountCopy.items(0), "0 items")
