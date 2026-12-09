@@ -193,18 +193,13 @@ enum ManagementBatchAction: String, Codable, Equatable, Sendable {
 struct ManagementBatchEntry: Codable, Equatable, Hashable, Sendable {
     let id: UUID
     let revision: Int64
-    let references: [ManagementBatchReference]
     /// The reviewed delete archives this record because it was in use. Applying the batch
     /// never escalates that archive to a deletion, even if the references disappear.
     let removalArchives: Bool
 
-    init(
-        id: UUID, revision: Int64,
-        references: [ManagementBatchReference] = [], removalArchives: Bool = false
-    ) {
+    init(id: UUID, revision: Int64, removalArchives: Bool = false) {
         self.id = id
         self.revision = revision
-        self.references = references
         self.removalArchives = removalArchives
     }
 }
@@ -372,6 +367,7 @@ final class NeedService: @unchecked Sendable {
         let signpostID = OSSignpostID(log: ShoppingPerformanceTrace.log)
         os_signpost(.begin, log: ShoppingPerformanceTrace.log, name: "Management batch preview", signpostID: signpostID)
         defer { os_signpost(.end, log: ShoppingPerformanceTrace.log, name: "Management batch preview", signpostID: signpostID) }
+        precondition(entity != .category || action != .delete, "Categories are deleted through the category merge commands")
         return try readOnWriter { context in
             let household = try self.validatedCommandHousehold(
                 householdID: householdID, listID: listID, in: context
@@ -436,11 +432,7 @@ final class NeedService: @unchecked Sendable {
                 case .category:
                     guard let category = categoriesByID[id],
                           self.belongs(category, to: household) else { continue }
-                    entries.append(ManagementBatchEntry(
-                        id: id,
-                        revision: category.revision,
-                        references: action == .delete ? self.categoryReferences(category) : []
-                    ))
+                    entries.append(ManagementBatchEntry(id: id, revision: category.revision))
                     countPreview(isArchived: category.isArchived, removalArchives: false)
                 case .catalogItem:
                     guard let item = itemsByID[id] else { continue }
@@ -464,7 +456,8 @@ final class NeedService: @unchecked Sendable {
     }
 
     func applyManagementBatch(_ token: ManagementBatchToken) throws -> ManagementBatchResult {
-        try write { context in
+        precondition(token.entity != .category || token.action != .delete, "Categories are deleted through the category merge commands")
+        return try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: token.householdID, listID: token.listID, in: context
             )
@@ -526,15 +519,7 @@ final class NeedService: @unchecked Sendable {
                           category.revision == entry.revision else {
                         changed += 1; continue
                     }
-                    if token.action == .delete {
-                        guard self.categoryReferences(category) == entry.references else {
-                            changed += 1; continue
-                        }
-                        try self.detachAndDelete(category, in: context)
-                        outcome = .deleted
-                    } else {
-                        outcome = try self.setArchived(archive, category: category, household: household)
-                    }
+                    outcome = try self.setArchived(archive, category: category, household: household)
                 case .catalogItem:
                     guard let item = itemsByID[entry.id] else { missing += 1; continue }
                     do { try self.validate(item: item, belongsTo: household) } catch {
@@ -1345,57 +1330,6 @@ final class NeedService: @unchecked Sendable {
                 store, reviewedAsArchive: confirmedAction == .archive || confirmedAction == .keepArchived, in: context
             )
             return outcome == .deleted ? .delete : .archive
-        }
-    }
-
-    func setCategory(itemID: UUID, categoryID: UUID?) throws {
-        try write { context in
-            let itemRequest = Item.fetchRequest()
-            itemRequest.relationshipKeyPathsForPrefetching = ["stores"]
-            let itemsByID = try self.fetchBatch(
-                ids: [itemID], request: itemRequest, id: \.id, in: context,
-                identityError: .invalidCatalogIdentity
-            )
-            guard let item = itemsByID[itemID] else {
-                throw NeedServiceError.itemNotFound
-            }
-            guard let itemHousehold = item.household else {
-                throw NeedServiceError.scopeChanged
-            }
-            guard let categoryID else {
-                item.category = nil
-                try self.advanceRevision(of: item)
-                return
-            }
-            guard let category = try self.category(id: categoryID, in: context) else {
-                throw NeedServiceError.categoryNotFound
-            }
-            guard category.household == itemHousehold,
-                  category.objectID.persistentStore == item.objectID.persistentStore else {
-                throw NeedServiceError.scopeChanged
-            }
-            item.category = category
-            try self.advanceRevision(of: item)
-        }
-    }
-
-    func removeCategory(
-        categoryID: UUID,
-        householdID: UUID,
-        listID: UUID? = nil
-    ) throws {
-        try write { context in
-            let household = try self.validatedCommandHousehold(
-                householdID: householdID, listID: listID, in: context
-            )
-            guard let category = try self.category(id: categoryID, in: context) else {
-                throw NeedServiceError.categoryNotFound
-            }
-            guard category.household == household,
-                  category.objectID.persistentStore == household.objectID.persistentStore else {
-                throw NeedServiceError.scopeChanged
-            }
-            try self.detachAndDelete(category, in: context)
         }
     }
 
@@ -3312,18 +3246,6 @@ final class NeedService: @unchecked Sendable {
         let (revision, overflow) = item.revision.addingReportingOverflow(1)
         guard !overflow else { throw NeedServiceError.scopeChanged }
         item.revision = revision
-    }
-
-    private func detachAndDelete(_ category: Category, in context: NSManagedObjectContext) throws {
-        for item in category.items ?? [] {
-            item.category = nil
-            try advanceRevision(of: item)
-        }
-        for need in category.oneTimeNeeds ?? [] {
-            // Category bookkeeping is not demand: the need revision stays (SHOPPING-295).
-            need.oneTimeCategory = nil
-        }
-        context.delete(category)
     }
 
     private func validatedCatalogValues(

@@ -122,7 +122,6 @@ struct PersonManagementView: View {
         .alert("Couldn’t update people", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(error?.localizedDescription ?? "Unknown error") }
-        .onChange(of: selection) { _, _ in editor = nil; removal = nil; batchPreview = nil; clearSelection() }
         .onChange(of: householdPeople.map(\.id)) { _, ids in selectedIDs.formIntersection(ids) }
         .onDisappear(perform: clearSelection)
     }

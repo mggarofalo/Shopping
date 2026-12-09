@@ -158,7 +158,6 @@ struct CategoryManagementView: View {
         .alert("Batch update complete", isPresented: Binding(
             get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
-        .onChange(of: selection) { _, _ in clearSelection() }
         .onChange(of: householdCategories.map(\.id)) { _, ids in
             selectedIDs.formIntersection(Set(ids))
         }

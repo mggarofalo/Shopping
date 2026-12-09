@@ -139,7 +139,8 @@ final class CategoryManagementTests: XCTestCase {
             itemID = try service.createItem(name: "Peas", categoryID: categoryID, householdID: householdID)
             rememberedID = try service.addRememberedNeed(itemID: itemID, listID: selection.listID)
             oneTimeID = try service.addOneTimeNeed(title: "Ice", categoryID: categoryID, listID: selection.listID)
-            try service.removeCategory(categoryID: categoryID, householdID: householdID)
+            try service.deleteCategoryMovingItemsToUncategorized(
+                categoryID: categoryID, householdID: householdID, listID: selection.listID)
         }
 
         let reopened = try PersistenceController(storeURL: url)
@@ -165,7 +166,8 @@ final class CategoryManagementTests: XCTestCase {
         try service.setCarted(true, needID: needID)
         let token = try service.captureCarted(householdID: selection.householdID, listID: selection.listID)
 
-        try service.removeCategory(categoryID: categoryID, householdID: selection.householdID)
+        try service.deleteCategoryMovingItemsToUncategorized(
+            categoryID: categoryID, householdID: selection.householdID, listID: selection.listID)
         XCTAssertEqual(try service.clearCarted(using: token), 1)
 
         let context = persistence.simulationContext()
@@ -187,7 +189,8 @@ final class CategoryManagementTests: XCTestCase {
         let token = try service.captureCarted(householdID: selection.householdID, listID: selection.listID)
         XCTAssertEqual(try service.clearCarted(using: token), 1)
 
-        try service.removeCategory(categoryID: categoryID, householdID: selection.householdID)
+        try service.deleteCategoryMovingItemsToUncategorized(
+            categoryID: categoryID, householdID: selection.householdID, listID: selection.listID)
         XCTAssertEqual(try service.undoClear(operationID: token.id), 1)
 
         let context = persistence.simulationContext()
@@ -537,7 +540,7 @@ final class CategoryManagementTests: XCTestCase {
             sourceCategoryID: source, destinationCategoryID: destination,
             householdID: local.householdID, listID: local.listID
         )
-        try service.setCategory(itemID: itemID, categoryID: destination)
+        try service.saveCatalogCategory(destination, itemID: itemID, householdID: local.householdID, persistence: persistence)
 
         XCTAssertThrowsError(try service.applyCategoryMerge(preview.token)) {
             XCTAssertEqual($0 as? NeedServiceError, .scopeChanged)
@@ -566,7 +569,7 @@ final class CategoryManagementTests: XCTestCase {
             householdID: selection.householdID, listID: selection.listID
         )
         _ = try service.applyCategoryMerge(preview.token)
-        try service.setCategory(itemID: itemID, categoryID: nil)
+        try service.saveCatalogCategory(nil, itemID: itemID, householdID: selection.householdID, persistence: persistence)
 
         let undo = try service.undoCategoryMerge(preview.token)
         XCTAssertEqual(undo.restoredCatalogItemCount, 0)
@@ -789,5 +792,31 @@ final class CategoryManagementTests: XCTestCase {
     private func temporaryStoreURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("ShoppingCategoryTests-\(UUID().uuidString).sqlite")
+    }
+}
+
+extension NeedService {
+    /// The Categories screen's delete of a category: move its items to Uncategorized, then delete it.
+    func deleteCategoryMovingItemsToUncategorized(categoryID: UUID, householdID: UUID, listID: UUID) throws {
+        let preview = try captureCategoryMerge(
+            sourceCategoryID: categoryID, destinationCategoryID: nil,
+            householdID: householdID, listID: listID)
+        _ = try applyCategoryMerge(preview.token)
+    }
+
+    /// The Catalog editor's save with only the category changed.
+    func saveCatalogCategory(
+        _ categoryID: UUID?, itemID: UUID, householdID: UUID, persistence: PersistenceController
+    ) throws {
+        let context = persistence.simulationContext()
+        let values = try context.performAndWait { () throws -> CatalogItemValues in
+            let request = Item.fetchRequest()
+            request.predicate = NSPredicate(format: "id == %@", itemID as CVarArg)
+            guard let item = try context.fetch(request).first else { throw NeedServiceError.itemNotFound }
+            return CatalogItemValues(
+                name: item.name, notes: item.notes, categoryID: categoryID,
+                anyStore: item.anyStore, storeIDs: Set((item.stores ?? []).map(\.id)))
+        }
+        try saveCatalogItem(itemID: itemID, householdID: householdID, values: values)
     }
 }

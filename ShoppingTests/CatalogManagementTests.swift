@@ -511,61 +511,6 @@ final class CatalogManagementTests: XCTestCase {
         XCTAssertEqual(retry.missingCount, 1)
     }
 
-    func testBatchCategoryDeleteSkipsNewerEditAndAppliesUnaffectedEntry() throws {
-        let persistence = try PersistenceController(storeURL: temporaryStoreURL())
-        let service = NeedService(persistence: persistence)
-        let selection = try service.createHousehold()
-        let changed = try service.createCategory(name: "Produce", householdID: selection.householdID)
-        let unchanged = try service.createCategory(name: "Bakery", householdID: selection.householdID)
-        let preview = try service.captureManagementBatch(
-            entity: .category, action: .delete, ids: [changed, unchanged],
-            householdID: selection.householdID, listID: selection.listID
-        )
-
-        try service.renameCategory(
-            name: "Fresh produce", categoryID: changed,
-            householdID: selection.householdID, listID: selection.listID
-        )
-        let result = try service.applyManagementBatch(preview.token)
-        XCTAssertEqual(result.deletedCount, 1)
-        XCTAssertEqual(result.changedCount, 1)
-
-        let context = persistence.simulationContext()
-        let remaining = try context.performAndWait { () -> [(UUID, String)] in
-            try context.fetch(Shopping.Category.fetchRequest()).map { ($0.id, $0.name) }
-        }
-        XCTAssertEqual(remaining.map(\.0), [changed])
-        XCTAssertEqual(remaining.first?.1, "Fresh produce")
-    }
-
-    func testBatchCategoryDeleteSkipsNewerItemAndOneTimeNeedAssignments() throws {
-        let persistence = try PersistenceController(storeURL: temporaryStoreURL())
-        let service = NeedService(persistence: persistence)
-        let selection = try service.createHousehold()
-        let categoryID = try service.createCategory(name: "Produce", householdID: selection.householdID)
-        let itemID = try service.createItem(name: "Apples", householdID: selection.householdID)
-        let preview = try service.captureManagementBatch(
-            entity: .category, action: .delete, ids: [categoryID],
-            householdID: selection.householdID, listID: selection.listID
-        )
-
-        try service.setCategory(itemID: itemID, categoryID: categoryID)
-        let needID = try service.addOneTimeNeed(
-            title: "Bananas", categoryID: categoryID, listID: selection.listID
-        )
-        let result = try service.applyManagementBatch(preview.token)
-
-        XCTAssertEqual(result.deletedCount, 0)
-        XCTAssertEqual(result.changedCount, 1)
-        XCTAssertEqual(try itemSnapshot(itemID, persistence: persistence).categoryID, categoryID)
-        let context = persistence.simulationContext()
-        XCTAssertTrue(try context.performAndWait {
-            let categoryExists = try context.fetch(Category.fetchRequest()).contains { $0.id == categoryID }
-            let needKeptCategory = try context.fetch(Need.fetchRequest()).first { $0.id == needID }?.oneTimeCategory?.id == categoryID
-            return categoryExists && needKeptCategory
-        })
-    }
-
     func testBatchStoreDeleteArchivesReferencedAndDeletesSafeStore() throws {
         let persistence = try PersistenceController(storeURL: temporaryStoreURL())
         let service = NeedService(persistence: persistence)

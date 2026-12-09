@@ -1613,7 +1613,7 @@ final class PersonalCartServiceTests: XCTestCase {
         try assertFulfilled("store reorder")
         try f.service.renameStore(name: "Supermarket", storeID: r.market, householdID: f.householdID)
         try assertFulfilled("store rename")
-        try f.service.setCategory(itemID: f.itemID, categoryID: r.cold)
+        try f.service.saveCatalogCategory(r.cold, itemID: f.itemID, householdID: f.householdID, persistence: f.persistence)
         try assertFulfilled("item category change")
         try f.service.saveCatalogItem(itemID: f.itemID, householdID: f.householdID, values: CatalogItemValues(
             name: "Whole milk", notes: "Glass", categoryID: r.cold, anyStore: false, storeIDs: [r.market]))
@@ -1624,7 +1624,8 @@ final class PersonalCartServiceTests: XCTestCase {
                                                        householdID: f.householdID, listID: f.listID)
         _ = try f.service.applyCategoryMerge(merge.token)
         try assertFulfilled("category merge")
-        try f.service.removeCategory(categoryID: r.cold, householdID: f.householdID)
+        try f.service.deleteCategoryMovingItemsToUncategorized(
+            categoryID: r.cold, householdID: f.householdID, listID: f.listID)
         try assertFulfilled("category removal")
     }
 
@@ -1642,8 +1643,9 @@ final class PersonalCartServiceTests: XCTestCase {
         let token = try f.cart.prepareCheckout(tokens: f.cart.entries(householdID: f.householdID, listID: f.listID).map(\.token))
         try f.service.reorderStores([corner, market], householdID: f.householdID)
         try f.service.renameStore(name: "Supermarket", storeID: market, householdID: f.householdID)
-        try f.service.setCategory(itemID: f.itemID, categoryID: dairy)
-        try f.service.removeCategory(categoryID: dairy, householdID: f.householdID)
+        try f.service.saveCatalogCategory(dairy, itemID: f.itemID, householdID: f.householdID, persistence: f.persistence)
+        try f.service.deleteCategoryMovingItemsToUncategorized(
+            categoryID: dairy, householdID: f.householdID, listID: f.listID)
         XCTAssertEqual(try f.cart.checkout(token).purchasedNeedIDs, [f.needID, oneTimeID])
     }
 

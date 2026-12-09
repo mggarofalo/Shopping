@@ -71,7 +71,7 @@ final class ManagementWriterScopeTests: XCTestCase {
                 householdID: selection.householdID, listID: selection.listID)
         }
         assertScopeChanged {
-            try service.removeCategory(
+            try service.deleteCategoryMovingItemsToUncategorized(
                 categoryID: firstCategory, householdID: selection.householdID,
                 listID: selection.listID)
         }
@@ -139,7 +139,7 @@ final class ManagementWriterScopeTests: XCTestCase {
             itemID: itemID, householdID: selection.householdID,
             listID: selection.listID, archived: true
         )
-        try service.removeCategory(
+        try service.deleteCategoryMovingItemsToUncategorized(
             categoryID: first, householdID: selection.householdID,
             listID: selection.listID
         )

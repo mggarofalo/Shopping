@@ -72,7 +72,6 @@ struct StoreManagementView: View {
     @State private var removingStore: Store?
     @State private var removalScope: StoreManagementCommandScope?
     @State private var removalAction: StoreRemovalAction?
-    @State private var requestedDeletion = false
     @State private var removalNotice: String?
     @State private var error: Error?
     @State private var editorError: Error?
@@ -205,10 +204,8 @@ struct StoreManagementView: View {
         } message: {
             if removalAction == .keepArchived {
                 Text("Saved items or groceries still use this archived store, so it must stay archived to keep their purchase rules recoverable.")
-            } else if requestedDeletion && removalAction == .archive {
-                Text("This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.")
             } else if removalAction == .archive {
-                Text("Archiving hides this store from active choices and preserves saved purchase rules for recovery.")
+                Text("This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.")
             } else {
                 Text("This store has no catalog or one-time grocery references and will be removed.")
             }
@@ -224,7 +221,6 @@ struct StoreManagementView: View {
         .alert("Batch update complete", isPresented: Binding(
             get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
-        .onChange(of: selection) { _, _ in clearSelection() }
         .onChange(of: householdStores.map(\.id)) { _, ids in
             selectedIDs.formIntersection(Set(ids))
         }
@@ -447,8 +443,8 @@ struct StoreManagementView: View {
 
     private var removalTitle: String {
         let name = removingStore?.name ?? "store"
-        if removalAction == .keepArchived || (requestedDeletion && removalAction == .archive) { return "Can’t delete \(name)" }
-        return removalAction == .archive ? "Archive \(name)?" : "Delete \(name)?"
+        // Removal starts only from Delete, so an archive outcome means the store is in use.
+        return removalAction == .delete ? "Delete \(name)?" : "Can’t delete \(name)"
     }
 
     private func archive(_ store: Store) {
@@ -480,7 +476,6 @@ struct StoreManagementView: View {
         guard selectionAvailable, householdStores.contains(store), let service,
               let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
         let storeID = store.id, householdID = scope.householdID, listID = scope.listID
-        requestedDeletion = true
         Task {
             do {
                 let action = try await Task.detached(priority: .userInitiated) {
@@ -520,11 +515,6 @@ struct StoreManagementView: View {
         removingStore = nil
         removalScope = nil
         removalAction = nil
-        requestedDeletion = false
-    }
-    private func toggleAll() {
-        let visible = Set(householdStores.map(\.id))
-        selectedIDs = selectedIDs == visible ? [] : visible
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {

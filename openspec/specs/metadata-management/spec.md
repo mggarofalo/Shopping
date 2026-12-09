@@ -83,7 +83,7 @@ Each screen SHALL have `Select` and an add button labelled `Add store`, `Add cat
 - **THEN** the title reads `1 Selected` and tapping `Pantry` makes it `2 Selected`
 
 ### Requirement: Selection mode ends on leave or home change
-Leaving the screen, or a home change, SHALL clear the selection. On a home change, People SHALL also close its name editor and its delete dialogs; Stores and Categories SHALL only leave selection mode. In selection mode a row's context menu SHALL be empty.
+Leaving the screen SHALL clear the selection. A home change SHALL rebuild the screens (app-shell), which ends selection mode and closes any open name editor, delete dialog or batch review. In selection mode a row's context menu SHALL be empty.
 
 #### Scenario: Selection mode ends on leave or home change
 - **WHEN** the People rename sheet is open and the user switches home
