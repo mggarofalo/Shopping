@@ -21,7 +21,7 @@ The control SHALL open a `Stores` sheet listing active stores in Settings order,
 - **THEN** the sheet closes and Costco is selected
 
 ### Requirement: Store picker counts
-On Groceries, each store SHALL show its `Only buy here` and `Can buy here` counts, which store-eligibility's Store counts defines; the legacy `In cart` picker shows none (legacy-cart). Its accessibility value SHALL be `<N> only buy here, <M> can buy here`, prefixed `Selected. ` for the selected store.
+On Groceries, each store SHALL show its `Only buy here` and `Can buy here` counts, which store-eligibility's Store counts defines, marked with the rows' closed and open padlocks (`lock.fill`, `lock.open.fill`); the legacy `In cart` picker shows none (legacy-cart). Its accessibility value SHALL be `<N> only buy here, <M> can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts ignore search
 - **WHEN** the user searches `milk` and opens the store picker

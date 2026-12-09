@@ -25,8 +25,8 @@ struct WatchStoreChooser: View {
                             Image(systemName: "checkmark").font(.caption2).accessibilityHidden(true)
                         }
                         HStack(spacing: 6) {
-                            Label("\(store.mustBuyCount)", systemImage: "lock.fill")
-                            Label("\(store.canBuyCount)", systemImage: "lock.open")
+                            Label("\(store.mustBuyCount)", systemImage: WatchPurchaseRule.onlyHere.symbol)
+                            Label("\(store.canBuyCount)", systemImage: WatchPurchaseRule.canBuyHere.symbol)
                         }
                         .font(.caption2)
                         .monospacedDigit()
