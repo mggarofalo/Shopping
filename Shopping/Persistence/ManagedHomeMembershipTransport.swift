@@ -317,7 +317,7 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
         let ids = share.participants.map(\.id)
         guard ids.allSatisfy({ !$0.isEmpty }), Set(ids).count == ids.count,
               share.participants.filter({ $0.role == .owner }).count == 1,
-              ids.contains(current.id) else { throw HomeMembershipError.invalidParticipant }
+              ids.contains(current.id) else { throw HomeMembershipError.unsupportedAccess }
         let access: HomeMembershipSnapshot.Access
         if current.role == .owner {
             guard current.permission == .readWrite, graph.canEdit else { throw HomeMembershipError.unsupportedAccess }

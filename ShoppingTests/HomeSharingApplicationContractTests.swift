@@ -103,6 +103,18 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         XCTAssertEqual(snapshot.members.map(\.id), ["owner", "b2", "a1"])
     }
 
+    /// SHOPPING-420: a malformed share is refused as unsupported access, not as an invitation error.
+    func testShareWithTwoOwnersIsUnsupportedAccess() async throws {
+        let f = try await HomeSharingContractFixture.make(self)
+        _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)
+        f.backend.addAccepted([HomeBackendParticipant(id: "second-owner", role: .owner, permission: .readWrite,
+            acceptance: .accepted, name: "Other", email: nil, hasInvitationURL: false)])
+        do {
+            _ = try await f.membership.refresh(scope: f.scope)
+            XCTFail("A share with two owners must be refused")
+        } catch { XCTAssertEqual(error as? HomeMembershipError, .unsupportedAccess) }
+    }
+
     func testCurrentUserFollowsTheOwnerInMembers() {
         func member(_ id: String, _ name: String, role: HomeMember.Role = .contributor, current: Bool = false) -> HomeMember {
             HomeMember(id: id, name: name, role: role, acceptance: .accepted, isCurrentUser: current, canResend: false)

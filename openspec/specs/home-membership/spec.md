@@ -29,7 +29,7 @@ Removed participants SHALL be omitted, pending participants SHALL be listed unde
 - **THEN** Members lists `Zed`, then `Amy · You`, then `Bea`
 
 ### Requirement: Unsupported shares are refused
-The app SHALL accept a share only when it has no public permission and the current user is an accepted owner or private user whose role matches the store it was read from. Otherwise it SHALL keep the home's data and hide members and member actions. A share whose participant IDs are empty or repeated, or that has other than one owner, SHALL also be refused.
+The app SHALL accept a share only when it has no public permission and the current user is an accepted owner or private user whose role matches the store it was read from. Otherwise it SHALL keep the home's data and hide members and member actions. A share whose participant IDs are empty or repeated, or that has other than one owner, SHALL be refused the same way.
 
 #### Scenario: Public permission
 - **WHEN** a home's share has public read permission
@@ -37,7 +37,7 @@ The app SHALL accept a share only when it has no public permission and the curre
 
 #### Scenario: Two owners
 - **WHEN** a share lists two owners
-- **THEN** the refresh fails with `This invitation could not be verified. No replacement invitation was created.`
+- **THEN** Home details shows `This home’s access settings are not supported. Its groceries have been retained.` with `Check again`, and no members or member actions
 
 ### Requirement: Member titles
 A member's title (`shopping.home.member.<participantID>`) SHALL be their email, else their name, else `Owner`, `Contributor` or `Member`; a pending participant SHALL read `Invitation pending`. The current user's row SHALL read `<label> · You` when an email or name is known, else `You`.
