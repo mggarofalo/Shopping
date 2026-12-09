@@ -84,7 +84,6 @@ final class PersistenceBootstrap: ObservableObject {
         let service: NeedService
         let selection: (householdID: UUID, listID: UUID)?
         let personalCartService: PersonalCartService?
-        let resumeError: String?
         let homeDiscovery: HomeDiscovery
     }
     private struct RetiringStore: @unchecked Sendable {
@@ -213,7 +212,7 @@ final class PersistenceBootstrap: ObservableObject {
         let message: String
     }
     @Published private var retainedCopyFailureRecord: RetainedCopyFailure?
-    @Published private(set) var cartResumeError: Error?
+    @Published private(set) var cartResumeFailed = false
     @Published private(set) var homeDiscoveryError: Error?
     @Published private(set) var isCheckingSharingStatus = false
     @Published private(set) var sharingStatusCheckMessage: String?
@@ -567,7 +566,7 @@ final class PersistenceBootstrap: ObservableObject {
             }
             input.ownerAssociationCount = associationCountKnown ? pendingShareAssociationCount : nil
             input.associationNeedsAttention = shareAssociationError != nil
-            input.localCheckNeedsAttention = cartResumeError != nil || homeDiscoveryError != nil || sharingWorkNeedsAttention
+            input.localCheckNeedsAttention = cartResumeFailed || homeDiscoveryError != nil || sharingWorkNeedsAttention
             input.leavePendingCount = homeLeaveStatuses.filter(\.requiresResolution).count
         }
         return HomeSharingStatus(input: input)
@@ -2139,7 +2138,7 @@ final class PersistenceBootstrap: ObservableObject {
         pendingShareAssociationCount = 0
         associationCountKnown = false
         shareAssociationError = nil
-        cartResumeError = nil
+        cartResumeFailed = false
         homeDiscoveryError = nil
         homeSetupError = nil
         clearSharingStatusPresentation()
@@ -2200,7 +2199,6 @@ final class PersistenceBootstrap: ObservableObject {
                         selection = (home.graph.householdID, home.graph.listID)
                     }
                     var cartService: PersonalCartService?
-                    let resumeError: String? = nil
                     if personalMode, let accountProvider {
                         let cart = PersonalCartService(persistence: persistence, sessionProvider: accountProvider)
                         try cart.captureLegacyReview()
@@ -2209,7 +2207,7 @@ final class PersistenceBootstrap: ObservableObject {
                     }
                     return PreparedStore(configuration: resolved, persistence: persistence,
                         service: service, selection: selection, personalCartService: cartService,
-                        resumeError: resumeError, homeDiscovery: discovery)
+                        homeDiscovery: discovery)
                 }
                 ShoppingPerformanceTrace.launchEvent("Store open end")
                 guard generation == requestedGeneration else { return }
@@ -2260,10 +2258,6 @@ final class PersistenceBootstrap: ObservableObject {
                 }?.name
                 localDiscoveryComplete = !prepared.homeDiscovery.hasIncompleteRoots
                 personalService = prepared.personalCartService
-                if let resumeError = prepared.resumeError {
-                    cartResumeError = NSError(domain: "ShoppingCartResume", code: 1,
-                        userInfo: [NSLocalizedDescriptionKey: resumeError])
-                }
             } else {
                 preconditionFailure("A non-preview store must be prepared off the main actor")
             }
@@ -3518,12 +3512,8 @@ final class PersistenceBootstrap: ObservableObject {
         guard generation == requestedGeneration, self.personalService === personalService,
               homeAccessRefreshID == requestID else { return }
         homeAccessRefreshID = nil
-        if let failure {
-            cartResumeError = NSError(domain: "ShoppingCartResume", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: failure])
-        } else {
-            cartResumeError = nil
-        }
+        // Sharing details shows only that the check failed, never the text.
+        cartResumeFailed = failure != nil
         try? await refreshHomes()
         guard generation == requestedGeneration, self.personalService === personalService else { return }
         if case .ready(let ready) = state { ready.personalCart?.refresh() }
