@@ -12,28 +12,29 @@ Audience: a couple planning and shopping across familiar stores. Primary task: s
 - Controls: native 44pt minimum tap regions; list rows grow for long names and accessibility type sizes. No fixed-height text clipping.
 
 ## Layout choices
-Store and category choices use compact wrapping pills so long names remain actionable without burying All. The grocery toolbar keeps Recently cleared and In cart available; All, store selection and Filters remain with the grocery list. Let the store choice and required/flexible split carry the visual identity; keep rows quiet.
+The [shared UI reference](ui-layout.md) owns rows, scope controls, search and toolbars, and the OpenSpec specs (`grocery-list`, `grocery-list-filters`, `grocery-item-editor`, `legacy-cart`, `personal-cart`) own behaviour and copy. This sketch shows the current Groceries layout with Costco selected:
 
-    History         Groceries        In cart   +
+    Recently cleared   Groceries     In cart (2)   +
     Search groceries
-    All     Costco v  ×                 Filters
+    Costco v  ×                            Filters
 
-    Only buy here
-    Frozen strawberries (!)       −  2  +  Cart
+    PRODUCE
+    Frozen strawberries (!)      [closed padlock] Costco   2×
+    Bananas                         [open padlock] Any Store
 
-    Can buy here
-    Dinner rolls                  −  1  +  Cart
+    DAIRY
+    Milk (Alex)                     [open padlock] Any Store
 
     Groceries       Catalog       Settings
 
-Left-align names and supporting detail; align quantity at the trailing edge. The dedicated Add to cart or Remove from cart control changes carted state. Tapping the row edits details. Clear items in cart belongs inside In cart/recovery actions with count/scope confirmation; no Delete all control exists.
+Left-align names and supporting detail; store names trail in the narrower column, and a set quantity shows as `N×`. Tapping a row edits it. The trailing swipe moves the grocery to the cart (also the full swipe) or removes it with Undo. Checkout and cart clearing happen from the cart screens; no Delete all control exists.
 
-Groceries, In cart, and Catalog share one category-section collection grammar. All groups groceries and carted groceries by category. A selected store keeps the same eligible rows and Only buy here then Can buy here groups in both Groceries and In cart, with categories determining row order inside each group. Search, category, urgency, and explicit store filters remain shared when moving between those two destinations. Catalog has independent search and filters, is always grouped by category, and has no grocery store/All scope control. No urgency headings or repeated purchase-rule captions are needed. This economy also establishes the direction for a future store-shopping watch app; watch implementation is not part of this release.
+Groceries, In cart and Catalog group rows by category in Settings order; purchase rules never create groups. A selected store narrows Groceries to eligible rows and marks each with an `Only buy here` (closed padlock) or `Can buy here` (open padlock) symbol. Search is shared by Groceries, In cart and My cart; the legacy In cart screen also shares the store and filters, while My cart lists the whole cart. Catalog has independent search and filters, is always grouped by category, and has no grocery store scope control. No urgency headings or purchase-rule captions are needed.
 
 Empty household: Add groceries is the primary action. Empty filtered result: explain no matches and Reset filters; don't imply the underlying list is empty. Catalog has reusable items only; Recently cleared is explicit recovery, never a suggestion source. Forms stage data until Save and preserve input on failure.
 
 ## Review against brief
-This is a native utility, so avoid a marketing hero, decorative cards, gradients, custom animation or artificial branding. Group headings carry the buying distinction; saved rules remain editable in details. No retailer-stock claims, trips, events, reminders or price engine. Native text scaling, VoiceOver labels, reduced motion and clear item state have priority over ornamental novelty.
+This is a native utility, so avoid a marketing hero, decorative cards, gradients, custom animation or artificial branding. Row symbols carry the buying distinction; saved rules remain editable in details. No retailer-stock claims, trips, events, reminders or price engine. Native text scaling, VoiceOver labels, reduced motion and clear item state have priority over ornamental novelty.
 
 Implementation follows Plane issue dependencies. Navigation destinations may be scaffolded first; usable add/edit and safe clear are completed by their dedicated issues before any MVP claim.
 
@@ -59,23 +60,23 @@ Available at store first limits eligibility. Include stores (any selected), Excl
 
 All and the selected-store clear icon change only the store selection. Reset filters clears the store, search, urgency, category and explicit store filters; neither action changes groceries. Removable chips make each additional filter visible. Include and exclude selections remain independent, so selecting the same store in both produces no matches until one is removed. Any store never implies explicit store membership.
 
-Within All and Catalog, category sections follow the household's category order. Within a selected store's Only buy here and Can buy here groups, categories determine row order without adding a second level of headings. Urgency comes first within each category, then name. Categories remain editable and filterable. Category management supports staged rename, exact reorder and confirmed removal. Removing a category keeps its groceries and catalog items, with their category becoming Uncategorized; it is not grocery deletion.
+Grocery and Catalog sections follow the household's category order, with or without a selected store. Within a grocery category, Urgent comes first, then name. Categories remain editable and filterable. Category management supports staged rename, exact reorder and confirmed removal. Removing a category keeps its groceries and catalog items, with their category becoming Uncategorized; it is not grocery deletion.
 
-Rows retain names, quantities, grocery notes, One-time in words, and urgent status with an accessible icon. They omit purchase-rule captions and Needs store labels. Missing, archived-only or ambiguous store choices remain recoverable in All without widening their eligibility. Valid catalog items and one-time groceries without a store restriction are available at any store.
+Rows show the name, assigned person, urgent status with an accessible icon, the trailing store summary, One-time in words, purchase notes and a set quantity (`grocery-list` Row content). They show no `Only buy here` or `Can buy here` caption and no Needs store label. Missing, archived-only or ambiguous store choices remain recoverable in All without widening their eligibility. Valid catalog items and one-time groceries without a store restriction are available at any store.
 
 ## Add, edit and recover a grocery
 
-Add starts as Remember this item with the single Urgent toggle off. Editors distinguish reusable Item notes from Temporary notes for the current need; each note field starts two lines tall, grows for longer text, and uses a scope-specific placeholder instead of separate explanatory copy. Quantity remains optional: Add quantity reveals one 1–99 Stepper with a 44-point inline clear action, and clearing returns to the unset state without a separate form row. Matching names appear beside the new draft: an active grocery opens its current details without mutation, and an explicit Need again renews a carted or previously cleared remembered item with its own saved purchase rules. New drafts in a store view start with that store; opening a saved grocery always uses that grocery's own rules, including no explicit stores for Any store.
+The `grocery-item-editor` and `grocery-needs` specs own the editor. A new item starts as Remember this item with Urgent off. Quantity follows the name as an optional field (blank or 1–99) with an `Optional` placeholder. Remembered items distinguish reusable Item notes from Temporary notes; one-time items have one Notes field. Matching catalog names appear as suggestions: choosing one adds it or opens its existing grocery without changing it. New drafts in a store view start with that store; opening a saved grocery always uses that grocery's own rules, including no explicit stores for Any store.
 
-New remembered Save commits catalog knowledge and current demand together. Existing edits stage catalog and current-purchase fields until Save; edits follow the agreed last-update-wins behavior. One-time Save writes only the current grocery. Switching identity is a creation choice; promotion of an existing one-time grocery remains a separate explicit action. Name collision discovery uses normalized names, and a distinct-item choice applies only to that save attempt.
+New remembered Save commits catalog knowledge and current demand together. One-time Save writes only the current grocery. Promotion of an existing one-time grocery remains a separate explicit action. Name collision discovery uses normalized names, and a distinct-item choice applies only to that save attempt.
 
-Remove is a separate confirmed action with Undo. Its confirmation captures the occurrence, revision and household before acting; a changed grocery is not removed by a stale confirmation. Recovery is persisted and does not create reusable knowledge for one-time groceries. Carted remembered rows offer Need again; carted one-time rows move the same occurrence back without creating a template. A saved or renewed grocery hidden by the current filters receives a Show all action after the local view observes the saved change.
+Remove, from the swipe or the editor, takes effect without confirmation and offers Undo for 10 seconds. Undo restores the grocery only if it was not changed or replaced since, and Recently cleared keeps the removal recoverable after relaunch. Recovery does not create reusable knowledge for one-time groceries. A saved grocery hidden by the current filters receives a Show all action after the local view observes the saved change.
 
 ## Checklist and recovery
 
-Cart and quantity controls save immediately to the current household list. Separate 44-point decrease, increase, Add to cart or Remove from cart, and edit targets keep the visible quantity readable and avoid shared list-row button actions. At accessibility text sizes, scope controls scroll with groceries so the header cannot consume the shopping area.
+Moving to the cart and quick quantity changes save immediately. The cart move is a swipe action; a set quantity is a 44-point `N×` button that opens the Quantity sheet. At accessibility text sizes, scope controls scroll with groceries so the header cannot consume the shopping area.
 
-In cart inherits the selected store, explicit store, search, category and urgency filters shown in Groceries, including the same All control and collection grouping. Changes made to that scope remain in place on return to Groceries. Removing an item from the cart preserves urgency and offers Show all on return when the original grocery filters hide the item. Deliberate remembered Need again remains a separate action that resets urgency to Normal.
+Before personal carts, the In cart screen uses the store, filters and search shown in Groceries and groups by category; changes made there remain on return to Groceries. With personal carts, In cart opens My cart, which lists every entry in the shopper's cart. Rows in a cart offer Remove from cart and Remove.
 
 Clear items in cart previews the exact names, quantities, count and readable scope. Confirmation and retry keep the same captured occurrence IDs and revisions; changed rows are skipped. Cancel does not write. Clear errors remain visible inside the confirmation sheet, and Undo and Recently cleared explain when newer changes prevent restoration. One-time recovery creates no remembered catalog item.
 
@@ -83,4 +84,4 @@ Clear items in cart previews the exact names, quantities, count and readable sco
 
 An existing one-time grocery stays independent until the user chooses Remember this item and confirms. Create new stages the name, category, purchase rules and separate catalog notes. Use existing shows saved catalog details for an explicitly selected item; those details are read-only. Quantity, purchase notes and urgency stay with the current grocery in either case. Successful promotion keeps its occurrence identity and carted state.
 
-Cancel and Keep as one-time do not promote or create catalog knowledge. A matching name requires choosing the existing item or explicitly creating a distinct item. If the selected catalog item is already needed, both groceries stay intact; the user can view the existing grocery or choose another item. Carted groceries also put Urgent before Normal within their store sections.
+Cancel and Keep as one-time do not promote or create catalog knowledge. A matching name requires choosing the existing item or explicitly creating a distinct item. If the selected catalog item is already needed, both groceries stay intact; the user can view the existing grocery or choose another item. Carted groceries also put Urgent before Normal within their category sections.

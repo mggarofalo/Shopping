@@ -4,9 +4,9 @@ Shopping is a household iOS grocery app for people who buy familiar items at spe
 
 ## Planned MVP contract
 
-- One household grocery list will be shared by the user and their wife. A checked grocery will become carted everywhere; it is not copied into a store trip.
+- One household grocery list is shared by the household. Each shopper's cart is private to that shopper across their devices; others see only that a grocery is in someone's cart. Nothing is copied into a store trip.
 - Catalog items remember purchase rules such as `Buy at Costco` or `Any store`. Those rules express where the household chooses to buy an item; they do not assert retailer inventory or rank stores.
-- A selected store shows a need only when its purchase rule includes that store or is `Any store`; items with no store restriction default to Any store. `Only buy here` means that store is its sole active store and the item is not `Any store`; other eligible items appear under `Can buy here`. All has no group headings, and rows omit repeated purchase-rule labels. Filters can narrow this result but cannot broaden it.
+- A selected store shows a need only when its purchase rule includes that store or is `Any store`; items with no store restriction default to Any store. `Only buy here` means that store is its sole active store and the item is not `Any store`; other eligible items are `Can buy here`. Rows mark this with a padlock symbol, not a heading or caption; lists always group by category. Filters can narrow this result but cannot broaden it.
 - Re-adding a catalog item reuses its saved purchase rules. There is one active remembered need per catalog item during normal use.
 - Urgency is a current-need setting (`Normal` or `Urgent`), not catalog knowledge. It cannot override store purchase rules.
 - A one-time need is a separate, shareable occurrence. It can be recovered after a clear, but never becomes a catalog item, template, future suggestion, or learned default unless the user explicitly chooses to remember it.
