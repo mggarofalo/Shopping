@@ -79,9 +79,9 @@ struct HomeInvitationsView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             retryButton
-        } else if bootstrap.homeEntry.importProblems[invitation.id] != nil {
+        } else if let importProblem = bootstrap.homeEntry.importProblems[invitation.id] {
             stateTitle("Couldn’t Load Home")
-            Text("Check your connection and try again.")
+            Text(importProblem)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button("Check Again") { checkAgain() }

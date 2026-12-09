@@ -54,6 +54,57 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(held.root, .waitingForHomes)
     }
 
+    /// SHOPPING-464: Siri waits only while home entry is still loading.
+    func testOnlyUnsettledHomeEntryCountsAsLoadingHomes() throws {
+        let (coordinator, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        coordinator.bind(try session())
+        func snapshot(store: HomeEntrySnapshot.Store = .account, failed: Bool = false) -> HomeEntrySnapshot {
+            HomeEntrySnapshot(store: store, readiness: coordinator.readiness,
+                discovery: coordinator.discoveryState, homes: coordinator.homes,
+                currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+                invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+                invitationProblem: nil, importProblems: [:], isCreatingHome: false,
+                homeDiscoveryFailed: failed)
+        }
+        XCTAssertTrue(snapshot(store: .opening).isLoadingHomes)
+        XCTAssertFalse(snapshot(store: .failed).isLoadingHomes)
+        XCTAssertTrue(snapshot().isLoadingHomes)
+        try discover([], using: coordinator, incomplete: true)
+        XCTAssertTrue(snapshot().isLoadingHomes)
+        XCTAssertFalse(snapshot(failed: true).isLoadingHomes, "A failed discovery shows Couldn’t load homes")
+        try discover([], using: coordinator)
+        XCTAssertFalse(snapshot().isLoadingHomes)
+        XCTAssertTrue(snapshot(store: .local(hasHome: false, discoveryComplete: false)).isLoadingHomes)
+        XCTAssertFalse(snapshot(store: .local(hasHome: false, discoveryComplete: true)).isLoadingHomes)
+        try discover([home("A"), home("B")], using: coordinator)
+        XCTAssertEqual(snapshot().root, .chooseHome)
+        XCTAssertFalse(snapshot().isLoadingHomes)
+    }
+
+    func testDetailsLabelMatchesTheHomesRowForSameNamedHomes() throws {
+        let (coordinator, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        coordinator.bind(try session())
+        let owned = home("Home")
+        let joined = HomeCandidate(graph: HomeGraphIdentity(storeIdentifier: "shared",
+            rootURI: "x-coredata://" + UUID().uuidString, householdID: UUID(), listID: UUID()),
+            name: "Home", access: .contributor)
+        let unique = home("Cabin")
+        try discover([owned, joined, unique], using: coordinator)
+        let entry = HomeEntrySnapshot(store: .account, readiness: coordinator.readiness,
+            discovery: coordinator.discoveryState, homes: coordinator.homes,
+            currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+            invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+            invitationProblem: nil, importProblems: [:], isCreatingHome: false, homeDiscoveryFailed: false)
+        XCTAssertEqual(entry.labelledName("Home", for: owned.graph), "Home · Owner")
+        XCTAssertEqual(entry.labelledName("Home", for: joined.graph), "Home · Member")
+        XCTAssertEqual(entry.labelledName("Cabin", for: unique.graph), "Cabin", "Unique names stay plain")
+        for home in entry.homes {
+            XCTAssertEqual(entry.labelledName(home.name, for: home.id), home.presentation.title)
+        }
+    }
+
     func testEntrySnapshotKeepsExactInvitationIdentityWithoutArchivedMetadata() throws {
         let session = try session()
         let invited = home("Shared", store: "shared")
@@ -512,6 +563,73 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(try base.entries(householdID: selected.householdID, listID: selected.listID).count, 1)
         XCTAssertTrue(try base.history(householdID: selected.householdID, listID: selected.listID).isEmpty)
         try base.resumePending()
+    }
+
+    /// SHOPPING-348: a draft restores only over the values its editor opened with.
+    func testDraftRestoresOnlyOverTheValuesItsEditorOpenedWith() throws {
+        let (_, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let scope = ActiveHomeScope(session: try session(), graph: home().graph)
+        let opened = CatalogEditorDraft(itemID: UUID(), name: "Milk", notes: "", categoryID: nil, anyStore: true, storeIDs: [])
+        var edited = opened
+        edited.notes = "Unsaved notes"
+        let store = HomeEditorDraftStore(defaults: defaults)
+        try store.save(edited, base: opened, lease: store.open(scope: scope, editor: "catalog.item"))
+        try store.save("Child", lease: store.open(scope: scope, editor: "catalog.item.new-store"))
+
+        let relaunched = HomeEditorDraftStore(defaults: defaults)
+        XCTAssertEqual(try relaunched.restore(CatalogEditorDraft.self, base: opened,
+            lease: relaunched.open(scope: scope, editor: "catalog.item")), edited)
+        var changedElsewhere = opened
+        changedElsewhere.name = "Oat milk"
+        let lease = relaunched.open(scope: scope, editor: "catalog.item")
+        XCTAssertNil(try relaunched.restore(CatalogEditorDraft.self, base: changedElsewhere, lease: lease))
+        XCTAssertNil(try relaunched.restore(CatalogEditorDraft.self, base: opened, lease: lease), "The stale draft is deleted")
+        XCTAssertNil(try relaunched.load(String.self, scope: scope, editor: "catalog.item.new-store"))
+        try relaunched.save(changedElsewhere, base: changedElsewhere, lease: lease)
+        XCTAssertEqual(try relaunched.restore(CatalogEditorDraft.self, base: changedElsewhere, lease: lease), changedElsewhere,
+            "The editor keeps drafting after a stale draft is dropped")
+    }
+
+    /// SHOPPING-369: a catalog draft restores only into an editor for the item it records.
+    func testCatalogDraftRestoresOnlyIntoItsOwnItem() {
+        let milk = UUID(), oatMilk = UUID()
+        let switched = CatalogEditorDraft(itemID: oatMilk, name: "Oat milk", notes: "", categoryID: nil, anyStore: true, storeIDs: [])
+        XCTAssertFalse(switched.restores(into: milk))
+        XCTAssertFalse(switched.restores(into: nil), "A new-item editor never edits an existing item")
+        XCTAssertTrue(switched.restores(into: oatMilk))
+        var new = switched
+        new.itemID = nil
+        XCTAssertTrue(new.restores(into: nil))
+    }
+
+    /// SHOPPING-370: the device-local home keeps drafts too, separate from every account home.
+    func testDeviceLocalHomeKeepsItsOwnDrafts() throws {
+        let (_, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let householdID = UUID(), listID = UUID()
+        let local = try XCTUnwrap(PersistenceSelection(householdID: householdID, listID: listID).draftScope)
+        XCTAssertEqual(local.draftNamespace, "local:\(householdID):\(listID)")
+        XCTAssertNil(PersistenceSelection(householdID: nil, listID: nil).draftScope)
+        let account = ActiveHomeScope(session: try session(), graph: home().graph)
+        XCTAssertEqual(PersistenceSelection(householdID: householdID, listID: listID, homeScope: account).draftScope?.draftNamespace,
+                       account.preferenceNamespace, "Account homes keep their existing drafts")
+
+        let store = HomeEditorDraftStore(defaults: defaults)
+        try store.save("Unsaved", base: "", lease: store.open(scope: local, editor: "grocery.new"))
+        let relaunched = HomeEditorDraftStore(defaults: defaults)
+        XCTAssertNil(try relaunched.restore(String.self, base: "", lease: relaunched.open(scope: account, editor: "grocery.new")))
+        XCTAssertEqual(try relaunched.restore(String.self, base: "", lease: relaunched.open(scope: local, editor: "grocery.new")), "Unsaved")
+    }
+
+    func testDraftsWithoutOpenedValuesAreDeletedAtLaunch() throws {
+        let (_, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Data("\"Old\"".utf8), forKey: "shopping.editorDraft.v1.namespace.store.new")
+        defaults.set("kept", forKey: "shopping.other")
+        _ = HomeEditorDraftStore(defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: "shopping.editorDraft.v1.namespace.store.new"))
+        XCTAssertEqual(defaults.string(forKey: "shopping.other"), "kept")
     }
 
     func testDraftRelaunchPreservesOriginalScopeAndExplicitDiscardOnlyClearsThatDraft() throws {

@@ -40,7 +40,14 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
                 members: [], changeTag: nil, observedAt: Date(), source: .localUnshared)
         }
         let share = try await fetch(identity, scope: scope, role: role)
-        return try snapshot(share, scope: scope, graph: graph, role: role)
+        let result = try snapshot(share, scope: scope, graph: graph, role: role)
+        // Catches up a title a failed save or a contributor's rename left behind.
+        // A failed save does not fail the read; the next read tries again. A saved
+        // title changes the share's version, so membership commands need a new read.
+        guard result.access == .owner,
+              (try? await retitle(share, to: graph.name, identity: identity, scope: scope, store: store)) == true
+        else { return result }
+        return try snapshot(try await fetch(identity, scope: scope, role: role), scope: scope, graph: graph, role: role)
     }
 
     func makeInvitationParticipant(scope: ActiveHomeScope) async throws -> HomeInviteMaterial {
@@ -222,6 +229,31 @@ final class ManagedHomeMembershipTransport: HomeInvitationTrackingTransport, @un
         let result = try snapshot(observed, scope: scope, graph: graph, role: .ownerPrivate)
         try requireOwner(result)
         return result
+    }
+
+    /// Owner only: sets the share's title, which recipients see before the home
+    /// imports, to the saved home name. An unshared home, or one this account does
+    /// not own, is left alone: its share is titled at creation or only the owner may edit it.
+    func retitleShare(scope: ActiveHomeScope) async throws {
+        let (store, role) = try environment(scope)
+        guard role == .ownerPrivate else { return }
+        let graph = try await self.graph(scope, store: store)
+        guard let identity = graph.share else { return }
+        let share = try await fetch(identity, scope: scope, role: role)
+        try requireOwner(try snapshot(share, scope: scope, graph: graph, role: role))
+        try await retitle(share, to: graph.name, identity: identity, scope: scope, store: store)
+    }
+
+    /// Saves `name` as the share's title unless it already is, and reports whether it
+    /// saved. Callers have checked ownership.
+    @discardableResult
+    private func retitle(_ share: HomeBackendShare, to name: String, identity: HomeShareIdentity,
+                         scope: ActiveHomeScope, store: NSPersistentStore) async throws -> Bool {
+        guard share.title != name else { return false }
+        let saved = try await backend.save(share, mutation: .retitle(name), store: store,
+            authorize: { _ = try self.environment(scope) })
+        guard Self.identity(saved) == identity else { throw HomeMembershipError.scopeChanged }
+        return true
     }
 
     private func environment(_ scope: ActiveHomeScope, requiresVerifiedAccount: Bool = true) throws -> (NSPersistentStore, PersistenceStoreRole) {

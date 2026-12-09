@@ -673,6 +673,25 @@ extension GroceryEditingUITests {
         app.buttons["shopping.grocery.cancel"].tap()
     }
 
+    /// SHOPPING-370: the device-local home recovers an open editor after a relaunch, like an iCloud home.
+    func testDeviceLocalHomeRestoresAnOpenEditorAfterRelaunch() {
+        let app = launchApp(fixture: "populated")
+        let row = groceryRow(named: "Granola", app: app)
+        reveal(row, in: app)
+        row.tap()
+        let notes = app.textFields["shopping.grocery.purchaseNotes"]
+        reveal(notes, in: app)
+        notes.replaceText(with: "Local draft notes")
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "SHOPPING_UI_TEST_FIXTURE")
+        app.launch()
+        reveal(row, in: app)
+        row.tap()
+        XCTAssertTrue(notes.existsOrAppears(timeout: 3))
+        XCTAssertEqual(notes.value as? String, "Local draft notes")
+        app.buttons["shopping.grocery.cancel"].tap()
+    }
+
     func testQuantityStartsUnsetAndCanBeAddedThenCleared() {
         let app = launchApp()
         openAdd(in: app)

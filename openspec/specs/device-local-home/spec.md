@@ -51,7 +51,7 @@ When the local home is open, its details link SHALL open `Home Settings`. Only o
 - **THEN** `Name`, `Delete Home` and the iCloud button are disabled
 
 ### Requirement: Rename the local home
-Tapping `Name` SHALL open the `Rename home` sheet. Renaming SHALL apply only to the exact local home `Home Settings` was opened for, and SHALL be refused once that screen's presentation has been replaced.
+Tapping `Name` SHALL open the `Rename home` sheet, which keeps a home-name draft under `editor-drafts`. Renaming SHALL apply only to the exact local home `Home Settings` was opened for, and SHALL be refused once that screen's presentation has been replaced.
 
 #### Scenario: Rename
 - **WHEN** the user enters `Cabin` in `Home name` (identifier `shopping.home.nameEditor`) and taps `Save home name`
@@ -77,7 +77,7 @@ Tapping `Name` SHALL open the `Rename home` sheet. Renaming SHALL apply only to 
 - **THEN** the home is removed, stays removed after relaunch, and the app shows `No Homes` with `Create Home`
 
 ### Requirement: Unfinished local deletion
-A confirmed local deletion that has not completed SHALL be shown in `Home Settings`, including after leaving and returning to the screen, with a check instead of another deletion.
+A confirmed local deletion that has not completed SHALL be shown in `Home Settings`, including after leaving and returning to the screen, with a check instead of another deletion. A check that proves nothing was recorded SHALL remove the deletion status and `Check Deletion` and make `Delete Home` available again.
 
 #### Scenario: Uncertain confirmation
 - **WHEN** confirming a local deletion throws
@@ -87,8 +87,16 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **WHEN** preparing or checking a local deletion fails
 - **THEN** the screen shows `Couldn’t prepare deletion. Try again.` or `Couldn’t check deletion. Try again.` (identifier `shopping.home.deletionError`)
 
+#### Scenario: Refused before anything was recorded
+- **WHEN** confirming a local deletion is refused before the deletion is recorded, for example because the home changed
+- **THEN** the screen shows the reason, such as `This home changed. Reopen Home Settings.` (identifier `shopping.home.deletionError`), without a deletion status or `Check Deletion`, and `Delete Home` stays enabled
+
+#### Scenario: Check proves nothing was recorded
+- **WHEN** the screen shows `Deletion needs attention.` and `Check Deletion` finds no recorded deletion
+- **THEN** the screen shows `This home wasn’t deleted.` (identifier `shopping.home.deletionError`) without a deletion status or `Check Deletion`, and `Delete Home` is enabled
+
 ### Requirement: Copy the local home to iCloud
-`Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
+`Home Settings` SHALL offer `Use iCloud` (identifier `shopping.home.useICloud`) with the footer `Copies this home to iCloud without In cart status. Your local home stays saved.` Tapping it SHALL capture and journal a copy, switch the app to account mode and keep the local home as the `On This iPhone` home. `Use iCloud` SHALL need a verified, not cached, iCloud account. The copy SHALL be applied once, into a new owned iCloud home with new UUIDs, when the account store opens.
 
 #### Scenario: Copy keeps source
 - **WHEN** the user taps `Use iCloud` on `My Home`
@@ -104,7 +112,11 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 
 #### Scenario: Copy refused
 - **WHEN** the local home cannot be captured because it changed or its records are inconsistent
-- **THEN** nothing is copied and `Home Settings` shows `This home action couldn’t be completed. Try again.`
+- **THEN** nothing is copied and `Home Settings` shows the written reason, such as `Home setup has changed. Check your homes before continuing.` or `This device’s home changed. Open it and try again.`
+
+#### Scenario: Footer warns about cart status
+- **WHEN** the user opens `Home Settings` for a device-only home that has not been copied
+- **THEN** the footer under `Use iCloud` reads `Copies this home to iCloud without In cart status. Your local home stays saved.`
 
 ### Requirement: What the copy contains
 Copied groceries SHALL be in no cart and have no clear history.
@@ -114,18 +126,30 @@ Copied groceries SHALL be in no cart and have no clear history.
 - **THEN** the copied grocery is in no cart and the iCloud home has no clear history
 
 ### Requirement: Copy failure after the switch
-If the copy fails after the switch to account mode, it SHALL stay journalled with no error shown, and SHALL resume only when `Use iCloud` is tapped again on the local home.
+If the copy fails after the switch to account mode, it SHALL stay journalled and SHALL resume only when `Use iCloud` is tapped again on the local home. The app SHALL show `The copy to iCloud didn’t finish: <reason> Tap Use iCloud on this home to try again.` in Homes under the `On This iPhone` row (identifier `shopping.home.copyError`) and in the local Home Settings, across store switches, until a copy finishes, `Use iCloud` is tapped again, or that home stops being the kept home.
 
 #### Scenario: Copy failure after the switch
 - **WHEN** the copy fails after the app switched to account mode
-- **THEN** no error is shown, the copy stays journalled, and `Use iCloud` on the local home resumes it
+- **THEN** the copy stays journalled, Homes explains that the copy didn’t finish, and `Use iCloud` on the local home resumes it
+
+#### Scenario: Message survives switching back
+- **WHEN** the copy failed after the switch and the user opens the local home
+- **THEN** its Home Settings still show that the copy didn’t finish
+
+#### Scenario: Kept home deleted or replaced
+- **WHEN** the copy failed, the user deletes that local home, then creates another one and keeps it on this iPhone
+- **THEN** no copy failure is shown for the new home
 
 ### Requirement: One copy per local home
-A second `Use iCloud` for the same local home SHALL reuse the journalled copy instead of capturing a new one. Only after the copied iCloud home is deleted SHALL one new copy be allowed.
+A second `Use iCloud` for the same local home SHALL reuse the journalled copy instead of starting another. While that copy is not yet bound to an account store, it SHALL take the new capture, so edits made since are copied; once bound, it SHALL finish with its first capture. Only after the copied iCloud home is deleted SHALL one new copy be allowed.
 
 #### Scenario: Pending copy resumes
-- **WHEN** a copy was journalled but not applied, the user edits the local home, and taps `Use iCloud` again
-- **THEN** the copy resumes with the content captured the first time
+- **WHEN** a copy was journalled but the app stopped before switching to the account, the user edits the local home, and taps `Use iCloud` again
+- **THEN** the same copy resumes with the edited content
+
+#### Scenario: Copy already bound to the account store
+- **WHEN** a copy was bound to the account store but not acknowledged, and the user taps `Use iCloud` again after editing
+- **THEN** the copy finishes with the content captured the first time and no second home is created
 
 #### Scenario: Already copied
 - **WHEN** the device-local home is open and its copy still exists
@@ -204,11 +228,15 @@ If the user's home choice or account changes before deletion is prepared, the st
 - **THEN** the section shows `Couldn’t finish. Keep your Homes and check again.`
 
 ### Requirement: Replacement notice
-While a replacement needs attention and is not running, and a replacement, retry or recovery check has failed in this run of the app, the root screen SHALL show a top bar (identifier `shopping.replacement.notice`) that opens Homes. An interrupted replacement found at launch, or after a successful recovery check, SHALL appear only in Homes.
+While no replacement, retry or keep is running, the root screen SHALL show a top bar (identifier `shopping.replacement.notice`) that opens Homes when an unfinished replacement is recorded for the current account, including one found at launch, or when a replacement, retry or recovery check has failed in this run of the app. A finished replacement with no failure in this run SHALL appear only in Homes.
 
 #### Scenario: Notice text
 - **WHEN** a replacement of `My Home` failed and the starter was kept
 - **THEN** the bar reads `My Home was kept.` with `Homes`; for any other unfinished stage it reads `Replacement needs attention.`
+
+#### Scenario: Interrupted replacement found at launch
+- **WHEN** the app relaunches after a starter Home replacement was interrupted
+- **THEN** the bar reads `Replacement needs attention.` with `Homes`, and tapping it opens Homes with `Starter Home replacement`
 
 #### Scenario: Completed replacement
 - **WHEN** a replacement completed

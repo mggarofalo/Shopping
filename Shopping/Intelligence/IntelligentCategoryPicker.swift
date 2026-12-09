@@ -29,6 +29,7 @@ struct IntelligentCategoryPicker: View {
     @State private var pendingRequest: CategoryIntelligenceRequest?
     @State private var selectionAtRequest: UUID?
     @State private var result: ResultState = .idle
+    @State private var isCreatingCategory = false
 
     var body: some View {
         Section {
@@ -207,6 +208,7 @@ struct IntelligentCategoryPicker: View {
     }
 
     private func createCategory(named name: String) {
+        guard !isCreatingCategory else { return }
         guard recommendationMatchesCurrentItem else {
             result = .failed("The item name changed. Request another recommendation.")
             return
@@ -228,14 +230,33 @@ struct IntelligentCategoryPicker: View {
                 result = .failed("Matching categories have conflicting identities. Choose one manually.")
                 return
             }
-            let categoryID = try service.createOrReuseActiveCategory(
-                name: name, householdID: householdID, listID: listID
-            )
-            selection = categoryID
-            result = .existing(categoryID, name)
-            hapticFeedback.play(.success)
         } catch {
             result = .failed("The category could not be created. Your item draft is unchanged.")
+            return
+        }
+        // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
+        isCreatingCategory = true
+        Task {
+            defer { isCreatingCategory = false }
+            do {
+                let categoryID = try await BlockingWriterWork.run {
+                    try service.createOrReuseActiveCategory(name: name, householdID: householdID, listID: listID)
+                }
+                // The category stands; select it only for the same home and item.
+                guard persistenceSelection.householdID == householdID, persistenceSelection.listID == listID else {
+                    result = .failed("The household changed. Request another recommendation.")
+                    return
+                }
+                guard recommendationMatchesCurrentItem else {
+                    result = .failed("The item name changed. Request another recommendation.")
+                    return
+                }
+                selection = categoryID
+                result = .existing(categoryID, name)
+                hapticFeedback.play(.success)
+            } catch {
+                result = .failed("The category could not be created. Your item draft is unchanged.")
+            }
         }
     }
 

@@ -146,8 +146,7 @@ final class PersonalCartLocalCommitTests: XCTestCase {
                       "The returned commit alone enables Remove and Checkout")
         // The receipt's token is the one Checkout captures.
         let receipt = try XCTUnwrap(presentation.entries.first { $0.needID == bread }).token
-        let scope = presentation.checkoutScope(storeID: nil)
-        let prepared = try await presentation.prepareCheckout(tokens: [receipt], in: scope, currentScope: { scope })
+        let prepared = try await presentation.prepareCheckout(tokens: [receipt], isActive: { true })
         let token = try XCTUnwrap(prepared)
         let outcome = try await presentation.checkout(token, buyAnywayReceiptIDs: [])
         XCTAssertEqual(outcome.purchasedNeedIDs, [bread])

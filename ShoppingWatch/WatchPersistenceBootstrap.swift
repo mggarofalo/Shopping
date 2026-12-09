@@ -59,7 +59,8 @@ final class WatchPersistenceBootstrap {
     private var authorityGeneration = 0
     private var accessRefreshID: UUID?
     private var detachmentError: Error?
-    private(set) var syncMessage: String?
+    private var syncNote: WatchSyncNote?
+    var syncMessage: String? { syncNote?.text }
     private var accessMessage: String?
 
     init(bundle: Bundle = .main, baseDirectory: URL? = nil) throws {
@@ -108,17 +109,30 @@ final class WatchPersistenceBootstrap {
     }
 
     func syncStatus(additionalMessage: String? = nil) -> WatchSyncStatus {
-        var messages = [additionalMessage, syncMessage, accessMessage, associationStatus.message].compactMap { $0 }
+        let note = syncNote.map { [$0] } ?? []
+        var messages = [additionalMessage] + note.filter(\.needsAttention).map(\.text)
+            + [accessMessage, associationStatus.message]
         if case .cached = provider.state {
             messages.append(WatchAssociationStatus.savedAccountMessage)
         }
-        return WatchSyncStatus(cloud: cloudSync.status, attentionMessages: messages)
+        return WatchSyncStatus(cloud: cloudSync.status, attentionMessages: messages.compactMap { $0 },
+            informationMessages: note.filter { !$0.needsAttention }.map(\.text))
     }
 
     var householdWaitingMessage: String {
-        if cloudSync.status.hasFailure { return cloudSync.status.message }
+        Self.householdWaitingMessage(syncMessage: syncMessage, cloud: cloudSync.status)
+    }
+
+    /// `Set up Shopping` has no sync button, so with no home it is the only place
+    /// an invitation or history message can appear.
+    static func householdWaitingMessage(syncMessage: String?, cloud: CloudSyncStatus) -> String {
+        let messages = [syncMessage, cloud.hasFailure ? cloud.message : nil].compactMap { $0 }
+        guard messages.isEmpty else { return messages.joined(separator: "\n\n") }
         return "Waiting for your household to sync from iCloud. Accept a household invitation or finish setup on your iPhone."
     }
+
+    /// Why no store can open, when the reason is more specific than a generic failure.
+    var storeOpenFailureMessage: String? { detachmentError == nil ? nil : WatchSyncNote.storeCloseFailed.text }
 
     func runtime() async throws -> Runtime {
         if let detachmentError { throw detachmentError }
@@ -126,7 +140,7 @@ final class WatchPersistenceBootstrap {
             do { try await retirement.value }
             catch {
                 detachmentError = error
-                syncMessage = "The previous account store could not be closed. Relaunch Shopping to retry."
+                syncNote = .storeCloseFailed
                 throw error
             }
             self.retirement = nil
@@ -192,7 +206,10 @@ final class WatchPersistenceBootstrap {
         return runtime
     }
 
-    /// Coalesces launch and activation checks so a second check cannot discard the first.
+    /// `Try again` asks iCloud once; an answer that changes the account reloads through `accountChanged`.
+    func recheckAccount() async { await checkAccount().value }
+
+    /// Coalesces launch, activation and retry checks so a second check cannot discard the first.
     @discardableResult
     private func checkAccount() -> Task<Void, Never> {
         if let accountCheck { return accountCheck }
@@ -221,7 +238,7 @@ final class WatchPersistenceBootstrap {
         preparation = nil
         cloudSync.reset()
         associationStatus.reset()
-        syncMessage = nil
+        syncNote = nil
         accessMessage = nil
         onAuthorityInvalidated?()
         if let associationObserver { NotificationCenter.default.removeObserver(associationObserver) }
@@ -251,18 +268,23 @@ final class WatchPersistenceBootstrap {
         remoteObserver = PersistentHistoryObserver(persistence: runtime.persistence, history: runtime.history) { [weak self] in
             Task { @MainActor in
                 guard let self, self.current?.persistence === runtime.persistence else { return }
+                // Only a note already shown when this import began can be ended by it.
+                let noteBefore = self.syncNote
                 do {
                     let imported = try await runtime.history.consumeSummary()
                     guard self.current?.persistence === runtime.persistence else { return }
                     runtime.persistence.homeNativeAccess.applyImportedHistory(imported)
+                    let changed = imported.transactionCount > 0
+                    let notePassed = self.syncNote.map { $0 == noteBefore && !$0.remains(afterImportWithChanges: changed) } ?? false
+                    if notePassed { self.syncNote = nil }
                     // Imported state is usable immediately after history merge.
                     // Association/network work must not delay list reconciliation.
-                    if imported.transactionCount > 0 { self.onDataChanged?() }
+                    if changed || notePassed { self.onDataChanged?() }
                     Task { @MainActor [weak self] in await self?.drainAssociations(runtime) }
                     if imported.requiresAccessRefresh { self.refreshHomeAccess(recheckIfRunning: true) }
                 } catch {
                     guard self.current?.persistence === runtime.persistence else { return }
-                    self.syncMessage = "Saved data is available. Recent changes could not be refreshed."
+                    self.syncNote = .historyRefreshFailed
                     self.onDataChanged?()
                 }
             }
@@ -298,8 +320,12 @@ final class WatchPersistenceBootstrap {
         }
     }
 
+    /// Whether CloudKit accepted the share; a later check cannot undo that.
+    @MainActor private final class AcceptanceProgress { var cloudAccepted = false }
+
     private func accept(_ metadata: CKShare.Metadata) async {
         let generation = authorityGeneration
+        let progress = AcceptanceProgress()
         do {
             let runtime = try await runtime()
             let session = try runtime.provider.currentSession()
@@ -322,17 +348,25 @@ final class WatchPersistenceBootstrap {
                             } else { continuation.resume(throwing: PersonalCartError.unavailable) }
                         }
                     }
+                    progress.cloudAccepted = true
                 }
                 try await HomeJoinGate.validate(persistence: runtime.persistence, session: session, share: share)
                 _ = try self.acceptanceEnvironment(runtime, session: session, metadata: metadata, generation: generation)
             }
             guard generation == authorityGeneration, current?.persistence === runtime.persistence else { return }
             guard try runtime.provider.currentSession() == session else { throw PersonalCartError.accountChanged }
-            syncMessage = "Invitation accepted. Waiting for your household to arrive."
+            syncNote = .invitationAccepted
         } catch {
             guard generation == authorityGeneration else { return }
-            syncMessage = (error as? HomeLeaveError)?.localizedDescription
-                ?? "The household invitation could not be accepted. \(CloudSyncStatus.Failure.classify(error).message)"
+            if progress.cloudAccepted {
+                syncNote = .invitationAccepted(warning: (error as? HomeLeaveError)?.localizedDescription
+                    ?? (error as? PersonalCartError)?.errorDescription
+                    ?? CloudSyncStatus.Failure.classify(error).message)
+                onDataChanged?()
+                return
+            }
+            syncNote = .invitationRefused((error as? HomeLeaveError)?.localizedDescription
+                ?? "The household invitation could not be accepted. \(CloudSyncStatus.Failure.classify(error).message)")
         }
         onDataChanged?()
     }

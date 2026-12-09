@@ -58,7 +58,16 @@ struct HomeSelectionView: View {
     private var homesSection: some View {
         Section("Your homes") {
             ForEach(entry.homes) { home in homeRow(home) }
-            if let localName { localRow(localName) }
+            if let localName {
+                localRow(localName)
+                if let failure = bootstrap.retainedCopyFailure {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("shopping.home.copyError")
+                }
+            }
         }
     }
 
@@ -237,7 +246,9 @@ struct HomeSelectionView: View {
             do {
                 try await bootstrap.homeEntryCommands.select(home.id)
                 dismiss()
-            } catch { self.error = "Couldn’t open home. Try again." }
+            } catch {
+                self.error = HomeSharingErrorPresentation.appMessage(error) ?? "Couldn’t open home. Try again."
+            }
         }
     }
 
@@ -325,11 +336,12 @@ private struct NewHomeView: View {
             defer { isCreating = false }
             do {
                 let commands = bootstrap.homeEntryCommands
-                let pending = try await commands.pendingCreation()
-                let created = try await commands.create(name: trimmed, resuming: pending)
+                let created = try await commands.createNew(name: trimmed)
                 try await commands.acknowledgeCreation(created)
                 onCreated(created.selected)
-            } catch { self.error = "Couldn’t create home. Try again." }
+            } catch {
+                self.error = HomeSharingErrorPresentation.appMessage(error) ?? "Couldn’t create home. Try again."
+            }
         }
     }
 }

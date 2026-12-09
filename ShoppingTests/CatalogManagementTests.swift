@@ -637,7 +637,8 @@ final class CatalogManagementTests: XCTestCase {
             ),
             householdID: selection.householdID
         )
-        let wrongText = try service.createCatalogItem(
+        // The user named a created item on purpose, so no search text applies (SHOPPING-375).
+        let renamed = try service.createCatalogItem(
             values: CatalogItemValues(
                 name: "Bread", notes: "", categoryID: pantry,
                 anyStore: false, storeIDs: [market]
@@ -661,28 +662,32 @@ final class CatalogManagementTests: XCTestCase {
         let constraint = CatalogAddScopeConstraint(
             purchaseFilter: PurchaseFilter(includedStoreIDs: [market]),
             categoryID: pantry,
-            textFilters: ["milk"],
             urgentOnly: true,
             newNeedUrgency: .urgent
         )
 
         let preview = try service.captureCatalogAdd(
-            itemIDs: [matching, wrongText, wrongCategory, wrongStore],
+            itemIDs: [matching, renamed, wrongCategory, wrongStore],
             householdID: selection.householdID,
             listID: selection.listID,
             selectedStoreID: nil,
             scopeConstraint: constraint
         )
-        XCTAssertEqual(preview.addCount, 1)
-        XCTAssertEqual(preview.ineligibleCount, 3)
+        XCTAssertEqual(preview.addCount, 2)
+        XCTAssertEqual(preview.ineligibleCount, 2)
+        let dispositions = Dictionary(uniqueKeysWithValues: preview.token.entries.map { ($0.itemID, $0.disposition) })
+        XCTAssertEqual(dispositions[renamed], .add)
+        XCTAssertEqual(dispositions[wrongCategory], .outsideFilters,
+            "A filter mismatch is not reported as unavailable at this store")
+        XCTAssertEqual(dispositions[wrongStore], .outsideFilters)
         let result = try service.applyCatalogAdd(
             preview.token,
             renewCarted: false,
             scopeConstraint: constraint
         )
         let needID = try XCTUnwrap(result.addedNeedIDs.first)
-        XCTAssertEqual(result.addedNeedIDs.count, 1)
-        XCTAssertEqual(result.ineligibleCount, 3)
+        XCTAssertEqual(result.addedNeedIDs.count, 2)
+        XCTAssertEqual(result.ineligibleCount, 2)
         XCTAssertEqual(try needSnapshot(needID, persistence: persistence).urgency, NeedUrgency.urgent.rawValue)
     }
 

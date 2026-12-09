@@ -180,7 +180,7 @@ Confirming SHALL check out only the captured entries, without waiting for a netw
 
 #### Scenario: Every item changed
 - **WHEN** all captured entries changed before confirmation
-- **THEN** the result reads `Checkout saved` and `0 purchased.`, and `Recently cleared` gains an entry that cannot be restored
+- **THEN** the result reads `Checkout saved` and `0 purchased.` and lists them under `Left unchanged`, and `Recently cleared` gains no entry
 
 ### Requirement: Failed checkout keeps its capture
 A failed checkout SHALL keep the preview, and retrying SHALL use the same capture. The preview SHALL NOT be dismissible while the checkout is running.
@@ -190,15 +190,19 @@ A failed checkout SHALL keep the preview, and retrying SHALL use the same captur
 - **THEN** the same two captured entries are submitted and cannot be purchased twice
 
 ### Requirement: Buy anyway
-A cart entry that someone else already purchased SHALL show `Already purchased by another shopper.` and SHALL be left out of ordinary checkout. When the home accepts changes and the entry is available at the selected store, its card SHALL offer `Buy anyway` (identifier `watch.item.buyAnyway`), which SHALL check out that one entry and acknowledge only the purchases known when the row was read. No preview or result screen SHALL be shown; the row leaves the cart and joins `Recently cleared`.
+A cart entry with an Already purchased notice SHALL show `Already purchased.` and SHALL be left out of ordinary checkout. When the home accepts changes and the entry is available at the selected store, its card SHALL offer `Buy anyway` (identifier `watch.item.buyAnyway`), which SHALL check out that one entry and acknowledge only the purchases known when the row was read. No preview or result screen SHALL be shown; the row leaves the cart and joins `Recently cleared`.
 
 #### Scenario: Buy anyway
 - **WHEN** the shopper taps `Buy anyway`
-- **THEN** that entry alone is purchased, and the open card reads `This item has changed. Return to the list to see the latest groceries.`
+- **THEN** that entry alone is purchased, and the card closes back to the list
 
 #### Scenario: Second purchase arrives
 - **WHEN** another purchase of the item syncs after the row was read and the shopper taps `Buy anyway`
-- **THEN** nothing is purchased and the Watch says `This item was already purchased. Choose Buy anyway to continue.`
+- **THEN** nothing is purchased, the Watch says `This item was already purchased. Choose Buy anyway to continue.` and rereads, so a second tap acknowledges the new purchase
+
+#### Scenario: Own purchase on another device
+- **WHEN** the shopper bought `Milk` on their iPhone while an older `Milk` entry is in their cart on the Watch
+- **THEN** the Watch row shows `Already purchased.`, not a purchase by another shopper
 
 ### Requirement: Recently cleared
 `Recently cleared`, reached from `Stores`, SHALL list this shopper's checkouts in the current home, newest first, headed by the store name or `Saved purchase`, with `N purchased` (adding ` · Sync pending` until published) or `Purchase restored` when every item was restored. With none it SHALL read `Nothing to recover`. It SHALL survive relaunch.
@@ -228,3 +232,10 @@ Which items return SHALL follow purchase-history's Undo only restores matching g
 #### Scenario: Restore follows the iPhone rules
 - **WHEN** an item was added to the cart again since checkout
 - **THEN** it is skipped by Restore as by `Undo this purchase` on iPhone
+
+### Requirement: Buy anyway that purchases nothing
+When Buy anyway purchases nothing, the Watch SHALL say the item was already purchased only when the entry has a purchase the row did not acknowledge, and otherwise SHALL say the entry changed. Either way it SHALL reread its store, so the next tap uses a fresh row.
+
+#### Scenario: Entry changed before Buy anyway
+- **WHEN** the entry, its purchase rules or the need changed after the row was read and the shopper taps `Buy anyway`
+- **THEN** nothing is purchased, the Watch says `This cart entry changed. Review it and try again.` and rereads

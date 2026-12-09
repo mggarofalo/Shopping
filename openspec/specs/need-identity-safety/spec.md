@@ -18,18 +18,11 @@ Commands and projections SHALL refuse to act when a need, catalog item, store, p
 - **THEN** the editor says `This item has conflicting saved records. Your draft has been kept and nothing was changed.`
 
 ### Requirement: Identity exceptions
-Exceptions: a one-time save naming a duplicated or missing store SHALL fail with `scopeChanged`; catalog and store reads SHALL silently leave out records with the all-zero UUID.
+Exceptions: a one-time save naming a duplicated store SHALL fail with `scopeChanged`; catalog and store reads SHALL silently leave out records with the all-zero UUID.
 
 #### Scenario: Identity exceptions
 - **WHEN** a one-time save names a store whose ID matches two records
 - **THEN** it fails with `scopeChanged`
-
-### Requirement: One ambiguous need blocks the list read
-The grocery projection SHALL fail when any active need in the home that is outstanding for this shopper has the all-zero UUID or shares its UUID with another such need, so the Groceries read SHALL report `Couldn’t load groceries` until the copies are reconciled or removed. Store counts and the shareable store list SHALL be withheld for that read.
-
-#### Scenario: Projection refuses
-- **WHEN** two imported needs that differ in notes share one UUID
-- **THEN** Groceries shows no rows from that read and reports `Couldn’t load groceries`
 
 ### Requirement: Duplicate active needs are kept, not merged
 When imports leave more than one active remembered need for the same catalog item and list, each with its own UUID, the app SHALL keep and show every one with its own quantity, notes, urgency and revision. Quantities SHALL NOT be summed and no candidate SHALL be changed automatically.
@@ -80,3 +73,14 @@ A reconciliation save refused by write permission, home deletion scope or a conf
 #### Scenario: Import wins the race
 - **WHEN** an import changes one copy while reconciliation is saving
 - **THEN** the import's change is kept, no copy is deleted, and later history still merges
+
+### Requirement: Ambiguous needs are left out of the list read
+The grocery projection SHALL leave out every outstanding active need that has the all-zero UUID or shares its UUID with another such need, and SHALL return the remaining needs, their store counts and the shareable store list. Commands on the ambiguous need SHALL still fail with `invalidOccurrenceIdentity`.
+
+#### Scenario: Duplicate hidden, others listed
+- **WHEN** two imported needs share one UUID and a third need is valid
+- **THEN** the read returns only the third need and Groceries lists it
+
+#### Scenario: Mutation stays strict
+- **WHEN** the shopper edits the duplicated need
+- **THEN** the edit fails with `invalidOccurrenceIdentity` and neither copy changes

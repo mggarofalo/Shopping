@@ -87,7 +87,7 @@ struct StoreCreationView: View {
 
     private func select(_ store: Store) {
         guard scopeAvailable, matches.contains(store), let service, let capturedScope else { return }
-        let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.homeScope, editor: $0 + ".new-store") }
+        let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.draftScope, editor: $0 + ".new-store") }
         isSaving = true
         let storeID = store.id, archived = store.isArchived
         let householdID = capturedScope.householdID, listID = capturedScope.listID
@@ -110,7 +110,7 @@ struct StoreCreationView: View {
 
     private func save() {
         guard scopeAvailable, let service, let capturedScope else { return }
-        let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.homeScope, editor: $0 + ".new-store") }
+        let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.draftScope, editor: $0 + ".new-store") }
         isSaving = true
         let name = self.name
         let householdID = capturedScope.householdID, listID = capturedScope.listID

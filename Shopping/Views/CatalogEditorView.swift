@@ -21,8 +21,10 @@ struct CatalogEditorView: View {
     @Environment(\.persistenceSelection) private var selection
     @Environment(\.homeEditorDraftStore) private var draftStore
     @Environment(\.persistencePresentation) private var presentation
-    @State private var draftScope: ActiveHomeScope?
+    @State private var draftScope: (any EditorDraftScope)?
     @State private var draftLease: HomeEditorDraftStore.Lease?
+    /// The values this editor opened with; a draft is restored only over the same values.
+    @State private var draftBase: CatalogEditorDraft?
     @State private var draftLoaded = false
     @State private var draftFinished = false
     @FetchRequest(fetchRequest: NavigationFetchRequests.items()) private var items: FetchedResults<Item>
@@ -74,7 +76,17 @@ struct CatalogEditorView: View {
     private var matches: [Item] {
         guard !CatalogProjection.normalizedName(values.name).isEmpty else { return [] }
         if let currentItem, CatalogProjection.normalizedName(currentItem.name) == CatalogProjection.normalizedName(values.name) { return [] }
-        return scopedItems.filter { $0.id != itemID && CatalogProjection.textMatches($0.name, query: values.name) }
+        let others = scopedItems.filter { $0.id != itemID }
+        let containing = others.filter { CatalogProjection.textMatches($0.name, query: values.name) }
+        // Close spellings follow, so a misspelled name still offers the saved item (SHOPPING-377).
+        let byID = Dictionary(others.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let close = CatalogSuggestionMatcher.closeMatchIDs(
+            for: values.name,
+            candidates: others.map {
+                CatalogSuggestionCandidate(id: $0.id, name: $0.name, isArchived: $0.isArchived)
+            }
+        ).compactMap { byID[$0] }
+        return containing + close
     }
     private var hasExactMatch: Bool {
         matches.contains { CatalogProjection.normalizedName($0.name) == CatalogProjection.normalizedName(values.name) }
@@ -175,7 +187,8 @@ struct CatalogEditorView: View {
                 DispatchQueue.main.async { focusedField = .name }
             }
             .onChange(of: draftValues) { _, _ in retainDraft() }
-            .onDisappear { retainDraft() }
+            // Drafts are crash and home-switch recovery only: any dismissal in the open home ends it.
+            .onDisappear { if presentation?.isActive == false { retainDraft() } else { clearDraft() } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { finishEditing() }.disabled(mode.isInFlight)
@@ -274,7 +287,12 @@ struct CatalogEditorView: View {
                 self.itemID = savedItemID
                 retainDraft()
                 if !addToList { clearDraft() }
-                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                // The save stands, so the editor ends even when the home changed meanwhile;
+                // it only skips the add, toast and haptic that belong to the old home.
+                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else {
+                    finishEditing()
+                    return
+                }
                 let result = CatalogSaveResult(itemID: savedItemID,
                     itemName: values.name.trimmingCharacters(in: .whitespacesAndNewlines),
                     wasCreated: itemID == nil)
@@ -327,11 +345,14 @@ struct CatalogEditorView: View {
     private func restoreDraft() {
         guard !draftLoaded else { return }
         draftLoaded = true
-        draftScope = selection.homeScope
+        draftScope = selection.draftScope
         guard let draftScope, let draftStore else { return }
-        draftLease = draftStore.open(scope: draftScope, editor: draftKey)
+        let lease = draftStore.open(scope: draftScope, editor: draftKey), base = draftValues
+        draftLease = lease
+        draftBase = base
         do {
-            guard let value = try draftStore.load(CatalogEditorDraft.self, scope: draftScope, editor: draftKey) else { return }
+            guard let value = try draftStore.restore(CatalogEditorDraft.self, base: base, lease: lease),
+                  value.restores(into: session.itemID) else { return }
             itemID = value.itemID
             values = CatalogItemValues(name: value.name, notes: value.notes, categoryID: value.categoryID,
                 anyStore: value.anyStore, storeIDs: value.storeIDs)
@@ -339,8 +360,8 @@ struct CatalogEditorView: View {
     }
 
     private func retainDraft() {
-        guard draftLoaded, !draftFinished, let draftLease, let draftStore else { return }
-        do { try draftStore.save(draftValues, lease: draftLease) }
+        guard draftLoaded, !draftFinished, let draftLease, let draftBase, let draftStore else { return }
+        do { try draftStore.save(draftValues, base: draftBase, lease: draftLease) }
         catch { errorMessage = error.localizedDescription }
     }
 

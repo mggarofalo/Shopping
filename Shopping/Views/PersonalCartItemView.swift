@@ -3,14 +3,13 @@ import SwiftUI
 struct PersonalCartItemView: View {
     let cart: PersonalCartPresentation
     let entry: PersonalCartEntrySnapshot
-    var storeID: UUID? = nil
-    var storeName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.persistencePresentation) private var presentation
     @State private var error: String?
     @State private var checkout: PersonalCheckoutSheet?
     @State private var isPreparingCheckout = false
     @State private var isRemoving = false
+    @State private var checkedOut = false
 
     private var current: PersonalCartEntrySnapshot { cart.entries.first { $0.id == entry.id } ?? entry }
     private var quantityPending: Bool { cart.isQuantityTransitionPending(current.id) }
@@ -37,7 +36,7 @@ struct PersonalCartItemView: View {
                 if !current.purchaseNotices.isEmpty {
                     Section {
                         ForEach(current.purchaseNotices, id: \.receiptID) { notice in
-                            Text(notice.purchaserName.map { "Already purchased by \($0)" } ?? "Already purchased")
+                            Text("Already purchased")
                         }
                         Button("Buy anyway") { prepare() }
                             .disabled(quantityPending || isPreparingCheckout)
@@ -59,7 +58,10 @@ struct PersonalCartItemView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }
                 .disabled(isRemoving || quantityPending || isPreparingCheckout || cart.isCartTransitionPending(current.needID)) } }
             .interactiveDismissDisabled(isRemoving || quantityPending || isPreparingCheckout || cart.isCartTransitionPending(current.needID))
-            .sheet(item: $checkout) { sheet in PersonalCheckoutView(cart: cart, token: sheet.token, storeName: sheet.storeName) }
+            // A confirmed Buy anyway purchased this entry, so its sheet has nothing left to show.
+            .sheet(item: $checkout, onDismiss: { if checkedOut { dismiss() } }) { sheet in
+                PersonalCheckoutView(cart: cart, token: sheet.token) { checkedOut = true }
+            }
             .alert("Couldn’t update cart", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
@@ -78,14 +80,13 @@ struct PersonalCartItemView: View {
         guard !isPreparingCheckout, !quantityPending else { return }
         isPreparingCheckout = true
         let cart = self.cart, presentation = self.presentation
-        let scope = cart.checkoutScope(storeID: storeID)
         let entryToken = current.token
         Task {
             defer { isPreparingCheckout = false }
             do {
-                guard let token = try await cart.prepareCheckout(tokens: [entryToken], in: scope,
-                    currentScope: { presentation?.isActive == false ? nil : scope }) else { return }
-                checkout = .init(token: token, storeName: storeName)
+                guard let token = try await cart.prepareCheckout(tokens: [entryToken],
+                    isActive: { presentation?.isActive != false }) else { return }
+                checkout = .init(token: token)
             } catch { self.error = error.localizedDescription }
         }
     }

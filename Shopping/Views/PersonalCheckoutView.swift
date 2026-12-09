@@ -3,7 +3,8 @@ import SwiftUI
 struct PersonalCheckoutView: View {
     let cart: PersonalCartPresentation
     let token: PersonalCheckoutToken
-    var storeName: String? = nil
+    /// Called after a successful confirmation, before this sheet dismisses itself.
+    var onCheckedOut: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shoppingToastCenter) private var toastCenter
     @Environment(\.persistencePresentation) private var presentation
@@ -18,7 +19,7 @@ struct PersonalCheckoutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Text("\(token.captures.count) items · \(storeName ?? (token.storeID == nil ? "All stores" : "Selected store"))")
+                Text("\(token.captures.count) items")
                     .font(.subheadline).foregroundStyle(.secondary)
                 ForEach(token.captures, id: \.entry.id) { capture in
                     VStack(alignment: .leading, spacing: 8) {
@@ -32,10 +33,15 @@ struct PersonalCheckoutView: View {
                                 get: { acknowledged.contains(notice.receiptID) },
                                 set: { if $0 { acknowledged.insert(notice.receiptID) } else { acknowledged.remove(notice.receiptID) } }
                             )) {
-                                Text(notice.purchaserName.map { "Already purchased by \($0). Buy anyway" } ?? "Already purchased. Buy anyway")
+                                Text("Already purchased. Buy anyway")
                             }
                         }
                     }
+                }
+                ForEach(Self.skippedLines(token.skipped ?? []), id: \.self) { line in
+                    Text(line)
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("shopping.personalCheckout.skipped")
                 }
                 Text("Only these captured items will be checked out. Changed items are kept for review.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -70,8 +76,23 @@ struct PersonalCheckoutView: View {
                 if result.pendingPublication { message += " Household sync pending." }
                 let complete = result.skippedCount == 0 && !result.pendingPublication
                 toastCenter?.show(message, severity: complete ? .success : .notice)
+                onCheckedOut()
                 dismiss()
             } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// One `Not included` line per reason, in the order reasons first occur, titles in cart order.
+    static func skippedLines(_ skipped: [PersonalCheckoutSkip]) -> [String] {
+        var reasons: [PersonalCheckoutSkip.Reason] = []
+        for skip in skipped where !reasons.contains(skip.reason) { reasons.append(skip.reason) }
+        return reasons.map { reason in
+            let titles = skipped.filter { $0.reason == reason }.map(\.title).joined(separator: ", ")
+            switch reason {
+            case .unavailable: return "Not included: \(titles). They're no longer available and stay in your cart."
+            case .purchaseRulesNeedReview: return "Not included: \(titles). Their purchase rules need review; they stay in your cart."
+            case .notSoldAtStore: return "Not included: \(titles). They can't be bought at this store and stay in your cart."
+            }
         }
     }
 }

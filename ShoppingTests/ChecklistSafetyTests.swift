@@ -426,6 +426,53 @@ final class ChecklistSafetyTests: XCTestCase {
         XCTAssertTrue(try archived(safe, persistence))
     }
 
+    func testClearRecordsOnlyTheGroceriesItCleared() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let selection = try service.createHousehold()
+        let kept = try service.addOneTimeNeed(
+            title: "Kept", householdID: selection.householdID, listID: selection.listID)
+        let changed = try service.addOneTimeNeed(
+            title: "Changed", householdID: selection.householdID, listID: selection.listID)
+        for id in [kept, changed] {
+            try service.setNeedCarted(
+                needID: id, householdID: selection.householdID, listID: selection.listID, carted: true)
+        }
+        let token = try service.captureCarted(householdID: selection.householdID, listID: selection.listID)
+        try service.setNeedCarted(
+            needID: changed, householdID: selection.householdID, listID: selection.listID, carted: false)
+        XCTAssertEqual(try service.clearCarted(using: token), 1)
+        let stored = try clearOperationTokens(persistence)
+        XCTAssertEqual(stored.map { Set($0.revisionsByNeedID.keys) }, [[kept]],
+            "The operation holds only the grocery it cleared")
+        XCTAssertEqual(stored.first?.revisionsByNeedID[kept], token.revisionsByNeedID[kept])
+        XCTAssertEqual(try service.clearCarted(using: token), 0, "Replaying the confirmed token stays idempotent")
+        let reused = ClearCartedToken(id: token.id, householdID: token.householdID, listID: token.listID,
+            revisionsByNeedID: [kept: (token.revisionsByNeedID[kept] ?? 0) + 1])
+        XCTAssertThrowsError(try service.clearCarted(using: reused)) {
+            XCTAssertEqual($0 as? NeedServiceError, .scopeChanged)
+        }
+        // Restoring counts against the one cleared grocery, so nothing is reported skipped.
+        XCTAssertEqual(try service.undoClear(operationID: token.id), 1)
+    }
+
+    func testClearThatClearedNothingRecordsNoOperation() throws {
+        let persistence = try makePersistence()
+        let service = NeedService(persistence: persistence)
+        let selection = try service.createHousehold()
+        let id = try service.addOneTimeNeed(
+            title: "Changed", householdID: selection.householdID, listID: selection.listID)
+        try service.setNeedCarted(
+            needID: id, householdID: selection.householdID, listID: selection.listID, carted: true)
+        let token = try service.captureCarted(householdID: selection.householdID, listID: selection.listID)
+        try service.setNeedCarted(
+            needID: id, householdID: selection.householdID, listID: selection.listID, carted: false)
+        XCTAssertEqual(try service.clearCarted(using: token), 0)
+        XCTAssertEqual(try clearOperationCount(persistence), 0, "Recently cleared must not list an empty clear")
+        XCTAssertEqual(try service.clearCarted(using: token), 0)
+        XCTAssertFalse(try archived(id, persistence))
+    }
+
     func testPreviewRejectsDuplicateNeedIdentityBeforeProducingToken() throws {
         let persistence = try makePersistence()
         let service = NeedService(persistence: persistence)
@@ -573,6 +620,14 @@ final class ChecklistSafetyTests: XCTestCase {
         let c = p.simulationContext()
         return try c.performAndWait {
             try c.count(for: NSFetchRequest<NSFetchRequestResult>(entityName: "ClearOperation"))
+        }
+    }
+    private func clearOperationTokens(_ p: PersistenceController) throws -> [ClearCartedToken] {
+        let c = p.simulationContext()
+        return try c.performAndWait {
+            try c.fetch(NSFetchRequest<ClearOperation>(entityName: "ClearOperation")).map {
+                try JSONDecoder().decode(ClearCartedToken.self, from: XCTUnwrap($0.snapshot))
+            }
         }
     }
     private func itemCount(_ p: PersistenceController) throws -> Int {

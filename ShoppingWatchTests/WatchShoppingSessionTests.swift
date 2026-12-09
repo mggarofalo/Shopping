@@ -1218,6 +1218,43 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertNil(session.notice, "Feedback from another account never carries over")
     }
 
+    func testFirstReadFailureOffersTryAgainInsteadOfLoading() async {
+        let service = SpyService()
+        service.failLoad = true
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        XCTAssertEqual(session.snapshot.availability, .unavailable("Save failed"),
+                       "With nothing loaded, the error and Try again replace the spinner")
+        XCTAssertNil(session.notice, "The screen shows the error; no alert repeats it")
+        service.failLoad = false
+        await session.reload() // Try again
+        XCTAssertEqual(session.snapshot, service.value)
+        XCTAssertNil(session.notice)
+    }
+
+    func testFailedBuyAnywayRereadsForAFreshRow() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        let reads = service.loadCount
+        service.shouldFail = true
+        let bought = await session.perform(.buyAnyway(token: "milk"))
+        XCTAssertFalse(bought)
+        XCTAssertEqual(service.loadCount, reads + 1, "The failed operation would replay; a reread replaces its token")
+        XCTAssertEqual(session.notice, .failure("Save failed"), "The reread keeps the failure on screen")
+    }
+
+    func testTryAgainChecksTheAccountBeforeRereading() async {
+        let service = SpyService()
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        XCTAssertTrue(service.accountRechecks.isEmpty, "Ordinary reads never ask iCloud")
+        let reads = service.loadCount
+        await session.retry()
+        XCTAssertEqual(service.accountRechecks, [reads], "The check runs before the reread")
+        XCTAssertEqual(service.loadCount, reads + 1)
+    }
+
     func testReadErrorReplacesOnlyTransientNotices() async {
         let service = SpyService()
         service.captureRows = []
@@ -1508,6 +1545,8 @@ private final class SpyService: WatchShoppingService {
 
     init() { value.canCheckout = true }
     func refreshHomeAccess() { accessRefreshCount += 1 }
+    var accountRechecks: [Int] = [] // loadCount at each check
+    func recheckAccount() async { accountRechecks.append(loadCount) }
     func load(storeID: UUID?) async throws -> WatchShoppingSnapshot {
         loadCount += 1
         if failLoad { throw failure }

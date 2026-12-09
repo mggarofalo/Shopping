@@ -201,7 +201,7 @@ The editor of an existing one-time need SHALL offer `Remember this item` (identi
 - **THEN** the need is still one-time and no catalog item was created
 
 ### Requirement: Remember as a new catalog item
-`Create new` SHALL create a catalog item from the edited name, item notes, category and purchase rules, subject to the name-collision rule, and link the same need to it in one save. It SHALL refuse an archived category with `categoryNotFound`, even the need's current one, which a plain one-time save would keep. The need SHALL keep its UUID, SHALL lose its own category and stores, and SHALL keep the edited quantity, notes, urgency and person.
+`Create new` SHALL create a catalog item from the edited name, item notes, category and purchase rules, subject to the name-collision rule, and link the same need to it in one save. It SHALL accept the need's current category even when archived, and SHALL refuse any other archived category with `categoryNotFound`. The need SHALL keep its UUID, SHALL lose its own category and stores, and SHALL keep the edited quantity, notes, urgency and person.
 
 #### Scenario: Create new
 - **WHEN** the user remembers one-time `Birthday candles` with `Create new`
@@ -209,6 +209,10 @@ The editor of an existing one-time need SHALL offer `Remember this item` (identi
 
 #### Scenario: Current category archived
 - **WHEN** the one-time need's category `Party` is archived and the user remembers it with `Create new`
+- **THEN** the new catalog item is in `Party` and the need becomes remembered
+
+#### Scenario: Another archived category
+- **WHEN** the request names an archived category other than the need's own
 - **THEN** nothing changes and the editor says `This category is unavailable. Choose another category or Uncategorized.`
 
 #### Scenario: Collision during Create new
@@ -289,15 +293,30 @@ With personal carts set up, a real change to a catalog item's `Any store` flag o
 
 #### Scenario: Restored after being replaced
 - **WHEN** with personal carts set up the user removes `Milk` (A), adds `Milk` (B), removes B, then restores A from Recently cleared
-- **THEN** the toast says `Restored 1 item` but A stays off the outstanding list
+- **THEN** A is not restored and the toast reads `Nothing restored. These groceries were already restored or have newer changes.`
 
 #### Scenario: Replacement after checkout
 - **WHEN** `Milk` was checked out and the user adds `Milk` again
 - **THEN** the new need's demand record names the checked-out `Milk` need as replaced
 
 ### Requirement: Replaced needs count as fulfilled
-A replaced need SHALL count as fulfilled, so restoring it from Recently cleared reports it restored but it stays off the outstanding list.
+A replaced need SHALL count as fulfilled. Restoring a removal or clear SHALL skip a need that counts as fulfilled, so it is reported as skipped, never as restored while staying hidden.
 
 #### Scenario: Replaced needs count as fulfilled
 - **WHEN** a need was replaced by a newer occurrence
 - **THEN** the replaced need counts as fulfilled
+
+#### Scenario: Restore skips a replaced need
+- **WHEN** the removal of a replaced need is undone
+- **THEN** the restore count does not include it and the need stays removed
+
+### Requirement: Command errors read as plain language
+Every `NeedServiceError` and `PersistencePermissionError` SHALL describe itself in a plain sentence, so an alert that shows an error's description never shows a type name or error number. A refused insert, update or delete SHALL read `You can’t change this home. Ask the owner for editing access.`
+
+#### Scenario: Duplicate record in an alert
+- **WHEN** a Groceries command fails with `invalidOccurrenceIdentity`
+- **THEN** the alert reads `This grocery has conflicting saved copies. Nothing was changed.`
+
+#### Scenario: Read-only home
+- **WHEN** a write is refused by the home's permissions
+- **THEN** the alert reads `You can’t change this home. Ask the owner for editing access.`

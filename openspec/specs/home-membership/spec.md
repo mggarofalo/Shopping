@@ -185,6 +185,10 @@ An accepted, non-owner member SHALL be able to leave with `Leave Home` (`shoppin
 - **WHEN** a contributor taps `Leave Home` in `Garofalo Home`
 - **THEN** the alert reads `Leave “Garofalo Home”?` with `You’ll need another invite to rejoin.`, `Leave Home` (`shopping.home.confirmLeave`) and `Cancel` (`shopping.home.cancelLeave`)
 
+#### Scenario: Unsent checkouts and undos
+- **WHEN** the member confirms leaving while a checkout or undo for this home has not been published
+- **THEN** the alert also reads `Unsent checkouts and undos won’t reach this home.`
+
 #### Scenario: Not an accepted member
 - **WHEN** a participant who has not accepted opens Home details
 - **THEN** `Leave Home` is disabled, and a leave attempted anyway fails with `Only an accepted member can leave this home.`

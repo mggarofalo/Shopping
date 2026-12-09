@@ -69,12 +69,17 @@ struct LocalHomeSettingsView: View {
                 }
             } footer: {
                 Text(opensICloudHomes ? "Your home stays on this iPhone."
-                    : "Copies this home to iCloud. Your local home stays saved.")
+                    : "Copies this home to iCloud without In cart status. Your local home stays saved.")
             }
             if let connectionError = model.message(.connection) {
                 Section { Text(connectionError).foregroundStyle(.red) }
             }
-            if let error = bootstrap.homeSetupError {
+            if let failure = bootstrap.retainedCopyFailure {
+                Section {
+                    Text(failure).foregroundStyle(.red)
+                        .accessibilityIdentifier("shopping.home.copyError")
+                }
+            } else if let error = bootstrap.homeSetupError {
                 Section { Text(error.localizedDescription).foregroundStyle(.red) }
             }
             if model.hasDeletionAction {
@@ -124,7 +129,7 @@ struct LocalHomeSettingsView: View {
                     unavailableMessage: "This home is not currently writable. Your draft is retained.",
                     available: canRename, busy: model.busy,
                     onSave: { Task { await renameLocalHome() } },
-                    onCancel: { showingNameEditor = false })
+                    onCancel: { showingNameEditor = false }, draftIdentity: "local-home-name")
                 if let renameError = model.message(.homeName) { Text(renameError).foregroundStyle(.red).padding() }
             }
         }

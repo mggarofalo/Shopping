@@ -3,6 +3,8 @@ import os
 
 @MainActor
 final class PersistentWatchShoppingService: WatchShoppingService {
+    static let householdChangesUnavailable = "Household changes are unavailable. Your personal cart and purchases are saved."
+    private static let logger = Logger(subsystem: "com.mggarofalo.shopping.watchkitapp", category: "selection")
     enum LoadRecoveryPolicy: Sendable {
         case localReplay, verifiedBackgroundReplay
     }
@@ -89,6 +91,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
     }
 
     func refreshHomeAccess() { bootstrap?.refreshHomeAccess() }
+    func recheckAccount() async { await bootstrap?.recheckAccount() }
 
     func invalidateAuthority() {
         if authorityID != nil { onChange?(.authorityInvalidated) }
@@ -125,6 +128,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         catch {
             let message = (error as? ShopperSessionError)?.errorDescription
                 ?? (error as? PersonalCartError)?.errorDescription
+                ?? bootstrap?.storeOpenFailureMessage
                 ?? "Saved shopping data could not be opened. Relaunch Shopping to retry; your data is retained."
             return WatchShoppingSnapshot(availability: .setupRequired(message))
         }
@@ -205,8 +209,10 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             projection: projection, selectedStoreID: selected, activeStores: activeStores, writable: writable,
             presence: presence, outstanding: outstanding, buyAnywayCaptures: buyAnywayCaptures)
         let ownIDs = Set(own.map(\.needID))
-        // Store choices summarize all remaining occurrences, independent of the selected store.
-        let pending = projection.needs.filter { outstanding.contains($0.needID) && !ownIDs.contains($0.needID) }
+        // Store choices summarize every need the list may show, independent of the selected store.
+        let pending = projection.needs.filter {
+            !ownIDs.contains($0.needID) && rows.mayList($0, outstanding: outstanding.contains($0.needID))
+        }
         let counts = StorePurchaseCounts.summarize(pending.map { entry in
             StorePurchaseCountOccurrence(id: entry.needID, rule: PurchaseRuleValue(
                 explicitStoreIDs: entry.storeIDs, anyStore: entry.anyStore,
@@ -229,7 +235,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                 purchasedCount: operation.entries.count, restored: operation.restored,
                 pendingPublication: operation.pendingPublication)
         }
-        let attention = !writable ? "Household changes are unavailable. Your personal cart and purchases are saved."
+        let attention: String? = !writable ? Self.householdChangesUnavailable
             : loaded.importPending ? "Some household items are still arriving. Your cart is saved."
             : loaded.recoveryMessage
         currentAttention = attention
@@ -242,6 +248,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             syncStatus: bootstrap?.syncStatus(additionalMessage: attention)
                 ?? WatchSyncStatus(attentionMessages: [attention].compactMap { $0 }))
         snapshot.canCheckout = snapshot.hasCheckoutRows
+        snapshot.groceriesUnavailableReason = writable ? nil : Self.householdChangesUnavailable
         // A read that overlapped a local commit may predate its receipt. Checkout and
         // later receipts use lastSnapshot, so keep the receipt until a clean read.
         // Only a current read commits selection, rows and the saved choice.
@@ -252,10 +259,16 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         if let selectionURL {
             let selection = Selection(accountBinding: session.accountBinding, householdID: projection.scope.householdID,
                 storeID: selected)
+            // Best effort: the saved choice never fails a read. A failed write
+            // differs from the next read's saved value, so that read retries it.
             if selection != loaded.savedSelection {
-                try await BlockingWriterWork.run(qos: .utility) {
-                    try FileManager.default.createDirectory(at: selectionURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try JSONEncoder().encode(selection).write(to: selectionURL, options: .atomic)
+                do {
+                    try await BlockingWriterWork.run(qos: .utility) {
+                        try FileManager.default.createDirectory(at: selectionURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try JSONEncoder().encode(selection).write(to: selectionURL, options: .atomic)
+                    }
+                } catch {
+                    Self.logger.error("Selected store not saved: \(error.localizedDescription, privacy: .public)")
                 }
             }
         }
@@ -316,7 +329,15 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                                   effects: .deferred)
             }
             result.purchasedNeedIDs.forEach(presencePublisher.markDirty)
-            guard result.purchasedCount > 0 else { throw PersonalCartError.purchasedNoticeRequired }
+            guard result.purchasedCount > 0 else {
+                // Only an unacknowledged purchase asks for Buy anyway again; any other skip is a change.
+                let current = try await BlockingWriterWork.run {
+                    try cart.entries(householdID: token.householdID, listID: token.listID)
+                }.first { $0.token == membership }
+                let notices = Set(current?.purchaseNotices.map(\.receiptID) ?? [])
+                throw notices.isSubset(of: token.acknowledgedReceipts)
+                    ? PersonalCartError.staleEntry : PersonalCartError.purchasedNoticeRequired
+            }
             try validate(authority: token.authorityID, binding: token.accountBinding, session: session)
             return .snapshot(try patchCheckout(result, storeName: capture.storeName, rows: rows))
         }
@@ -354,6 +375,8 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         for needID in outcome.purchasedNeedIDs {
             lastSnapshot.replaceItem(occurrenceID: needID.uuidString, with: nil, section: nil)
         }
+        // A checkout that purchased nothing is not recoverable history (SHOPPING-361).
+        guard outcome.purchasedCount > 0 else { return patchedResult() }
         let operation = try rows.recoveryOperation(id: outcome.operationID, storeName: storeName,
             purchasedCount: outcome.purchasedCount, restored: false, pendingPublication: true)
         lastSnapshot.recentCheckouts.removeAll { $0.id == operation.id }
@@ -531,9 +554,14 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                 anyStore: entry.anyStore, hasResolvedIdentity: entry.purchaseRulesResolved), activeStoreIDs: activeStores)
         }
 
+        /// Whether a need may be listed at any store; store counts use this alone.
+        func mayList(_ need: PersonalCartEntrySnapshot, outstanding: Bool) -> Bool {
+            writable && outstanding
+        }
+
         /// Groceries hold outstanding, eligible needs outside the shopper's own cart.
         func isGrocery(_ need: PersonalCartEntrySnapshot, outstanding: Bool) -> Bool {
-            writable && outstanding && eligible(need)
+            mayList(need, outstanding: outstanding) && eligible(need)
         }
 
         /// The grocery a removal returns this need to, as of this read. A later read
@@ -585,12 +613,10 @@ final class PersistentWatchShoppingService: WatchShoppingService {
                 row.listReturn = WatchListReturn(quantity: need.quantity.flatMap(Int.init(exactly:)))
             }
             row.otherCarts = presence.filter { $0.needID == entry.needID }.map {
-                WatchCartPresence(id: $0.shopperID.uuidString, shopperName: $0.name ?? "Another shopper", quantity: $0.quantity.flatMap(Int.init(exactly:)))
+                WatchCartPresence(id: $0.shopperID.uuidString, quantity: $0.quantity.flatMap(Int.init(exactly:)))
             }
-            if !entry.purchaseNotices.isEmpty {
-                let names = Set(entry.purchaseNotices.map { $0.purchaserName ?? "another shopper" }).sorted().joined(separator: ", ")
-                row.purchasedNotice = "Already purchased by \(names)."
-            }
+            // The notice may be the shopper's own purchase from another device (SHOPPING-359).
+            if !entry.purchaseNotices.isEmpty { row.purchasedNotice = "Already purchased." }
             row.canAdd = !inCart && writable && eligible(entry)
             row.canRemove = inCart
             row.canChangeQuantity = inCart

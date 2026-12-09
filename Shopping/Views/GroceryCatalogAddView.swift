@@ -58,9 +58,11 @@ struct GroceryCatalogAddView: View {
         GroceryRowScope.validCategories(Array(categories), canonicalList: canonicalList)
     }
 
-    private var activeStores: [Store] {
-        GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList).filter { !$0.isArchived }
+    private var validStores: [Store] {
+        GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)
     }
+
+    private var activeStores: [Store] { validStores.filter { !$0.isArchived } }
 
     private var scopedPeople: [Person] {
         GroceryRowScope.validPeople(Array(people), canonicalList: canonicalList)
@@ -83,7 +85,7 @@ struct GroceryCatalogAddView: View {
     private var activeNeedsByItemID: [UUID: Need] {
         let active = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
             .filter { need in
-                (personalCart.map { $0.outstandingNeedIDs.contains(need.id) } ?? !need.archived)
+                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs)
                     && need.kind == NeedKind.remembered.rawValue && need.item != nil
             }
             .sorted { $0.id.uuidString < $1.id.uuidString }
@@ -109,11 +111,19 @@ struct GroceryCatalogAddView: View {
     }
 
     private var visibleItems: [Item] {
-        eligibleItems
-            .filter {
-                CatalogProjection.textMatches($0.name, query: scope.textFilter) &&
-                    CatalogProjection.textMatches($0.name, query: searchText)
-            }
+        let eligible = eligibleItems
+        let shown = Set(Self.resultIDs(for: searchText,
+            among: eligible.map { CatalogSuggestionCandidate(id: $0.id, name: $0.name) }))
+        return eligible.filter { shown.contains($0.id) }
+    }
+
+    /// Items whose names contain the sheet's own search, plus close spellings of it as a
+    /// suggestion beside Create. The Groceries search only seeds the field (SHOPPING-376).
+    static func resultIDs(for search: String, among candidates: [CatalogSuggestionCandidate]) -> [UUID] {
+        let closeMatchIDs = Set(CatalogSuggestionMatcher.closeMatchIDs(for: search, candidates: candidates))
+        return candidates.filter {
+            CatalogProjection.textMatches($0.name, query: search) || closeMatchIDs.contains($0.id)
+        }.map(\.id)
     }
 
     private var catalogSections: [ItemCollectionSection<CatalogCollectionSectionID, Item>] {
@@ -128,6 +138,7 @@ struct GroceryCatalogAddView: View {
 
     var body: some View {
         let activeNeedIndex = activeNeedsByItemID
+        let rowStores = validStores
         NavigationStack {
             List {
                 if !activePeople.isEmpty || personID != nil {
@@ -171,7 +182,7 @@ struct GroceryCatalogAddView: View {
                         itemID: \.objectID
                     ) { _, item in
                         let status = CatalogNeedStatus(activeNeed: activeNeedIndex[item.id], personalCart: personalCart)
-                        let purchaseSummary = purchaseSummary(for: item)
+                        let purchaseSummary = Self.purchaseSummary(for: item, validStores: rowStores)
                         Button { select(item) } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -272,29 +283,20 @@ struct GroceryCatalogAddView: View {
         return capitalized
     }
 
-    private var canCreateNew: Bool {
-        !normalizedSearch.isEmpty &&
-            CatalogProjection.textMatches(displaySearch, query: scope.textFilter)
-    }
+    private var canCreateNew: Bool { !normalizedSearch.isEmpty }
 
     private var addScopeConstraint: CatalogAddScopeConstraint {
         CatalogAddScopeConstraint(
             purchaseFilter: purchaseFilter,
             categoryID: scope.categoryID,
-            textFilters: [scope.textFilter, searchText],
             urgentOnly: scope.urgentOnly,
             newNeedUrgency: scope.urgentOnly ? .urgent : .normal
         )
     }
 
-    private func purchaseSummary(for item: Item) -> String {
-        let assigned = item.stores ?? []
-        let storeLabels = activeStores.filter { assigned.contains($0) }.map(\.name)
-        return CatalogSuggestionPurchaseSummary.text(
-            anyStore: item.anyStore,
-            savedStoreLabels: storeLabels,
-            hasSavedStores: !assigned.isEmpty
-        )
+    /// The same summary as the item's Catalog row, archived stores included.
+    static func purchaseSummary(for item: Item, validStores: [Store]) -> String {
+        CatalogRowModel(item: item, validStores: validStores).storeSummary
     }
 
     private func select(_ item: Item) {
@@ -305,7 +307,10 @@ struct GroceryCatalogAddView: View {
         let itemID = item.id, itemRevision = item.revision
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = purchaseFilter, categoryID = scope.categoryID
-        let textFilter = scope.textFilter, urgentOnly = scope.urgentOnly
+        // The Groceries search only seeded the field; the row matched the sheet's own search,
+        // or was a close spelling of it, which the item's revision check already guards.
+        let textFilter = CatalogProjection.textMatches(item.name, query: searchText) ? searchText : ""
+        let urgentOnly = scope.urgentOnly
         let personID = personID, applyPersonToFocusedNeed = personSelectionWasChanged
         Task {
             defer { isSelecting = false }
@@ -368,6 +373,9 @@ struct GroceryCatalogAddView: View {
             }.value
             guard preview.needAgainCount == 0 else {
                 return "This item is already in the cart. Choose it from the search results to view it."
+            }
+            guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
+                return "It doesn’t match the filters Groceries is showing."
             }
             let applied = try await Task.detached(priority: .userInitiated) {
                 try service.applyCatalogAdd(preview.token, renewCarted: false,

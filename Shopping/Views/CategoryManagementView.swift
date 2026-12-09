@@ -357,7 +357,7 @@ struct CategoryManagementView: View {
 
     private func save(_ session: CategoryEditorSession) {
         guard !isSaving, session.scope.matches(canonicalList: canonicalList), let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.homeScope,
+        let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "category." + (session.category?.id.uuidString ?? "new"))
         isSaving = true
         let name = editorName, categoryID = session.category?.id

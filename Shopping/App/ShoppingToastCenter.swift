@@ -25,7 +25,9 @@ enum ShoppingToastDuration: TimeInterval {
 struct ShoppingToastAction {
     let title: String
     let accessibilityIdentifier: String
-    let perform: @MainActor () -> Bool
+    /// True when the action succeeded and the toast should close. It may await
+    /// writer work, which must not run on the main actor (SHOPPING-371).
+    let perform: @MainActor () async -> Bool
 }
 
 /// Consecutive toasts with the same key merge into one counted summary.
@@ -53,6 +55,7 @@ final class ShoppingToastCenter: ObservableObject {
     /// Screens with a bottom bar host toasts inside their safe area; the app-wide host yields to them.
     @Published private(set) var screenHostIDs: Set<UUID> = []
     private var dismissalTasks: [UUID: Task<Void, Never>] = [:]
+    private var performingToastIDs: Set<UUID> = []
     private let sleeper: Sleeper
     private let announce: Announcer
 
@@ -134,8 +137,11 @@ final class ShoppingToastCenter: ObservableObject {
         toasts.removeAll { $0.id == id }
     }
 
-    func performAction(for toast: ShoppingToast) {
-        guard toast.action?.perform() == true else { return }
+    /// Ignores taps on an action that is still running, so one change is undone once.
+    func performAction(for toast: ShoppingToast) async {
+        guard let action = toast.action, performingToastIDs.insert(toast.id).inserted else { return }
+        defer { performingToastIDs.remove(toast.id) }
+        guard await action.perform() else { return }
         dismiss(toast.id)
     }
 

@@ -20,6 +20,8 @@ struct HomeBackendShare: Sendable {
     let currentParticipantID: String?
     let participants: [HomeBackendParticipant]
     let changeTag: String?
+    /// The share's title, which a recipient sees as the home name before it imports.
+    let title: String?
     /// Opaque SDK lifetime; only the native adapter can inspect it.
     let backing: (any HomeBackendShareBacking)?
 }
@@ -33,6 +35,7 @@ struct HomeBackendCreation: Sendable {
 enum HomeBackendMutation: Sendable {
     case add(HomeInviteMaterial)
     case remove(Set<String>)
+    case retitle(String)
 }
 
 protocol HomeSharingBackend: Sendable {

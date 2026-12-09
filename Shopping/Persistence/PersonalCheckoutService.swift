@@ -10,19 +10,26 @@ extension PersonalCartService {
                 throw PersonalCartError.scopeChanged
             }
             let entries = try self.entries(householdID: first.householdID, listID: first.listID, repository: repository)
-            let captures = try tokens.map { token -> PersonalCheckoutCapture in
-                guard let entry = entries.first(where: { $0.token == token }),
-                      PersonalCartSnapshotBuilder.eligible(entry, storeID: storeID) else { throw PersonalCartError.staleEntry }
+            // An entry that can't be bought is skipped and stays in the cart; it never blocks the
+            // rest (SHOPPING-362). A changed entry still fails, because the cart view is stale.
+            var captures: [PersonalCheckoutCapture] = []
+            var skipped: [PersonalCheckoutSkip] = []
+            for token in tokens {
+                guard let entry = entries.first(where: { $0.token == token }) else { throw PersonalCartError.staleEntry }
+                if let reason = Self.skipReason(entry, storeID: storeID) {
+                    skipped.append(PersonalCheckoutSkip(title: entry.title, reason: reason)); continue
+                }
                 let need = try repository.need(token.needID, householdID: token.householdID, listID: token.listID)
-                guard entry.demandAvailable || !entry.purchaseNotices.isEmpty else { throw PersonalCartError.unavailable }
-                return PersonalCheckoutCapture(entry: entry,
+                captures.append(PersonalCheckoutCapture(entry: entry,
                     demandEvidence: try HouseholdDemandProjection.evidence(needID: token.needID, householdID: token.householdID,
                         reading: .arrived, in: repository.context),
                     purchaseRuleEvidence: need.map(PersonalCartSnapshotBuilder.ruleEvidence) ?? "retained",
-                    needRevision: need?.revision ?? -1)
+                    needRevision: need?.revision ?? -1))
             }
+            if captures.isEmpty, let first = skipped.first { throw first.reason.error }
             var token = PersonalCheckoutToken(id: UUID(), accountBinding: first.accountBinding,
                 householdID: first.householdID, listID: first.listID, storeID: storeID, captures: captures)
+            token.skipped = skipped.isEmpty ? nil : skipped
             token.homeEffectAuthority = try repository.homeEffectAccess(householdID: first.householdID,
                 listID: first.listID).capturedAuthority
             if let storeID {
@@ -34,6 +41,16 @@ extension PersonalCartService {
             }
             return token
         }
+    }
+
+    /// Why preparation leaves an entry in the cart, or nil when it can be captured. Without a
+    /// store (iPhone's My cart) only the entry itself decides; with one (the Watch) its purchase
+    /// rules must also allow that store.
+    static func skipReason(_ entry: PersonalCartEntrySnapshot, storeID: UUID?) -> PersonalCheckoutSkip.Reason? {
+        guard entry.purchaseRulesResolved else { return .purchaseRulesNeedReview }
+        guard PersonalCartSnapshotBuilder.eligible(entry, storeID: storeID) else { return .notSoldAtStore }
+        guard entry.demandAvailable || !entry.purchaseNotices.isEmpty else { return .unavailable }
+        return nil
     }
 
     func checkout(_ token: PersonalCheckoutToken, buyAnywayReceiptIDs: Set<UUID> = [], operationID: UUID = UUID(),
@@ -102,11 +119,14 @@ extension PersonalCartService {
     func restore(checkoutID: UUID, operationID: UUID = UUID(),
                  effects: PersonalCartEffectPolicy = .immediate) throws -> PersonalCheckoutOutcome {
         let command = PersonalCartCommand.restore(checkoutID)
-        let (restore, checkout, held) = try transact { repository -> (PersonalRestoreIntent, PersonalCheckoutIntent, Bool) in
+        let (restore, unchanged, held) = try transact { repository -> (PersonalRestoreIntent, Set<UUID>, Bool) in
             let (restore, checkout) = try self.recordRestore(checkoutID: checkoutID, operationID: operationID,
                 command: command, repository: repository)
-            guard effects == .deferred else { return (restore, checkout, false) }
-            return (restore, checkout, try repository.homeEffectPublicationHeld(kind: .restore, subjectID: operationID,
+            // Every undo of this checkout, this one included, has been recorded.
+            let unchanged = checkout.accepted.subtracting(try repository.restoredNeedIDs(checkoutID: checkoutID))
+            // An undo that restored nothing has nothing to send, so it is never held.
+            guard effects == .deferred, !restore.restoredNeedIDs.isEmpty else { return (restore, unchanged, false) }
+            return (restore, unchanged, try repository.homeEffectPublicationHeld(kind: .restore, subjectID: operationID,
                 householdID: checkout.token.householdID, listID: checkout.token.listID))
         }
         let pending: Bool
@@ -119,7 +139,7 @@ extension PersonalCartService {
             requestCheckoutPublication()
         }
         return PersonalCheckoutOutcome(operationID: operationID, purchasedNeedIDs: restore.restoredNeedIDs,
-            skippedNeedIDs: checkout.accepted.subtracting(restore.restoredNeedIDs), pendingPublication: pending)
+            skippedNeedIDs: unchanged, pendingPublication: pending)
     }
 
     private func recordRestore(checkoutID: UUID, operationID: UUID, command: PersonalCartCommand,
@@ -132,8 +152,7 @@ extension PersonalCartService {
         let edits = try repository.values(PersonalCartCommandResult.self, kind: "cart").values.compactMap(\.edit)
         let superseded = try HouseholdDemandProjection.superseded(householdID: checkout.token.householdID,
             reading: .arrived, in: repository.context)
-        let existing = try repository.values(PersonalRestoreIntent.self, kind: "restore").values
-            .filter { $0.checkoutID == checkoutID }.reduce(into: Set<UUID>()) { $0.formUnion($1.restoredNeedIDs) }
+        let existing = try repository.restoredNeedIDs(checkoutID: checkoutID)
         var restored: Set<UUID> = []
         for capture in checkout.token.captures where checkout.accepted.contains(capture.entry.needID) {
             let needID = capture.entry.needID

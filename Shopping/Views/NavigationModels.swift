@@ -92,6 +92,13 @@ struct PendingSavedNeed {
 }
 
 enum GroceryRowScope {
+    /// Whether a grocery is still on the list. With personal carts, pass the shopper's
+    /// outstanding groceries, because checkout fulfils a grocery without archiving it;
+    /// without them, pass nil and an unarchived grocery is on the list.
+    static func isOutstanding(_ need: Need, outstandingNeedIDs: Set<UUID>?) -> Bool {
+        outstandingNeedIDs.map { $0.contains(need.id) } ?? !need.archived
+    }
+
     static func canonicalList(
         _ lists: [GroceryList],
         households: [Household],

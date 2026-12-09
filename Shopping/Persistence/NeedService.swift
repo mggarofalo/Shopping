@@ -52,6 +52,13 @@ struct ClearCartedToken: Codable, Equatable, Sendable {
     let householdID: UUID
     let listID: UUID
     let revisionsByNeedID: [UUID: Int64]
+
+    /// True when this token is `confirmed` limited to some of its groceries, as a
+    /// clear operation stores it. Older builds stored the whole confirmed token.
+    func isNarrowing(of confirmed: ClearCartedToken) -> Bool {
+        id == confirmed.id && householdID == confirmed.householdID && listID == confirmed.listID
+            && revisionsByNeedID.allSatisfy { confirmed.revisionsByNeedID[$0.key] == $0.value }
+    }
 }
 
 struct ClearCartedPreview: Equatable, Sendable {
@@ -106,15 +113,47 @@ enum NeedServiceError: Error, Equatable {
     case legacyCartRetired
 }
 
+/// User-facing text for alerts that show `localizedDescription`. Editors may add draft-specific copy.
+extension NeedServiceError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .householdNotFound: "This home is no longer available."
+        case .listNotFound: "This grocery list is no longer available."
+        case .itemNotFound: "This item is no longer available."
+        case .itemArchived: "This item is archived in Catalog. Restore it there first."
+        case .needNotFound: "This grocery is no longer on the list."
+        case .storeNotFound: "A selected store is unavailable. Choose an active store or Any store."
+        case .categoryNotFound: "This category is unavailable. Choose another category or Uncategorized."
+        case .personNotFound: "This person is no longer available."
+        case .scopeChanged: "The home or item changed while this was in progress. Try again."
+        case .invalidQuantity: "Enter a quantity from 1 to 99, or clear it."
+        case .invalidName: "Enter a name."
+        case .catalogNameCollision: "An item with this name already exists."
+        case .activeRememberedNeedConflict: "This item is already on the grocery list."
+        case .activeRememberedNeedDuplicates: "This item is on the grocery list more than once. Remove one and try again."
+        case .invalidOccurrenceIdentity: "This grocery has conflicting saved copies. Nothing was changed."
+        case .invalidCatalogIdentity: "A catalog item has conflicting saved copies. Nothing was changed."
+        case .invalidStoreIdentity: "A store has conflicting saved copies. Nothing was changed."
+        case .invalidPersonIdentity: "A person has conflicting saved copies. Nothing was changed."
+        case .invalidClearOperationIdentity: "These removed groceries have conflicting saved records and can’t be restored."
+        case .incompleteRecoveryData: "Some details haven’t finished syncing. Try again later."
+        case .legacyCartRetired: "Carts are now personal. Use My cart instead."
+        }
+    }
+}
+
 enum StoreEligibility: Equatable {
     case anyStore
     case activeStores([UUID])
     case needsStore
 }
 
+/// What removing a store or person does.
 enum StoreRemovalAction: Equatable {
     case delete
     case archive
+    /// Already archived and still referenced: nothing can change.
+    case keepArchived
 }
 
 enum CatalogRemovalAction: Equatable, Sendable {
@@ -227,6 +266,9 @@ enum CatalogAddDisposition: String, Codable, Equatable, Sendable {
     case needAgain
     case archived
     case ineligible
+    /// The item can be bought at the selected store but falls outside the caller's
+    /// other captured filters (`CatalogAddScopeConstraint`).
+    case outsideFilters
 }
 
 enum CatalogAddDestination: Sendable { case list, cart }
@@ -234,7 +276,6 @@ enum CatalogAddDestination: Sendable { case list, cart }
 struct CatalogAddScopeConstraint: Equatable, Sendable {
     let purchaseFilter: PurchaseFilter
     let categoryID: UUID?
-    let textFilters: [String]
     let urgentOnly: Bool
     let newNeedUrgency: NeedUrgency
 }
@@ -596,8 +637,11 @@ final class NeedService: @unchecked Sendable {
                             matches: scopeConstraint,
                             activeStoreIDs: activeStoreIDs
                           ) {
-                    disposition = .ineligible
+                    disposition = .outsideFilters
                     ineligibleCount += 1
+                } else if let need, try self.isHiddenByOwnHeldCheckout(need, in: context) {
+                    disposition = .add
+                    addCount += 1
                 } else if let need, self.legacyCartFlagIsLive(need) {
                     disposition = .needAgain
                     needAgainCount += 1
@@ -697,7 +741,13 @@ final class NeedService: @unchecked Sendable {
                 }
                 switch entry.disposition {
                 case .add:
-                    guard need == nil else { changed += 1; continue }
+                    if let need {
+                        guard try self.isHiddenByOwnHeldCheckout(need, in: context) else { changed += 1; continue }
+                        try self.renewHiddenNeed(need, urgency: scopeConstraint?.newNeedUrgency ?? .normal,
+                                                 person: selectedPerson)
+                        added.append(need.id)
+                        continue
+                    }
                     let created = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
                     created.item = item
                     created.notes = item.notes
@@ -727,7 +777,7 @@ final class NeedService: @unchecked Sendable {
                     }
                 case .archived:
                     archived += 1
-                case .ineligible:
+                case .ineligible, .outsideFilters:
                     ineligible += 1
                 }
             }
@@ -1085,7 +1135,8 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
-            return self.personIsReferenced(person) ? .archive : .delete
+            guard self.personIsReferenced(person) else { return .delete }
+            return person.isArchived ? .keepArchived : .archive
         }
     }
 
@@ -1101,8 +1152,9 @@ final class NeedService: @unchecked Sendable {
             let person = try self.validatedPersonForManagement(
                 personID: personID, household: household, in: context
             )
+            // A reviewed archive or keep-archived never becomes a permanent delete.
             let outcome = try self.remove(
-                person, reviewedAsArchive: confirmedAction == .archive, in: context
+                person, reviewedAsArchive: confirmedAction == .archive || confirmedAction == .keepArchived, in: context
             )
             return outcome == .deleted ? .delete : .archive
         }
@@ -1280,7 +1332,8 @@ final class NeedService: @unchecked Sendable {
             let store = try self.validatedStoreForManagement(
                 storeID: storeID, household: household, in: context
             )
-            return self.storeHasReferences(store) ? .archive : .delete
+            guard self.storeHasReferences(store) else { return .delete }
+            return store.isArchived ? .keepArchived : .archive
         }
     }
 
@@ -1298,8 +1351,9 @@ final class NeedService: @unchecked Sendable {
             let store = try self.validatedStoreForManagement(
                 storeID: storeID, household: household, in: context
             )
+            // A reviewed archive or keep-archived never becomes a permanent delete.
             let outcome = try self.remove(
-                store, reviewedAsArchive: confirmedAction == .archive, in: context
+                store, reviewedAsArchive: confirmedAction == .archive || confirmedAction == .keepArchived, in: context
             )
             return outcome == .deleted ? .delete : .archive
         }
@@ -1644,6 +1698,7 @@ final class NeedService: @unchecked Sendable {
             let validated = try self.validatedCatalogValues(
                 values, household: household,
                 allowingArchivedCategoryID: item.category?.id,
+                keepingStoreIDs: Self.keptStoreIDs(anyStore: item.anyStore, storeIDs: item.stores?.map(\.id)),
                 in: context
             )
             let normalizedNameChanged = CatalogProjection.normalizedName(item.name) !=
@@ -1806,6 +1861,7 @@ final class NeedService: @unchecked Sendable {
             let validatedCatalog = try self.validatedCatalogValues(
                 catalog, household: resolved.household,
                 allowingArchivedCategoryID: item.category?.id,
+                keepingStoreIDs: Self.keptStoreIDs(anyStore: item.anyStore, storeIDs: item.stores?.map(\.id)),
                 in: context
             )
             let normalizedNameChanged = CatalogProjection.normalizedName(item.name) !=
@@ -1858,6 +1914,8 @@ final class NeedService: @unchecked Sendable {
                 ids: storeIDs,
                 household: resolved.household,
                 requiringActiveStoreUnless: anyStore,
+                keeping: Self.keptStoreIDs(anyStore: resolved.need.oneTimeAnyStore,
+                                           storeIDs: resolved.need.oneTimeStores?.map(\.id)),
                 in: context
             )
             let category = try self.validatedCategory(
@@ -1940,6 +1998,7 @@ final class NeedService: @unchecked Sendable {
                 ids: storeIDs,
                 household: itemHousehold,
                 requiringActiveStoreUnless: resolvedAnyStore,
+                keeping: Self.keptStoreIDs(anyStore: item.anyStore, storeIDs: item.stores?.map(\.id)),
                 in: context
             )
             item.anyStore = resolvedAnyStore
@@ -2153,8 +2212,10 @@ final class NeedService: @unchecked Sendable {
                 "list", "list.household", "item", "item.household", "item.stores", "item.category",
                 "oneTimeStores", "oneTimeCategory"
             ]
-            let activeNeeds = try self.shopperOutstanding(context.fetch(request), in: context)
-            try self.validateOccurrenceIdentities(activeNeeds)
+            // An ambiguous occurrence is left out so one duplicate cannot hide the whole list;
+            // commands on it still fail closed through `validateOccurrenceIdentities`.
+            let activeNeeds = Self.unambiguousOccurrences(
+                try self.shopperOutstanding(context.fetch(request), in: context))
             let candidateItemIDs = Set(activeNeeds.compactMap { need -> UUID? in
                 guard let item = need.item, item.id != PersistenceModel.unsetID else { return nil }
                 return item.id
@@ -2318,7 +2379,8 @@ final class NeedService: @unchecked Sendable {
         urgentOnly: Bool,
         renewCarted: Bool,
         personID: UUID? = nil,
-        applyPersonToFocusedNeed: Bool = false
+        applyPersonToFocusedNeed: Bool = false,
+        newNeedUrgency: NeedUrgency = .normal
     ) throws -> CatalogSuggestionSelectionResult {
         try write { context in
             let household = try self.validatedCommandHousehold(
@@ -2367,6 +2429,14 @@ final class NeedService: @unchecked Sendable {
                     try self.duplicateGroup(itemID: itemID, needs: active)
                 )
             }
+            if let hidden = active.first, try self.isHiddenByOwnHeldCheckout(hidden, in: context) {
+                // The shopper never saw this grocery, so no displayed need can name it.
+                guard expectedNeedID == nil, expectedNeedRevision == nil else {
+                    throw NeedServiceError.scopeChanged
+                }
+                try self.renewHiddenNeed(hidden, urgency: newNeedUrgency, person: selectedPerson)
+                return .added(hidden.id)
+            }
             if urgentOnly,
                active.first?.urgency != NeedUrgency.urgent.rawValue {
                 throw NeedServiceError.scopeChanged
@@ -2394,7 +2464,7 @@ final class NeedService: @unchecked Sendable {
             let need = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
             need.item = item
             need.notes = item.notes
-            need.urgency = NeedUrgency.normal.rawValue
+            need.urgency = newNeedUrgency.rawValue
             need.person = selectedPerson
             return .added(need.id)
         }
@@ -2520,7 +2590,9 @@ final class NeedService: @unchecked Sendable {
             guard need.lifecycle.isActive, need.isUnpromotedOneTime,
                   let household = need.list?.household else { throw NeedServiceError.scopeChanged }
             let stores = try self.validatedStores(
-                ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore, in: context
+                ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore,
+                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
+                in: context
             )
             let category = try self.validatedCategory(
                 id: categoryID, household: household,
@@ -2583,7 +2655,13 @@ final class NeedService: @unchecked Sendable {
         return try write { context in
             let resolved = try self.validatedActiveNeed(needID: needID, householdID: householdID, listID: listID, in: context)
             guard resolved.need.isUnpromotedOneTime else { throw NeedServiceError.scopeChanged }
-            let validated = try self.validatedCatalogValues(catalog, household: resolved.household, in: context)
+            // A plain one-time save keeps the need's own archived category, so remembering it does too.
+            let validated = try self.validatedCatalogValues(
+                catalog, household: resolved.household,
+                allowingArchivedCategoryID: resolved.need.oneTimeCategory?.id,
+                keepingStoreIDs: Self.keptStoreIDs(anyStore: resolved.need.oneTimeAnyStore,
+                                                   storeIDs: resolved.need.oneTimeStores?.map(\.id)),
+                in: context)
             let collisions = try self.catalogNameCollisions(name: validated.name, household: resolved.household, excluding: nil, in: context)
             guard allowingCatalogNameCollision || collisions.isEmpty else { throw NeedServiceError.catalogNameCollision(collisions) }
             let item = self.insertCatalogItem(validated, household: resolved.household, in: context)
@@ -2643,6 +2721,7 @@ final class NeedService: @unchecked Sendable {
                 ids: Set(need.oneTimeStores?.map(\.id) ?? []),
                 household: household,
                 requiringActiveStoreUnless: need.oneTimeAnyStore,
+                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
                 in: context
             )
             let category = try self.validatedCategory(id: need.oneTimeCategory?.id, household: household, in: context)
@@ -2819,29 +2898,33 @@ final class NeedService: @unchecked Sendable {
                     throw NeedServiceError.incompleteRecoveryData
                 }
                 let existingToken = try self.decoder.decode(ClearCartedToken.self, from: snapshot)
-                guard existingToken == token else { throw NeedServiceError.scopeChanged }
+                // The stored token holds only what the first confirmation cleared.
+                guard existingToken.isNarrowing(of: token) else { throw NeedServiceError.scopeChanged }
                 return 0
             }
-            let operation: ClearOperation = self.insert("ClearOperation", in: context)
-            operation.id = token.id
-            operation.createdAt = Date()
-            operation.snapshot = try self.encoder.encode(token)
-            self.route(operation, with: household, in: context)
-            operation.household = household
-            operation.list = list
 
-            var count = 0
+            var cleared: [UUID: Int64] = [:]
             for (needID, capturedRevision) in token.revisionsByNeedID {
                 guard let need = try self.need(id: needID, in: context),
                       need.list == list,
                       need.carted,
-                      let cleared = try? need.lifecycle.cleared(by: token.id, expectedRevision: capturedRevision) else {
+                      let lifecycle = try? need.lifecycle.cleared(by: token.id, expectedRevision: capturedRevision) else {
                     continue
                 }
-                need.lifecycle = cleared
-                count += 1
+                need.lifecycle = lifecycle
+                cleared[needID] = capturedRevision
             }
-            return count
+            // A clear that cleared nothing has nothing to restore, so it leaves no operation.
+            guard !cleared.isEmpty else { return 0 }
+            let operation: ClearOperation = self.insert("ClearOperation", in: context)
+            operation.id = token.id
+            operation.createdAt = Date()
+            operation.snapshot = try self.encoder.encode(ClearCartedToken(id: token.id,
+                householdID: token.householdID, listID: token.listID, revisionsByNeedID: cleared))
+            self.route(operation, with: household, in: context)
+            operation.household = household
+            operation.list = list
+            return cleared.count
         }
     }
 
@@ -2871,9 +2954,14 @@ final class NeedService: @unchecked Sendable {
                 throw NeedServiceError.scopeChanged
             }
 
+            // A need that counts as fulfilled, such as one a newer occurrence replaced, stays off
+            // the list, so restoring it would report a grocery nobody can see (SHOPPING-470).
+            let captured = try token.revisionsByNeedID.keys.compactMap { try self.need(id: $0, in: context) }
+            let outstandingIDs = Set(try self.outstanding(captured, in: context).map(\.id))
             var count = 0
             for (needID, capturedRevision) in token.revisionsByNeedID {
                 guard let need = try self.need(id: needID, in: context),
+                      outstandingIDs.contains(need.id),
                       let restored = try? need.lifecycle.restored(from: operationID, capturedRevision: capturedRevision),
                       need.list?.id == token.listID,
                       need.list?.household?.id == token.householdID else {
@@ -3094,10 +3182,8 @@ final class NeedService: @unchecked Sendable {
             anyStore: item.anyStore
         )
         guard constraint.purchaseFilter.matches(purchaseRules, activeStoreIDs: activeStoreIDs),
-              constraint.categoryID == nil || item.category?.id == constraint.categoryID,
-              constraint.textFilters.allSatisfy({
-                CatalogProjection.textMatches(item.name, query: $0)
-              }) else { return false }
+              constraint.categoryID == nil || item.category?.id == constraint.categoryID
+        else { return false }
         guard constraint.urgentOnly else { return true }
         return need.map { $0.urgency == NeedUrgency.urgent.rawValue }
             ?? (constraint.newNeedUrgency == .urgent)
@@ -3107,20 +3193,32 @@ final class NeedService: @unchecked Sendable {
         ids: Set<UUID>,
         household: Household,
         requiringActiveStoreUnless anyStore: Bool,
+        keeping savedStoreIDs: Set<UUID>? = nil,
         in context: NSManagedObjectContext
     ) throws -> Set<Store> {
         let request = Store.fetchRequest()
         request.predicate = NSPredicate(format: "id IN %@", Array(ids))
         let stores = try context.fetch(request)
+        guard Set(stores.map(\.id)) == ids else { throw NeedServiceError.storeNotFound }
         guard stores.count == ids.count,
               stores.allSatisfy({
                   $0.household == household &&
                   $0.objectID.persistentStore == household.objectID.persistentStore
               }) else { throw NeedServiceError.scopeChanged }
-        guard anyStore || ids.isEmpty || stores.contains(where: { !$0.isArchived }) else {
-            throw NeedServiceError.scopeChanged
-        }
+        try Self.requireUsableStoreRule(Set(stores), anyStore: anyStore, keeping: savedStoreIDs)
         return Set(stores)
+    }
+
+    /// The saved explicit stores a save may keep unchanged, or nil when the saved rule is `Any store`.
+    private static func keptStoreIDs(anyStore: Bool, storeIDs: [UUID]?) -> Set<UUID>? {
+        anyStore ? nil : Set(storeIDs ?? [])
+    }
+
+    /// Every save's purchase-rule check: explicit stores with `Any store` off need an active one,
+    /// unless they are the saved rule unchanged, as an archived category may be kept (SHOPPING-368).
+    private static func requireUsableStoreRule(_ stores: Set<Store>, anyStore: Bool, keeping savedStoreIDs: Set<UUID>?) throws {
+        guard anyStore || stores.isEmpty || stores.contains(where: { !$0.isArchived })
+            || Set(stores.map(\.id)) == savedStoreIDs else { throw NeedServiceError.storeNotFound }
     }
 
     private func belongs(_ store: Store, to household: Household) -> Bool {
@@ -3243,6 +3341,7 @@ final class NeedService: @unchecked Sendable {
         _ values: CatalogItemValues,
         household: Household,
         allowingArchivedCategoryID: UUID? = nil,
+        keepingStoreIDs savedStoreIDs: Set<UUID>? = nil,
         in context: NSManagedObjectContext
     ) throws -> ValidatedCatalogItemValues {
         let name = try validatedName(values.name)
@@ -3262,9 +3361,7 @@ final class NeedService: @unchecked Sendable {
             }
             stores.insert(store)
         }
-        guard values.anyStore || stores.isEmpty || stores.contains(where: { !$0.isArchived }) else {
-            throw NeedServiceError.scopeChanged
-        }
+        try Self.requireUsableStoreRule(stores, anyStore: values.anyStore, keeping: savedStoreIDs)
         return ValidatedCatalogItemValues(
             name: name,
             notes: trimmedNotes(values.notes),
@@ -3732,6 +3829,23 @@ final class NeedService: @unchecked Sendable {
         try outstanding(needs, in: context, fulfilled: PersonalDemandProjection.shopperFulfilledNeedIDs)
     }
 
+    /// A grocery the household still counts outstanding while the shopper's own held
+    /// checkout already hides it from their list (SHOPPING-356).
+    private func isHiddenByOwnHeldCheckout(_ need: Need, in context: NSManagedObjectContext) throws -> Bool {
+        guard persistence.personalCartsEnabled else { return false }
+        return try shopperOutstanding([need], in: context).isEmpty
+    }
+
+    /// A re-add of a hidden grocery renews it, as `addRememberedNeed` does: the edit is
+    /// new demand evidence, so it returns to the shopper's list and the held checkout's
+    /// later receipt no longer fulfils it. One grocery, never two.
+    private func renewHiddenNeed(_ need: Need, urgency: NeedUrgency, person: Person?) throws {
+        try recordEdit(of: need)
+        renewLegacyCartFlag(for: need)
+        need.urgency = urgency.rawValue
+        need.person = person
+    }
+
     private func outstanding(
         _ needs: [Need], in context: NSManagedObjectContext,
         fulfilled rule: (UUID, PersistenceController, NSManagedObjectContext, ShopperSession?) throws -> Set<UUID>
@@ -3758,6 +3872,12 @@ final class NeedService: @unchecked Sendable {
             )
         }.sorted { $0.needID.uuidString < $1.needID.uuidString }
         return RememberedDuplicateGroup(itemID: itemID, candidates: candidates)
+    }
+
+    /// The needs whose occurrence ID is set and not shared with another need in `needs`.
+    private static func unambiguousOccurrences(_ needs: [Need]) -> [Need] {
+        let counts = Dictionary(needs.map { ($0.id, 1) }, uniquingKeysWith: +)
+        return needs.filter { $0.id != PersistenceModel.unsetID && counts[$0.id] == 1 }
     }
 
     private func validateOccurrenceIdentities(_ needs: [Need]) throws {

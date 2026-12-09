@@ -17,7 +17,8 @@ struct GroceryRowModel: Equatable {
     let quantity: Int64?
     let revision: Int64
     let isCarted: Bool
-    let presenceNames: [String]
+    /// Other shoppers with this grocery in their carts; never named (SHOPPING-359).
+    let otherCartCount: Int
     let cartActionAvailable: Bool
     let quantityActionAvailable: Bool
     let anyStore: Bool
@@ -30,7 +31,7 @@ struct GroceryRowModel: Equatable {
         need: Need,
         context: GroceryRowContext,
         personalCarted: Bool?,
-        presenceNames: [String],
+        otherCartCount: Int,
         cartActionAvailable: Bool,
         quantityActionAvailable: Bool
     ) {
@@ -46,7 +47,7 @@ struct GroceryRowModel: Equatable {
         quantity = need.quantity
         revision = need.revision
         isCarted = personalCarted ?? need.carted
-        self.presenceNames = presenceNames
+        self.otherCartCount = otherCartCount
         self.cartActionAvailable = cartActionAvailable
         self.quantityActionAvailable = quantityActionAvailable
         anyStore = need.item?.anyStore ?? (isOneTime && need.oneTimeAnyStore)
@@ -57,7 +58,15 @@ struct GroceryRowModel: Equatable {
             for: need, selectedStoreID: context.selectedStoreID, activeStoreIDs: context.activeStoreIDs)
     }
 
-    var hasSupportingDetails: Bool { isOneTime || !notes.isEmpty || !presenceNames.isEmpty }
+    var hasSupportingDetails: Bool { isOneTime || !notes.isEmpty || presenceText != nil }
+
+    var presenceText: String? {
+        switch otherCartCount {
+        case 0: nil
+        case 1: "In cart: Another shopper"
+        default: "In cart: \(otherCartCount) other shoppers"
+        }
+    }
 
     var storeSummary: String {
         CatalogSuggestionPurchaseSummary.text(anyStore: anyStore, savedStoreLabels: storeLabels,
@@ -92,9 +101,9 @@ struct GroceryRowContext {
         activeStoreIDs = Set(activeStores.map(\.id))
     }
 
-    func model(for need: Need, personalCarted: Bool? = nil, presenceNames: [String] = [],
+    func model(for need: Need, personalCarted: Bool? = nil, otherCartCount: Int = 0,
                cartActionAvailable: Bool = true, quantityActionAvailable: Bool = true) -> GroceryRowModel {
-        GroceryRowModel(need: need, context: self, personalCarted: personalCarted, presenceNames: presenceNames,
+        GroceryRowModel(need: need, context: self, personalCarted: personalCarted, otherCartCount: otherCartCount,
             cartActionAvailable: cartActionAvailable, quantityActionAvailable: quantityActionAvailable)
     }
 }

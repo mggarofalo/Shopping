@@ -1,18 +1,5 @@
 import Foundation
 
-struct HomeCandidate: Equatable, Identifiable, Sendable {
-    enum Access: String, Sendable { case owner, contributor, restricted, unresolved }
-    let graph: HomeGraphIdentity
-    let name: String
-    let access: Access
-    var id: HomeGraphIdentity { graph }
-}
-
-struct HomeDiscovery: Equatable, Sendable {
-    let homes: [HomeCandidate]
-    let hasIncompleteRoots: Bool
-}
-
 /// UI selection authority, separate from durable cart/outbox authority.
 /// Account authentication remains exclusively owned by ShopperSessionProvider.
 @MainActor

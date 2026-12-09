@@ -28,11 +28,15 @@ The editor SHALL be titled `New catalog item` or `Edit catalog item` and offer `
 - **THEN** the new store is selected for the item
 
 ### Requirement: Existing items while typing
-While the typed name differs from the edited item's saved name, the editor SHALL list `Existing items`, archived ones included, whose name contains the text, as `Edit <name>` or `Edit <name> (archived)`. Choosing one SHALL replace the form with that item's saved values and edit it instead.
+While the typed name differs from the edited item's saved name, the editor SHALL list `Existing items`, archived ones included, whose name contains the text, then up to 5 active items whose names are close spellings of it (the grocery editor's fuzzy rule), as `Edit <name>` or `Edit <name> (archived)`. Choosing one SHALL replace the form with that item's saved values and edit it instead.
 
 #### Scenario: Switch to the existing item
 - **WHEN** a new item's name is `Oat` and the user taps `Edit Oat Milk`
 - **THEN** the editor is titled `Edit catalog item` and shows `Oat Milk`'s saved details
+
+#### Scenario: Misspelled new name
+- **WHEN** `Banana` is saved and a new item's name is `Bananna`
+- **THEN** `Existing items` lists `Edit Banana`, and Save stays enabled
 
 ### Requirement: Distinct items with the same name
 When the typed name equals another item's name, ignoring case, diacritics, width and extra spaces, Save SHALL be disabled until the user turns on `Create a distinct item`, shown with `Use this for an intentional brand or size variant. Existing items stay separate.` Changing the name SHALL turn the toggle off. A rename that keeps the item's own name SHALL NOT need the toggle.
@@ -50,7 +54,7 @@ When the typed name equals another item's name, ignoring case, diacritics, width
 
 #### Scenario: Home changed during the save
 - **WHEN** the user switches home while a save is being written
-- **THEN** the save stands, the editor stays open showing `This household is unavailable. Your draft is still here.`, and no toast or haptic follows
+- **THEN** the save stands, the editor closes, nothing is added to the list, and no toast or haptic follows
 
 #### Scenario: Item deleted elsewhere
 - **WHEN** the edited item is deleted on another device while the editor is open
@@ -60,8 +64,12 @@ When the typed name equals another item's name, ignoring case, diacritics, width
 A failed save SHALL keep the form and show the reason in it.
 
 #### Scenario: Only archived stores
-- **WHEN** the user saves with `Any store` off and only archived stores selected
-- **THEN** the editor says `The household or selected details changed. Review your draft and try again.`
+- **WHEN** the user changes the stores to only archived ones with `Any store` off and saves
+- **THEN** the editor says `Choose an active store or turn on Any store. Check for unavailable stores.`
+
+#### Scenario: Unchanged archived-only stores
+- **WHEN** the item may only be bought at the archived Costco and the user renames it without changing its stores
+- **THEN** the save succeeds
 
 #### Scenario: Store removed
 - **WHEN** a selected store was deleted before the save
@@ -94,6 +102,10 @@ The editor SHALL offer `Save and Add to List` (`shopping.catalog.saveAndAddToLis
 - **WHEN** the save succeeds but the add fails
 - **THEN** the editor stays open on the saved item with `Saved to Catalog, but couldn’t add to the list. <reason>`, where the reason is `The catalog item or household is no longer available.`, `The catalog item could not be added.` or `The existing grocery could not be opened.`
 
+#### Scenario: Add refused after save
+- **WHEN** the save succeeds but the item is no longer available, has been archived, or is not available for the selected store when the add is captured
+- **THEN** nothing is added, no success haptic plays, and the editor stays open on the saved item with `Saved to Catalog, but couldn’t add to the list. <reason>`, where the reason is `This catalog item is no longer available.`, `Restore this catalog item before adding it.` or `This item is not available for the selected store.`
+
 ### Requirement: Need again before personal carts
 In a home without personal carts, `Save and Add to List` for an item whose grocery is in the cart SHALL ask `Need <name> again?` with `1 in the cart will be needed again. Changes made after this review will be skipped.`, `Need again` and `Cancel`. `Need again` SHALL return the grocery to the list with urgency `Normal` and no person, and close the editor. `Cancel` or dismissing the dialog SHALL close the editor with the item saved and the grocery unchanged.
 
@@ -116,22 +128,26 @@ Both alerts SHALL say `Current groceries and saved purchase rules are preserved.
 - **THEN** the item is archived without the unsaved form edits and the editor closes
 
 ### Requirement: Catalog editor drafts
-The catalog editor SHALL keep one draft per item it was opened for, and one shared draft for all new items, saved on every change, and restore it when that editor opens again.
+The catalog editor SHALL keep one draft per item it was opened for, and one shared draft for all new items, saved on every change, and restore it when that editor opens again from the same values (`editor-drafts`).
 
 #### Scenario: Draft after relaunch
 - **WHEN** the user edits an item's notes, the app is quit, and the editor is opened again for that item
 - **THEN** the edited notes are restored
 
-#### Scenario: Swiped-away new item returns
+#### Scenario: Swiped-away new item does not return
 - **WHEN** the user types `Apples` in a new item, swipes the editor away and taps `Create “Pears”` in `Add to Groceries`
-- **THEN** the editor opens with the `Apples` draft
+- **THEN** the editor opens with `Pears`
 
 ### Requirement: Catalog draft records the edited item
-The draft SHALL record the item being edited, so reopening the same entry point edits that recorded item, for example after `Edit <name>` switched items or `Save and Add to List` saved a new one. The restored draft SHALL replace the values the editor would otherwise start with. A completed archive or restore SHALL also discard it. Where drafts are kept, when `Cancel`, `Save` and swipe-dismiss end them and the device-local rule are in `editor-drafts`.
+The draft SHALL record the item being edited. It SHALL be restored only into an editor opened for that same item; a draft recording another item, for example after `Edit <name>` switched items or `Save and Add to List` saved a new one, SHALL be ignored, so a new-item editor never edits an existing item. A completed archive or restore SHALL also discard it. When drafts are kept and end is in `editor-drafts`.
 
 #### Scenario: Catalog draft records the edited item
-- **WHEN** the user opens `Milk`, taps `Edit Oat milk` from the duplicate-name list, swipes the editor away and opens `Milk` again
-- **THEN** the editor restores the draft for `Oat milk`
+- **WHEN** the user opens `Milk`, taps `Edit Oat milk` from the duplicate-name list, the app quits, and the user opens `Milk` again
+- **THEN** the editor shows `Milk`'s saved values
+
+#### Scenario: New-item editor after Save and Add
+- **WHEN** a new item's `Save and Add to List` saved `Pears`, the app quits, and the user opens a new catalog item
+- **THEN** the editor is a new, empty item and Save creates a new item
 
 ### Requirement: Catalog editor haptics
 A completed save, or a `Save and Add to List` that also added directly, SHALL play a success haptic. A save whose add then failed, or a confirmed `Need again` or add that failed, SHALL play a warning haptic. Archive and Restore from the editor, and a save after a home change, SHALL play none.

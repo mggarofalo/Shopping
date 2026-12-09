@@ -56,6 +56,36 @@ final class LocalHomeSettingsModelTests: XCTestCase {
         XCTAssertNil(model.message(.deletion))
     }
 
+    func testRefusalBeforeAnythingWasRecordedLeavesDeleteAvailable() async {
+        let deletion = Deletion(command())
+        deletion.confirmFailure = HomeDeletionError.scopeChanged
+        deletion.reconcileFailure = HomeDeletionError.notRecorded
+        let model = LocalHomeSettingsModel(deletionActions: deletion.actions)
+        await model.prepareDeletion()
+        await model.confirmDeletion(deletion.prepared)
+        XCTAssertEqual(deletion.reconciled, [deletion.prepared.id], "The check proves nothing was recorded")
+        XCTAssertNil(model.deletionStatus, "No synthetic retained deletion")
+        XCTAssertTrue(model.canDelete)
+        XCTAssertEqual(model.message(.deletion), "This home changed. Reopen Home Settings.")
+    }
+
+    func testCheckThatProvesNothingWasRecordedLeavesDeleteAvailable() async {
+        let deletion = Deletion(command())
+        deletion.confirmFailure = HomeDeletionError.sharingPending
+        deletion.reconcileFailure = Failure.expected
+        let model = LocalHomeSettingsModel(deletionActions: deletion.actions)
+        await model.prepareDeletion()
+        await model.confirmDeletion(deletion.prepared)
+        XCTAssertEqual(model.deletionStatus?.stage, .retained, "The first check could not tell")
+        XCTAssertFalse(model.canDelete)
+        deletion.reconcileFailure = HomeDeletionError.notRecorded
+        await model.checkDeletion()
+        XCTAssertNil(model.deletionStatus, "No Check Deletion once nothing is proven recorded")
+        XCTAssertTrue(model.canDelete)
+        XCTAssertEqual(model.message(.deletion), "This home wasn’t deleted.")
+        XCTAssertEqual(deletion.confirmed, [deletion.prepared.id], "Checking never submits again")
+    }
+
     func testInFlightConfirmationIsNeitherDeletableNorReportedAsRetained() async {
         let command = command()
         let started = expectation(description: "Confirm started")

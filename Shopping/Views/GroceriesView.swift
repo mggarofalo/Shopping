@@ -52,6 +52,8 @@ struct GroceriesView: View {
     @State private var projectionRefresh = CoalescedRefresh()
     @State private var projectionRevision = ProjectionRevision()
     @State private var storeCountSnapshot: StoreCountSnapshot?
+    /// Why the latest read failed while the last loaded rows stay on screen.
+    @State private var staleProjectionMessage: String?
     @State private var pendingCartActionNeedIDs: Set<UUID> = []
     @State private var pendingNeedQuantityIDs: Set<UUID> = []
     @State private var pendingNeedAgainIDs: Set<UUID> = []
@@ -229,7 +231,8 @@ struct GroceriesView: View {
                 CategoryFillSuggestionsView(
                     categoryID: category.id,
                     categoryName: category.name,
-                    purchaseFilter: currentPurchaseFilter
+                    purchaseFilter: currentPurchaseFilter,
+                    newNeedUrgency: navigation.urgentOnly ? .urgent : .normal
                 ) { titles in
                     let count = titles.count
                     toastCenter?.show(
@@ -364,7 +367,7 @@ struct GroceriesView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if case .stale(let message)? = personalCart?.load, contentState != .failed, contentState != .loading {
+            if let message = staleListMessage, contentState != .failed, contentState != .loading {
                 staleCartNotice(message)
             }
             switch contentState {
@@ -410,6 +413,12 @@ struct GroceriesView: View {
         .contentMargins(
             .bottom, dynamicTypeSize.isAccessibilitySize ? 96 : nil, for: .scrollContent
         )
+    }
+
+    private var staleListMessage: String? {
+        if let staleProjectionMessage, visibleNeedObjectIDs != nil { return staleProjectionMessage }
+        if case .stale(let message)? = personalCart?.load { return message }
+        return nil
     }
 
     /// The last complete list stays visible when a later read fails; this says so and retries.
@@ -526,7 +535,7 @@ struct GroceriesView: View {
 
     private var cartedCount: Int {
         if let personalCart {
-            return personalCart.visibleEntries(filter: currentNeedFilter, activeStoreIDs: Set(activeStores.map(\.id))).count
+            return personalCart.entries.count
         }
         return GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
             .filter { !$0.archived && $0.carted && visibleNeedObjectIDs?.contains($0.objectID) == true }.count
@@ -747,13 +756,13 @@ struct GroceriesView: View {
                 title: "Undo",
                 accessibilityIdentifier: "shopping.grocery.undoRemove"
             ) {
-                undo(operationID, scope: scope)
+                await undo(operationID, scope: scope)
             }
         )
         refreshProjection()
     }
 
-    private func undo(_ operationID: UUID, scope: GroceryAddScope) -> Bool {
+    private func undo(_ operationID: UUID, scope: GroceryAddScope) async -> Bool {
         guard let service, let householdID = scope.householdID,
               let listID = scope.listID,
               selection.householdID == householdID, selection.listID == listID,
@@ -765,9 +774,13 @@ struct GroceriesView: View {
             return false
         }
         do {
-            _ = try service.undoClear(operationID: operationID,
-                expectedHouseholdID: householdID, expectedListID: listID)
-            refreshProjection()
+            // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
+            _ = try await BlockingWriterWork.run {
+                try service.undoClear(operationID: operationID,
+                    expectedHouseholdID: householdID, expectedListID: listID)
+            }
+            // The restore stands even if the home changed meanwhile; only refresh the list it belongs to.
+            if selection.householdID == householdID, selection.listID == listID { refreshProjection() }
             return true
         } catch {
             failure = GroceryActionFailure(action: .undoRemove, error: error)
@@ -847,9 +860,15 @@ struct GroceriesView: View {
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
+                if staleProjectionMessage != nil { staleProjectionMessage = nil }
             } catch {
                 guard isCurrent() else { return }
                 projectionRevision.shareWhenPublished = false
+                // Rows this list already showed stay, with the stale notice, rather than blanking it.
+                if visibleNeedObjectIDs != nil {
+                    staleProjectionMessage = error.localizedDescription
+                    return
+                }
                 failure = GroceryActionFailure(action: .load, error: error)
                 visibleRows = .failed
                 storeCountSnapshot = nil
@@ -882,8 +901,7 @@ struct GroceriesView: View {
             need: need,
             model: context.model(for: need,
                 personalCarted: personalCart.map { $0.contains(need.id) },
-                presenceNames: personalCart?.presence.filter { $0.needID == need.id }
-                    .map { $0.name ?? "Another shopper" } ?? [],
+                otherCartCount: personalCart?.presence.filter { $0.needID == need.id }.count ?? 0,
                 cartActionAvailable: !(personalCart?.isCartTransitionPending(need.id) ?? false) &&
                     !pendingCartActionNeedIDs.contains(need.id),
                 quantityActionAvailable: !pendingNeedQuantityIDs.contains(need.id)),
@@ -938,7 +956,7 @@ struct GroceriesView: View {
     }
 
     private func isOutstanding(_ need: Need) -> Bool {
-        personalCart.map { $0.outstandingNeedIDs.contains(need.id) } ?? !need.archived
+        GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs)
     }
 
     private func categoryID(for need: Need) -> UUID? {

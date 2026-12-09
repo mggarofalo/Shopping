@@ -23,6 +23,42 @@ final class HomeSharingActivityTests: XCTestCase {
         }
     }
 
+    /// SHOPPING-385: only failures and required actions flag Home details.
+    func testOnlyRealProblemsNeedAttention() {
+        func activity(_ account: HomeSharingStatus.Account = .verified, home: HomeSharingStatus.Home = .availableOwner,
+                      invitation: HomeSharingStatus.Invitation = .none,
+                      work: HomeSharingStatus.Work = .init()) -> HomeSharingActivity {
+            HomeSharingActivity(input: .init(account: account, home: home, invitation: invitation, work: work))
+        }
+        let waiting = activity(work: .init(pendingCheckout: 1, pendingUndo: 0, retained: 0))
+        XCTAssertEqual(waiting.notices.map(\.id), [.savedWork])
+        let loading = activity(home: .waitingForImport)
+        for progress in [waiting, loading] {
+            XCTAssertFalse(progress.needsAttention)
+            XCTAssertTrue(progress.showsProgress)
+        }
+        for quiet in [activity(.cached), activity(home: .readOnly), activity(invitation: .ready), activity(invitation: .attention)] {
+            XCTAssertFalse(quiet.notices.isEmpty)
+            XCTAssertFalse(quiet.needsAttention)
+            XCTAssertFalse(quiet.showsProgress)
+        }
+        for problem in [activity(.unavailable), activity(.changed), activity(home: .unavailable),
+                        activity(home: .unresolved), activity(home: .choiceRequired)] {
+            XCTAssertTrue(problem.needsAttention)
+        }
+        XCTAssertTrue(HomeSharingActivity(input: .init(account: .verified, home: .availableOwner,
+            leavePendingCount: 1)).needsAttention)
+    }
+
+    func testInvitationAttentionShowsTheInboxProblem() {
+        let problem = "Saved invitations could not be opened. Your groceries are retained. Try reopening the app."
+        let described = HomeSharingActivity(input: .init(account: .verified, home: .availableOwner,
+            invitation: .attention, invitationProblem: problem))
+        XCTAssertEqual(described.notices.first { $0.id == .invitation }?.message, problem)
+        let plain = HomeSharingActivity(input: .init(account: .verified, home: .availableOwner, invitation: .attention))
+        XCTAssertEqual(plain.notices.first { $0.id == .invitation }?.message, "")
+    }
+
     func testRecentActivityUsesLatestSuccessFromScopedStoresOnly() {
         let status = observations()
         let activity = HomeSharingActivity(input: .init(account: .verified, home: .availableOwner,

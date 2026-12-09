@@ -270,6 +270,12 @@ final class HomeDetailsModel: ObservableObject {
         }
     }
 
+    static func leaveMessage(for command: HomeLeaveCommand?) -> String {
+        let rejoin = "You’ll need another invite to rejoin."
+        guard command?.evidence.holdsUnsentWork == true else { return rejoin }
+        return rejoin + " Unsent checkouts and undos won’t reach this home."
+    }
+
     func cancelLeave() { activity.dismiss { $0.leave != nil } }
 
     func prepareDeletion() async {
@@ -308,6 +314,11 @@ final class HomeDetailsModel: ObservableObject {
             let refreshed = try await deletion.reconcile(status.command)
             guard current(request) else { return }
             deletionStatus = refreshed
+        } catch HomeDeletionError.notRecorded {
+            // The check proves nothing was recorded, so a new confirmation is safe.
+            guard current(request) else { return }
+            deletionStatus = nil
+            fail(.deletion, HomeDeletionError.notRecorded)
         } catch {
             guard current(request) else { return }
             fail(.deletion, error)

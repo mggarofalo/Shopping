@@ -27,7 +27,7 @@ struct WatchItemCard: View {
                         Text(notice).font(.footnote)
                         if item.canBuyAnyway {
                             Button("Buy anyway") {
-                                Task { await session.perform(.buyAnyway(token: item.commandToken)) }
+                                Task { if await session.perform(.buyAnyway(token: item.commandToken)) { dismiss() } }
                             }
                             .disabled(!session.canRunCommand)
                             .accessibilityIdentifier("watch.item.buyAnyway")
@@ -44,8 +44,8 @@ struct WatchItemCard: View {
                 if !item.otherCarts.isEmpty {
                     Section("Other shoppers") {
                         ForEach(item.otherCarts) { presence in
-                            Text(presence.quantity.map { "\(presence.shopperName): \($0) in cart" }
-                                ?? "\(presence.shopperName) has this in their cart")
+                            Text(presence.quantity.map { "Another shopper: \($0) in cart" }
+                                ?? "Another shopper has this in their cart")
                                 .font(.footnote)
                         }
                         Text("Presence may be out of date.").font(.caption2).foregroundStyle(.secondary)

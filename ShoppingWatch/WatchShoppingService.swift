@@ -18,6 +18,8 @@ protocol WatchShoppingService: AnyObject {
     // Ordinary durable imports preserve the current captured checkout.
     var onChange: (@MainActor (WatchServiceChange) -> Void)? { get set }
     func refreshHomeAccess()
+    /// Asks iCloud for the account once. Only an explicit retry calls this; the Watch never polls.
+    func recheckAccount() async
     func load(storeID: UUID?) async throws -> WatchShoppingSnapshot
     func commit(_ command: WatchShoppingCommand) async throws -> WatchShoppingCommit
     func execute(_ command: WatchShoppingCommand) async throws -> WatchShoppingSnapshot
@@ -28,6 +30,7 @@ protocol WatchShoppingService: AnyObject {
 
 extension WatchShoppingService {
     func refreshHomeAccess() {}
+    func recheckAccount() async {}
     func commit(_ command: WatchShoppingCommand) async throws -> WatchShoppingCommit {
         .snapshot(try await execute(command))
     }

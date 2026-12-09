@@ -104,7 +104,15 @@ final class LocalHomeSettingsModel: ObservableObject {
         deletion = .submitting(command)
         defer { operation = nil }
         let outcome = await HomeDeletionFlow.confirm(command, using: actions)
-        deletion = .recorded(outcome.status)
+        guard let status = outcome.status else {
+            // Refused before anything was recorded: explain it and allow a new attempt.
+            deletion = .none
+            failure = outcome.failure.map {
+                Failure(scope: .deletion, message: HomeSharingErrorPresentation.message($0))
+            }
+            return
+        }
+        deletion = .recorded(status)
         if outcome.failure != nil {
             failure = Failure(scope: .deletion, message: "Couldn’t confirm deletion. Check status.")
         }
@@ -114,7 +122,11 @@ final class LocalHomeSettingsModel: ObservableObject {
         guard let status = deletionStatus, let actions, begin(.checkingDeletion) else { return }
         defer { operation = nil }
         do { deletion = .recorded(try await actions.reconcile(status.command)) }
-        catch { failure = Failure(scope: .deletion, message: "Couldn’t check deletion. Try again.") }
+        catch HomeDeletionError.notRecorded {
+            // The check proves nothing was recorded, so a new confirmation is safe.
+            deletion = .none
+            failure = Failure(scope: .deletion, message: HomeSharingErrorPresentation.message(HomeDeletionError.notRecorded))
+        } catch { failure = Failure(scope: .deletion, message: "Couldn’t check deletion. Try again.") }
     }
 
     private func begin(_ operation: Operation) -> Bool {

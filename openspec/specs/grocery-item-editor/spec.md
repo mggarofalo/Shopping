@@ -204,8 +204,8 @@ A failed save, suggestion or removal SHALL keep the editor open with the draft a
 - **THEN** the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
 
 #### Scenario: One-time store unavailable
-- **WHEN** a one-time grocery's chosen store was deleted, or every chosen store is archived with `Any store` off, at save time
-- **THEN** the editor says `The item or household changed. Your draft has been kept; close it and reopen the current item.`
+- **WHEN** a one-time grocery's chosen store was deleted, or the user changed its stores to only archived ones with `Any store` off, at save time
+- **THEN** the editor says `A selected store is unavailable. Choose an active store or Any store and try again.`
 
 #### Scenario: Category unavailable
 - **WHEN** the chosen category is archived before the save commits
@@ -246,8 +246,8 @@ A failed save, suggestion or removal SHALL keep the editor open with the draft a
 - **THEN** the saved notes are shown
 
 ### Requirement: Draft restore
-The grocery editor SHALL keep one draft per grocery and one shared draft for all new items, saved as values change and again when the editor leaves the screen; where drafts are kept and when they end is in `editor-drafts`. Opening an editor with a saved draft SHALL restore it over the grocery's current values and over any prefilled name, person or store. Invalid quantity text SHALL be restored as the last valid quantity. A promotion SHALL be restored only if the grocery is still one-time.
+The grocery editor SHALL keep one draft per grocery and one shared draft for all new items, saved as values change; where drafts are kept, when they end and when a draft is discarded as stale are in `editor-drafts`. Opening an editor with a draft that started from the same values SHALL restore it. Invalid quantity text SHALL be restored as the last valid quantity. A promotion SHALL be restored only if the grocery is still one-time.
 
-#### Scenario: New-item draft replaces the prefill
+#### Scenario: Prefill wins over a swiped-away new item
 - **WHEN** the user swipes away a new item named `Balloons`, then taps `Add One-Time Item` for `candles`
-- **THEN** the editor opens with `Balloons`
+- **THEN** the editor opens with `candles`

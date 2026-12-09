@@ -44,6 +44,11 @@ struct HomeLeaveEvidence: Codable, Equatable, Sendable {
     let restoreIDs: Set<UUID>
     let unresolvedRestoreIDs: Set<UUID>
     let cartGenerations: Set<UUID>
+
+    /// Unpublished checkouts and undos known to belong to this home. Leaving
+    /// quarantines them for good, so they never reach the home. Undos whose
+    /// home is still unknown do not establish affected work.
+    var holdsUnsentWork: Bool { !checkoutIDs.isEmpty || !restoreIDs.isEmpty }
 }
 
 /// Embedding the immutable command keeps partial/reordered private imports

@@ -158,8 +158,21 @@ final class RetainedHomeConversionJournal: @unchecked Sendable {
                     && $0.sourceURL == proposed.sourceURL
                     && $0.sourceStoreIdentifier == proposed.sourceStoreIdentifier
                     && $0.sourceGraph == proposed.sourceGraph
-            }) {
-                if !history.deletedCommandIDs.contains(saved.id) { return saved }
+            }), !history.deletedCommandIDs.contains(saved.id) {
+                // Binding precedes the single save into the account store, so
+                // a bound command may already be committed and must finish as
+                // captured. An unbound one has written nothing: give it the
+                // fresh capture so edits since the first attempt are copied.
+                guard saved.targetStoreIdentifier == nil, !saved.copied,
+                      let index = history.commands.lastIndex(where: { $0.id == saved.id }) else { return saved }
+                let refreshed = RetainedHomeConversion(id: saved.id, session: saved.session,
+                    retainedRecordID: saved.retainedRecordID, sourceURL: saved.sourceURL,
+                    sourceStoreIdentifier: saved.sourceStoreIdentifier, sourceGraph: saved.sourceGraph,
+                    graph: proposed.graph, targetStoreIdentifier: nil, copied: false)
+                guard refreshed != saved else { return saved }
+                history.commands[index] = refreshed
+                try save(history)
+                return refreshed
             }
             history.commands.append(proposed)
             try save(history)

@@ -137,7 +137,7 @@ Opening account mode SHALL finish an approved import that was interrupted and SH
 - **THEN** activation fails with `The saved activation could not be verified. Existing data is retained.`
 
 ### Requirement: Account stores open only for the verified account
-Opening account mode SHALL read the current iCloud account and SHALL fail with `Your iCloud account changed. Reconnect before opening a personal cart.` if the account changes before the stores are shown. A saved account binding SHALL let the stores open while the account check cannot reach iCloud. With no usable account, opening SHALL fail into `Groceries unavailable` with the account error under `Technical details`, and the saved launch mode SHALL stay `account`.
+Opening account mode SHALL read the current iCloud account and SHALL fail with `Your iCloud account changed. Reconnect before opening a personal cart.` if the account changes before the stores are shown. A saved account binding SHALL let the stores open while the account check cannot reach iCloud. With no usable account, opening SHALL fail into the account failure screen, and the saved launch mode SHALL stay `account` until the user opens the device-local home.
 
 #### Scenario: Offline launch with a saved account
 - **WHEN** the device is offline at launch in account mode and the account binding was saved earlier
@@ -145,7 +145,7 @@ Opening account mode SHALL read the current iCloud account and SHALL fail with `
 
 #### Scenario: Signed out of iCloud
 - **WHEN** the device is in account mode and the user has signed out of iCloud
-- **THEN** the app shows `Groceries unavailable` with `Sign in to iCloud to set up your personal cart.` under `Technical details`
+- **THEN** the app shows `iCloud account unavailable` with `Sign in to iCloud in iPhone Settings, then try again. Your saved data was left unchanged.`
 
 ### Requirement: Loading screen
 While stores open or switch, the app SHALL show a progress indicator labelled `Opening groceries…` with accessibility identifier `shopping.persistence.loading`, and SHALL NOT show empty grocery, catalog or home screens.
@@ -255,7 +255,7 @@ For account stores only, the app SHALL process history per store: merge transact
 - **THEN** both callers wait for the running pass, which repeats once to include the new change
 
 ### Requirement: History checkpoints replay rather than skip
-An expired checkpoint, or one that cannot be read, SHALL cause a full replay of that store's history. A checkpoint SHALL be saved only after its transactions are merged, so a failed save replays the same transactions on the next pass. Any history failure SHALL retire the open stores into `Groceries unavailable`. A home-discovery or account failure in the work that follows a history pass (below) SHALL count as a history failure.
+An expired checkpoint, or one that cannot be read, SHALL cause a full replay of that store's history. A checkpoint SHALL be saved only after its transactions are merged, so a failed save replays the same transactions on the next pass. Any history failure SHALL retire the open stores into `Groceries unavailable`. An account failure in the work that follows a history pass (below) SHALL count as a history failure; a home-discovery failure SHALL NOT.
 
 #### Scenario: Checkpoint save fails
 - **WHEN** saving the checkpoint fails after a merge
@@ -266,18 +266,26 @@ An expired checkpoint, or one that cannot be read, SHALL cause a full replay of 
 - **THEN** the stores are retired and `Groceries unavailable` appears
 
 ### Requirement: Work after a history pass
-After each history pass the app SHALL rediscover homes and refresh the personal cart; if that rediscovery fails, the stores SHALL be retired as for a history failure, while a discovery failure outside a history pass only shows `Couldn’t load homes` on the waiting screen. When the imported transactions change anything other than home-access records, it SHALL also re-read home access and resume pending cart work.
+After each history pass the app SHALL rediscover homes and refresh the personal cart; if that rediscovery fails, the stores SHALL stay open and, as for any discovery failure, the waiting screen SHALL show `Couldn’t load homes`. When the imported transactions change anything other than home-access records, it SHALL also re-read home access and resume pending cart work.
 
 #### Scenario: Imported cart change
 - **WHEN** a history pass imports a household cart change from another device
 - **THEN** the app re-reads home access and resumes pending cart publications
 
+#### Scenario: Rediscovery fails after a history pass
+- **WHEN** a history pass succeeds and the home rediscovery that follows it fails
+- **THEN** the stores stay open, `Groceries unavailable` does not appear, and the waiting screen shows `Couldn’t load homes`
+
 ### Requirement: Account changes keep data separate
-When the iCloud account changes, signs out or becomes restricted, the app SHALL retire automatic invitation opening bound to the old account and drop any local-home copy preparation or copy selection made for it. In account mode it SHALL reopen stores for the current account through a store transition, or, if no account can be read, retire the stores into `Groceries unavailable`. A different account SHALL never reuse another account's home selection, creation, conversion or replacement records.
+When the iCloud account changes, signs out or becomes restricted, the app SHALL retire automatic invitation opening bound to the old account and drop any local-home copy preparation or copy selection made for it. In account mode it SHALL reopen stores for the current account through a store transition, or, if no account can be read, retire the stores into the account failure screen. Another account SHALL never reuse the old account's home selection, creation, conversion or replacement records.
 
 #### Scenario: Different account signs in
 - **WHEN** another iCloud account becomes current while account stores are open
 - **THEN** the app shows `Opening groceries…` and opens that account's stores, without the previous account's selected home
+
+#### Scenario: Signed out while open
+- **WHEN** the user signs out of iCloud while account stores are open
+- **THEN** the stores are retired and `iCloud account unavailable` appears
 
 ### Requirement: Same-account and temporary account events keep the home
 An account status notification for the same account, or a temporary account or network failure while a saved account binding exists, SHALL keep the mounted home, cart, pending checkout and drafts. The exceptions are in shopper-account: an answer with a default or empty record name, or a same-account binding that cannot be saved, stops the session and closes the stores into `Groceries unavailable`.
@@ -296,3 +304,17 @@ The model bundle SHALL keep `ShoppingV1` through `ShoppingV7`, with `ShoppingV7`
 #### Scenario: Version 1 store
 - **WHEN** a store saved by the first release is opened
 - **THEN** it migrates automatically and its cleared one-time grocery can still be restored
+
+### Requirement: Account failure screen
+When opening or keeping account mode fails because the iCloud account is signed out, restricted, unavailable or changed, the app SHALL show `iCloud account unavailable` with account guidance (identifier `shopping.persistence.description`), `Technical details` and `Retry`. A signed-out account SHALL read `Sign in to iCloud in iPhone Settings, then try again. Your saved data was left unchanged.`
+
+#### Scenario: Restricted account
+- **WHEN** opening account mode fails because the account is restricted
+- **THEN** the app shows `iCloud account unavailable` with `This iPhone can’t use its iCloud account. Your saved data was left unchanged.`
+
+### Requirement: Account failure opens the device-local home
+When the account failure screen is shown and this device keeps a device-local home, the screen SHALL offer `Open <home name>` (identifier `shopping.persistence.openDeviceHome`). It SHALL open that home without any account and save it as the launch route, so a relaunch opens it.
+
+#### Scenario: Signed out with a kept home
+- **WHEN** the user signed out of iCloud, kept `Original home` on this iPhone and taps `Open Original home`
+- **THEN** `Original home` opens without a personal cart, and a relaunch opens it again

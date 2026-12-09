@@ -212,9 +212,13 @@ struct CatalogView: View {
                     catalogItemSaved(result.itemID, wasCreated: result.wasCreated)
                 }) { result in
                     presentationSource = nil
-                    let message = await prepareIndividualAdd(itemID: result.itemID, itemName: result.itemName)
-                    if message != nil { errorMessage = nil }
-                    if let message { return .failed(message) }
+                    switch await prepareIndividualAdd(itemID: result.itemID, itemName: result.itemName) {
+                    case .handled: break
+                    case .refused(let message), .failed(let message):
+                        // The editor shows the reason, so the parent doesn't alert.
+                        errorMessage = nil
+                        return .failed(message)
+                    }
                     guard let confirmation = addConfirmation else { return .completed }
                     addConfirmation = nil
                     return .confirmation(confirmation)
@@ -861,50 +865,48 @@ struct CatalogView: View {
         }
     }
 
+    private enum IndividualAddOutcome {
+        case handled
+        /// The add was not attempted; the reason has not been shown yet.
+        case refused(String)
+        /// The add failed; the reason may already be in `errorMessage`.
+        case failed(String)
+    }
+
     private func prepareIndividualAdd(_ item: Item, source: CatalogRowSource) {
         presentationSource = source
         let itemID = item.id, itemName = item.name
         Task {
-            _ = await prepareIndividualAdd(itemID: itemID, itemName: itemName, focusExisting: false)
+            if case .refused(let reason) = await prepareIndividualAdd(
+                itemID: itemID, itemName: itemName, opensExisting: false) {
+                showCatalogNotice(reason, severity: .notice)
+            }
             if addConfirmation == nil { presentationSource = nil }
         }
     }
 
-    private func prepareIndividualAdd(itemID: UUID, itemName: String, focusExisting: Bool = true) async -> String? {
+    private func prepareIndividualAdd(itemID: UUID, itemName: String, opensExisting: Bool = true) async -> IndividualAddOutcome {
         guard let preview = await captureCatalogAdd(ids: [itemID]) else {
-            return errorMessage ?? "The catalog item or household is no longer available."
+            return .failed(errorMessage ?? "The catalog item or household is no longer available.")
         }
-        guard let entry = preview.token.entries.first else {
-            showCatalogNotice("This catalog item is no longer available.", severity: .notice)
-            return nil
-        }
-        if !focusExisting, entry.needID != nil {
-            refresh()
-            showCatalogNotice("Already on the grocery list", severity: .notice)
-            return nil
-        }
-        switch entry.disposition {
-        case .add:
+        switch CatalogIndividualAddStep(entry: preview.token.entries.first, opensExisting: opensExisting) {
+        case .apply:
             guard await applyCatalogAddResult(preview.token, renewCarted: false) != nil else {
-                return errorMessage ?? "The catalog item could not be added."
+                return .failed(errorMessage ?? "The catalog item could not be added.")
             }
-        case .focusExisting:
+        case .openExisting:
             let result = await applyCatalogAddResult(preview.token, renewCarted: false)
             guard let result else {
-                return errorMessage ?? "The existing grocery could not be opened."
+                return .failed(errorMessage ?? "The existing grocery could not be opened.")
             }
             if let id = result.existingNeedIDs.first { viewNeed(id) }
-        case .needAgain:
+        case .confirmNeedAgain:
             addConfirmation = CatalogAddConfirmation(preview: preview, itemName: itemName)
-        case .archived:
-            showCatalogNotice("Restore this catalog item before adding it.", severity: .notice)
-        case .ineligible:
-            showCatalogNotice(
-                "This item is not available for the selected store.",
-                severity: .notice
-            )
+        case .refuse(let reason):
+            refresh()
+            return .refused(reason)
         }
-        return nil
+        return .handled
     }
 
     private func prepareBatchAdd() {

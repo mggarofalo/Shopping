@@ -131,6 +131,7 @@ final class NativeHomeSharingBackend: HomeSharingBackend, @unchecked Sendable {
                 for participant in native.participants where ids.contains(participant.__participantID) {
                     native.removeParticipant(participant)
                 }
+            case .retitle(let title): native[CKShare.SystemFieldKey.title] = title as CKRecordValue
             }
             try authorize()
         } catch { throw HomeMembershipNotSubmitted(reason: error) }
@@ -182,7 +183,7 @@ final class NativeHomeSharingBackend: HomeSharingBackend, @unchecked Sendable {
         }
         return HomeBackendShare(identity: identity(share), publicPermission: share.publicPermission,
             currentParticipantID: share.currentUserParticipant?.__participantID, participants: participants,
-            changeTag: share.recordChangeTag,
+            changeTag: share.recordChangeTag, title: share[CKShare.SystemFieldKey.title] as? String,
             backing: Backing(share))
     }
 }

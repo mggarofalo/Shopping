@@ -121,6 +121,33 @@ final class HomeDeletionTests: XCTestCase {
         for (id, bytes) in before { XCTAssertEqual(reopenedEvidence[id], bytes) }
     }
 
+    /// SHOPPING-365: an unsent checkout in a deleted home says it won't be sent, and an empty undo completes.
+    func testUnsentCheckoutInDeletedHomeIsNotSentAndEmptyUndoCompletes() async throws {
+        enum Interruption: Error { case afterIntent }
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart)
+        let (householdID, listID) = (f.graph.householdID, f.graph.listID)
+        let token = try cart.prepareCheckout(tokens: cart.entries(householdID: householdID, listID: listID).map(\.token))
+        cart.failurePoint = { if $0 == "afterIntent" { throw Interruption.afterIntent } }
+        XCTAssertThrowsError(try cart.checkout(token, operationID: token.id))
+        cart.failurePoint = nil
+        XCTAssertNotEqual(try cart.history(householdID: householdID, listID: listID).first?.publication, .published)
+        let service = HomeDeletionService(persistence: f.persistence, cart: cart)
+        let status = try await service.execute(try await service.prepare(graph: f.graph, scope: f.scope))
+        XCTAssertTrue(status.completed)
+        XCTAssertEqual(try cart.history(householdID: householdID, listID: listID).first?.publication, .notSent(.homeDeleted))
+        XCTAssertEqual(PersonalPurchaseHistoryView.publicationStatus(.notSent(.homeDeleted)),
+            "Not sent: this Home was deleted. Your purchase is kept on this device.")
+        let first = try cart.restore(checkoutID: token.id, effects: .deferred)
+        XCTAssertEqual(first.purchasedNeedIDs, [f.needID], "The private cart entry is restored")
+        XCTAssertTrue(first.pendingPublication)
+        let restore = try cart.restore(checkoutID: token.id, effects: .deferred)
+        XCTAssertTrue(restore.purchasedNeedIDs.isEmpty, "Nothing is left to restore")
+        XCTAssertFalse(restore.pendingPublication, "An empty undo has nothing to send")
+        try cart.resumePending()
+        let published = try cart.transact(save: false) { try $0.publishedEffects() }
+        XCTAssertTrue(published.restores.contains(restore.operationID), "An empty undo completes without permission")
+    }
+
     func testStaleCapturedGraphAndRetiredPresentationNeverRetainDeletion() async throws {
         let f = try fixture(), service = HomeDeletionService(persistence: f.persistence)
         let authority = UICommandAuthority()
@@ -135,6 +162,9 @@ final class HomeDeletionTests: XCTestCase {
         catch HomeDeletionError.scopeChanged { }
         let staleStatuses = try await service.statuses()
         XCTAssertTrue(staleStatuses.isEmpty)
+        // A check proves the refusal recorded nothing, so the UI may offer Delete again.
+        do { _ = try await service.reconcile(command); XCTFail("An unrecorded deletion cannot be checked") }
+        catch HomeDeletionError.notRecorded { }
     }
 
     func testLocalMarkerBeforeSaveCanFinishAfterReopen() async throws {

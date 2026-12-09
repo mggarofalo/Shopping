@@ -86,7 +86,7 @@ final class HomeDeletionService: @unchecked Sendable {
 
     func reconcile(_ command: HomeDeletionCommand) async throws -> HomeDeletionStatus {
         try command.validate()
-        guard try await status(command) != nil else { throw HomeDeletionError.scopeChanged }
+        guard try await status(command) != nil else { throw HomeDeletionError.notRecorded }
         if command.share == nil { return try await execute(command) }
         guard let scope = command.scope, let share = command.share, let cart else { throw HomeDeletionError.scopeChanged }
         try validateAccount(scope)

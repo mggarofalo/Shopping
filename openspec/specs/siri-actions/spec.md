@@ -32,11 +32,15 @@ Every phrase SHALL include the app's name, using the spoken name defined in app-
 - **THEN** iOS asks the user to unlock before the action runs
 
 ### Requirement: Add item inputs
-`Add item` SHALL accept an optional `Item name` and an optional `Catalog item`. When neither input is given, it SHALL then ask `What would you like to add?`. Its Shortcuts summary SHALL read `Add <catalog item> to groceries` when a catalog item is set, and `Add <item name> to groceries` otherwise. Repeated spaces and line breaks in a name SHALL collapse to single spaces. A blank name with no catalog item SHALL add nothing and fail without an app-written message.
+`Add item` SHALL accept an optional `Item name` and an optional `Catalog item`. When no catalog item is given and the name is missing or blank, it SHALL then ask `What would you like to add?`. Its Shortcuts summary SHALL read `Add <catalog item> to groceries` when a catalog item is set, and `Add <item name> to groceries` otherwise. Repeated spaces and line breaks in a name SHALL collapse to single spaces.
 
 #### Scenario: No input
 - **WHEN** a shortcut runs `Add item` with no name and no catalog item
 - **THEN** it asks `What would you like to add?` and uses the answer as the name
+
+#### Scenario: Blank name
+- **WHEN** a shortcut runs `Add item` with the name `   ` and no catalog item
+- **THEN** it asks `What would you like to add?`
 
 ### Requirement: Add item description and order
 Its Shortcuts description SHALL read `Add a remembered item to your selected Home, or create a new item in the app.` It SHALL wait for the home first and fail with the home failures below before asking anything.
@@ -60,11 +64,19 @@ Archived items, one-time groceries, items with a blank name and items whose cate
 - **THEN** Siri offers to create it in the app instead of adding the archived item
 
 ### Requirement: Number of matches
-A single match, exact or substring, SHALL be added without a question. More than 20 matches SHALL fail with `Several catalog items match. Please try a more specific item name.`
+A single exact match SHALL be added without a question. A single match that equals the spoken name only in part SHALL first ask `Did you mean <name>?`; confirming SHALL add it, declining SHALL add nothing. More than 20 matches SHALL fail with `Several catalog items match. Please try a more specific item name.`
+
+#### Scenario: One exact match
+- **WHEN** the only matching catalog item is `Milk` and the user asks to add `milk`
+- **THEN** `Milk` is added without a question
 
 #### Scenario: One substring match
 - **WHEN** the only matching catalog item is `Oat milk` and the user asks to add `milk`
-- **THEN** `Oat milk` is added without a question
+- **THEN** Siri asks `Did you mean Oat milk?`, and `Oat milk` is added only if the user confirms
+
+#### Scenario: Declined partial match
+- **WHEN** the only matching catalog item is `Rice`, the user asks to add `ice` and answers no to `Did you mean Rice?`
+- **THEN** nothing is added
 
 #### Scenario: Too many matches
 - **WHEN** 21 catalog items contain the spoken name and none equals it
@@ -111,11 +123,11 @@ A successful add SHALL create one grocery with the catalog item's name and notes
 - **THEN** Siri replies `Milk is already on your grocery list.` and the quantity, urgency, notes and cart state stay as they were
 
 ### Requirement: Already-on-list rule
-"Already on your grocery list" SHALL use the household rule for purchases, which treats the shopper's own checkout as unpurchased while its publication is held; the reminder lookup instead uses the shopper's own view. So when the shopper's own held checkout covers the item, `Add item` replies `<name> is already on your grocery list.` and `Add grocery by voice` then fails with `Your Home or account changed. Please start the action again.`
+"Already on your grocery list" SHALL follow the shopper's own view of their list. A grocery that only the shopper's own held checkout hides SHALL be renewed as a re-add (see personal-checkout), and the action SHALL reply `Added <name> to your grocery list.`; `Add grocery by voice` SHALL return that grocery.
 
 #### Scenario: Already-on-list rule
 - **WHEN** the shopper's own checkout of `Milk` is held and they ask `Add item` for `Milk`
-- **THEN** Siri replies `Milk is already on your grocery list.`
+- **THEN** Siri replies `Added Milk to your grocery list.` and `Milk` is back on their Groceries list
 
 ### Requirement: One-time groceries are reported
 When no catalog item has exactly the spoken name, and a one-time grocery on the list does, the action SHALL reply `<title> is already on your grocery list.` A one-time grocery SHALL be matched only on its whole name, and an exact catalog name SHALL outrank it. Substring catalog matches SHALL NOT outrank it. A one-time grocery SHALL never become a catalog suggestion.
@@ -140,7 +152,7 @@ The action SHALL record every candidate with its revision before asking anything
 - **THEN** no grocery is created
 
 ### Requirement: Unknown names hand off to the app
-An unknown name SHALL create nothing from Siri. The action SHALL ask `No catalog match for <name>. Continue in Milk & Bananas to create it?` and, once the user continues, SHALL queue the app's `New catalog item` editor for that name. If the user declines, nothing SHALL be queued.
+An unknown name SHALL create nothing from Siri. When the app is not in front, the action SHALL ask `No catalog match for <name>. Continue in Milk & Bananas to create it?` and, once the user continues, SHALL queue the app's `New catalog item` editor for that name. If the user declines, nothing SHALL be queued.
 
 #### Scenario: New item
 - **WHEN** the user asks `Add item` for `Space pears`, which is not in the catalog, and continues
@@ -151,15 +163,19 @@ An unknown name SHALL create nothing from Siri. The action SHALL ask `No catalog
 - **THEN** no editor is queued and nothing is saved
 
 #### Scenario: Another request already pending
-- **WHEN** a quick action or another handoff is pending and the user asks `Add item` for `Space pears`
-- **THEN** Siri asks to continue and, once the user continues, fails with `Finish or cancel the pending action in Milk & Bananas first.`; a voice add with the app in front fails at once with that message. Nothing is queued
+- **WHEN** a quick action or another handoff is pending and the user asks `Add item` for `Space pears` with the app not in front
+- **THEN** Siri asks to continue and, once the user continues, fails with `Finish or cancel the pending action in Milk & Bananas first.`; with the app in front, either add fails at once with that message. Nothing is queued
 
 ### Requirement: Handoff prompt and reply per action
-`Add item` SHALL ask to continue even when the app is already in front, then reply `Review <name> in the app, then save and add it.` `Add grocery by voice` SHALL ask only when the app is not in front, then reply `Review <name> in Milk & Bananas, then save and add it.` and return no reminder.
+Both add actions SHALL ask to continue only when the app is not in front, and otherwise SHALL queue the editor directly. `Add item` SHALL then reply `Review <name> in the app, then save and add it.` `Add grocery by voice` SHALL reply `Review <name> in Milk & Bananas, then save and add it.` and return no reminder.
 
 #### Scenario: Voice add with the app in front
 - **WHEN** the app is in front and a voice add names an unknown item
 - **THEN** the editor is queued without asking to continue
+
+#### Scenario: Add item with the app in front
+- **WHEN** the app is in front and `Add item` names `Space pears`, which is not in the catalog
+- **THEN** `New catalog item` opens for `Space pears` without asking to continue
 
 #### Scenario: Prompted add reply
 - **WHEN** `Add item` hands off `Space pears`
@@ -230,22 +246,19 @@ Siri and Shortcuts adds and lookups SHALL wait at most 15 seconds for the stores
 - **WHEN** the store does not answer a Siri add within 10 seconds
 - **THEN** Siri replies `Milk & Bananas didn’t respond in time. Open the app to check your grocery list.`
 
-### Requirement: No waiting after the stores open
-Once the stores are open, a request with no open home, including while homes are still being discovered (`Loading Homes…`), SHALL fail at once with `Open Milk & Bananas and choose an available Home, then try again.`
-
-#### Scenario: No waiting after the stores open
-- **WHEN** the stores are open and the app is still on `Loading Homes…` when Siri adds an item
-- **THEN** Siri replies at once `Open Milk & Bananas and choose an available Home, then try again.`
-
 ### Requirement: Spoken failures for the home
-When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, it SHALL fail with `Your Home or account changed. Please start the action again.`; the other requirements that name this message refer to this one. An account change detected by the store read before the home is retired SHALL instead be spoken as the cart's own `Your account changed. Reopen your cart after account setup.`
+When no home is available, the action SHALL fail with `Open Milk & Bananas and choose an available Home, then try again.` When the home or account changes during an action, including an account change caught by a store read, it SHALL fail with `Your Home or account changed. Please start the action again.`; the other requirements that name this message refer to this one.
 
 #### Scenario: No home
 - **WHEN** no home has been created or chosen
 - **THEN** Siri replies `Open Milk & Bananas and choose an available Home, then try again.`
 
+#### Scenario: Account changed during a read
+- **WHEN** the iCloud account changes while Siri reads the catalog
+- **THEN** Siri replies `Your Home or account changed. Please start the action again.`
+
 ### Requirement: Other failures never report success
-When the grocery rules reject a read or write for another reason, the action SHALL fail with `Milk & Bananas couldn’t update that item. Open the app to review your grocery list.` A denied write or a store that failed to open SHALL fail the action with no Siri-specific message.
+When the grocery rules or the store reject a read or write for another reason, the action SHALL fail with `Milk & Bananas couldn’t update that item. Open the app to review your grocery list.`
 
 #### Scenario: Duplicate groceries
 - **WHEN** a matching catalog item has two active groceries
@@ -253,7 +266,7 @@ When the grocery rules reject a read or write for another reason, the action SHA
 
 #### Scenario: Write denied
 - **WHEN** the home does not allow this person to write
-- **THEN** the action fails and no grocery is created
+- **THEN** the action fails with `You can’t change this Home. Ask the owner for editing access.` and no grocery is created
 
 ### Requirement: Siri logs omit grocery text
 `Add item` and `Add grocery by voice` SHALL log their start and outcome at notice level, and their failures at error level, under subsystem `com.mggarofalo.shopping`, category `Siri`. Failures, including failed donations, SHALL be named only by error type, domain and code. Logs SHALL NOT contain grocery names.
@@ -265,3 +278,33 @@ When the grocery rules reject a read or write for another reason, the action SHA
 #### Scenario: Declined reminder
 - **WHEN** a timed reminder is declined
 - **THEN** the log records `Spoken add finished: declined scheduledReminder`
+
+### Requirement: Waiting for homes to load
+Once the stores are open, a request SHALL keep waiting, within the 15-second bound, while the app is still loading homes (`Loading Homes…`), and SHALL continue once a home opens. When loading ends with no open home, including when discovery fails, it SHALL fail at once with `Open Milk & Bananas and choose an available Home, then try again.`
+
+#### Scenario: Home opens during the wait
+- **WHEN** Siri adds an item on a cold launch and the app is on `Loading Homes…` until the saved home opens 3 seconds later
+- **THEN** the item is added to that home
+
+#### Scenario: Homes still loading after 15 seconds
+- **WHEN** the app is still on `Loading Homes…` 15 seconds after Siri asked
+- **THEN** Siri replies `Your Home is still opening. Open Milk & Bananas and try again.`
+
+#### Scenario: No home after loading
+- **WHEN** loading ends on `Create a Home` while Siri waits
+- **THEN** Siri replies at once `Open Milk & Bananas and choose an available Home, then try again.`
+
+### Requirement: Spoken failures for names, access and stores
+A blank name with no catalog item, after `Add item` has asked for it or in `Add grocery by voice`, SHALL add nothing and fail with `Say the name of an item to add, then try again.` A write the Home refuses because the member can only view it SHALL fail with `You can’t change this Home. Ask the owner for editing access.` A store that failed to open SHALL fail with `Milk & Bananas couldn’t open your grocery list. Open the app to see what went wrong.`
+
+#### Scenario: Read-only member
+- **WHEN** a member who can only view the Home asks Siri to add `Rice`
+- **THEN** Siri replies `You can’t change this Home. Ask the owner for editing access.` and no grocery is created
+
+#### Scenario: Store failed to open
+- **WHEN** the grocery store fails to open while Siri waits for the home
+- **THEN** Siri replies `Milk & Bananas couldn’t open your grocery list. Open the app to see what went wrong.`
+
+#### Scenario: Blank voice name
+- **WHEN** `Add grocery by voice` receives the name `  `
+- **THEN** Siri replies `Say the name of an item to add, then try again.` and nothing is added

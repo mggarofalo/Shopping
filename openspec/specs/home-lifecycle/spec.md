@@ -33,15 +33,15 @@ Until a home is open, the app SHALL show exactly one entry screen, titled `Shopp
 - **THEN** the screen shows `Home unavailable` with `Homes` and `Check Again`
 
 #### Scenario: Account unavailable
-- **WHEN** the account store is open but no account session exists when the home loads (a launch with no account at all fails earlier, into `Groceries unavailable` in persistence-recovery)
-- **THEN** the screen shows `Home unavailable` with `Homes` and `Check Again`, and no sign-in guidance
+- **WHEN** the account store is open but no account session exists when the home loads (a launch with no account at all fails earlier, into the account failure screen in persistence-recovery)
+- **THEN** the screen shows `Home unavailable` with `Homes` and `Check Again`, and `Sign in to iCloud in iPhone Settings, then check again.`
 
 #### Scenario: Discovery failed
 - **WHEN** reading the list of homes fails
 - **THEN** the screen shows `Couldn’t load homes` with `Try again.` and `Check Again`, plus `Homes` when a device-local home exists
 
 ### Requirement: Empty entry screen
-When discovery is complete and finds no homes, the entry screen SHALL offer `Create Home` (identifier `shopping.home.createFirst`). Its title and hint SHALL depend on whether this device has ever recorded a home deletion or leave.
+When discovery is complete and finds no homes, the entry screen SHALL offer `Create Home` (identifier `shopping.home.createFirst`). It SHALL always show `Invited? Open your invite link.` Its title SHALL depend on whether this device has ever recorded a home deletion or leave.
 
 #### Scenario: No homes yet
 - **WHEN** no home deletion or leave was ever recorded
@@ -49,7 +49,7 @@ When discovery is complete and finds no homes, the entry screen SHALL offer `Cre
 
 #### Scenario: After a deletion or leave
 - **WHEN** a home deletion or leave was ever recorded, even long ago
-- **THEN** the screen shows `No Homes` with `Create Home` and no invite hint
+- **THEN** the screen shows `No Homes`, `Invited? Open your invite link.` and `Create Home`
 
 #### Scenario: Homes button on the empty screen
 - **WHEN** the empty screen shows and any invitation entry is listed, any home deletion is unfinished, or reading deletion status failed
@@ -190,7 +190,7 @@ The `Homes` sheet SHALL list `Your homes` (each discovered home, then the device
 - **THEN** the sheet lists it under `Invitations` by its name, or `Open Invitation` when it has none, with identifier `shopping.home.openInvitation.<id>`
 
 ### Requirement: Select a home from the Homes sheet
-Selecting a home row SHALL open that home and close the sheet. A failure SHALL leave the selection unchanged. The sheet SHALL close itself when the open home it was shown over changes, or when no homes remain.
+Selecting a home row SHALL open that home and close the sheet. A failure SHALL leave the selection unchanged and show the app's written reason, or `Couldn’t open home. Try again.` when it has none. The sheet SHALL close itself when the open home it was shown over changes, or when no homes remain.
 
 #### Scenario: Switch home
 - **WHEN** the user selects another home in the Homes sheet
@@ -198,7 +198,7 @@ Selecting a home row SHALL open that home and close the sheet. A failure SHALL l
 
 #### Scenario: Home held by an invitation
 - **WHEN** the user selects a home whose invitation is still pending
-- **THEN** it does not open, and the sheet shows `Couldn’t open home. Try again.`
+- **THEN** it does not open, and the sheet shows `Finish loading and choosing this home in Home invitations before opening it.`
 
 #### Scenario: Sheet errors
 - **WHEN** opening an invitation or refreshing homes from the sheet fails
@@ -237,6 +237,14 @@ On every other root (waiting, choosing, unavailable or a home open), except on t
 - **WHEN** the `Name` field holds only spaces
 - **THEN** `Create` is disabled
 
+#### Scenario: Creation request already finished
+- **WHEN** `Create` finds that the pending creation request it would finish has already finished or changed
+- **THEN** the sheet stays open and shows `This creation request has already finished or changed. Check Your homes before creating another.`
+
+#### Scenario: Other creation failure
+- **WHEN** creating the home fails for a reason the app has no written explanation for
+- **THEN** the sheet stays open and shows `Couldn’t create home. Try again.`
+
 ### Requirement: Home creation is journalled
 Creation SHALL be journalled with its name and household and list UUIDs before saving. A creation SHALL be acknowledged when its result reaches the screen that started it, or when its home is deleted. A journalled creation SHALL never recreate a home that has a deletion record.
 
@@ -246,7 +254,7 @@ Creation SHALL be journalled with its name and household and list UUIDs before s
 
 #### Scenario: Pending account creation is resumed
 - **WHEN** an account home named `My Home` was saved but not acknowledged, and the user then creates a home named `Cabin`
-- **THEN** the pending `My Home` creation finishes with its original IDs and no home named `Cabin` is created
+- **THEN** the pending `My Home` creation finishes with its original IDs and is acknowledged, and a new home named `Cabin` is created and opens
 
 #### Scenario: Deleted home is not recreated
 - **WHEN** a home whose creation is still journalled is deleted
@@ -298,7 +306,7 @@ A deletion SHALL hide the home as soon as it is recorded, at any stage; until it
 - **THEN** the home is gone from Homes and its deletion appears only in the `Home deletion` section
 
 ### Requirement: Deletion errors
-Deletion failures SHALL appear in the details list (identifier `shopping.home.error`). When a confirmation fails, the details SHALL show the failure with the deletion's recorded stage, or `Deletion needs attention.` when nothing was recorded, and `Check Deletion`, which retries the same captured command without a new confirmation. `Delete Home` SHALL stay disabled until the details reopen.
+Deletion failures SHALL appear in the details list (identifier `shopping.home.error`). When a confirmation fails and a deletion may have been recorded, the details SHALL show the failure with the recorded stage, or `Deletion needs attention.` when the check cannot tell, and `Check Deletion`, which retries the same command; `Delete Home` SHALL stay disabled meanwhile. A check that proves nothing was recorded SHALL clear the stage and `Check Deletion` and re-enable `Delete Home`.
 
 #### Scenario: Error messages
 - **WHEN** deletion is refused
@@ -306,7 +314,11 @@ Deletion failures SHALL appear in the details list (identifier `shopping.home.er
 
 #### Scenario: Home changed after confirmation was prepared
 - **WHEN** an item is added to the home between tapping `Delete Home` and confirming
-- **THEN** nothing is deleted or recorded, and the details show `This home changed. Reopen Home Settings.` together with `Deletion needs attention.` and `Check Deletion`, and `Delete Home` stays disabled until the details reopen
+- **THEN** nothing is deleted or recorded, the details show `This home changed. Reopen Home Settings.` without `Deletion needs attention.` or `Check Deletion`, and `Delete Home` stays enabled
+
+#### Scenario: Check proves nothing was recorded
+- **WHEN** a refused confirmation could not be checked, the details show `Deletion needs attention.`, and `Check Deletion` then finds no recorded deletion
+- **THEN** the details show `This home wasn’t deleted.` without `Deletion needs attention.` or `Check Deletion`, and `Delete Home` is enabled
 
 ### Requirement: Shared and unshared deletion safety
 A shared home SHALL be deleted by purging its share zone, after confirming the user still owns the share and every object in the zone belongs to the home. An unshared owned home SHALL first prove that no share exists: a recorded share must be reported absent by the server, and an unresolved share attempt SHALL block deletion.
@@ -358,3 +370,10 @@ The Homes sheet SHALL show a `Home deletion` section for every recorded deletion
 #### Scenario: Check fails
 - **WHEN** checking from Homes fails
 - **THEN** the section shows `Couldn’t check deletion. Try again.`
+
+### Requirement: Home details use the distinct label
+When a home's name needs a context in the Homes list, its Home details SHALL use the same label, `<name> · <context>`, for the navigation title and for the `Leave` and `Delete` confirmation titles. The saved name and the rename field SHALL keep the plain name.
+
+#### Scenario: Deleting one of two same-named homes
+- **WHEN** the user owns `Home` and has joined another `Home`, and opens the owned one's details and taps `Delete Home`
+- **THEN** the details are titled `Home · Owner` and the confirmation reads `Delete “Home · Owner”?`

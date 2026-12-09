@@ -61,14 +61,6 @@ final class PersonalCartPresentation {
         }
     }
 
-    /// What a checkout is prepared for. A preparation whose scope no longer matches the
-    /// screen when it returns is dropped rather than presented. The home and list are not
-    /// part of it: they are fixed per presentation, and a home change retires the
-    /// persistence presentation, which `currentScope` reports as nil.
-    struct CheckoutScope: Equatable, Sendable {
-        let storeID: UUID?
-    }
-
     private struct Snapshot: Sendable {
         let entries: [PersonalCartEntrySnapshot]
         let history: [PersonalCheckoutHistoryEntry]
@@ -221,14 +213,9 @@ final class PersonalCartPresentation {
 
     func isQuantityTransitionPending(_ entryID: UUID) -> Bool { pendingQuantityIDs.contains(entryID) }
 
-    func visibleEntries(filter: GroceryNeedFilter, activeStoreIDs: Set<UUID>) -> [PersonalCartEntrySnapshot] {
-        entries.filter { entry in
-            filter.purchase.matches(PurchaseRuleValue(explicitStoreIDs: entry.storeIDs,
-                anyStore: entry.anyStore, hasResolvedIdentity: entry.purchaseRulesResolved), activeStoreIDs: activeStoreIDs)
-                && (filter.categoryID == nil || entry.categoryID == filter.categoryID)
-                && (filter.urgency == nil || entry.urgency == filter.urgency)
-                && CatalogProjection.textMatches(entry.title, query: filter.text)
-        }
+    /// My cart shows the whole cart; only its own search field narrows it (SHOPPING-366).
+    func visibleEntries(matching text: String) -> [PersonalCartEntrySnapshot] {
+        entries.filter { CatalogProjection.textMatches($0.title, query: text) }
     }
 
     /// An action completes when its local commit returns. Its receipt patches the
@@ -274,20 +261,16 @@ final class PersonalCartPresentation {
         apply(receipt)
     }
 
-    func checkoutScope(storeID: UUID?) -> CheckoutScope {
-        CheckoutScope(storeID: storeID)
-    }
-
-    /// The only way a screen prepares a checkout. Returns nil when `currentScope` no longer
-    /// matches `scope` once the capture is read (the store changed or the presentation was
-    /// retired), so a stale capture is never presented.
-    func prepareCheckout(tokens: [PersonalCartEntryToken], in scope: CheckoutScope,
-                         currentScope: @MainActor () -> CheckoutScope?) async throws -> PersonalCheckoutToken? {
-        guard currentScope() == scope else { return nil }
+    /// The only way a screen prepares a checkout. Every chosen entry is prepared, whatever
+    /// store Groceries shows: an entry in the cart was picked up (SHOPPING-484). Returns nil
+    /// when `isActive` reports the screen retired before or after the capture is read, so a
+    /// stale capture is never presented. The home and list are fixed per presentation.
+    func prepareCheckout(tokens: [PersonalCartEntryToken],
+                         isActive: @MainActor () -> Bool) async throws -> PersonalCheckoutToken? {
+        guard isActive() else { return nil }
         let service = self.service
-        let storeID = scope.storeID
-        let token = try await BlockingWriterWork.run { try service.prepareCheckout(tokens: tokens, storeID: storeID) }
-        guard currentScope() == scope else { return nil }
+        let token = try await BlockingWriterWork.run { try service.prepareCheckout(tokens: tokens) }
+        guard isActive() else { return nil }
         return token
     }
 

@@ -30,7 +30,7 @@ Specs live in `openspec/specs/<capability>/spec.md`; proposed changes in `opensp
 
 - **Spec before code.** A `feat` or `fix` issue that changes behaviour starts with an OpenSpec change (proposal, delta specs, design if needed, tasks) committed on the issue branch before the implementation. Pure refactoring, docs, tooling, CI and dependency bumps don't need one.
 - **Naming.** One change per issue, named after its issue branch without the type prefix (branch `feat/shopping-42-export-csv` gives change `shopping-42-export-csv`), so change and branch line up.
-- **Validate.** `openspec validate <change> --strict` passes before the issue is squash-merged or a PR is opened.
+- **Validate.** `openspec validate <change> --strict` passes before the issue is squash-merged or a PR is opened. CI enforces `openspec validate --all --strict` with a pinned CLI version in the `Deterministic validation prerequisites` job of `swift-ci.yml`.
 - **Archive on the branch.** When every task is done, run `openspec archive <change> -y` as the last commit on the issue branch, before the squash-merge into its milestone or epic branch, so code and specs land in one commit. Never archive in a separate branch after merge.
 
 ## Product constraints

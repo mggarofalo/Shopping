@@ -123,12 +123,12 @@ Delete SHALL permanently remove a store only when no catalog item and no one-tim
 - **THEN** the person is archived and an alert titled `People updated` says `A grocery was assigned to <name>, so they were archived instead of permanently deleted.`
 
 #### Scenario: Delete an archived person who is still assigned
-- **WHEN** the user deletes an archived person who is assigned to groceries, and taps `Archive person`
-- **THEN** the dialog was titled `Archive <name>?`, the person stays archived and unchanged, and a warning haptic plays
+- **WHEN** the user deletes an archived person who is assigned to groceries
+- **THEN** a dialog titled `Can’t delete <name>` says `Groceries are still assigned to this archived person, so they must stay archived to keep those assignments visible.` and offers only `OK`, and the person is unchanged
 
 #### Scenario: Delete an archived store that is still in use
-- **WHEN** the user deletes an archived store that a catalog item refers to, and taps `Archive store`
-- **THEN** the store stays archived and its revision does not change
+- **WHEN** the user deletes an archived store that a catalog item refers to
+- **THEN** an alert titled `Can’t delete <name>` says `Saved items or groceries still use this archived store, so it must stay archived to keep their purchase rules recoverable.` and offers only `OK`, and the store's revision does not change
 
 ### Requirement: Delete a category by moving its items
 Deleting a category SHALL never delete items or groceries. For a category in use, Delete SHALL open a menu with every other category under `Move items to`, then `Uncategorized` (identifier `shopping.categories.deleteUncategorized`). Every catalog item and one-time grocery of the category, cleared ones included, SHALL move to the chosen destination before the category is deleted.

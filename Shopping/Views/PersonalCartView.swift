@@ -8,19 +8,13 @@ struct PersonalCartView: View {
     @Environment(\.persistenceSelection) private var selection
     @Environment(\.shoppingToastCenter) private var toastCenter
     @Environment(\.persistencePresentation) private var presentation
-    @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
     @FetchRequest(fetchRequest: NavigationFetchRequests.categories()) private var categories: FetchedResults<Category>
     @State private var sheet: PersonalCartSheet?
     @State private var error: String?
     @State private var isPreparingCheckout = false
 
     private var visibleEntries: [PersonalCartEntrySnapshot] {
-        let activeIDs = Set(stores.filter { !$0.isArchived && $0.household?.id == cart.householdID }.map(\.id))
-        let filter = PurchaseFilter(selectedStoreID: navigation.selectedStoreID,
-            includedStoreIDs: navigation.includedStoreIDs, excludedStoreIDs: navigation.excludedStoreIDs)
-        return cart.visibleEntries(filter: GroceryNeedFilter(purchase: filter, text: navigation.searchText,
-            categoryID: navigation.categoryID, urgency: navigation.urgentOnly ? NeedUrgency.urgent.rawValue : nil),
-            activeStoreIDs: activeIDs)
+        cart.visibleEntries(matching: navigation.searchText)
     }
 
     private var sections: [ItemCollectionSection<String, PersonalCartEntrySnapshot>] {
@@ -122,10 +116,9 @@ struct PersonalCartView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .item(let entry):
-                PersonalCartItemView(cart: cart, entry: entry, storeID: navigation.selectedStoreID,
-                    storeName: stores.first { $0.id == navigation.selectedStoreID }?.name)
+                PersonalCartItemView(cart: cart, entry: entry)
             case .checkout(let checkout):
-                PersonalCheckoutView(cart: cart, token: checkout.token, storeName: checkout.storeName)
+                PersonalCheckoutView(cart: cart, token: checkout.token)
             }
         }
         .onAppear { cart.refresh() }
@@ -166,18 +159,14 @@ struct PersonalCartView: View {
         guard sheet == nil, !isPreparingCheckout, !entries.contains(where: isPending) else { return }
         isPreparingCheckout = true
         let tokens = entries.map(\.token)
-        let storeID = navigation.selectedStoreID
-        let storeName = stores.first { $0.id == storeID }?.name
-        let cart = self.cart, navigation = self.navigation, presentation = self.presentation
+        let cart = self.cart, presentation = self.presentation
         Task {
             defer { isPreparingCheckout = false }
             do {
-                // The store can change while the capture is read; that capture is dropped.
-                guard let token = try await cart.prepareCheckout(tokens: tokens, in: cart.checkoutScope(storeID: storeID),
-                    currentScope: { presentation?.isActive == false ? nil : cart.checkoutScope(storeID: navigation.selectedStoreID) })
-                else { return }
+                guard let token = try await cart.prepareCheckout(tokens: tokens,
+                    isActive: { presentation?.isActive != false }) else { return }
                 isPreparingCheckout = false
-                present(.checkout(PersonalCheckoutSheet(token: token, storeName: storeName)))
+                present(.checkout(PersonalCheckoutSheet(token: token)))
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -219,7 +208,6 @@ enum PersonalCartSheet: Identifiable {
 
 struct PersonalCheckoutSheet: Identifiable {
     let token: PersonalCheckoutToken
-    var storeName: String? = nil
     var id: UUID { token.id }
 }
 

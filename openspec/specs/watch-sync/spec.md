@@ -14,11 +14,15 @@ The Watch SHALL keep a separate private and shared store for each iCloud account
 - **THEN** it creates empty stores for that account and waits for iCloud
 
 ### Requirement: Account checks
-The Watch SHALL ask iCloud for the account at launch, each time the app becomes active, and when iCloud reports an account change. At launch it SHALL wait for that answer, or the failure to get one, before opening a store. It SHALL NOT poll. `Try again` rereads the store and SHALL NOT by itself ask iCloud again once a check has run.
+The Watch SHALL ask iCloud for the account at launch, each time the app becomes active, when the shopper taps `Try again`, and when iCloud reports an account change. At launch it SHALL wait for that answer, or the failure to get one, before opening a store. It SHALL NOT poll. `Try again` SHALL ask once, then reread the store.
 
 #### Scenario: Signed in after launch
 - **WHEN** the Watch showed `Set up Shopping` while signed out, and the shopper signs in and returns to the app
 - **THEN** the Watch checks the account and opens that account's store
+
+#### Scenario: Try again after an account problem
+- **WHEN** `Set up Shopping` shows `Your iCloud account is temporarily unavailable. Try again later.` and iCloud can now answer
+- **THEN** tapping `Try again` checks the account and opens that account's store
 
 ### Requirement: Saved account works offline
 When iCloud cannot answer (no network, a server or authentication error, or a temporarily unavailable account), the Watch SHALL keep using the saved account and every local command SHALL keep working. Sync details SHALL include `Using saved account. Changes sync when iCloud confirms it.`
@@ -99,7 +103,7 @@ The groceries, `Stores` and `In cart` screens SHALL offer a sync button (identif
 - **THEN** the title is `Waiting for iCloud`
 
 ### Requirement: Sync details
-Tapping the button SHALL open `Sync` with the title, the current messages without duplicates, and `Done` (identifiers `watch.sync.details`, `watch.sync.done`). Attention messages SHALL come before the iCloud activity sentence, except that a failure sentence comes first. Sync details SHALL hold at most one history-refresh or invitation-outcome message: a newer one replaces the older, and the current one, including a rejection, stays until the account changes or the app relaunches.
+Tapping the button SHALL open `Sync` with the title, the current messages without duplicates, and `Done` (identifiers `watch.sync.details`, `watch.sync.done`). Attention messages SHALL come before the iCloud activity sentence, except that a failure sentence comes first. Sync details SHALL hold at most one history-refresh, invitation or store message; a newer one replaces the older.
 
 #### Scenario: Nothing observed
 - **WHEN** no iCloud activity has been observed and nothing needs attention
@@ -130,11 +134,11 @@ Tapping the button SHALL open `Sync` with the title, the current messages withou
 - **THEN** the details show only `Invitation accepted. Waiting for your household to arrive.`
 
 #### Scenario: Message stays until the account changes
-- **WHEN** a history refresh failed, or an invitation was accepted or rejected, and later syncs succeed
+- **WHEN** an invitation was refused, or the previous account store could not be closed, and later syncs succeed
 - **THEN** its message stays and the button keeps reading `Sync needs attention` until the account changes or the app relaunches
 
 ### Requirement: Invitation acceptance
-When watchOS hands the app a household invitation, the Watch SHALL accept it only with a freshly confirmed account, a matching container, no public permission, a private-user role with read-write or read-only permission, a pending or accepted status, and the account's shared store. The outcome SHALL be reported only in sync details, so it is visible only once a home is shown.
+When watchOS hands the app a household invitation, the Watch SHALL accept it only with a freshly confirmed account, a matching container, no public permission, a private-user role with read-write or read-only permission, a pending or accepted status, and the account's shared store. The outcome SHALL be reported in sync details and, while no home is shown, on `Set up Shopping`.
 
 #### Scenario: Accepted
 - **WHEN** a valid invitation is accepted
@@ -149,5 +153,28 @@ When watchOS hands the app a household invitation, the Watch SHALL accept it onl
 - **THEN** it is not accepted and sync details begin `The household invitation could not be accepted.`
 
 #### Scenario: Membership information still arriving
-- **WHEN** the join check, before or after acceptance, finds that saved membership information has not fully arrived
+- **WHEN** the join check before acceptance finds that saved membership information has not fully arrived
 - **THEN** sync details say only `Saved membership information is still arriving. Check again before joining this home.`, with no prefix
+
+#### Scenario: Outcome before the home arrives
+- **WHEN** an invitation is accepted or refused while the Watch shows `Set up Shopping`
+- **THEN** `Set up Shopping` shows the same message
+
+#### Scenario: Check fails after acceptance
+- **WHEN** CloudKit accepted the share and the join check or account check that follows fails
+- **THEN** sync details say `Invitation accepted.` followed by the reason, the button reads `Sync needs attention`, and nothing says the invitation could not be accepted
+
+### Requirement: Passing sync messages clear
+A history-refresh failure SHALL clear at the next successful history import. `Invitation accepted. Waiting for your household to arrive.` SHALL be information, not attention, and SHALL clear once an import brings changes. An acceptance reported with a warning SHALL need attention and clear the same way.
+
+#### Scenario: History failure passes
+- **WHEN** a history refresh failed and a later history import succeeds
+- **THEN** its message clears, and the button no longer reads `Sync needs attention` for it
+
+#### Scenario: Invitation accepted
+- **WHEN** an invitation was accepted and nothing else needs attention
+- **THEN** sync details include `Invitation accepted. Waiting for your household to arrive.` and the title is not `Sync needs attention`
+
+#### Scenario: Household arrives after acceptance
+- **WHEN** an invitation was accepted and an import then brings changes
+- **THEN** the acceptance message clears

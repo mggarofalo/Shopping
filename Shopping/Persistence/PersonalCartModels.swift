@@ -12,7 +12,6 @@ struct PersonalCartEntryToken: Codable, Equatable, Hashable, Sendable {
 
 struct PersonalPurchaseNotice: Codable, Equatable, Sendable {
     let receiptID: UUID
-    let purchaserName: String?
 }
 
 struct PersonalCartEntrySnapshot: Identifiable, Codable, Equatable, Sendable {
@@ -51,7 +50,32 @@ struct PersonalCheckoutToken: Codable, Equatable, Sendable {
     let captures: [PersonalCheckoutCapture]
     var storeName: String? = nil
     var homeEffectAuthority: HomeEffectAuthority? = nil
+    /// Chosen entries that couldn't be bought at preparation; they were not captured and stay in the cart.
+    var skipped: [PersonalCheckoutSkip]? = nil
     var entries: [PersonalCartEntryToken] { captures.map(\.entry.token) }
+}
+
+/// A chosen entry preparation left in the cart, and why (SHOPPING-362, SHOPPING-484).
+struct PersonalCheckoutSkip: Codable, Equatable, Sendable {
+    enum Reason: String, Codable, Sendable {
+        /// Neither a live request nor a purchase notice.
+        case unavailable
+        /// The entry's catalog identity or purchase-rule stores can't be resolved in this home.
+        case purchaseRulesNeedReview
+        /// A store was chosen (the Watch) and the entry's rules don't allow it there.
+        case notSoldAtStore
+
+        var error: PersonalCartError {
+            switch self {
+            case .unavailable: .unavailable
+            case .purchaseRulesNeedReview: .purchaseRulesNeedReview
+            case .notSoldAtStore: .notSoldAtStore
+            }
+        }
+    }
+
+    let title: String
+    let reason: Reason
 }
 
 struct PersonalCheckoutOutcome: Codable, Equatable, Sendable {
@@ -72,6 +96,19 @@ enum PersonalPublicationState: Equatable, Sendable {
     case pending
     /// Waiting for a local fact to change, such as lost access or a native verification.
     case held
+    /// Will never be published; kept privately on this account. `undoOnly` when the
+    /// checkout itself was published and only a later undo of it will not be.
+    case notSent(HomeEffectNotSentReason, undoOnly: Bool = false)
+}
+
+/// Why an effect will never be published. A loss of access recorded after the work
+/// was saved never clears; a rejoin never authorizes it.
+enum HomeEffectNotSentReason: Equatable, Sendable {
+    case homeDeleted
+    /// The shopper left the home.
+    case leftHome
+    /// The owner removed the shopper, or the kind of loss isn't known.
+    case lostAccess
 }
 
 struct PersonalCheckoutHistoryEntry: Identifiable, Equatable, Sendable {
@@ -89,12 +126,12 @@ struct PersonalCartPresenceSnapshot: Equatable, Sendable {
     let needID: UUID
     let shopperID: UUID
     let quantity: Int64?
-    let name: String?
 }
 
 enum PersonalCartError: Error, Equatable, LocalizedError {
     case accountChanged, unavailable, scopeChanged, staleEntry, invalidQuantity
     case reusedOperationID, corruptRecord, incompleteImport, purchasedNoticeRequired, permissionDenied, quarantined
+    case purchaseRulesNeedReview, notSoldAtStore
 
     var errorDescription: String? {
         switch self {
@@ -109,6 +146,8 @@ enum PersonalCartError: Error, Equatable, LocalizedError {
         case .incompleteImport: return "Cart changes are still arriving. Try again after synchronization."
         case .purchasedNoticeRequired: return "This item was already purchased. Choose Buy anyway to continue."
         case .permissionDenied: return "Household changes are unavailable. Your personal cart is retained."
+        case .purchaseRulesNeedReview: return "This item’s purchase rules need review. Your cart entry is kept."
+        case .notSoldAtStore: return "This item can’t be bought at the selected store. Your cart entry is kept."
         }
     }
 }

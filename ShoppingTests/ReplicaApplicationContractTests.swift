@@ -231,7 +231,7 @@ final class ReplicaApplicationContractTests: XCTestCase {
         XCTAssertEqual(entry.urgency, NeedUrgency.urgent.rawValue)
         XCTAssertNil(entry.quantity)
         XCTAssertThrowsError(try target.prepareCheckout(tokens: [entry.token], storeID: unrelated)) {
-            XCTAssertEqual($0 as? PersonalCartError, .staleEntry)
+            XCTAssertEqual($0 as? PersonalCartError, .notSoldAtStore)
         }
         let reopened = try f.reopen(target)
         XCTAssertEqual(try f.entry(reopened), entry)

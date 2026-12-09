@@ -7,10 +7,13 @@ struct CategoryFillSuggestionsView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.needService) private var service
     @Environment(\.persistenceSelection) private var persistenceSelection
+    @Environment(\.personalCart) private var personalCart
 
     let categoryID: UUID
     let categoryName: String
     let purchaseFilter: PurchaseFilter
+    /// Urgent under Groceries' `Urgent only`, so the added items stay in view.
+    let newNeedUrgency: NeedUrgency
     /// Receives the names put on the list.
     let onAdded: ([String]) -> Void
 
@@ -116,12 +119,13 @@ struct CategoryFillSuggestionsView: View {
         loadRevision += 1
         let revision = loadRevision
         let selection = persistenceSelection
+        let outstandingNeedIDs = personalCart?.outstandingNeedIDs
         isLoading = true
         Task {
             do {
                 let snapshot = try await CategoryFillCandidateLoader().loadInBackground(
                     coordinator: coordinator, selection: selection, categoryID: categoryID,
-                    purchaseFilter: purchaseFilter)
+                    purchaseFilter: purchaseFilter, outstandingNeedIDs: outstandingNeedIDs)
                 guard revision == loadRevision, persistenceSelection == selection else { return }
                 candidates = snapshot.candidates
                 categoryRevision = snapshot.categoryRevision
@@ -151,6 +155,7 @@ struct CategoryFillSuggestionsView: View {
         isAdding = true
         let selected = candidates.filter { selectedItemIDs.contains($0.itemID) }
         let purchaseFilter = self.purchaseFilter, categoryID = self.categoryID
+        let newNeedUrgency = self.newNeedUrgency
         Task {
             defer { isAdding = false }
             let counts = await Task.detached(priority: .userInitiated) { () -> ([String], Int) in
@@ -162,7 +167,7 @@ struct CategoryFillSuggestionsView: View {
                             expectedNeedRevision: nil, listID: listID, householdID: householdID,
                             purchaseFilter: purchaseFilter, categoryID: categoryID,
                             expectedCategoryRevision: categoryRevision, textFilter: "",
-                            urgentOnly: false, renewCarted: false) {
+                            urgentOnly: false, renewCarted: false, newNeedUrgency: newNeedUrgency) {
                         case .added: added.append(candidate.name)
                         case .renewed, .focusExisting: skipped += 1
                         }

@@ -143,7 +143,11 @@ struct PersonManagementView: View {
 
     private var removalTitle: String {
         guard let removal else { return "Remove person?" }
-        return removal.action == .archive ? "Archive \(removal.person.name)?" : "Delete \(removal.person.name)?"
+        switch removal.action {
+        case .archive: return "Archive \(removal.person.name)?"
+        case .delete: return "Delete \(removal.person.name)?"
+        case .keepArchived: return "Can’t delete \(removal.person.name)"
+        }
     }
 
     private var selectedPeople: [Person] { householdPeople.filter { selectedIDs.contains($0.id) } }
@@ -198,16 +202,21 @@ struct PersonManagementView: View {
             ),
             titleVisibility: .visible
         ) {
-            if let removal {
+            if let removal, removal.action != .keepArchived {
                 Button(removal.action == .archive ? "Archive person" : "Delete person", role: .destructive) {
                     remove(removal)
                 }
             }
-            Button("Cancel", role: .cancel) { removal = nil }
+            Button(removal?.action == .keepArchived ? "OK" : "Cancel", role: .cancel) { removal = nil }
         } message: {
-            Text(removal?.action == .archive
-                ? "This person is assigned to groceries, so archiving keeps those assignments visible and recoverable."
-                : "This person is not assigned to any groceries and can be deleted.")
+            switch removal?.action {
+            case .archive:
+                Text("This person is assigned to groceries, so archiving keeps those assignments visible and recoverable.")
+            case .keepArchived:
+                Text("Groceries are still assigned to this archived person, so they must stay archived to keep those assignments visible.")
+            case .delete, nil:
+                Text("This person is not assigned to any groceries and can be deleted.")
+            }
         }
     }
 
@@ -286,7 +295,7 @@ struct PersonManagementView: View {
 
     private func save(_ session: PersonEditorSession) {
         guard !isSaving, session.scope.matches(canonicalList: canonicalList), let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.homeScope,
+        let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "person." + (session.person?.id.uuidString ?? "new"))
         isSaving = true
         let name = editorName, personID = session.person?.id

@@ -288,6 +288,46 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         await bootstrap.runLoadingTransition()
     }
 
+    func testSignedOutAccountLaunchOffersKeptDeviceHomeAndRelaunchesIntoIt() async throws {
+        let fixture = try fixture()
+        try await keepLocalAndRetire(fixture, openRetained: false)
+        XCTAssertEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .account)
+        let signedOut = try ShopperSessionProvider(containerIdentifier: "iCloud.test.adoption-bootstrap",
+            environment: "Development", cacheDirectory: fixture.directory.appendingPathComponent("Bindings"),
+            lookup: .init(status: { .noAccount }, recordName: { "account-A" }))
+
+        let relaunched = bootstrap(fixture, provider: signedOut)
+        relaunched.restoreSavedHomeMode()
+        relaunched.start()
+        await relaunched.runLoadingTransition()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while case .loading = relaunched.state, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .failed(let failure) = relaunched.state else { return XCTFail("A signed-out account must not open") }
+        XCTAssertEqual(failure as? ShopperSessionError, .noAccount)
+        XCTAssertEqual(PersistenceRecoveryPresentation(failure).title, "iCloud account unavailable")
+        let offered = await relaunched.deviceLocalHomeNameAfterAccountFailure()
+        XCTAssertEqual(offered, "Original home")
+
+        relaunched.openDeviceLocalHomeAfterAccountFailure()
+        await relaunched.runLoadingTransition()
+        let opened = try await waitForReady(relaunched)
+        XCTAssertEqual(opened.householdID, fixture.homeID)
+        XCTAssertTrue(relaunched.isShowingRetainedLocalHome)
+        XCTAssertNil(opened.personalCart)
+        XCTAssertEqual(DeviceHomeModeStore(defaults: fixture.defaults).load(), .retainedLocal)
+
+        relaunched.retireAndFail(ShopperSessionError.temporarilyUnavailable)
+        await relaunched.runLoadingTransition()
+        let again = bootstrap(fixture, provider: signedOut)
+        again.restoreSavedHomeMode()
+        again.start()
+        let restored = try await waitForReady(again)
+        XCTAssertEqual(restored.householdID, fixture.homeID, "A relaunch without an account opens the kept home")
+        XCTAssertTrue(again.isShowingRetainedLocalHome)
+    }
+
     func testPreMigrationRetainedRouteFlagRelaunchesIntoRetainedHome() async throws {
         let fixture = try fixture()
         try await keepLocalAndRetire(fixture, openRetained: true)
@@ -415,6 +455,77 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(bootstrap.retainedLocalHomeName, "Original home")
         XCTAssertEqual(bootstrap.homeEntry.homes.count, 1)
         XCTAssertFalse(try XCTUnwrap(journalA.read(session: sessionA)).copied)
+    }
+
+    func testCopyFailingAfterSwitchIsExplainedAcrossStoreSwitches() async throws {
+        let fixture = try fixture()
+        let bootstrap = bootstrap(fixture)
+        bootstrap.start()
+        _ = try await waitForReady(bootstrap)
+        let choice = try await bootstrap.prepareInvitationSetup()
+        try await bootstrap.confirmInvitationSetup(choice, copyLocal: false)
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        try await bootstrap.openRetainedLocalHome()
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+
+        try await bootstrap.homeEntryCommands.useICloudForRetainedLocalHome()
+        XCTAssertNil(bootstrap.retainedCopyFailure)
+        // Occupy the journalled copy's home identity in the account store so
+        // applying it fails after the switch.
+        let session = try fixture.provider.currentSession()
+        let pending = try XCTUnwrap(RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: session)
+            .read(session: session))
+        let blocker = try PersistenceController(storeURL: fixture.destination)
+        let created = try NeedService(persistence: blocker).createHousehold(name: "Blocker")
+        var occupied: Result<Void, Error>!
+        blocker.writer.performAndWait {
+            occupied = Result {
+                let request = Household.fetchRequest()
+                request.predicate = NSPredicate(format: "id == %@", created.householdID as CVarArg)
+                try XCTUnwrap(blocker.writer.fetch(request).first).id = pending.graph.householdID
+                try blocker.writer.save()
+            }
+        }
+        try occupied.get()
+        blocker.writer.performAndWait { blocker.writer.reset() }
+        for store in blocker.container.persistentStoreCoordinator.persistentStores {
+            try blocker.container.persistentStoreCoordinator.remove(store)
+        }
+
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while bootstrap.retainedCopyFailure == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let failure = try XCTUnwrap(bootstrap.retainedCopyFailure)
+        XCTAssertTrue(failure.hasPrefix("The copy to iCloud didn’t finish: "), failure)
+        XCTAssertTrue(failure.hasSuffix(" Tap Use iCloud on this home to try again."), failure)
+        XCTAssertEqual(bootstrap.homeEntry.retainedLocalCopyState, .available)
+
+        try await bootstrap.openRetainedLocalHome()
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        XCTAssertTrue(bootstrap.isShowingRetainedLocalHome)
+        XCTAssertEqual(bootstrap.retainedCopyFailure, failure, "Switching stores must not hide the failure")
+        XCTAssertFalse(try XCTUnwrap(RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: session)
+            .read(session: session, id: pending.id)).copied, "The copy stays journalled")
+
+        // The message belongs to that kept home: deleting it, then keeping a new
+        // home on this iPhone, never shows it under the new home (SHOPPING-484).
+        let actions = try XCTUnwrap(bootstrap.localHomeDeletionActions())
+        let deleted = try await actions.confirm(try await actions.prepare())
+        XCTAssertTrue(deleted.completed)
+        XCTAssertNil(bootstrap.retainedCopyFailure, "Deleting the kept home removes its copy failure")
+        try await bootstrap.createFirstHome()
+        _ = try await waitForReady(bootstrap)
+        try await bootstrap.connectForJoiningKeepingLocalHome()
+        await bootstrap.runLoadingTransition()
+        _ = try await waitForReady(bootstrap)
+        XCTAssertEqual(bootstrap.homeEntry.retainedLocalHomeName, "My Home")
+        XCTAssertNil(bootstrap.retainedCopyFailure, "A new kept home was never copied")
     }
 
     func testExplicitRetainedCopyCreatesOwnedAccountHomeAndKeepsOriginal() async throws {

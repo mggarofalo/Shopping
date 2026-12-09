@@ -44,6 +44,35 @@ final class OneTimePromotionTests: XCTestCase {
         XCTAssertNil(value.oneTimeCategoryID)
     }
 
+    /// SHOPPING-471: Create new keeps the need's own archived category, as a plain save does.
+    func testCreatingPromotionKeepsTheNeedsOwnArchivedCategoryOnly() throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let ids = try service.createHousehold()
+        let party = try service.createCategory(name: "Party", householdID: ids.householdID)
+        let other = try service.createCategory(name: "Other", householdID: ids.householdID)
+        let needID = try service.addOneTimeNeed(
+            title: "Birthday candles", categoryID: party, householdID: ids.householdID, listID: ids.listID)
+        _ = try service.setCategoryArchived(true, categoryID: party, householdID: ids.householdID)
+        _ = try service.setCategoryArchived(true, categoryID: other, householdID: ids.householdID)
+        func values(_ categoryID: UUID) -> CatalogItemValues {
+            CatalogItemValues(name: "Birthday candles", notes: "", categoryID: categoryID, anyStore: true, storeIDs: [])
+        }
+
+        XCTAssertThrowsError(try service.rememberOneTimeGroceryCreatingItem(
+            needID: needID, householdID: ids.householdID, listID: ids.listID,
+            catalog: values(other), need: RememberedNeedValues())) {
+            XCTAssertEqual($0 as? NeedServiceError, .categoryNotFound)
+        }
+        let itemID = try service.rememberOneTimeGroceryCreatingItem(
+            needID: needID, householdID: ids.householdID, listID: ids.listID,
+            catalog: values(party), need: RememberedNeedValues())
+        let value = try snapshot(needID, persistence)
+        XCTAssertEqual(value.itemID, itemID)
+        XCTAssertEqual(value.kind, .remembered)
+        XCTAssertEqual(value.itemCategoryID, party)
+    }
+
     func testLinkPreservesCatalogRulesAndActiveConflictPreservesBothNeeds() throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)

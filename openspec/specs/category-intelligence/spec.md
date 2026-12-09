@@ -63,11 +63,15 @@ An abstention SHALL show `No recommendation` with `Choose a category below or le
 - **THEN** the editor shows `No recommendation`
 
 ### Requirement: The user applies a suggestion
-A suggestion SHALL never be applied automatically. `Use` SHALL select the category. `Create` SHALL reuse an active category with the same normalised name, or else create one, and select it; the category SHALL exist even if the item editor is then cancelled.
+A suggestion SHALL never be applied automatically. `Use` SHALL select the category. `Create` SHALL reuse an active category with the same normalised name, or else create one, off the main actor, and select it if the item name and home are unchanged when it returns; repeated taps while it runs SHALL be ignored. The category SHALL exist even if the item editor is then cancelled.
 
 #### Scenario: Create then cancel
 - **WHEN** the user taps `Create` for `Pet supplies` and then cancels the item editor
 - **THEN** the home has a `Pet supplies` category and the item is unchanged
+
+#### Scenario: Name changed while creating
+- **WHEN** the user taps `Create` for `Pet supplies` and changes the item name before it returns
+- **THEN** the category exists, is not selected, and the editor says `The item name changed. Request another recommendation.`
 
 ### Requirement: Stale suggestions are discarded
 A pending or shown suggestion SHALL be discarded when the item's normalised name changes or the user picks another category, and a late result for an outdated request SHALL be ignored.
@@ -91,7 +95,7 @@ When suggestions are available and Groceries is filtered to one active category,
 - **THEN** the button is not shown
 
 ### Requirement: Category fill candidates
-The sheet, titled with the category name, SHALL show `Finding saved items…` and then up to 8 active catalog items in the category, sorted by name, that pass the selected, included and excluded store filters and have no unarchived grocery. Grocery search text and `Urgent only` SHALL NOT narrow the candidates.
+The sheet, titled with the category name, SHALL show `Finding saved items…` and then up to 8 active catalog items in the category, sorted by name, that pass the selected, included and excluded store filters and have no grocery still on the list, judged as `Add to Groceries` judges it: with personal carts, a checked-out grocery is no longer on the list. Grocery search text and `Urgent only` SHALL NOT narrow the candidates.
 
 #### Scenario: Fill dairy
 - **WHEN** Dairy is the category filter and `Butter` and `Cheese` are saved in Dairy but not on the list
@@ -99,7 +103,7 @@ The sheet, titled with the category name, SHALL show `Finding saved items…` an
 
 #### Scenario: Purchased but unarchived grocery
 - **WHEN** personal carts are set up and an item's grocery was checked out but is not yet archived
-- **THEN** the item is not offered
+- **THEN** the item is offered again
 
 ### Requirement: Category fill empty and failed states
 With no candidates the sheet SHALL show `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.` A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`; after it is dismissed the sheet shows the `No Saved Items to Add` empty state. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.
@@ -109,11 +113,15 @@ With no candidates the sheet SHALL show `No Saved Items to Add` with `Every elig
 - **THEN** the sheet shows `No Saved Items to Add`
 
 ### Requirement: Category fill adding
-Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with its notes, urgency `Normal` and no person.
+Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with its notes and no person, with urgency `Urgent` when Groceries shows `Urgent only` and `Normal` otherwise.
 
 #### Scenario: Nothing selected
 - **WHEN** no candidate is selected
 - **THEN** the confirm button reads `Add` and is disabled
+
+#### Scenario: Fill under Urgent only
+- **WHEN** Groceries shows `Urgent only` with the Dairy filter and the user adds `Butter` from category fill
+- **THEN** the `Butter` grocery is `Urgent` and stays in view
 
 ### Requirement: Category fill skips and completion
 An item that changed, whose category changed, or that is already on the list SHALL be skipped. While adding, the sheet SHALL NOT be swiped away. When every chosen item is added, the sheet SHALL close with the toast `Added 1 item` or `Added N items`. A partial add SHALL also show that Groceries toast for the items added, together with the alert below. An add refused because the home changed SHALL show `Couldn’t Add Items` with `The household changed. Open the suggestions again.`

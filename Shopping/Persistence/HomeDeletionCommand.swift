@@ -81,6 +81,8 @@ struct HomeDeletionCoverage: Codable, Equatable, Sendable {
 
 enum HomeDeletionError: Error, LocalizedError {
     case ownerRequired, scopeChanged, sharingPending, outcomeUncertain, invalidGraph
+    /// A check found no record of this deletion: it was refused before it started.
+    case notRecorded
     var errorDescription: String? {
         switch self {
         case .ownerRequired: "Only the owner can delete this home."
@@ -88,6 +90,7 @@ enum HomeDeletionError: Error, LocalizedError {
         case .sharingPending: "Sharing is still finishing. Try again shortly."
         case .outcomeUncertain: "Deleting this home is still being confirmed."
         case .invalidGraph: "This home couldn’t be deleted."
+        case .notRecorded: "This home wasn’t deleted."
         }
     }
 }

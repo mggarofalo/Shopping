@@ -45,6 +45,14 @@ jobs:
         run: python3 .github/scripts/staged_validation.py expected-sha "$GITHUB_SHA" "$EXPECTED_SHA"
       - name: Validate fixture inventory, driver and workflow policy
         run: PYTHONDONTWRITEBYTECODE=1 python3 .github/scripts/staged_validation.py gate
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate OpenSpec specs and changes
+        env:
+          OPENSPEC_TELEMETRY: '0'
+        run: npx --yes @fission-ai/openspec@2.2.0 validate --all --strict
 
   release-build:
     if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.siri_launch_diagnostic && !inputs.compatibility_canary) }}

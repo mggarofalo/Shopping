@@ -199,8 +199,8 @@ final class WatchPreviewService: WatchShoppingService {
             ],
             cartSections: [WatchItemSection(id: "Dairy", title: "Dairy", items: [
                 WatchShoppingItem(id: "milk", commandToken: "milk", name: "Oat milk", quantity: 2, rule: .canBuyHere, isInOwnCart: true,
-                    otherCarts: [WatchCartPresence(id: "sam", shopperName: "Sam", quantity: 1)],
-                    purchasedNotice: "Already purchased by Sam. Keep this entry until you choose Remove or Buy anyway.",
+                    otherCarts: [WatchCartPresence(id: "sam", quantity: 1)],
+                    purchasedNotice: "Already purchased. Keep this entry until you choose Remove or Buy anyway.",
                     canRemove: true, canChangeQuantity: true, canBuyAnyway: true)
             ], categoryOrder: 1)], canCheckout: false)
     }

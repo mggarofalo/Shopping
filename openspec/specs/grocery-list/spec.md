@@ -54,7 +54,7 @@ Groceries SHALL group rows by category: active categories in Settings order, the
 - **THEN** it is listed under `Unavailable category` and the grocery is not changed
 
 ### Requirement: Row content
-Each row SHALL show the name, which is the catalog item's current name for a remembered need and the need's title otherwise. It SHALL show the assigned person in parentheses after the name, the urgent symbol, the purchase-rule summary, `One-time` for one-time needs, the need's purchase notes (not the item's notes) and `N×` only when a quantity is set. Other shoppers' carts SHALL appear as cart-presence describes: `In cart: Another shopper`, once per shopper, since no shopper's name is known.
+Each row SHALL show the name, which is the catalog item's current name for a remembered need and the need's title otherwise. It SHALL show the assigned person in parentheses after the name, the urgent symbol, the purchase-rule summary, `One-time` for one-time needs, the need's purchase notes (not the item's notes) and `N×` only when a quantity is set. Other shoppers' carts SHALL appear as cart-presence describes, without names.
 
 #### Scenario: Assigned person
 - **WHEN** `Milk` is assigned to Alex
@@ -93,11 +93,19 @@ Groceries SHALL show `Couldn’t load groceries` with `Try Again` (`shopping.gro
 - **THEN** the screen shows `Couldn’t load groceries` with `Try Again`
 
 ### Requirement: Failed list read
-When a read of the list fails, even after rows were shown, Groceries SHALL replace the rows with the failed state and raise an alert titled `Couldn’t load groceries` with the error's description.
+When a read of the list fails before any rows were shown for the current list, Groceries SHALL show the failed state and raise an alert titled `Couldn’t load groceries` with the error's description. When rows were shown, Groceries SHALL keep them and show `Showing the last list that loaded` (`shopping.groceries.staleNotice`) with the error's description and `Try Again`.
+
+#### Scenario: First read fails
+- **WHEN** the first read of the list fails
+- **THEN** the screen shows `Couldn’t load groceries` and an alert appears
 
 #### Scenario: Duplicate record arrives
 - **WHEN** an import leaves two groceries with the same ID while the list is on screen
-- **THEN** the rows are replaced by `Couldn’t load groceries` and an alert appears
+- **THEN** the other groceries stay listed and no alert appears
+
+#### Scenario: Later read fails
+- **WHEN** the list loaded and a later read of it fails
+- **THEN** the earlier rows stay and the stale notice shows the error with `Try Again`
 
 ### Requirement: Stale list notice
 With personal carts, when a complete read succeeded earlier and a later cart or household read fails or is partial, Groceries SHALL keep the last rows and show `Showing the last list that loaded` (`shopping.groceries.staleNotice`) with the read's message and `Try Again` (`shopping.groceries.staleNotice.retry`), below the store and filter controls.
@@ -159,11 +167,15 @@ VoiceOver SHALL offer the row actions `In cart <name>` and `Remove <name>`. Rows
 - **THEN** the toast closes, nothing is restored and no message explains it
 
 ### Requirement: Undo failure keeps the toast
-If Undo throws, an alert titled `Couldn’t undo remove` SHALL show the error's system text and the `Item removed` toast SHALL stay. A refused or failed `Undo` SHALL play no haptic.
+Undo SHALL restore off the main actor, ignore further taps on the same `Undo` while it runs, and close the toast only after the restore returns. If it throws, an alert titled `Couldn’t undo remove` SHALL show the error's description and the `Item removed` toast SHALL stay. A refused or failed `Undo` SHALL play no haptic.
 
 #### Scenario: Undo failure keeps the toast
 - **WHEN** the user taps `Undo` and the restore throws
 - **THEN** the alert `Couldn’t undo remove` appears and the toast stays
+
+#### Scenario: Undo while the writer is busy
+- **WHEN** the user taps `Undo` while sync holds the persistence writer
+- **THEN** the screen stays responsive and the toast closes once the restore finishes
 
 ### Requirement: Quick quantity editor
 Tapping a row's `N×` (`shopping.checklist.quantity.edit.<need id>`, labelled `Edit quantity for <name>`) SHALL open a `Quantity` sheet with the item name (`shopping.quantity.itemName`), a numeric field (placeholder `Optional`, `shopping.quantity.input`), `Clear quantity` (`shopping.quantity.clear`), `Cancel` (`shopping.quantity.cancel`) and `Done` (`shopping.quantity.save`).
@@ -242,7 +254,7 @@ With personal carts set up, the `Recently cleared` control SHALL open My purchas
 - **THEN** My purchases links `Earlier cleared groceries`
 
 ### Requirement: Restore from Recently cleared
-Tapping an operation SHALL restore its groceries that were not changed or replaced since, and report the result. The skipped count SHALL be the number of groceries the operation captured minus the number restored, so groceries a checkout captured but skipped at confirm are also reported as skipped. The row SHALL be disabled while its restore runs.
+Tapping an operation SHALL restore its groceries that were not changed or replaced since, and report the result. The skipped count SHALL be the number of groceries the operation cleared minus the number restored. The row SHALL be disabled while its restore runs.
 
 #### Scenario: Full restore
 - **WHEN** the user restores an operation that cleared 3 unchanged groceries
@@ -254,7 +266,7 @@ Tapping an operation SHALL restore its groceries that were not changed or replac
 
 #### Scenario: Checkout that skipped some at confirm
 - **WHEN** a Clear carted captured 3 groceries, cleared 2, and the user restores it with nothing changed
-- **THEN** the toast reads `Restored 2; skipped 1 with newer changes.`
+- **THEN** the toast reads `Restored 2 items`
 
 #### Scenario: Nothing to restore
 - **WHEN** the user restores an operation a second time

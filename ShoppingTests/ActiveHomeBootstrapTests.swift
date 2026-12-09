@@ -846,6 +846,93 @@ final class ActiveHomeBootstrapTests: XCTestCase {
         }
     }
 
+    private actor DiscoveryFailureSwitch {
+        private(set) var failing = false
+        func fail() { failing = true }
+    }
+
+    func testRediscoveryFailureAfterHistoryPassKeepsStoresOpen() async throws {
+        let failure = DiscoveryFailureSwitch()
+        let startupDiscovery = expectation(description: "Startup discovery succeeded")
+        startupDiscovery.assertForOverFulfill = false
+        let bootstrap = try await makeBootstrap(homeCount: 1, discoverHomes: { service in
+            if await failure.failing { throw CocoaError(.fileReadUnknown) }
+            let snapshot = try await Task.detached(priority: .utility) { try service.discover() }.value
+            startupDiscovery.fulfill()
+            return snapshot
+        })
+        await fulfillment(of: [startupDiscovery], timeout: 5)
+        let opened = try ready(bootstrap)
+        await failure.fail()
+        // The history pass's rediscovery records the failure instead of
+        // throwing it into the history failure path (SHOPPING-465).
+        try await bootstrap.applyHistoryPass(PersistentHistoryConsumer.Summary(transactionCount: 1))
+        XCTAssertEqual(bootstrap.homeDiscoveryError as? CocoaError, CocoaError(.fileReadUnknown))
+        XCTAssertTrue(bootstrap.homeEntry.homeDiscoveryFailed)
+        XCTAssertTrue(opened.presentation.isActive)
+        XCTAssertEqual(try ready(bootstrap).presentation.id, opened.presentation.id)
+    }
+
+    private actor IncompleteDiscoverySwitch {
+        private(set) var incomplete = false
+        func set(_ value: Bool) { incomplete = value }
+    }
+
+    /// SHOPPING-464: on a cold launch the stores open before discovery finishes. Siri
+    /// waits through `Loading Homes…` and fails at once only when loading ends.
+    func testSiriReadinessWaitsWhileHomesAreStillLoading() async throws {
+        let discovery = IncompleteDiscoverySwitch()
+        let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in
+            if await discovery.incomplete { return HomeDiscovery(homes: [], hasIncompleteRoots: true) }
+            return try await Task.detached(priority: .utility) { try service.discover() }.value
+        })
+        let runtime = ShoppingApplicationRuntime(bootstrap: bootstrap, donationSink: nil)
+        await discovery.set(true)
+        try await bootstrap.refreshHomes()
+        XCTAssertEqual(bootstrap.homeEntry.root, .waitingForHomes)
+        XCTAssertNil(try ready(bootstrap).householdID)
+        do { _ = try await runtime.ready(timeout: .milliseconds(300)); XCTFail("No home is open yet") }
+        catch { XCTAssertEqual(error as? ShoppingActionError, .loading) }
+
+        await discovery.set(false)
+        try await bootstrap.refreshHomes()
+        XCTAssertEqual(bootstrap.homeEntry.root, .noHomes)
+        let started = ContinuousClock.now
+        do { _ = try await runtime.ready(timeout: .seconds(5)); XCTFail("No home exists") }
+        catch { XCTAssertEqual(error as? ShoppingActionError, .homeUnavailable) }
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(2))
+    }
+
+    func testNewHomeKeepsTypedNameAfterFinishingPendingCreation() async throws {
+        let startupDiscovery = expectation(description: "Startup discovery finished")
+        startupDiscovery.assertForOverFulfill = false
+        let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in
+            let snapshot = try await Task.detached(priority: .utility) { try service.discover() }.value
+            startupDiscovery.fulfill()
+            return snapshot
+        })
+        await fulfillment(of: [startupDiscovery], timeout: 5)
+        // Saved but never acknowledged, as after a kill during creation.
+        let interrupted = try await bootstrap.createHome(name: "My Home")
+        let pendingBefore = try await bootstrap.pendingHomeCreation()
+        XCTAssertEqual(pendingBefore, interrupted.command)
+
+        let cabin = try await bootstrap.createHomeFinishingPending(name: "Cabin")
+        XCTAssertEqual(cabin.command.name, "Cabin")
+        XCTAssertNotEqual(cabin.householdID, interrupted.householdID)
+        XCTAssertTrue(cabin.selected)
+        XCTAssertEqual(try ready(bootstrap).householdID, cabin.householdID)
+        try await waitForPublishedHomes(bootstrap, count: 2)
+        XCTAssertEqual(Set(bootstrap.homeCoordinator.homes.map(\.name)), ["My Home", "Cabin"])
+        XCTAssertTrue(bootstrap.homeCoordinator.homes.contains { $0.graph.householdID == interrupted.householdID },
+            "The pending creation finishes with its original IDs")
+        let pendingAfter = try await bootstrap.pendingHomeCreation()
+        XCTAssertEqual(pendingAfter, cabin.command)
+        try await bootstrap.acknowledgeHomeCreation(cabin)
+        let acknowledged = try await bootstrap.pendingHomeCreation()
+        XCTAssertNil(acknowledged)
+    }
+
     func testExplicitCreationWorksFromEmptyImportWithoutReplacingAnotherHome() async throws {
         let startupDiscovery = expectation(description: "Startup access replay fetched its home discovery")
         let bootstrap = try await makeBootstrap(homeCount: 0, discoverHomes: { service in

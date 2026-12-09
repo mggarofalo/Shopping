@@ -52,7 +52,7 @@ struct PersonalCartReducer {
                                               listID: listID, needID: needID, generation: saved.id, evidence: allIDs,
                                               homeEffectAuthority: saved.token.homeEffectAuthority),
                 purchaseNotices: purchases.filter { $0.capture.entry.needID == needID }
-                    .map { PersonalPurchaseNotice(receiptID: $0.id, purchaserName: nil) },
+                    .map { PersonalPurchaseNotice(receiptID: $0.id) },
                 demandAvailable: saved.demandAvailable
             )
         }

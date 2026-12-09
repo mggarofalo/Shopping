@@ -7,7 +7,7 @@ Covers sharing a home: provisioning its single private share, the owner's named 
 ## Requirements
 
 ### Requirement: One private share per home
-An owner home SHALL be shared through one private CloudKit share, created only when an invitation first needs it and reused afterwards. Concurrent requests for the same home SHALL join one request. A new share SHALL have no public permission and SHALL be titled with the home name at creation; the title SHALL NOT be updated when the home is renamed.
+An owner home SHALL be shared through one private CloudKit share, created only when an invitation first needs it and reused afterwards. Concurrent requests for the same home SHALL join one request. A new share SHALL have no public permission and SHALL be titled with the home name at creation. After a rename, and whenever the owner's device reads the home's members from iCloud, a title that differs from the saved name SHALL be updated without delaying or failing either.
 
 #### Scenario: Second invitation
 - **WHEN** the owner creates a second invitation for a home that is already shared
@@ -15,7 +15,15 @@ An owner home SHALL be shared through one private CloudKit share, created only w
 
 #### Scenario: Renamed after sharing
 - **WHEN** the owner renames a shared home from `Home` to `Garofalo Home`
-- **THEN** the share's title stays `Home`
+- **THEN** the share's title becomes `Garofalo Home`, and a new recipient sees `Joining Garofalo Home…`
+
+#### Scenario: Contributor renames
+- **WHEN** a contributor renames the shared home
+- **THEN** the share's title is updated the next time the owner's device reads the home's members, for example when the owner opens Home details
+
+#### Scenario: Title update failed
+- **WHEN** the owner renames a shared home offline, so the title cannot be saved
+- **THEN** the title is updated the next time the owner's device reads the home's members
 
 ### Requirement: Only the owner prepares a share
 Only the owner of a home listed with owner access SHALL prepare its share, and never while a home deletion is in progress. A share returned by CloudKit without the owner as current user SHALL be rejected.
@@ -377,8 +385,12 @@ The sheet SHALL show a problem state with a way forward: `Couldn’t Join` with 
 - **THEN** the sheet shows `Sign In to iCloud` with `Sign in in iPhone Settings, then return here.` and `Retry`
 
 #### Scenario: Import problem
-- **WHEN** the home was accepted but its groceries could not be loaded
+- **WHEN** the home was accepted but its groceries could not be loaded because of an iCloud or unexplained failure
 - **THEN** the sheet shows `Couldn’t Load Home` with `Check your connection and try again.` and `Check Again`
+
+#### Scenario: Loading refused by the app
+- **WHEN** loading stops because an earlier leave of the same home is unfinished
+- **THEN** the sheet shows `Couldn’t Load Home` with `Finish leaving this home before joining it again. Your personal cart and history are retained.` and `Check Again`
 
 #### Scenario: Retry fails
 - **WHEN** `Retry` or `Check Again` throws
@@ -399,11 +411,15 @@ The failure text SHALL be: `iCloud could not be reached. Check your connection a
 - **THEN** the text is `Sign in to iCloud, then try the invitation again.`
 
 ### Requirement: More acceptance failure texts
-The remaining failure texts SHALL be `Joining was cancelled. You can try again.`; `iCloud did not allow this invitation. Ask the owner to check your access.` (permission); `The invitation could not be completed. Try again or ask the owner for a new link.` (other iCloud errors); `The invitation could not be completed. Check your iCloud account and try again.` (errors from outside iCloud).
+The remaining failure texts SHALL be `Joining was cancelled. You can try again.`; `iCloud did not allow this invitation. Ask the owner to check your access.` (permission); `The invitation could not be completed. Try again or ask the owner for a new link.` (other iCloud errors); the app's own message for an app error that has one, such as an unfinished leave of the same home; otherwise `The invitation could not be completed. Check your iCloud account and try again.` (errors from outside iCloud).
 
 #### Scenario: More acceptance failure texts
 - **WHEN** acceptance fails because iCloud refuses permission
 - **THEN** the text is `iCloud did not allow this invitation. Ask the owner to check your access.`
+
+#### Scenario: Rejoin before leaving finishes
+- **WHEN** acceptance is refused because an earlier leave of the same home is unfinished
+- **THEN** the text is `Finish leaving this home before joining it again. Your personal cart and history are retained.`
 
 ### Requirement: No join while a leave is unfinished
 Joining SHALL be refused while a leave of the same share zone is unresolved, and while private membership history is incomplete. The refusal SHALL be shown as an acceptance failure, and opening the home SHALL record no access grant.

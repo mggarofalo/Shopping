@@ -75,7 +75,7 @@ final class PersonalCartService: @unchecked Sendable {
                     !values.contains { event.evidence.isStrictSubset(of: $0.evidence) }
                 }
                 guard !tips.contains(where: \.removed), let winner = tips.max(by: { $0.id.uuidString < $1.id.uuidString }) else { return nil }
-                return PersonalCartPresenceSnapshot(needID: winner.needID, shopperID: winner.shopperID, quantity: winner.quantity, name: nil)
+                return PersonalCartPresenceSnapshot(needID: winner.needID, shopperID: winner.shopperID, quantity: winner.quantity)
             }
         }
     }
@@ -96,7 +96,9 @@ final class PersonalCartService: @unchecked Sendable {
             let restores = try repository.values(PersonalRestoreIntent.self, kind: "restore")
             let published = try repository.publishedEffects()
             return intents.compactMap { id, intent in
-                guard intent.token.householdID == householdID, intent.token.listID == listID else { return nil }
+                // A checkout that accepted nothing stays saved for replay but is no purchase (SHOPPING-361).
+                guard intent.token.householdID == householdID, intent.token.listID == listID,
+                      !intent.accepted.isEmpty else { return nil }
                 let restoredIDs = restores.values.filter { $0.checkoutID == id }
                     .reduce(into: Set<UUID>()) { $0.formUnion($1.restoredNeedIDs) }
                 return PersonalCheckoutHistoryEntry(id: id, createdAt: intent.createdAt,
@@ -119,6 +121,15 @@ final class PersonalCartService: @unchecked Sendable {
         unpublished += restores.filter { $0.value.checkoutID == checkoutID && !published.restores.contains($0.key) }
             .map { (.restore, $0.key) }
         guard !unpublished.isEmpty else { return .published }
+        let reasons = unpublished.compactMap { kind, id in
+            try? repository.homeEffectNeverSent(kind: kind, subjectID: id,
+                householdID: scope.householdID, listID: scope.listID)
+        }
+        // Blocks only accumulate, so a loss after the checkout also follows its undos:
+        // the undo alone is unsent only when the checkout itself was published.
+        let undoOnly = published.checkouts.contains(checkoutID)
+        if let reason = reasons.first(where: { $0 == .homeDeleted }) ?? reasons.first(where: { $0 == .lostAccess })
+            ?? reasons.first { return .notSent(reason, undoOnly: undoOnly) }
         let held = unpublished.contains { kind, id in
             (try? repository.homeEffectPublicationHeld(kind: kind, subjectID: id,
                 householdID: scope.householdID, listID: scope.listID)) ?? true

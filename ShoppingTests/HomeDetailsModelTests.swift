@@ -83,6 +83,7 @@ final class HomeDetailsModelTests: XCTestCase {
         var resent: [String] = []
         var removalActions: HomeDetailsRemovalActions?
         var leaveActions: HomeDetailsLeaveActions?
+        var deletionActions: HomeDetailsDeletionActions?
 
         init(value: HomeMembershipSnapshot) {
             self.value = value
@@ -103,7 +104,7 @@ final class HomeDetailsModelTests: XCTestCase {
             }, acknowledge: { delivery in self.acknowledged.append(delivery.id) }, rename: { name in
                 self.renamed.append(name)
                 if let failure = self.renameFailure { throw failure }
-            }, removals: removalActions, leave: leaveActions)
+            }, removals: removalActions, leave: leaveActions, deletion: deletionActions)
         }
     }
 
@@ -142,6 +143,19 @@ final class HomeDetailsModelTests: XCTestCase {
         XCTAssertFalse(model.busy)
     }
 
+    func testHomeSetupCopyCreationAndChoiceRefusalsKeepTheirWrittenGuidance() {
+        let written: [Error] = [HomeChoiceError.invitationPending, HomeAdoptionJournal.Failure.staleProposal,
+            RetainedHomeConversionJournal.Failure.sourceChanged, HomeCreationJournal.Failure.staleResume]
+        for error in written {
+            XCTAssertEqual(HomeSharingErrorPresentation.appMessage(error), error.localizedDescription, "\(error)")
+            XCTAssertEqual(HomeSharingErrorPresentation.message(error), error.localizedDescription, "\(error)")
+        }
+        XCTAssertEqual(HomeSharingErrorPresentation.appMessage(HomeChoiceError.invitationPending),
+            "Finish loading and choosing this home in Home invitations before opening it.")
+        XCTAssertNil(HomeSharingErrorPresentation.appMessage(CKError(.networkFailure)))
+        XCTAssertNil(HomeSharingErrorPresentation.appMessage(CocoaError(.fileReadUnknown)))
+    }
+
     func testSharingFailuresDistinguishConnectionAccountStorageAndUnknownErrors() {
         XCTAssertTrue(HomeSharingErrorPresentation.message(CKError(.notAuthenticated)).contains("Sign in"))
         XCTAssertTrue(HomeSharingErrorPresentation.message(CKError(.quotaExceeded)).contains("storage is full"))
@@ -178,6 +192,25 @@ final class HomeDetailsModelTests: XCTestCase {
             participantID: participantID, homeName: "Our home",
             evidence: HomeLeaveEvidence(checkoutIDs: [], restoreIDs: [], unresolvedRestoreIDs: [], cartGenerations: []),
             confirmedAt: Date())
+    }
+
+    func testLeaveMessageWarnsOnlyWhenUnsentCheckoutsOrUndosExist() throws {
+        let command = try leaveCommand(scope: scope())
+        let rejoin = "You’ll need another invite to rejoin."
+        let warning = rejoin + " Unsent checkouts and undos won’t reach this home."
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: nil), rejoin)
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: command), rejoin)
+        func withEvidence(_ evidence: HomeLeaveEvidence) -> HomeLeaveCommand {
+            HomeLeaveCommand(id: command.id, origin: command.origin, storeURL: command.storeURL,
+                participantID: command.participantID, homeName: command.homeName, evidence: evidence,
+                confirmedAt: command.confirmedAt)
+        }
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: withEvidence(HomeLeaveEvidence(checkoutIDs: [UUID()],
+            restoreIDs: [], unresolvedRestoreIDs: [], cartGenerations: []))), warning)
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: withEvidence(HomeLeaveEvidence(checkoutIDs: [],
+            restoreIDs: [UUID()], unresolvedRestoreIDs: [], cartGenerations: []))), warning)
+        XCTAssertEqual(HomeDetailsModel.leaveMessage(for: withEvidence(HomeLeaveEvidence(checkoutIDs: [],
+            restoreIDs: [], unresolvedRestoreIDs: [UUID()], cartGenerations: [UUID()]))), rejoin)
     }
 
     func testAcceptedContributorAndReadOnlyMemberCanConfirmLeaveOnlyOnceWithoutClaimingCompletion() async throws {
@@ -423,6 +456,35 @@ final class HomeDetailsModelTests: XCTestCase {
             share: HomeShareIdentity(recordName: "share", zoneName: "zone", zoneOwnerName: "owner"),
             homeName: "Our home", access: access, currentParticipantID: "self", members: members,
             changeTag: "revision", observedAt: Date(timeIntervalSince1970: 0), source: .server)
+    }
+
+    func testDeletionCheckThatProvesNothingWasRecordedReenablesDelete() async throws {
+        let scope = try scope()
+        let actions = Actions(value: snapshot(scope: scope))
+        let command = HomeDeletionCommand(id: UUID(), target: .owned(scope: scope,
+            storeURL: URL(fileURLWithPath: "/tmp/" + UUID().uuidString + ".sqlite"), share: nil),
+            homeName: "Our home", preparedAt: Date(), objectURIs: [scope.graph.rootURI])
+        var confirmations = 0
+        var reconcileFailure: Error = CKError(.networkUnavailable)
+        actions.deletionActions = HomeDetailsDeletionActions(prepare: { command }, confirm: { _ in
+            confirmations += 1
+            throw HomeDeletionError.sharingPending
+        }, reconcile: { _ in throw reconcileFailure })
+        let model = HomeDetailsModel(scope: scope, actions: actions.actions)
+        await model.refresh()
+        XCTAssertTrue(model.canDelete)
+        await model.prepareDeletion()
+        XCTAssertEqual(model.deletionConfirmation, command)
+        await model.confirmDeletion(command)
+        XCTAssertEqual(model.deletionStatus, HomeDeletionStatus(command: command, stage: .retained),
+            "An unreadable check keeps the command for Check Deletion")
+        XCTAssertFalse(model.canDelete)
+        reconcileFailure = HomeDeletionError.notRecorded
+        await model.retryDeletion()
+        XCTAssertNil(model.deletionStatus, "No Check Deletion once nothing is proven recorded")
+        XCTAssertTrue(model.canDelete)
+        XCTAssertEqual(model.error, "This home wasn’t deleted.")
+        XCTAssertEqual(confirmations, 1, "Checking never submits again")
     }
 
     func testOwnerContributorAndRestrictedAffordancesRequireCurrentVerifiedSnapshot() async throws {

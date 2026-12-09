@@ -6,6 +6,7 @@ struct PersistenceRootView: View {
     @State private var sheets = HomeRootSheetQueue()
     @State private var isCreatingFirstHome = false
     @State private var rootError: String?
+    @State private var failedDeviceLocalHomeName: String?
 
     var body: some View {
         Group {
@@ -18,17 +19,22 @@ struct PersistenceRootView: View {
                 readyBody(ready)
             case .failed(let error):
                 NavigationStack {
-                    PersistenceRecoveryView(error: error, retry: bootstrap.retry)
+                    PersistenceRecoveryView(error: error, retry: bootstrap.retry,
+                        deviceLocalHomeName: failedDeviceLocalHomeName,
+                        openDeviceLocalHome: bootstrap.openDeviceLocalHomeAfterAccountFailure)
+                }
+                .task {
+                    failedDeviceLocalHomeName = nil
+                    failedDeviceLocalHomeName = await bootstrap.deviceLocalHomeNameAfterAccountFailure()
                 }
             }
         }
+        .modifier(ShoppingActionStatus(router: ShoppingApplicationRuntime.shared.actions))
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let record = bootstrap.replacementStatus, bootstrap.replacementError != nil,
-               bootstrap.replacementInProgress == nil {
+            if let notice = bootstrap.replacementNotice {
                 Button { present(.homes) } label: {
                     HStack {
-                        Text(record.stage == .sourceKept
-                            ? "\(record.proposal.source.name) was kept." : "Replacement needs attention.")
+                        Text(notice.text)
                         Spacer()
                         Text("Homes")
                     }
@@ -139,7 +145,7 @@ struct PersistenceRootView: View {
             ContentUnavailableView {
                 Label(hasExitedHome ? "No Homes" : "Create a Home", systemImage: "house")
             } description: {
-                if !hasExitedHome { Text("Invited? Open your invite link.") }
+                Text("Invited? Open your invite link.")
             } actions: {
                 Button("Create Home") { createFirstHome() }
                     .buttonStyle(.borderedProminent)
@@ -183,6 +189,10 @@ struct PersistenceRootView: View {
         NavigationStack {
             ContentUnavailableView {
                 Label("Home unavailable", systemImage: "house")
+            } description: {
+                if bootstrap.homeEntry.root == .accountUnavailable {
+                    Text("Sign in to iCloud in iPhone Settings, then check again.")
+                }
             } actions: {
                 Button("Homes") { present(.homes) }
                 Button("Check Again") { bootstrap.applicationDidEnterForeground() }

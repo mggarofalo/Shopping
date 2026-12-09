@@ -122,7 +122,7 @@ Use short labels for actions and recognizable symbols for navigation. Keep visib
 | Owner removal | `Remove [name]?`; `They’ll lose access to this home.` | Cancel; Remove Member |
 | Owner deletion | `Delete “[home]”?`; `Deletes its list, catalog, and settings for everyone. This can’t be undone.` | Cancel; Delete Home |
 | Member departure | `Leave “[home]”?`; `You’ll need another invite to rejoin.` | Cancel; Leave Home |
-| Proven unsent work during departure | `Unsent changes will be lost.` | Add only when relevant |
+| Proven unsent work during departure | `Unsent checkouts and undos won’t reach this home.` | Add only when relevant |
 | Local home | `On This iPhone` | iphone |
 | Delete an unshared local home | `Delete “[home]”?`; `Deletes its list, catalog, and settings. This can’t be undone.` | Cancel; Delete Home |
 | Deferred completed join | `[home] is ready` | Open |

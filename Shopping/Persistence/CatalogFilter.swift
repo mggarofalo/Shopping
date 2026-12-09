@@ -213,6 +213,21 @@ enum CatalogSuggestionMatcher {
     static let fuzzyMinimumSimilarity = 0.85
     static let maximumResults = 5
 
+    /// Close spellings of the query that a substring search misses, best first: offered
+    /// beside the substring results so a misspelled name finds the saved item (SHOPPING-377).
+    static func closeMatchIDs(
+        for query: String,
+        candidates: [CatalogSuggestionCandidate]
+    ) -> [UUID] {
+        let normalizedQuery = CatalogProjection.normalizedName(query)
+        let missed = candidates.filter {
+            !CatalogProjection.normalizedName($0.name).contains(normalizedQuery)
+        }
+        return suggestions(for: query, candidates: missed)
+            .filter { $0.matchKind == .fuzzy }
+            .map(\.candidate.id)
+    }
+
     static func suggestions(
         for query: String,
         candidates: [CatalogSuggestionCandidate],

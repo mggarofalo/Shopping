@@ -135,6 +135,54 @@ struct CatalogActionTests {
         #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).contains(oneTime))
     }
 
+    /// SHOPPING-358: asking to continue from the foreground stalled the iOS 27 action,
+    /// so Add item queues the editor directly when the app is already in front.
+    @Test func addItemHandOffAsksOnlyWhenTheAppIsNotInFront() async throws {
+        let (_, context) = try await fixture()
+        let router = context.runtime.actions
+        let unknown = try await CatalogAddDialogue(context: context, name: "Space pears")
+        var asked = 0
+        try await AddGroceryIntent.handOff(unknown, appInFront: true) { _, _ in asked += 1 }
+        #expect(asked == 0)
+        #expect(router.pending?.destination == .createItem("Space pears"))
+        router.cancel()
+
+        try await AddGroceryIntent.handOff(unknown, appInFront: false) { _, _ in asked += 1 }
+        #expect(asked == 1)
+        #expect(router.pending == nil, "A declined question queues nothing")
+        try await AddGroceryIntent.handOff(unknown, appInFront: false) { _, queue in try queue() }
+        #expect(router.pending?.destination == .createItem("Space pears"))
+        router.cancel()
+
+        try router.enqueue(.groceries, presentationID: context.ready.presentation.id)
+        await #expect(throws: ShoppingActionError.busy) {
+            try await AddGroceryIntent.handOff(unknown, appInFront: true) { _, _ in asked += 1 }
+        }
+        #expect(asked == 1)
+        #expect(router.pending?.destination == .groceries)
+        router.cancel()
+    }
+
+    /// SHOPPING-357 (user decision: confirm partial matches): a lone partial match asks
+    /// `Did you mean <name>?`; exact matches, several matches and saved items do not.
+    @Test func onlyALonePartialMatchNeedsConfirmation() async throws {
+        let (environment, context) = try await fixture()
+        let rice = try create("Rice", in: environment)
+        let partial = try await CatalogAddDialogue(context: context, name: "ice")
+        #expect(partial.candidates.map(\.id) == [rice])
+        #expect(partial.partialMatch?.name == "Rice")
+        #expect(try await CatalogAddDialogue(context: context, name: " RICE ").partialMatch == nil)
+        #expect(try await CatalogAddDialogue(context: context, name: "ice",
+            entityID: context.entityID(for: rice)).partialMatch == nil)
+        _ = try create("Oat milk", in: environment)
+        _ = try create("Buttermilk", in: environment)
+        let several = try await CatalogAddDialogue(context: context, name: "milk")
+        #expect(several.candidates.count == 2)
+        #expect(several.partialMatch == nil)
+        #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).isEmpty,
+            "Nothing is added before the question is answered")
+    }
+
     @Test func unknownNameIgnoresPartialOrOtherHomeOneTimeNeeds() async throws {
         let (environment, context) = try await fixture()
         let other = try environment.service.createHousehold(name: "Cabin")
@@ -191,11 +239,42 @@ struct CatalogActionTests {
         let runtime = ShoppingApplicationRuntime(bootstrap: PersistenceBootstrap(preloadedPreviewEnvironment: environment))
         let context = try await CatalogActionContext(runtime: runtime, ready: runtime.ready())
         let token = try await context.capture(try await context.items())
-        await #expect(throws: PersistencePermissionError.updateDenied) {
+        // SHOPPING-355: a read-only member hears why, not a generic failure.
+        await #expect(throws: ShoppingActionError.readOnly) {
             try await context.add(itemID: itemID, using: token)
         }
         #expect(try service.allActiveNeedIDs(householdID: ids.householdID).isEmpty)
         #expect(try await context.items().map(\.id) == [itemID])
+    }
+
+    /// SHOPPING-355: every store or account error reaches Siri as a spoken failure.
+    @Test func storeErrorsBecomeSpokenFailures() {
+        #expect(ShoppingActionError(storeFailure: PersistencePermissionError.insertDenied) == .readOnly)
+        #expect(ShoppingActionError(storeFailure: PersistencePermissionError.unresolvedStore) == .unavailable)
+        #expect(ShoppingActionError(storeFailure: PersonalCartError.accountChanged) == .scopeChanged)
+        #expect(ShoppingActionError(storeFailure: ShopperSessionError.accountChanged) == .scopeChanged)
+        #expect(ShoppingActionError(storeFailure: NeedServiceError.scopeChanged) == .scopeChanged)
+        #expect(ShoppingActionError(storeFailure: NeedServiceError.invalidName) == .unavailable)
+        #expect(ShoppingActionError(storeFailure: CocoaError(.fileReadCorruptFile)) == .unavailable)
+        #expect(ShoppingActionError(storeFailure: ShoppingActionError.timedOut) == .timedOut)
+        #expect(ShoppingActionError(storeFailure: CocoaError(.fileReadCorruptFile), opening: true) == .storeUnavailable)
+        #expect(ShoppingActionError(storeFailure: ShopperSessionError.noAccount, opening: true) == .storeUnavailable)
+    }
+
+    @Test func storeThatFailedToOpenIsSpoken() async {
+        let runtime = ShoppingApplicationRuntime(bootstrap: PersistenceBootstrap(configuration: {
+            throw CocoaError(.fileReadCorruptFile)
+        }), donationSink: nil)
+        await #expect(throws: ShoppingActionError.storeUnavailable) { try await runtime.ready() }
+    }
+
+    @Test func blankNameAddsNothingAndAsksForAName() async throws {
+        let (environment, context) = try await fixture()
+        _ = try create("Rice", in: environment)
+        await #expect(throws: ShoppingActionError.missingName) {
+            try await CatalogAddDialogue(context: context, name: " \n\t ")
+        }
+        #expect(try environment.service.allActiveNeedIDs(householdID: context.householdID).isEmpty)
     }
 
     @Test func busyStoreFailsTheSystemActionWithinItsBound() async throws {
@@ -443,5 +522,34 @@ struct CatalogEditorModeTests {
         var idle = CatalogEditorMode.editing
         idle.review(review)
         #expect(idle.confirmation == nil, "Only a running save can ask for review")
+    }
+}
+
+@Suite("Catalog individual add step", .tags(.unit, .critical))
+struct CatalogIndividualAddStepTests {
+    private func entry(_ disposition: CatalogAddDisposition, needID: UUID? = nil) -> CatalogAddEntry {
+        CatalogAddEntry(itemID: UUID(), itemRevision: 1, needID: needID,
+            needRevision: needID == nil ? nil : 1, disposition: disposition)
+    }
+
+    @Test("Save and Add reports a refused add instead of completing")
+    func editorRefusalsCarryReasons() {
+        #expect(CatalogIndividualAddStep(entry: nil, opensExisting: true)
+            == .refuse("This catalog item is no longer available."))
+        #expect(CatalogIndividualAddStep(entry: entry(.archived), opensExisting: true)
+            == .refuse("Restore this catalog item before adding it."))
+        #expect(CatalogIndividualAddStep(entry: entry(.ineligible), opensExisting: true)
+            == .refuse("This item is not available for the selected store."))
+    }
+
+    @Test("Save and Add opens an existing grocery; row Add reports it")
+    func existingGroceryDependsOnEntryPoint() {
+        let existing = entry(.focusExisting, needID: UUID())
+        #expect(CatalogIndividualAddStep(entry: existing, opensExisting: true) == .openExisting)
+        #expect(CatalogIndividualAddStep(entry: existing, opensExisting: false)
+            == .refuse("Already on the grocery list"))
+        #expect(CatalogIndividualAddStep(entry: entry(.add), opensExisting: false) == .apply)
+        #expect(CatalogIndividualAddStep(entry: entry(.needAgain, needID: UUID()), opensExisting: true)
+            == .confirmNeedAgain)
     }
 }

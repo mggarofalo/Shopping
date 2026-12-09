@@ -14,7 +14,7 @@ The Watch app (display name `Milk & Bananas`, watchOS 10 or later) SHALL run wit
 - **THEN** it shows the saved home, stores, groceries and cart from its own store
 
 ### Requirement: Loading and setup screens
-The Watch SHALL show `Loading groceries` until its first successful read. When it has no usable account store or no home to show, it SHALL show `Set up Shopping`, a message and `Try again`.
+The Watch SHALL show `Loading groceries` until its first read finishes. If that read fails, it SHALL show `Groceries unavailable`, the error and `Try again`. When it has no usable account store or no home to show, it SHALL show `Set up Shopping`, a message and `Try again`.
 
 #### Scenario: Household not synced yet
 - **WHEN** the account store opens and holds no home and no saved cart
@@ -36,6 +36,14 @@ The Watch SHALL show `Loading groceries` until its first successful read. When i
 - **WHEN** iCloud reports the account as restricted
 - **THEN** the message is `This device cannot access the iCloud account.`
 
+#### Scenario: Invitation outcome before any home arrives
+- **WHEN** no home has arrived and an invitation was accepted or refused
+- **THEN** the message is the sync details message, for example `Invitation accepted. Waiting for your household to arrive.`, followed by the iCloud failure sentence if there is one
+
+#### Scenario: Previous account store still open
+- **WHEN** the account changed and the previous account's store could not be closed
+- **THEN** the message is `The previous account store could not be closed. Relaunch Shopping to retry.`
+
 #### Scenario: Store cannot open
 - **WHEN** the saved store cannot be opened for a reason that has no account message
 - **THEN** the message is `Saved shopping data could not be opened. Relaunch Shopping to retry; your data is retained.`
@@ -46,10 +54,10 @@ The Watch SHALL show `Loading groceries` until its first successful read. When i
 
 #### Scenario: First read fails
 - **WHEN** the first read after launch throws
-- **THEN** `Loading groceries` stays, the alert `Couldn’t update Shopping` shows the error with `OK`, and no `Try again` is offered until a later read
+- **THEN** the screen shows `Groceries unavailable`, the error and `Try again`, and no alert
 
 ### Requirement: Failed reads keep the screen
-A failed read SHALL leave the current screen in place, so a read that fails before the first success keeps `Loading groceries` up (with the `Couldn’t update Shopping` alert from watch-cart) until a later reread succeeds.
+A failed reread after groceries were shown SHALL leave the screen in place and show the alert `Couldn’t update Shopping` from watch-cart.
 
 #### Scenario: Failed reads keep the screen
 - **WHEN** a reread fails after groceries were shown
@@ -63,19 +71,27 @@ When the account or store cannot be resolved, the message SHALL be the account e
 - **THEN** `Set up Shopping` shows `The iCloud account could not be identified.`
 
 ### Requirement: One home at a time
-The Watch SHALL show one home and SHALL offer no way to change it. On first use it SHALL take the home with the lowest UUID among those with a grocery list, and save that choice per account. With no such home and no saved choice, it SHALL take the retained cart or checkout history with the lowest home UUID, shown as `Saved Home`. Later launches SHALL keep the saved home, even when other homes arrive. The Watch SHALL NOT follow the iPhone's current home.
+The Watch SHALL show one home and SHALL offer no way to change it. It SHALL consider only homes the iPhone's home discovery offers: complete, not deleted, not left or lost. On first use it SHALL take the one with the lowest UUID and save that choice per account. It SHALL keep the saved home while it remains such a home, and otherwise move to the lowest-UUID one. With none, it SHALL show a retained cart or checkout history, the saved home's first, as `Saved Home`.
 
 #### Scenario: Another home arrives
 - **WHEN** the Watch has saved a home and a second home with a lower UUID then syncs
 - **THEN** the Watch keeps showing the saved home
 
+#### Scenario: Saved home deleted or left
+- **WHEN** the saved home is deleted or left and another home is on the Watch
+- **THEN** the Watch shows the other home and saves it as its choice
+
+#### Scenario: Saved home read-only
+- **WHEN** the shopper's access to the saved home becomes read-only
+- **THEN** the Watch keeps showing that home
+
 #### Scenario: Saved home gone, cart or purchases retained
-- **WHEN** the saved home's records are no longer on the Watch but its private cart or checkout history is
+- **WHEN** the saved home's records are no longer usable on the Watch, no other home is, and its private cart or checkout history remains
 - **THEN** the Watch shows `Saved Home`, `No stores available`, `Your cart` if the cart has entries, and `Recently cleared`, with Restore disabled
 
 #### Scenario: Saved home gone, nothing retained
-- **WHEN** the saved home's records are gone and no cart or checkout history exists for it
-- **THEN** the Watch shows `Set up Shopping` with the waiting message, even if other homes are on the Watch
+- **WHEN** the saved home's records are no longer usable, no other home is, and no cart or checkout history exists
+- **THEN** the Watch shows `Set up Shopping` with the waiting message
 
 ### Requirement: Home label
 The Groceries, `Stores` and `In cart` screens SHALL name the home, using the same distinct home name as the iPhone (a role such as `Owner`, `Member` or `Read-only`, or a generated tag, is added only when names collide), or `Saved Home` when the home record is missing. The label's identifiers SHALL be `watch.home.groceries`, `watch.home.stores` and `watch.home.cart`, and VoiceOver SHALL read `Home, <name>`.
@@ -85,7 +101,7 @@ The Groceries, `Stores` and `In cart` screens SHALL name the home, using the sam
 - **THEN** the Watch shows the new name after its next read
 
 ### Requirement: Store selection
-The Watch SHALL list the home's active stores in Settings order in a `Stores` screen. With no valid selected store it SHALL show `Stores` as its main screen and SHALL NOT show an all-stores list. The selected store SHALL be saved per account, SHALL survive relaunch, and the saved file SHALL be rewritten only when the choice changes.
+The Watch SHALL list the home's active stores in Settings order in a `Stores` screen. With no valid selected store it SHALL show `Stores` as its main screen and SHALL NOT show an all-stores list. The selected store SHALL be saved per account, SHALL survive relaunch, and the saved file SHALL be rewritten only when the choice changes. Saving it SHALL be best effort: a failed write SHALL NOT fail the read, and the next read SHALL try again.
 
 #### Scenario: Choosing a store
 - **WHEN** the shopper taps a store in `Stores`
@@ -107,6 +123,10 @@ The Watch SHALL list the home's active stores in Settings order in a `Stores` sc
 - **WHEN** a store is selected and `In cart` would list at least one entry for it
 - **THEN** `Stores` offers `Your cart`; `Recently cleared` is offered whether or not the cart is empty
 
+#### Scenario: Saved choice cannot be written
+- **WHEN** the selected-store file cannot be written
+- **THEN** the read still shows the groceries, and a later read writes the choice once the file can be written
+
 ### Requirement: Store switching waits for cart saves
 Store buttons SHALL follow the rule in watch-cart `Actions wait for cart saves`.
 
@@ -115,7 +135,7 @@ Store buttons SHALL follow the rule in watch-cart `Actions wait for cart saves`.
 - **THEN** the store buttons are disabled until the save finishes
 
 ### Requirement: Store counts
-Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), as defined by store-eligibility's Store counts, whatever store is selected. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
+Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), as defined by store-eligibility's Store counts, whatever store is selected, counting only needs the groceries list may show. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts stable across stores
 - **WHEN** the shopper switches from Costco to Publix with no cart change
@@ -124,6 +144,10 @@ Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) a
 #### Scenario: Own cart reduces the count
 - **WHEN** the shopper adds an Any store grocery to the cart
 - **THEN** every store's `Can buy here` count drops by one
+
+#### Scenario: Read-only home
+- **WHEN** the shopper's access to the home becomes read-only
+- **THEN** every store shows `0 only buy here, 0 can buy here`
 
 ### Requirement: Groceries screen
 With a store selected, the list SHALL begin with the home label, followed by a row with the store name (identifier `watch.store.switch`, label `Change store, <name>`), which opens `Stores`, and the sync status button. Both rows SHALL scroll with the list. `View cart` (identifier `watch.cart.open`, label `View cart, 1 item` or `View cart, N items`) and `Check out` SHALL stay at the bottom of the screen.
@@ -141,7 +165,7 @@ The groceries list SHALL show outstanding needs that are available at the select
 
 #### Scenario: Read-only home
 - **WHEN** the shopper's access to the home becomes read-only
-- **THEN** the groceries list reads `Nothing to get here`
+- **THEN** the groceries list reads `Household changes are unavailable. Your personal cart and purchases are saved.`
 
 #### Scenario: Nothing left
 - **WHEN** nothing is left to get at the selected store

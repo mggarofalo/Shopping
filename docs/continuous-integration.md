@@ -252,11 +252,11 @@ the iPhone/Watch pair and check the generated Siri metadata. It also runs
 `CatalogActionTests`, `SpokenGrocerySchemaTests`, and the two modern
 out-of-process action tests in `ModernSiriActionTests` on iOS 27. The dedicated
 `ShoppingSiri` scheme/plan with the three explicit `-only-testing` selections
-requires all 32 cases to pass (20 catalog, 10 schema, 2 native; SHOPPING-258 added
+requires all 37 cases to pass (25 catalog, 10 schema, 2 native; SHOPPING-258 added
 two catalog bound/failure contracts and the unknown-name handoff case; SHOPPING-266 added
 three catalog and one schema case for one-time names already on the list; SHOPPING-270
 added two schema cases for declined timed reminders; SHOPPING-271 added one for a
-refused repeated handoff). `HOSTED_COUNTS` and `UI_TESTS` in
+refused repeated handoff; Phase 47's SHOPPING-355, 357, 358 and 473 added five catalog cases). `HOSTED_COUNTS` and `UI_TESTS` in
 `siri-schema-ci.py` are the manifest. Running the plan without those filters additionally
 runs the broader persistence suite. Its `ShoppingSiriTests`
 UI target requires iOS 27 and exclusively links AppIntentsTesting, whose SDK
@@ -455,6 +455,12 @@ no positive proof is assembled across runs. Thus a canary after normal CI does n
 force duplicate broad CI. Existing local
 Full attestation trust is retained;
 it additionally needs independently verified hosted canary and required CI.
+
+The hosted cheap job also runs `openspec validate --all --strict` (SHOPPING-461),
+so an invalid spec or change fails both required checks before native allocation.
+The CLI version is pinned in `swift-ci.yml`; update it there deliberately, since
+Dependabot only tracks the Actions pins. This step is not part of
+`staged_validation.py gate`, so local helpers do not need Node.
 
 Every Swift CI macOS job depends on cheap Ubuntu contracts, so bypassing the
 local dispatch helper cannot bypass the cheap hosted prerequisite. A local receipt

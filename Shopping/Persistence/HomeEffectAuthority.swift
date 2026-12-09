@@ -131,6 +131,19 @@ struct HomeEffectAccess {
             && authority.observedRestrictionIDs.isSubset(of: restrictionIDs) && permitsMembership(authority)
     }
 
+    /// The loss of access recorded after the authority was captured, or nil. Blocks
+    /// only accumulate, so this never clears, even after a rejoin. `left` only when
+    /// every such recorded loss was a leave; a removal, or a block whose record is not
+    /// here, is `revoked`.
+    func lossAfter(_ authority: HomeEffectAuthority) -> HomeAccessRecord.Loss? {
+        let later = blockIDs.subtracting(authority.observedBlockIDs)
+        guard !later.isEmpty else { return nil }
+        let losses = records.reduce(into: [UUID: HomeAccessRecord.Loss]()) { found, record in
+            if later.contains(record.id), case .blocked(let loss) = record.action { found[record.id] = loss }
+        }
+        return later.allSatisfy { losses[$0] == .left } ? .left : .revoked
+    }
+
     var requiresExplicitRejoin: Bool { isDeleted || !permitsMembership(capturedAuthority) }
 
     private func permitsMembership(_ authority: HomeEffectAuthority) -> Bool {

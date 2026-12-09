@@ -53,7 +53,7 @@ struct CategoryCreationView: View {
 
     private func save() {
         guard canSave, let service, let householdID, let listID else { return }
-        let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.homeScope, editor: $0 + ".new-category") }
+        let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.draftScope, editor: $0 + ".new-category") }
         isSaving = true
         let name = self.name
         Task {
