@@ -33,7 +33,7 @@ extension PersonalCartService {
                 }
             }
             let request = Need.fetchRequest()
-            request.predicate = NSPredicate(format: "carted == YES AND archived == NO")
+            request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(format: "carted == YES"))
             for need in try repository.context.fetch(request) {
                 guard need.id != PersistenceModel.unsetID, let list = need.list, let household = list.household,
                       let source = need.objectID.persistentStore?.identifier else { continue }

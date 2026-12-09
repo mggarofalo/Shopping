@@ -119,11 +119,15 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **THEN** the footer under `Use iCloud` reads `Copies this home to iCloud without In cart status. Your local home stays saved.`
 
 ### Requirement: What the copy contains
-Copied groceries SHALL be in no cart and have no clear history.
+Copied groceries SHALL be in no cart and have no clear history, and each SHALL start as a new active grocery at revision 0. A copied grocery whose stored kind is blank or unknown SHALL be saved as remembered when it names a catalog item and as one-time otherwise.
 
 #### Scenario: What the copy contains
 - **WHEN** the local home has a carted grocery and a clear operation and the user taps `Use iCloud`
 - **THEN** the copied grocery is in no cart and the iCloud home has no clear history
+
+#### Scenario: Grocery from old data with no kind
+- **WHEN** the local home has an `Apples` grocery for the catalog item `Apples` and a `Bread` grocery with no catalog item, both stored with a blank kind, and the user taps `Use iCloud`
+- **THEN** the copied `Apples` is remembered, the copied `Bread` is one-time, and both are at revision 0
 
 ### Requirement: Copy failure after the switch
 If the copy fails after the switch to account mode, it SHALL stay journalled and SHALL resume only when `Use iCloud` is tapped again on the local home. The app SHALL show `The copy to iCloud didn’t finish: <reason> Tap Use iCloud on this home to try again.` in Homes under the `On This iPhone` row (identifier `shopping.home.copyError`) and in the local Home Settings, across store switches, until a copy finishes, `Use iCloud` is tapped again, or that home stops being the kept home.
