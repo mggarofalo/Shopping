@@ -351,9 +351,9 @@ struct CartedGroceriesView: View {
             }
             guard isCurrent() else { return }
             do {
-                let matchingIDs = try await Task.detached(priority: .userInitiated) {
+                let matchingIDs = try await BlockingWriterWork.run {
                     Set(try service.filteredActiveNeedIDs(householdID: householdID, filter: filter))
-                }.value
+                }
                 guard isCurrent() else { return }
                 let loaded = ProjectionLoad.loaded(CartProjection(householdID: householdID, listID: listID,
                     objectIDs: Set(allScopedCartedNeeds.filter { matchingIDs.contains($0.id) }.map(\.objectID))))
@@ -381,10 +381,10 @@ struct CartedGroceriesView: View {
         Task {
             defer { pendingCartNeedIDs.remove(needID) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setNeedCarted(needID: needID, householdID: householdID,
                         listID: listID, carted: carted)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if !carted { onUncarted?(needID, householdID, listID) }
                 hapticFeedback.play(.lightImpact)
@@ -402,10 +402,10 @@ struct CartedGroceriesView: View {
         Task {
             defer { pendingQuantityNeedIDs.remove(needID) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setNeedQuantity(needID: needID, householdID: householdID,
                         listID: listID, quantity: quantity)
-                }.value
+                }
             } catch { failureMessage = error.localizedDescription }
         }
     }
@@ -420,10 +420,10 @@ struct CartedGroceriesView: View {
         Task {
             defer { isPreparingCheckout = false }
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.prepareClearCarted(householdID: householdID, listID: listID,
                         filter: filter, restrictedToNeedIDs: needIDs)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 checkoutDraft = CheckoutDraft(preview: preview,
                     householdID: householdID, listID: listID)
@@ -451,9 +451,9 @@ struct CartedGroceriesView: View {
         Task {
             defer { isConfirmingCheckout = false }
             do {
-                let cleared = try await Task.detached(priority: .userInitiated) {
+                let cleared = try await BlockingWriterWork.run {
                     try service.clearCarted(using: token)
-                }.value
+                }
 #if DEBUG
                 // Exercise the committed-save / UI-acknowledgement boundary without graceful teardown.
                 if ProcessInfo.processInfo.environment["SHOPPING_UI_TEST_STORE_PATH"] != nil,
@@ -485,10 +485,10 @@ struct CartedGroceriesView: View {
         let operationID = result.operationID, householdID = result.householdID, listID = result.listID
         Task {
             do {
-                let restored = try await Task.detached(priority: .userInitiated) {
+                let restored = try await BlockingWriterWork.run {
                     try service.undoClear(operationID: operationID,
                         expectedHouseholdID: householdID, expectedListID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
             } catch { failureMessage = error.localizedDescription }

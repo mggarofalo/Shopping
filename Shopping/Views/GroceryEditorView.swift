@@ -767,20 +767,20 @@ struct GroceryEditorView: View {
                 }
                 savedID = needID
             } else if remembered {
-                savedID = try await Task.detached(priority: .userInitiated) {
+                savedID = try await BlockingWriterWork.run {
                     try service.createRememberedGrocery(householdID: householdID, listID: listID,
                         catalog: catalog, need: needValues, personID: personID,
                         allowingCatalogNameCollision: allowDuplicate).needID
-                }.value
+                }
             } else {
                 let title = name, notes = purchaseNotes, categoryID = self.categoryID
                 let storeIDs = self.storeIDs, anyStore = self.anyStore
                 let quantity = self.quantity.map(Int64.init), urgency = self.urgency
-                savedID = try await Task.detached(priority: .userInitiated) {
+                savedID = try await BlockingWriterWork.run {
                     try service.addOneTimeNeed(title: title, notes: notes, categoryID: categoryID,
                         storeIDs: storeIDs, anyStore: anyStore, quantity: quantity, urgency: urgency,
                         personID: personID, householdID: householdID, listID: listID)
-                }.value
+                }
             }
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
@@ -835,21 +835,21 @@ struct GroceryEditorView: View {
                     name: name, notes: catalogNotes, categoryID: selectedCategoryID,
                     anyStore: anyStore, storeIDs: storeIDs
                 )
-                _ = try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.rememberOneTimeGroceryCreatingItem(
                         needID: needID, householdID: householdID, listID: listID,
                         catalog: catalog, need: needValues, personID: personID,
                         allowingCatalogNameCollision: allowDuplicate)
-                }.value
+                }
                 savedCategoryID = selectedCategoryID
             case .existing:
                 guard let item = selectedCatalogItem else { return }
                 let itemID = item.id, itemCategoryID = item.category?.id
-                _ = try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.rememberOneTimeGrocery(
                         needID: needID, householdID: householdID, listID: listID,
                         existingItemID: itemID, need: needValues, personID: personID)
-                }.value
+                }
                 savedCategoryID = itemCategoryID
             }
             finishCommittedWrite(householdID: householdID, listID: listID) {
@@ -917,13 +917,13 @@ struct GroceryEditorView: View {
         Task {
             defer { mode.finish() }
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyCatalogSuggestion(itemID: itemID, itemRevision: itemRevision,
                         expectedNeedID: expectedNeedID, expectedNeedRevision: expectedNeedRevision,
                         listID: listID, householdID: householdID, purchaseFilter: purchaseFilter,
                         categoryID: categoryID, textFilter: textFilter, urgentOnly: urgentOnly,
                         renewCarted: renewLegacyCart, personID: personID)
-                }.value
+                }
                 switch result {
                 case .added(let needID):
                     finishCommittedWrite(householdID: householdID, listID: listID) {
@@ -960,10 +960,10 @@ struct GroceryEditorView: View {
         Task {
             defer { mode.finish() }
             do {
-                let operationID = try await Task.detached(priority: .userInitiated) {
+                let operationID = try await BlockingWriterWork.run {
                     try service.removeNeed(needID: needID, householdID: householdID,
                         listID: listID, expectedRevision: revision)
-                }.value
+                }
                 finishCommittedWrite(householdID: householdID, listID: listID) {
                     // The same warning as the row's Remove swipe (SHOPPING-427).
                     hapticFeedback.play(.warning)

@@ -285,7 +285,7 @@ struct CatalogEditorView: View {
         Task {
             defer { mode.writeFinished() }
             do {
-                let savedItemID = try await Task.detached(priority: .userInitiated) {
+                let savedItemID = try await BlockingWriterWork.run {
                     if let itemID {
                         try service.saveCatalogItem(itemID: itemID, householdID: householdID,
                             listID: listID, values: values, allowingNameCollision: allowingNameCollision)
@@ -293,7 +293,7 @@ struct CatalogEditorView: View {
                     }
                     return try service.createCatalogItem(values: values, householdID: householdID,
                         listID: listID, allowingNameCollision: allowingNameCollision)
-                }.value
+                }
                 // A second Save after a create edits the created item instead of creating another.
                 self.itemID = savedItemID
                 retainDraft()
@@ -393,10 +393,10 @@ struct CatalogEditorView: View {
         Task {
             defer { mode.writeFinished() }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setCatalogItemArchived(itemID: itemID, householdID: householdID,
                         listID: listID, archived: archived)
-                }.value
+                }
                 // The archive stands, so the editor ends even when the home changed meanwhile;
                 // it only skips the refresh that belongs to the old home (SHOPPING-490).
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else {

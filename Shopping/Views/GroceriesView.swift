@@ -813,7 +813,7 @@ struct GroceriesView: View {
                     currentNeedFilter == filter
             }
             do {
-                let projected = try await Task.detached(priority: .userInitiated) {
+                let projected = try await BlockingWriterWork.run {
                     let projection = try service.groceryNeedProjection(
                         householdID: householdID, listID: listID, filter: filter
                     )
@@ -822,7 +822,7 @@ struct GroceriesView: View {
                         counts: projection.storeCounts(excluding: cartedNeedIDs),
                         shareIDs: projection.shareableNeedIDs(for: filter.purchase.selectedStoreID, excluding: cartedNeedIDs)
                     )
-                }.value
+                }
                 guard isCurrent() else { return }
                 ShoppingPerformanceTrace.launchEvent("Grocery projection published", "matches=\(projected.ids.count)")
                 projectionRevision.published = revision
@@ -927,9 +927,9 @@ struct GroceriesView: View {
                         try await personalCart.uncart(entry).value
                     }
                 } else {
-                    try await Task.detached(priority: .userInitiated) {
+                    try await BlockingWriterWork.run {
                         try service.setNeedCarted(needID: needID, householdID: householdID, listID: listID, carted: carted)
-                    }.value
+                    }
                 }
                 guard presentation?.isActive != false,
                       selection.householdID == householdID, selection.listID == listID else { return }
@@ -969,10 +969,10 @@ struct GroceriesView: View {
         Task {
             defer { pendingNeedQuantityIDs.remove(needID) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setNeedQuantity(
                         needID: needID, householdID: householdID, listID: listID, quantity: quantity)
-                }.value
+                }
             } catch { failure = GroceryActionFailure(action: .changeQuantity, error: error) }
         }
     }

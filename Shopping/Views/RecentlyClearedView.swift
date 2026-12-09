@@ -74,13 +74,13 @@ struct RecentlyClearedView: View {
         Task {
             defer { pendingRestoreIDs.remove(operationID) }
             do {
-                let (expected, restored) = try await Task.detached(priority: .userInitiated) {
+                let (expected, restored) = try await BlockingWriterWork.run {
                     let expected = snapshot.flatMap { try? JSONDecoder().decode(ClearCartedToken.self, from: $0) }
                         .map { $0.revisionsByNeedID.count } ?? 0
                     let restored = try service.undoClear(operationID: operationID,
                         expectedHouseholdID: householdID, expectedListID: listID)
                     return (expected, restored)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 toastCenter?.showRestoreNotice(restored: restored, expected: expected)
             } catch { self.error = error }
