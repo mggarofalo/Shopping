@@ -58,7 +58,7 @@ When the typed name equals another item's name, ignoring case, diacritics, width
 
 #### Scenario: Item deleted elsewhere
 - **WHEN** the edited item is deleted on another device while the editor is open
-- **THEN** Save and `Save and Add to List` are disabled and the draft stays on screen
+- **THEN** Save and `Save and Add to List` are disabled, the draft stays on screen and the editor says `This catalog item is no longer available. Your draft has been kept.`
 
 ### Requirement: Catalog editor errors
 A failed save SHALL keep the form and show the reason in it.

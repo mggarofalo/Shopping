@@ -91,6 +91,10 @@ struct CatalogEditorView: View {
     private var hasExactMatch: Bool {
         matches.contains { CatalogProjection.normalizedName($0.name) == CatalogProjection.normalizedName(values.name) }
     }
+    /// The edited item was deleted elsewhere, which is why Save is disabled (SHOPPING-407).
+    private var itemUnavailable: Bool {
+        scopeAvailable && !mode.isInFlight && itemID != nil && currentItem == nil
+    }
     private var canSave: Bool {
         !mode.isInFlight && scopeAvailable && !CatalogProjection.normalizedName(values.name).isEmpty &&
             (itemID == nil || currentItem != nil) && (!hasExactMatch || allowingNameCollision)
@@ -176,6 +180,12 @@ struct CatalogEditorView: View {
                 }
                 if !scopeAvailable {
                     Text("This household is unavailable. Your draft is still here.")
+                }
+                if itemUnavailable, errorMessage != CatalogErrorCopy.itemUnavailable {
+                    Text(CatalogErrorCopy.itemUnavailable)
+                        .foregroundStyle(.secondary)
+                        .shoppingMultilineText()
+                        .accessibilityIdentifier("shopping.catalog.itemUnavailable")
                 }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             }
@@ -409,6 +419,8 @@ extension Item {
 }
 
 enum CatalogErrorCopy {
+    static let itemUnavailable = "This catalog item is no longer available. Your draft has been kept."
+
     static func message(_ error: Error) -> String {
         switch error as? NeedServiceError {
         case .invalidName: return "Enter an item name."
@@ -416,7 +428,7 @@ enum CatalogErrorCopy {
         case .categoryNotFound: return "Choose an available category or Uncategorized."
         case .catalogNameCollision: return "An item with this name already exists. Choose it or confirm a distinct item."
         case .scopeChanged, .householdNotFound, .listNotFound: return "The household or selected details changed. Review your draft and try again."
-        case .itemNotFound: return "This catalog item is no longer available. Your draft has been kept."
+        case .itemNotFound: return itemUnavailable
         case .invalidCatalogIdentity, .invalidStoreIdentity: return "Some shared items have conflicting identities. Your draft has been kept."
         default: return error.localizedDescription
         }
