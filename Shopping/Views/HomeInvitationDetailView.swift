@@ -104,7 +104,7 @@ struct HomeInvitationDetailView: View {
                         .disabled(busy)
                         .accessibilityIdentifier("shopping.home.invitation.retry.\(record.id)")
                     }
-                } else { Text("Sharing invitation links requires iOS 18 or later.") }
+                } else { Text(HomeMembershipError.inviteRequiresIOS18) }
             } footer: {
                 Text("Anyone with this link can join. One person per link.")
             }

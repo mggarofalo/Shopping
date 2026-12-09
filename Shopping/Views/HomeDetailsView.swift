@@ -197,7 +197,7 @@ struct HomeDetailsView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refresh() } }
         }
-        .alert("Inviting requires iOS 18 or later.", isPresented: activity.isPresenting(.inviteRequirement)) {
+        .alert(HomeMembershipError.inviteRequiresIOS18, isPresented: activity.isPresenting(.inviteRequirement)) {
             Button("OK", role: .cancel) {}
         }
         // Any source: a named share that finishes after its detail view was popped
@@ -340,7 +340,7 @@ struct HomeDetailsView: View {
             if supportsLinks {
                 Button("Invite someone", systemImage: "person.badge.plus") { invite() }
                     .accessibilityIdentifier("shopping.home.invite")
-            } else { Text("Inviting someone requires iOS 18 or later.").foregroundStyle(.secondary) }
+            } else { Text(HomeMembershipError.inviteRequiresIOS18).foregroundStyle(.secondary) }
             if let error = invitations.refreshError { Text(error).foregroundStyle(.secondary) }
             commandFeedback(in: .invitations)
         } header: { Text("Invitations") } footer: { Text("Each invitation is for one person.") }

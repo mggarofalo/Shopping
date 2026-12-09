@@ -202,11 +202,11 @@ Invitations SHALL be listed by record UUID; a record bound to a different share 
 
 #### Scenario: iOS 17
 - **WHEN** the owner opens an invitation on iOS 17
-- **THEN** the page says `Sharing invitation links requires iOS 18 or later.`
+- **THEN** the page says `Inviting someone requires iOS 18 or later.`
 
 #### Scenario: Older invitation on iOS 17
 - **WHEN** the owner taps `Continue invitation` on an older pending invitation on iOS 17
-- **THEN** an alert says `Inviting requires iOS 18 or later.` with `OK`
+- **THEN** an alert titled `Inviting someone requires iOS 18 or later.` offers `OK`
 
 #### Scenario: Interrupted preparation in Members
 - **WHEN** sharing preparation was interrupted and no named invitation exists, or an older pending attempt is listed

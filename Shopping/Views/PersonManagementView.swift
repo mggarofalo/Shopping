@@ -68,7 +68,7 @@ struct PersonManagementView: View {
                                 titleVisibility: .visible
                             ) {
                                 if let preview = batchPreview {
-                                    Button("Confirm", role: .destructive) { applyBatch(preview.token) }
+                                    Button("Delete", role: .destructive) { applyBatch(preview.token) }
                                 }
                                 Button("Cancel", role: .cancel) { batchPreview = nil }
                             } message: {
