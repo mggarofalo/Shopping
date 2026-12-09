@@ -40,6 +40,13 @@ enum StoreManagementScope {
         validStores(stores, canonicalList: canonicalList).filter { !$0.isArchived }
     }
 
+    /// Stores whose name contains the typed name, ignoring case, accents, width and repeated spaces.
+    static func nameMatches(_ stores: [Store], name: String) -> [Store] {
+        let query = CatalogProjection.normalizedName(name)
+        guard !query.isEmpty else { return [] }
+        return stores.filter { CatalogProjection.normalizedName($0.name).contains(query) }
+    }
+
     static func permits(
         _ commandScope: StoreManagementCommandScope?,
         canonicalList: GroceryList?
@@ -152,6 +159,8 @@ struct StoreManagementView: View {
             }
         }
         .sheet(item: $editor) { session in
+            let available = StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
+                && (session.store.map(householdStores.contains) ?? true)
             ManagementNameEditor(
                 title: session.store == nil ? "Add store" : "Rename store",
                 name: $editorName,
@@ -162,12 +171,13 @@ struct StoreManagementView: View {
                 unavailableMessage: session.store == nil
                     ? "This household is unavailable. Your draft is still here."
                     : "This store is no longer available. Your draft is still here.",
-                available: StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
-                    && (session.store.map(householdStores.contains) ?? true),
+                available: available,
                 busy: isSaving,
                 onSave: { save(session) },
                 onCancel: { editor = nil },
-                draftIdentity: "store." + (session.store?.id.uuidString ?? "new")
+                draftIdentity: "store." + (session.store?.id.uuidString ?? "new"),
+                suggestionsTitle: "Existing stores",
+                suggestions: session.store == nil && available ? existingStoreSuggestions(session) : []
             )
         }
         .alert("Store archived", isPresented: Binding(
@@ -376,6 +386,41 @@ struct StoreManagementView: View {
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
+                editor = nil
+            } catch { self.error = error }
+        }
+    }
+
+    private func existingStoreSuggestions(_ session: StoreEditorSession) -> [ManagementNameSuggestion] {
+        StoreManagementScope.nameMatches(householdStores, name: editorName).map { store in
+            ManagementNameSuggestion(
+                id: store.objectID,
+                title: store.isArchived ? "Restore \(store.name)" : "Use \(store.name)"
+            ) { useExisting(store, session: session) }
+        }
+    }
+
+    /// Settles an Add store draft on a store the home already has instead of creating a duplicate.
+    private func useExisting(_ store: Store, session: StoreEditorSession) {
+        guard !isSaving, session.store == nil, householdStores.contains(store),
+              StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
+              let service else { return }
+        let draftLease = draftStore?.currentLease(scope: selection.draftScope, editor: "store.new")
+        let storeID = store.id, archived = store.isArchived
+        let householdID = session.scope.householdID, listID = session.scope.listID
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                if archived {
+                    try await Task.detached(priority: .userInitiated) {
+                        try service.setStoreArchived(false, storeID: storeID,
+                            householdID: householdID, listID: listID)
+                    }.value
+                }
+                if let draftLease { draftStore?.finish(draftLease) }
+                guard selection.householdID == householdID, selection.listID == listID else { return }
+                if archived { hapticFeedback.play(.success) }
                 editor = nil
             } catch { self.error = error }
         }

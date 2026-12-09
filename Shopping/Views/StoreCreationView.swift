@@ -32,10 +32,8 @@ struct StoreCreationView: View {
     }
 
     private var matches: [Store] {
-        let query = CatalogProjection.normalizedName(name)
-        guard !query.isEmpty else { return [] }
-        return GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)
-            .filter { CatalogProjection.normalizedName($0.name).contains(query) }
+        StoreManagementScope.nameMatches(
+            GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList), name: name)
     }
 
     var body: some View {

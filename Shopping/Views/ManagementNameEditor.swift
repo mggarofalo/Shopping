@@ -1,9 +1,16 @@
+import CoreData
 import SwiftUI
 
 struct StoreEditorSession: Identifiable {
     let id = UUID()
     let store: Store?
     let scope: StoreManagementCommandScope
+}
+
+struct ManagementNameSuggestion: Identifiable {
+    let id: NSManagedObjectID
+    let title: String
+    let action: () -> Void
 }
 
 struct ManagementNameEditor: View {
@@ -20,6 +27,8 @@ struct ManagementNameEditor: View {
     let onSave: () -> Void
     let onCancel: () -> Void
     var draftIdentity: String? = nil
+    var suggestionsTitle = ""
+    var suggestions: [ManagementNameSuggestion] = []
 
     private var canSave: Bool {
         available && !busy && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -34,6 +43,13 @@ struct ManagementNameEditor: View {
                     .focused($nameFocused)
                     .submitLabel(.done)
                     .onSubmit { if canSave { onSave() } }
+                if !suggestions.isEmpty {
+                    Section(suggestionsTitle) {
+                        ForEach(suggestions) { suggestion in
+                            Button(suggestion.title, action: suggestion.action).disabled(busy)
+                        }
+                    }
+                }
                 if !available {
                     Text(unavailableMessage)
                         .foregroundStyle(.secondary)

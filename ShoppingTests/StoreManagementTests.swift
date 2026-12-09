@@ -39,6 +39,27 @@ final class StoreManagementTests: XCTestCase {
         XCTAssertEqual(try service.applyManagementBatch(restore.token).restoredCount, 1)
     }
 
+    func testStoreNameMatchesIgnoreCaseAccentsAndSpacingAndIncludeArchivedStores() throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold(name: "Local")
+        let costco = try service.createStore(name: "Costco", householdID: home.householdID)
+        let publix = try service.createStore(name: "Publix  Café", householdID: home.householdID)
+        _ = try service.createStore(name: "Aldi", householdID: home.householdID)
+        try service.setStoreArchived(true, storeID: publix, householdID: home.householdID)
+        let context = persistence.container.viewContext
+        let stores = try context.fetch(Store.fetchRequest())
+
+        func matchIDs(_ name: String) -> Set<UUID> {
+            Set(StoreManagementScope.nameMatches(stores, name: name).map(\.id))
+        }
+        XCTAssertEqual(matchIDs("COST"), [costco])
+        XCTAssertEqual(matchIDs("publix cafe"), [publix])
+        XCTAssertEqual(matchIDs(" x  caf"), [publix])
+        XCTAssertEqual(matchIDs("   "), [])
+        XCTAssertEqual(matchIDs("Target"), [])
+    }
+
     func testPeopleBatchDeletionRechecksAssignmentsAddedAfterPreview() throws {
         let persistence = try PersistenceController(inMemory: true)
         let service = NeedService(persistence: persistence)
