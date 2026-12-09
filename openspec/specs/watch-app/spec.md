@@ -268,13 +268,13 @@ A cart row that cannot be bought SHALL state one reason, SHALL still allow Remov
 - **WHEN** the shopper's access to the home is read-only
 - **THEN** the card says `Household changes are unavailable. You can still remove your saved cart items.`
 
-#### Scenario: No active store
-- **WHEN** the entry is not Any store and none of its stores is active
-- **THEN** the card says `No eligible store is available. You can remove this saved entry.`
-
 #### Scenario: Unresolved rules
-- **WHEN** the entry's purchase rules are unresolved but one of its stores is active
+- **WHEN** the entry's purchase rules are unresolved, whether or not one of its stores is active
 - **THEN** the card says `Purchase rules are unavailable. Remove this saved entry or wait for synchronization.`
+
+#### Scenario: No active store
+- **WHEN** the entry's rules are resolved, it is not Any store, and none of its stores is active
+- **THEN** the card says `No eligible store is available. You can remove this saved entry.`
 
 #### Scenario: Need gone
 - **WHEN** the need has left the household list and there is no purchase notice

@@ -593,6 +593,24 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertTrue(removed.cartSections.isEmpty)
     }
 
+    func testUnresolvedRulesSayWaitForSyncNotNoEligibleStore() async throws {
+        let f = try fixture(), service = adapter(f)
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            // A catalog identity that hasn't arrived: no item, so no Any store flag and no stores.
+            let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            need.item = nil
+            try context.save()
+        }
+        let snapshot = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(snapshot.cartSections.flatMap(\.items).first)
+        XCTAssertEqual(row.unavailableReason,
+            "Purchase rules are unavailable. Remove this saved entry or wait for synchronization.")
+        XCTAssertTrue(row.canRemove)
+        XCTAssertFalse(snapshot.canCheckout)
+    }
+
     func testBuyAnywayRetriesExactCaptureAndAcknowledgesOnlyDisplayedReceipts() async throws {
         enum Injected: Error { case stop }
         let f = try fixture()

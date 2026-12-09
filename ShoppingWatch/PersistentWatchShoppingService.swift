@@ -624,8 +624,9 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             row.canChangeQuantity = inCart
             row.canBuyAnyway = token.buyAnywayCapture != nil
             if !writable { row.unavailableReason = "Household changes are unavailable. You can still remove your saved cart items." }
-            else if !entry.anyStore && entry.storeIDs.isDisjoint(with: activeStores) { row.unavailableReason = "No eligible store is available. You can remove this saved entry." }
+            // Unresolved rules carry no Any store flag, so they must win over the store test.
             else if !entry.purchaseRulesResolved { row.unavailableReason = "Purchase rules are unavailable. Remove this saved entry or wait for synchronization." }
+            else if !entry.anyStore && entry.storeIDs.isDisjoint(with: activeStores) { row.unavailableReason = "No eligible store is available. You can remove this saved entry." }
             else if !entry.demandAvailable && entry.purchaseNotices.isEmpty { row.unavailableReason = "This item is no longer on the household list." }
             return row
         }
