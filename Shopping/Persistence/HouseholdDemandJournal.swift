@@ -8,23 +8,33 @@ enum HouseholdDemandJournal {
                                  "oneTimeAnyStore", "oneTimeStores", "person"]
         let ruleChanged = ruleChangedNeeds(in: context)
         let needs = Set(context.insertedObjects.union(context.updatedObjects).compactMap { $0 as? Need }).union(ruleChanged)
+        // Read once per home per save, not per need: a save touching many needs would
+        // otherwise decode the home's whole demand history once per need (SHOPPING-438).
+        var demand: [UUID: [HouseholdDemandEvent]] = [:]
+        var fulfilled: [UUID: Set<UUID>] = [:]
         for need in needs {
             guard context.insertedObjects.contains(need) || ruleChanged.contains(need)
                     || !keys.isDisjoint(with: need.changedValues().keys),
                   need.id != PersistenceModel.unsetID,
                   let list = need.list, let household = list.household,
                   let store = household.objectID.persistentStore else { continue }
-            let existing = try PersonalCartRepository.sharedValues(
-                HouseholdDemandEvent.self, kind: "demand", householdID: household.id, in: context
-            )
-            let ancestors = Set(existing.values.filter { $0.needID == need.id }.map(\.id))
+            if demand[household.id] == nil {
+                demand[household.id] = Array(try PersonalCartRepository.sharedValues(
+                    HouseholdDemandEvent.self, kind: "demand", householdID: household.id, in: context
+                ).values)
+            }
+            let ancestors = Set((demand[household.id] ?? []).filter { $0.needID == need.id }.map(\.id))
             var replaces: Set<UUID> = []
             if context.insertedObjects.contains(need), let item = need.item {
                 let request = Need.fetchRequest()
                 request.predicate = NSPredicate(format: "item == %@ AND list == %@ AND id != %@", item, list, need.id as CVarArg)
                 let previous = try context.fetch(request)
-                let fulfilled = try PersonalDemandProjection.fulfilledNeedIDs(householdID: household.id, persistence: persistence, in: context)
-                replaces = Set(previous.filter { $0.archived || fulfilled.contains($0.id) }.map(\.id))
+                if fulfilled[household.id] == nil {
+                    fulfilled[household.id] = try PersonalDemandProjection.fulfilledNeedIDs(householdID: household.id,
+                        persistence: persistence, in: context)
+                }
+                let fulfilledIDs = fulfilled[household.id] ?? []
+                replaces = Set(previous.filter { $0.archived || fulfilledIDs.contains($0.id) }.map(\.id))
             }
             let id = UUID()
             let event = HouseholdDemandEvent(id: id, householdID: household.id, listID: list.id,
@@ -36,6 +46,7 @@ enum HouseholdDemandJournal {
             record.kind = "demand"
             record.payload = try PersonalCartCoding.encode(event)
             record.household = household
+            demand[household.id, default: []].append(event)
         }
     }
 
