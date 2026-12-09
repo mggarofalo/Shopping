@@ -43,7 +43,7 @@ While an item has more than one active need, choosing it as a suggestion, adding
 - **THEN** that need is cleared and the other stays on the list
 
 ### Requirement: Identical imported copies are reconciled
-On the owner's private iCloud store, the app SHALL delete extra physical copies of a need that share one UUID, keeping the copy with the lowest CloudKit record name, when every attribute and relationship of the copies is equal and each copy has a distinct CloudKit record in one zone. Shared stores and the device-local store SHALL never delete copies this way.
+On the owner's private iCloud store, the app SHALL delete extra physical copies of a need that share one UUID, keeping the copy with the lowest CloudKit record name, when every attribute and relationship of the copies is equal and each copy has a distinct CloudKit record in one zone. Shared stores and the device-local store SHALL never delete copies this way, and their copies SHALL never leave a reconciliation pending.
 
 #### Scenario: Identical copies
 - **WHEN** two identical copies of `Tortilla Chips` are in one zone and sync has settled
@@ -52,6 +52,10 @@ On the owner's private iCloud store, the app SHALL delete extra physical copies 
 #### Scenario: Copies still differ
 - **WHEN** two copies of one need differ in notes
 - **THEN** both copies are kept
+
+#### Scenario: Copies in a shared store
+- **WHEN** a participant's shared store holds two copies of one need and a CloudKit import completes
+- **THEN** both copies are kept and no further history pass is requested for them
 
 ### Requirement: Reconciliation needs a resolved need
 A copy SHALL be eligible only when its list is its home's grocery list in the same store, its urgency is `normal` or `urgent`, and it is either a remembered need whose catalog item belongs to that home or a one-time need with no catalog item. Copies with the all-zero UUID SHALL never be reconciled. Otherwise all copies SHALL be kept.
