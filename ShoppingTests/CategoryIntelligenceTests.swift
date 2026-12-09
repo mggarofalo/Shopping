@@ -124,6 +124,21 @@ struct CategoryIntelligenceTests {
         ))
     }
 
+    @Test("A late result or error is dropped once a newer request or a dismissal owns the picker")
+    func lateResultNeedsTheSamePendingRequest() {
+        // SHOPPING-409: the error path uses this check too.
+        let request = CategoryIntelligenceRequest(itemName: "Milk", candidates: CategoryIntelligenceFixtures.candidates)
+        let newer = CategoryIntelligenceRequest(itemName: "Oat milk", candidates: CategoryIntelligenceFixtures.candidates)
+        #expect(IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: request, itemName: "milk", requestedSelection: nil, currentSelection: nil))
+        #expect(!IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: nil, itemName: "milk", requestedSelection: nil, currentSelection: nil))
+        #expect(!IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: newer, itemName: "oat milk", requestedSelection: nil, currentSelection: nil))
+        #expect(!IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: request, itemName: "oat milk", requestedSelection: nil, currentSelection: nil))
+    }
+
     @Test("Evaluation propagates model failures without manufacturing a suggestion")
     func generationFailurePropagates() async {
         await #expect(throws: CategoryIntelligenceError.generationFailed) {

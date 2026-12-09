@@ -13,6 +13,23 @@ struct IntelligentCategoryPicker: View {
             requestedSelection == currentSelection
     }
 
+    /// Whether a finished classification, successful or not, still belongs on screen:
+    /// a newer request or a dismissal owns the state instead (SHOPPING-409).
+    static func resultIsCurrent(
+        _ request: CategoryIntelligenceRequest,
+        pendingRequest: CategoryIntelligenceRequest?,
+        itemName: String,
+        requestedSelection: UUID?,
+        currentSelection: UUID?
+    ) -> Bool {
+        pendingRequest == request && requestMatchesCurrentDraft(
+            request,
+            itemName: itemName,
+            requestedSelection: requestedSelection,
+            currentSelection: currentSelection
+        )
+    }
+
     @Environment(\.hapticFeedback) private var hapticFeedback
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.needService) private var service
@@ -265,15 +282,7 @@ struct IntelligentCategoryPicker: View {
         do {
             let proposal = try await FoundationModelCategoryClassifier().classify(request)
             try Task.checkCancellation()
-            guard pendingRequest == request,
-                  Self.requestMatchesCurrentDraft(
-                    request,
-                    itemName: itemName,
-                    requestedSelection: selectionAtRequest,
-                    currentSelection: selection
-                  ) else {
-                return
-            }
+            guard resultIsCurrent(request) else { return }
             switch proposal {
             case .category(let categoryID):
                 guard let category = request.candidates.first(where: { $0.id == categoryID }) else {
@@ -289,8 +298,19 @@ struct IntelligentCategoryPicker: View {
         } catch is CancellationError {
             return
         } catch {
+            guard resultIsCurrent(request) else { return }
             result = .failed("Choose a category manually or try again.")
         }
+    }
+
+    private func resultIsCurrent(_ request: CategoryIntelligenceRequest) -> Bool {
+        Self.resultIsCurrent(
+            request,
+            pendingRequest: pendingRequest,
+            itemName: itemName,
+            requestedSelection: selectionAtRequest,
+            currentSelection: selection
+        )
     }
 
     private var recommendationMatchesCurrentItem: Bool {
