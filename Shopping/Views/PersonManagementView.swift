@@ -25,9 +25,7 @@ struct PersonManagementView: View {
         GroceryRowScope.canonicalList(Array(lists), households: Array(households), selection: selection)
     }
     private var householdPeople: [Person] {
-        GroceryRowScope.validPeople(
-            Array(people), households: Array(households), selection: selection
-        )
+        GroceryRowScope.validPeople(Array(people), canonicalList: canonicalList)
     }
     private var activePeople: [Person] { householdPeople.filter { !$0.isArchived } }
     private var archivedPeople: [Person] { householdPeople.filter(\.isArchived) }
@@ -64,6 +62,18 @@ struct PersonManagementView: View {
                             .disabled(selectedIDs.isEmpty)
                             .accessibilityIdentifier("shopping.people.batchDelete")
                             .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
+                            .confirmationDialog(
+                                batchPreview.map(ManagementBatchCopy.title) ?? "Delete selected people?",
+                                isPresented: Binding(get: { batchPreview != nil }, set: { if !$0 { batchPreview = nil } }),
+                                titleVisibility: .visible
+                            ) {
+                                if let preview = batchPreview {
+                                    Button("Confirm", role: .destructive) { applyBatch(preview.token) }
+                                }
+                                Button("Cancel", role: .cancel) { batchPreview = nil }
+                            } message: {
+                                if let preview = batchPreview { Text(ManagementBatchCopy.message(preview)) }
+                            }
                         Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
                             .disabled(!selectedPeople.contains(where: { !$0.isArchived }))
                             .accessibilityIdentifier("shopping.people.batchArchive")
@@ -88,18 +98,6 @@ struct PersonManagementView: View {
                 }
                 .background(.bar)
             }
-        }
-        .confirmationDialog(
-            batchPreview.map(ManagementBatchCopy.title) ?? "Delete selected people?",
-            isPresented: Binding(get: { batchPreview != nil }, set: { if !$0 { batchPreview = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let preview = batchPreview {
-                Button("Confirm", role: .destructive) { applyBatch(preview.token) }
-            }
-            Button("Cancel", role: .cancel) { batchPreview = nil }
-        } message: {
-            if let preview = batchPreview { Text(ManagementBatchCopy.message(preview)) }
         }
         .alert("People updated", isPresented: Binding(
             get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
@@ -170,10 +168,12 @@ struct PersonManagementView: View {
                     .labelStyle(.iconOnly)
             }
             .tint(person.isArchived ? .groceryAccent : .orange)
+            .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.people.archive.\(person.id.uuidString)")
             Button(role: .destructive) { beginRemoval(person) } label: {
                 Label("Delete", systemImage: "trash").labelStyle(.iconOnly)
             }
+            .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.people.delete.\(person.id.uuidString)")
         }
         .contextMenu {
@@ -231,7 +231,7 @@ struct PersonManagementView: View {
     private func clearSelection() { selectedIDs = []; editMode = .inactive }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard !batchPending, let service,
+        guard !batchPending, selectionAvailable, let service,
               let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
         let ids = selectedIDs, householdID = scope.householdID, listID = scope.listID
         batchPending = true
@@ -289,7 +289,7 @@ struct PersonManagementView: View {
     }
 
     private func beginRename(_ person: Person) {
-        guard householdPeople.contains(person),
+        guard selectionAvailable, householdPeople.contains(person),
               let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = person.name
         editor = PersonEditorSession(person: person, scope: scope)
@@ -323,7 +323,7 @@ struct PersonManagementView: View {
     }
 
     private func reorder(from offsets: IndexSet, to destination: Int) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         var ids = activePeople.map(\.id)
         ids.move(fromOffsets: offsets, toOffset: destination)
         Task {
@@ -336,7 +336,7 @@ struct PersonManagementView: View {
     }
 
     private func setArchived(_ person: Person, _ archived: Bool) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, householdPeople.contains(person), let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let personID = person.id
         Task {
             do {
@@ -350,7 +350,7 @@ struct PersonManagementView: View {
     }
 
     private func beginRemoval(_ person: Person) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, householdPeople.contains(person), let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let personID = person.id
         Task {
             do {
@@ -365,7 +365,7 @@ struct PersonManagementView: View {
     }
 
     private func remove(_ session: PersonRemovalSession) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, householdPeople.contains(session.person), let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let personID = session.person.id, personName = session.person.name, action = session.action
         Task {
             do {

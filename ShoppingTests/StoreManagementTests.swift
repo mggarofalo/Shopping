@@ -173,6 +173,34 @@ final class StoreManagementTests: XCTestCase {
         )
     }
 
+    func testPeopleRowsUseTheSameCanonicalListScopeAsStores() throws {
+        let persistence = try PersistenceController(
+            storeURL: temporaryStoreURL(), additionalStoreURLs: [temporaryStoreURL()]
+        )
+        let service = NeedService(persistence: persistence)
+        let local = try service.createHousehold(name: "Local")
+        let person = try service.createPerson(name: "Alex", householdID: local.householdID)
+        func visiblePeople() throws -> [UUID] {
+            let context = persistence.simulationContext()
+            return try context.performAndWait {
+                let canonicalList = StoreManagementScope.canonicalList(
+                    lists: try context.fetch(PurchaseRulesStoreScope.listsRequest()),
+                    households: try context.fetch(NavigationFetchRequests.households()),
+                    selection: PersistenceSelection(householdID: local.householdID, listID: local.listID))
+                return GroceryRowScope.validPeople(
+                    try context.fetch(NavigationFetchRequests.people()), canonicalList: canonicalList
+                ).map(\.id)
+            }
+        }
+        XCTAssertEqual(try visiblePeople(), [person])
+
+        // A duplicate of the list makes the home unreadable: Add and Select are disabled, so no row may stay.
+        try insertDuplicateHouseholdGraphInSecondary(
+            householdID: UUID(), listID: local.listID, stores: [], persistence: persistence)
+        XCTAssertEqual(try settingsScopeState(local, persistence: persistence).householdAvailable, false)
+        XCTAssertEqual(try visiblePeople(), [])
+    }
+
     func testSettingsScopeDoesNotAdoptHouseholdGraphFromAnotherPersistentStore() throws {
         let persistence = try PersistenceController(
             storeURL: temporaryStoreURL(), additionalStoreURLs: [temporaryStoreURL()]

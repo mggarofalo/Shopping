@@ -511,7 +511,7 @@ struct CategoryManagementView: View {
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let ids = selectedIDs
         Task {
             do {
@@ -545,7 +545,7 @@ struct CategoryManagementView: View {
     private func clearSelection() { selectedIDs = []; editMode = .inactive }
 
     private func setArchived(_ category: Category, _ archived: Bool) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, householdCategories.contains(category), let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let categoryID = category.id
         Task {
             do {

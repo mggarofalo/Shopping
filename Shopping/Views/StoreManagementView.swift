@@ -458,7 +458,7 @@ struct StoreManagementView: View {
     }
 
     private func restore(_ store: Store) {
-        guard let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard selectionAvailable, householdStores.contains(store), let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
         setArchived(false, storeID: store.id, scope: scope, service: service)
     }
 
