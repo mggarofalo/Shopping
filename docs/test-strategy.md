@@ -51,7 +51,7 @@ The historical September 8 file-level inventory below covers the 221 tests then 
 | `PersistenceContainerTests.swift` | 15 | Integration | Persistent stores and history | Fast | Store routing, history, journaling, load failure, and imported graphs. |
 | `PersistenceHarnessTests.swift` | 16 | Integration | Disk-backed local harness | Fast | Save ordering, relaunch, trimming, recovery, and store ownership. |
 | `PreviewFixtureTests.swift` | 7 | Integration | App-owned fixture stores | Fast | Fixture content, writable paths, pruning, and deliberate relaunch. |
-| `SchemaVersionTests.swift` | 3 | Integration | Bundled model and saved fixture | Fast | Schema contract, optional IDs, migration, and recovery graph. |
+| `SchemaVersionTests.swift` | 4 | Integration | Bundled model and saved V1 and V6 fixtures | Fast | Schema contract, optional IDs, V1 and V6 migration, and recovery graph. |
 | `StoreManagementTests.swift` | 15 | Integration | Multiple persistent stores | Fast | Canonical scope, ordering, archive, restore, and removal. |
 | `CategoryManagementUITests.swift` | 6 | UI | Simulator app and isolated store | Slow | Full plan; native selection and accessibility workflows. |
 | `ChecklistUITests.swift` | 7 | UI | Simulator app and isolated store | Slow | Full plan; cart, clear, recovery, quantity, and accessibility. |
@@ -64,7 +64,7 @@ The historical September 8 file-level inventory below covers the 221 tests then 
 | `PerformanceRegressionTests.swift` | 3 | Performance | Loaded in-memory service fixture | Measured | Performance plan only; service and catalog-suggestion latency baselines. |
 | `PerformanceFlowUITests.swift` | 2 | Performance | Loaded simulator fixture | Measured | Performance plan only; UI trace routes and metrics. |
 
-`LocalTwoContextHarness.swift` and `Fixtures/generate-shopping-v1-fixture.swift` are support code, not test suites.
+`LocalTwoContextHarness.swift`, `Fixtures/generate-shopping-v1-fixture.swift` and `Fixtures/generate-shopping-v6-fixture.swift` are support code, not test suites.
 
 ## Inventory findings
 

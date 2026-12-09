@@ -3,7 +3,7 @@ import XCTest
 @testable import Shopping
 
 final class SchemaVersionTests: XCTestCase {
-    func testBundledV6ModelPreservesProductionSchemaContract() throws {
+    func testBundledV7ModelPreservesProductionSchemaContract() throws {
         let model = try PersistenceModel.make()
 
         XCTAssertEqual(model.versionIdentifiers, [PersistenceModel.versionIdentifier])
@@ -207,6 +207,59 @@ final class SchemaVersionTests: XCTestCase {
             try close(persistence, contexts: [recoveryContext])
         }
         try FileManager.default.removeItem(at: recoveryDirectoryURL)
+    }
+
+    /// SHOPPING-460: a V6 store (people and carted needs, no personal-cart entities)
+    /// opens with the current model and keeps every V6 value. Carted flags stay legacy
+    /// evidence; migration creates no personal or household cart records.
+    func testSavedV6FixtureMigratesAndPreservesPeopleAndCartedNeeds() throws {
+        let fixtureURL = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "ShoppingV6Migration", withExtension: "sqlite", subdirectory: "Fixtures")
+        )
+        let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(
+            ofType: NSSQLiteStoreType, at: fixtureURL, options: nil)
+        XCTAssertFalse(try PersistenceModel.make().isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata))
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ShoppingV6Migration-\(UUID().uuidString)")
+        let storeURL = directory.appendingPathComponent("ShoppingV6Migration.sqlite")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.copyItem(at: fixtureURL, to: storeURL)
+        let migrated = try PersistenceController(storeURL: storeURL)
+        let context = migrated.simulationContext()
+        try context.performAndWait {
+            let people = try context.fetch(Person.fetchRequest()).sorted { $0.displayOrder < $1.displayOrder }
+            XCTAssertEqual(people.map(\.name), ["Sam", "Robin"])
+            XCTAssertEqual(people.map(\.isArchived), [false, true])
+            XCTAssertEqual(people.first?.revision, 2)
+            XCTAssertEqual(people.first?.household?.name, "V6 household")
+
+            let needs = Dictionary(uniqueKeysWithValues: try context.fetch(Need.fetchRequest()).map { ($0.title, $0) })
+            let apples = try XCTUnwrap(needs["Apples"])
+            XCTAssertEqual(apples.kind, NeedKind.remembered.rawValue)
+            XCTAssertEqual(apples.quantity, 3)
+            XCTAssertEqual(apples.urgency, "urgent")
+            XCTAssertEqual(apples.revision, 4)
+            XCTAssertTrue(apples.carted)
+            XCTAssertEqual(apples.cartedAt, Date(timeIntervalSince1970: 1_750_000_000))
+            XCTAssertEqual(apples.person?.name, "Sam")
+            XCTAssertEqual(apples.item?.notes, "Crisp")
+            XCTAssertEqual(apples.item?.category?.name, "Produce")
+            XCTAssertEqual(apples.item?.stores?.map(\.name), ["Market"])
+            XCTAssertEqual(apples.item?.anyStore, false)
+            let candles = try XCTUnwrap(needs["Birthday candles"])
+            XCTAssertEqual(candles.kind, NeedKind.oneTime.rawValue)
+            XCTAssertTrue(candles.carted)
+            XCTAssertNil(candles.cartedAt)
+            XCTAssertEqual(candles.person?.name, "Robin")
+            XCTAssertEqual(candles.oneTimeStores?.map(\.name), ["Market"])
+            XCTAssertEqual(candles.list?.household?.name, "V6 household")
+
+            for entity in ["PersonalCartRecord", "HouseholdCartRecord", "LegacyCartReview"] {
+                XCTAssertEqual(try context.count(for: NSFetchRequest<NSManagedObject>(entityName: entity)), 0, entity)
+            }
+        }
+        try close(migrated, contexts: [context])
     }
 
     private func close(_ persistence: PersistenceController, contexts: [NSManagedObjectContext]) throws {
