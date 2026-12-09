@@ -452,6 +452,52 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  watch-tests:
+    if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.siri_launch_diagnostic && !inputs.compatibility_canary) }}
+    needs: cheap-contracts
+    # Not a required check. Watch unit tests only; Watch UI tests stay local (docs/test-ownership.md).
+    name: Watch Tests
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select Xcode version
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+
+      - name: Start pinned watchOS simulator
+        id: simulator
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          xcrun simctl list runtimes
+          watch_simulator_id="$(xcrun simctl create \
+            'Shopping CI Apple Watch Series 10' \
+            com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-10-46mm \
+            com.apple.CoreSimulator.SimRuntime.watchOS-11-5)"
+          xcrun simctl boot "$watch_simulator_id"
+          xcrun simctl bootstatus "$watch_simulator_id" -b
+          echo "udid=$watch_simulator_id" >> "$GITHUB_OUTPUT"
+
+      - name: Run Watch unit tests
+        run: |
+          xcodebuild test \
+            -project Shopping.xcodeproj \
+            -scheme ShoppingWatch \
+            -destination 'platform=watchOS Simulator,id=${{ steps.simulator.outputs.udid }}' \
+            -only-testing:ShoppingWatchTests \
+            -derivedDataPath DerivedData \
+            -resultBundlePath WatchResults.xcresult \
+            -showBuildTimingSummary
+
+      - name: Retain Watch test results
+        if: failure() && hashFiles('WatchResults.xcresult/**') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: watch-tests-${{ github.sha }}
+          path: WatchResults.xcresult
+          retention-days: 14
+
   build-required:
     name: ${{ github.event_name == 'workflow_dispatch' && (inputs.siri_launch_diagnostic || inputs.compatibility_canary) && 'Build gate not requested' || 'Build & Test' }}
     needs: [cheap-contracts, build]

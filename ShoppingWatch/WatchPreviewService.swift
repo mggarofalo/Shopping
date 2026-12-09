@@ -142,8 +142,8 @@ final class WatchPreviewService: WatchShoppingService {
         value.recentCheckouts.insert(WatchRecoveryOperation(id: preview.id, token: token, storeName: preview.storeName,
             summary: summary, canRestore: true), at: 0)
         rebuild()
-        return WatchActionResult(id: UUID(), title: summary,
-            message: "Preview only. Recover these items in Recently cleared.", skippedNames: [], snapshot: value)
+        return WatchActionResult(id: UUID(), title: "Checkout saved",
+            message: "Preview only. \(removed.count) purchased. Recover these items in Recently cleared.", skippedNames: [], snapshot: value)
     }
 
     func restore(token: String) async throws -> WatchActionResult {
@@ -151,7 +151,7 @@ final class WatchPreviewService: WatchShoppingService {
         items += restoreItems.filter { restored in !items.contains { $0.id == restored.id } }
         value.recentCheckouts.removeAll { $0.token == token }
         rebuild()
-        return WatchActionResult(id: UUID(), title: "Items restored", message: "Preview only. Your items are back in your cart.", skippedNames: [], snapshot: value)
+        return WatchActionResult(id: UUID(), title: "Restore saved", message: "Preview only. Your items are back in your cart.", skippedNames: [], snapshot: value)
     }
 
     private func rebuild() {

@@ -34,6 +34,12 @@ The shared `Shopping` scheme exposes these plans:
 
 The full and performance plans do not retry failures. A failed UI test remains visible and actionable. The performance flow moved out of ordinary regression coverage because it is a long measurement route, not a product assertion. `ShoppingFull` retains all product, accessibility, appearance, recovery, and device-simulation workflows.
 
+## Watch tests
+
+Every routine Swift CI run also starts a `Watch Tests` job beside `Build & Test`. It runs on `macos-15` with Xcode 16.4, creates an Apple Watch Series 10 (46mm) simulator on watchOS 11.5, and runs `xcodebuild test -scheme ShoppingWatch -only-testing:ShoppingWatchTests`. It is not a required check and has no coverage gate; a failure keeps its result bundle as an artifact for 14 days. Watch UI tests (`ShoppingWatchUITests`) stay local because they take minutes per test.
+
+Cost (SHOPPING-459), measured locally on December 8, 2026 with Xcode 27.2 and a Series 12 simulator: build-for-testing from empty DerivedData took 57 seconds and the 138 unit tests took 70 seconds end to end (16 seconds of test execution). The job runs in parallel with `Build & Test`, so it should not lengthen the workflow's wall time. It adds macOS runner minutes on every run: expect about 4–8 minutes on the hosted runner, which is slower than the local Mac, until a hosted run replaces this estimate.
+
 ## Flake ownership
 
 Run 34147351181 counted duplicated Catalog accessibility elements. SHOPPING-60 replaced the parallel custom selection behavior with native `List(selection:)` state and updated the affected queries. The current full plan keeps those assertions enabled.

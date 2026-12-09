@@ -774,6 +774,27 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(moved.homeName, "Lake House", "Previously this showed Set up Shopping forever")
     }
 
+    func testMissingSavedHomeWithNothingRetainedAndNoOtherHomeShowsSetup() async throws {
+        let f = try fixture(), service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(initial.availability, .ready)
+        try await Task.detached(priority: .userInitiated) {
+            try f.persistence.writer.performAndWait {
+                let request = Household.fetchRequest()
+                request.predicate = NSPredicate(format: "id == %@", f.householdID as NSUUID)
+                for home in try f.persistence.writer.fetch(request) {
+                    if let list = home.groceryList { f.persistence.writer.delete(list) }
+                    f.persistence.writer.delete(home)
+                }
+                try f.persistence.writer.save()
+            }
+        }.value
+        let gone = try await service.load(storeID: nil)
+        XCTAssertEqual(gone.availability, .setupRequired("Waiting for your household to sync from iCloud. "
+            + "Accept a household invitation or finish setup on your iPhone."),
+            "With no usable home and nothing retained, the Watch shows Set up Shopping, not Saved Home")
+    }
+
     /// A confirmation opened before another device restored the checkout names the real reason.
     func testStaleRestoreOfAnAlreadyRestoredCheckoutSaysSoNotHomeAccess() async throws {
         let f = try fixture()

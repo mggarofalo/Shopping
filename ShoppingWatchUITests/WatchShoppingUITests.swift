@@ -199,7 +199,7 @@ final class WatchShoppingUITests: XCTestCase {
         reveal(confirm, in: app)
         screenshot("Watch captured checkout", app: app)
         confirm.tap()
-        XCTAssertTrue(app.staticTexts["1 item cleared"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Checkout saved"].waitForExistence(timeout: 5))
         reveal(app.buttons["Done"], in: app)
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Your cart is empty"].waitForExistence(timeout: 3))
@@ -213,7 +213,7 @@ final class WatchShoppingUITests: XCTestCase {
         reveal(restore, in: app)
         restore.tap()
         app.buttons["Restore items"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Items restored"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Restore saved"].waitForExistence(timeout: 5))
     }
 
     func testFinalCartRowClearsFloatingCheckout() {
@@ -671,7 +671,7 @@ final class WatchShoppingUITests: XCTestCase {
         app.buttons["OK"].tap()
         reveal(confirm, in: app)
         confirm.tap()
-        XCTAssertTrue(app.staticTexts["3 items cleared"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Checkout saved"].waitForExistence(timeout: 5))
     }
 
     func testDurableQuantityCheckoutRelaunchAndRestore() {
