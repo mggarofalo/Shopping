@@ -141,7 +141,7 @@ A home SHALL be `Checking access`, and not selectable, when it needs a rejoin gr
 - **THEN** the home is listed as `Checking access` and cannot be selected
 
 ### Requirement: Distinct labels for homes with the same name
-Homes whose names match, after trimming leading and trailing whitespace and ignoring case and diacritics, SHALL show a context after the name without changing the saved name. The context SHALL be the role when that role is unique in the group, otherwise a generated tag seeded by the household and list UUIDs. A home whose access is unresolved has no role text, so it SHALL always get a tag. Tags SHALL grow by one word until every title is unique, including against other homes' literal names.
+Homes whose names match, ignoring outer whitespace, the length of inner whitespace runs, case and diacritics, SHALL show a context after the name without changing the saved name. The context SHALL be the role when that role is unique in the group, otherwise a generated tag seeded by the household and list UUIDs. A home whose access is unresolved has no role text, so it SHALL always get a tag. Tags SHALL grow by one word until every title is unique, including against other homes' literal names.
 
 #### Scenario: Owned and joined Home
 - **WHEN** the user owns a home named `Home` and has joined another named `Home`
@@ -154,6 +154,10 @@ Homes whose names match, after trimming leading and trailing whitespace and igno
 #### Scenario: Device-local home with the same name
 - **WHEN** the device-local home and an owned iCloud home are both named `My Home`
 - **THEN** they appear as `My Home · On This iPhone` and `My Home · Owner`
+
+#### Scenario: Names differing only in inner spaces
+- **WHEN** the user owns `My Home` and has joined `My  Home` (two spaces)
+- **THEN** they appear as `My Home · Owner` and `My  Home · Member`
 
 ### Requirement: Homes control in Settings
 Settings SHALL show a `Homes` button (identifier `shopping.home.scope`) with the open home's title beneath it, or `Choose a Home` when no home is open. Tapping it SHALL open the Homes sheet.

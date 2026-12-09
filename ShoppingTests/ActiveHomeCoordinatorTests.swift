@@ -239,6 +239,18 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(HomePresentationNames.resolve([sources[0]])[owner]?.title, "Home")
     }
 
+    /// SHOPPING-416: names that differ only in inner whitespace still get context.
+    func testNamesDifferingOnlyInInnerWhitespaceGetContext() {
+        let owner = PersonalCartScopeSnapshot(householdID: UUID(), listID: UUID())
+        let member = PersonalCartScopeSnapshot(householdID: UUID(), listID: UUID())
+        let resolved = HomePresentationNames.resolve([
+            HomePresentationSource(scope: owner, name: "My Home", role: .owner),
+            HomePresentationSource(scope: member, name: " My \t Home ", role: .member)
+        ])
+        XCTAssertEqual(resolved[owner]?.title, "My Home · Owner")
+        XCTAssertEqual(resolved[member]?.title, " My \t Home  · Member")
+    }
+
     func testGeneratedContextsStayUniqueWhenShortWordTagsCollide() {
         // Two words offer 32² labels. More than that many same-name owners must
         // still have distinct accessible names without exposing graph UUIDs.
