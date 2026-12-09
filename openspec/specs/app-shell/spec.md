@@ -90,7 +90,7 @@ Settings SHALL show a `Siri & Shortcuts` section with the system Shortcuts link 
 - **THEN** the footer reads `Say “Add an item in Milk and Bananas,” then say its name. New items open in the app for you to review and save.`
 
 ### Requirement: Haptic events
-The app SHALL use three haptic events for command feedback: a light impact for small changes, a success notification for completed work and a warning notification for removals, deletions and a refused category undo. Each screen's spec says when it plays them; screens whose spec names no haptic play none, and so do the Watch, My cart, saved carts and Siri.
+The app SHALL use three haptic events for command feedback: a light impact for small changes, a success notification for completed work and a warning notification for removals, deletions and a refused category undo. Each screen's spec says when it plays them; screens whose spec names no haptic play none, and so do the Watch and Siri.
 
 #### Scenario: Removal
 - **WHEN** a command that plays the warning event completes

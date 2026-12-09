@@ -290,3 +290,10 @@ When preparation skipped entries, the `Check out` sheet SHALL show after the cap
 #### Scenario: Skipped entries are named
 - **WHEN** the user taps `Check out (2)` and the `Bread` request was removed
 - **THEN** the sheet shows `1 item`, the row `Milk`, and `Not included: Bread. They're no longer available and stay in your cart.`
+
+### Requirement: Checkout haptic
+A confirmed checkout that purchased at least one entry SHALL play a success haptic with its result toast. A checkout that purchased nothing SHALL play none.
+
+#### Scenario: Checkout succeeds
+- **WHEN** the user confirms a checkout and all captures are accepted
+- **THEN** the device plays a success haptic

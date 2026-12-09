@@ -7,6 +7,7 @@ struct PersonalCheckoutView: View {
     var onCheckedOut: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shoppingToastCenter) private var toastCenter
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @Environment(\.persistencePresentation) private var presentation
     @State private var acknowledged: Set<UUID> = []
     @State private var error: String?
@@ -75,6 +76,7 @@ struct PersonalCheckoutView: View {
                     skipped: result.skippedCount, pendingPublication: result.pendingPublication)
                 let complete = result.skippedCount == 0 && !result.pendingPublication
                 toastCenter?.show(message, severity: complete ? .success : .notice)
+                if result.purchasedCount > 0 { hapticFeedback.play(.success) }
                 onCheckedOut()
                 dismiss()
             } catch { self.error = error.localizedDescription }

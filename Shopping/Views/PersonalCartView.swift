@@ -7,6 +7,7 @@ struct PersonalCartView: View {
     var savedHome: SavedCartHomeDisplay? = nil
     @Environment(\.persistenceSelection) private var selection
     @Environment(\.shoppingToastCenter) private var toastCenter
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @Environment(\.persistencePresentation) private var presentation
     @FetchRequest(fetchRequest: NavigationFetchRequests.categories()) private var categories: FetchedResults<Category>
     @FetchRequest(fetchRequest: NavigationFetchRequests.needs()) private var needs: FetchedResults<Need>
@@ -158,8 +159,10 @@ struct PersonalCartView: View {
         guard !isPending(entry) else { return }
         let commit = cart.uncart(entry)
         Task {
-            do { try await commit.value }
-            catch { toastCenter?.show("Couldn’t remove \(entry.title) from your cart. \(error.localizedDescription)", severity: .failure) }
+            do {
+                try await commit.value
+                hapticFeedback.play(.lightImpact)
+            } catch { toastCenter?.show("Couldn’t remove \(entry.title) from your cart. \(error.localizedDescription)", severity: .failure) }
         }
     }
 

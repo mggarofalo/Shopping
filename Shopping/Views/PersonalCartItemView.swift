@@ -5,6 +5,7 @@ struct PersonalCartItemView: View {
     let entry: PersonalCartEntrySnapshot
     @Environment(\.dismiss) private var dismiss
     @Environment(\.persistencePresentation) private var presentation
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @State private var error: String?
     @State private var checkout: PersonalCheckoutSheet?
     @State private var isPreparingCheckout = false
@@ -48,7 +49,11 @@ struct PersonalCartItemView: View {
                     let entry = current
                     Task {
                         defer { isRemoving = false }
-                        do { try await cart.uncart(entry).value; dismiss() }
+                        do {
+                            try await cart.uncart(entry).value
+                            hapticFeedback.play(.lightImpact)
+                            dismiss()
+                        }
                         catch { self.error = error.localizedDescription }
                     }
                 }

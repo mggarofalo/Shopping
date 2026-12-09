@@ -142,11 +142,15 @@ The batch result SHALL join the parts that apply, in this order, with full stops
 - **THEN** the result reads `Restored 1. Retained 1.`
 
 ### Requirement: Management haptics
-A successful save, archive, restore, category undo or batch archive or restore SHALL play a success haptic. A completed delete, delete-or-archive confirmation, category merge or delete-by-moving, or a refused category undo SHALL play a warning haptic. The `Add store` and `Add category` sheets and reorders SHALL play none.
+A successful save, archive, restore, category undo or batch archive or restore SHALL play a success haptic. A completed delete, delete-or-archive confirmation, category merge or delete-by-moving, or a refused category undo SHALL play a warning haptic. An editor's `Add store` sheet SHALL play a success haptic when it creates or restores a store. The `Add category` sheet, choosing an active store and reorders SHALL play none.
 
 #### Scenario: Delete feedback
 - **WHEN** the user confirms `Delete store`
 - **THEN** the device plays a warning haptic
+
+#### Scenario: Store created from an editor
+- **WHEN** the user saves `Costco` in the item editor's `Add store` sheet
+- **THEN** the device plays a success haptic and `Costco` is selected
 
 ### Requirement: Add a store or category from an editor
 Catalog item and grocery editors SHALL offer `Add store` and `Add category` sheets that create the record, select it in the editor and close. Saving SHALL always create a new record, even when the name matches an existing one (unlike a category suggestion's `Create`, see household-metadata).

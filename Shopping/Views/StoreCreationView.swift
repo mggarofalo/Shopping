@@ -20,6 +20,7 @@ struct StoreCreationView: View {
     @Environment(\.homeEditorParentKey) private var parentDraftKey
     @Environment(\.homeEditorDraftStore) private var draftStore
     @Environment(\.persistencePresentation) private var presentation
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
     @FetchRequest(fetchRequest: PurchaseRulesStoreScope.listsRequest()) private var lists: FetchedResults<GroceryList>
     @FetchRequest(fetchRequest: NavigationFetchRequests.households()) private var households: FetchedResults<Household>
@@ -114,6 +115,7 @@ struct StoreCreationView: View {
                 }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                if archived { hapticFeedback.play(.success) }
                 onSelected(storeID)
                 dismiss()
             } catch { self.error = error }
@@ -134,6 +136,7 @@ struct StoreCreationView: View {
                 }.value
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                hapticFeedback.play(.success)
                 onSelected(id)
                 dismiss()
             } catch { self.error = error }

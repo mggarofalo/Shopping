@@ -965,6 +965,8 @@ struct GroceryEditorView: View {
                         listID: listID, expectedRevision: revision)
                 }.value
                 finishCommittedWrite(householdID: householdID, listID: listID) {
+                    // The same warning as the row's Remove swipe (SHOPPING-427).
+                    hapticFeedback.play(.warning)
                     onRemoved(operationID, scope)
                 }
             } catch { self.error = error }
