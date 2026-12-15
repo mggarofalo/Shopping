@@ -2512,23 +2512,6 @@ final class PersistenceBootstrap: ObservableObject {
         return committedSelection
     }
 
-    func keepCurrentHome(entryID: UUID) async throws {
-        guard invitationActivations[entryID] == nil else { throw HomeInvitationInbox.Error.busy }
-        let (ready, invitationController) = try validateInvitationChoice(entryID, graph: nil)
-        let capturedGeneration = generation
-        let returnToLocal = homeCoordinator.activeScope == nil && deviceLocalHome != nil
-        if homeCoordinator.activeScope == nil {
-            homeCoordinator.deferSelection()
-        } else {
-            homeCoordinator.recordExplicitChoice()
-        }
-        try await invitationController.resolveActivation(entryID)
-        if returnToLocal {
-            guard generation == capturedGeneration, ready.presentation.isActive else { throw ShopperSessionError.accountChanged }
-            try await openRetainedLocalHome()
-        }
-    }
-
     private func validateInvitationChoice(_ entryID: UUID, graph: HomeGraphIdentity?) throws
         -> (ReadyState, HomeInvitationController) {
         guard personalMode, case .ready(let ready) = state, ready.presentation.isActive,

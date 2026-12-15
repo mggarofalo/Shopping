@@ -362,8 +362,8 @@ This replaces the previous assumption that identity lookup itself should retire 
 original view. `ActiveHomeBootstrapTests` now explicitly awaits preparation/approval
 before inspecting retirement, rather than assuming synchronous account lookup.
 
-`ActiveHomeCoordinatorTests` owns durable Not now behavior when no home is active,
-plus the existing exact-home/account selection boundaries.
+`ActiveHomeCoordinatorTests` owns the exact-home/account selection boundaries,
+including a pending invitation holding automatic selection.
 `HomeInvitationControllerTests` owns hiding a resolved invitation and reopening a
 fresh pending grant. Simulated import and decision evidence does not establish native
 share receipt or the two-iPhone invitation workflow; SHOPPING-30 retains that gate.
@@ -383,10 +383,9 @@ The controller recovery tests also own resurfacing hidden in-flight invitations
 when import is ready or native acceptance fails. Hiding progress cannot remove the
 only in-app path to an explicit home decision or retry.
 
-The imported-home cases in `HomeAdoptionBootstrapTests` execute the actual Open and
-Not now commands with two distinct SQLite stores. They own exact invitation-entry
-resolution, original-home/private-cart retention and return, no-original deferral
-across refresh and relaunch, blocking an invitation still loading in the general
+The imported-home cases in `HomeAdoptionBootstrapTests` execute the actual Open
+command with two distinct SQLite stores. They own exact invitation-entry
+resolution, original-home/private-cart retention and return, blocking an invitation still loading in the general
 picker, and allowing a different previously joined share in the same store. The
 fixture substitutes participant-store attachment and share-identity lookup only;
 production defaults and native invitation transport remain intact. The offline case
@@ -597,7 +596,7 @@ publication authority. It also owns read-only membership with private cleanup,
 exact graph/account/store validation, pending-leave rejection, and transaction
 rollback if presentation or individual Open authority retires before saving.
 
-`HomeAdoptionBootstrapTests` owns the real bootstrap Open/Not now wiring: only
+`HomeAdoptionBootstrapTests` owns the real bootstrap Open wiring: only
 explicit Open verifies membership and grants; resolved entries cannot grant
 again; a new loss, retired presentation, or replacement invitation rejects a
 held callback. The held journal scenario checks both an existing Open and a new
@@ -1863,7 +1862,7 @@ recopy, and deletion of the retained source followed by copying a fresh local
 home. The original graph, home-count, name, and selected-row assertions remain.
 `ActiveHomeCoordinatorTests.testDiscoveryAuthorityDoesNotReplaceExplicitHomeChoice`
 owns the distinction between access/discovery command authority and an explicit
-home choice, including same-home reaffirmation and Not Now. The two held-copy
+home choice, including same-home reaffirmation. The two held-copy
 Bootstrap tests own a same-account access refresh with delayed copied-graph
 discovery and a newer reaffirmed home choice during that delay. The exact copy
 destination must be discovered in the verified account before automatic Open;
