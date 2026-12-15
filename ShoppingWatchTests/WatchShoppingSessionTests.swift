@@ -541,6 +541,32 @@ final class WatchShoppingSessionTests: XCTestCase {
         XCTAssertFalse(row?.canAdd ?? true)
     }
 
+    func testUnconfirmedRemovalWithNoListToReturnToStaysInCartMarkedUnconfirmed() async {
+        let service = SpyService()
+        service.value = savedBananas(service.value, quantity: 1)
+        XCTAssertNil(service.value.cartSections[0].items[0].listReturn)
+        let session = WatchShoppingSession(service: service)
+        await session.reload()
+        service.shouldFail = true
+        service.failLoad = true
+        let success = await session.perform(.remove(token: "saved-token"))
+        XCTAssertFalse(success)
+        XCTAssertTrue(session.hasUnconfirmedAdd)
+        XCTAssertFalse(session.snapshot.grocerySections.flatMap(\.items).contains { $0.occurrenceID == "bananas" })
+        let row = session.snapshot.cartSections.flatMap(\.items).first { $0.occurrenceID == "bananas" }
+        XCTAssertNotNil(row, "The entry may still be in the cart, so it must not vanish from both lists")
+        XCTAssertTrue(row?.isInOwnCart ?? false)
+        XCTAssertTrue(row?.isAddUnconfirmed ?? false)
+        XCTAssertTrue(row?.accessibilityValue.contains("Cart update not yet confirmed") ?? false)
+        XCTAssertFalse(row?.canRemove ?? true)
+        XCTAssertFalse(row?.canChangeQuantity ?? true)
+        XCTAssertFalse(row?.canAdd ?? true)
+        service.shouldFail = false
+        service.failLoad = false
+        await session.reload()
+        XCTAssertFalse(session.hasUnconfirmedAdd, "A successful read resolves the removal")
+    }
+
     func testUnconfirmedAddBlocksOnlyThatOccurrenceUntilReconnectReadResolvesIt() async {
         let service = SpyService()
         let session = WatchShoppingSession(service: service)

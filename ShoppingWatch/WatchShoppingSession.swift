@@ -533,8 +533,16 @@ private struct WatchCartIntent {
         case .setQuantity(_, let quantity): row.quantity = quantity
         case .remove:
             // The row moves to groceries now, never after its save or a read.
-            value.replaceItem(occurrenceID: occurrenceID, with: row.returnedToList(unconfirmed: uncertain), section: section)
-            return value
+            if let returned = row.returnedToList(unconfirmed: uncertain) {
+                value.replaceItem(occurrenceID: occurrenceID, with: returned, section: section)
+                return value
+            }
+            // With no list to return to, a pending remove leaves at once; an unconfirmed
+            // one stays in the cart, marked below, until a read resolves it.
+            guard uncertain else {
+                value.replaceItem(occurrenceID: occurrenceID, with: nil, section: section)
+                return value
+            }
         case .buyAnyway: return saved
         }
         row.commandToken = command.token
