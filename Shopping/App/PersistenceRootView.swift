@@ -146,6 +146,7 @@ struct PersistenceRootView: View {
             } actions: {
                 Button("Create Home") { createFirstHome() }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .disabled(isCreatingFirstHome || bootstrap.homeEntry.isCreatingHome)
                     .accessibilityIdentifier("shopping.home.createFirst")
                 if !bootstrap.homeEntry.invitations.isEmpty ||
@@ -174,6 +175,7 @@ struct PersistenceRootView: View {
             } actions: {
                 Button("Homes") { present(.homes) }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .accessibilityIdentifier("shopping.home.choose")
                 savedCartsLink
             }

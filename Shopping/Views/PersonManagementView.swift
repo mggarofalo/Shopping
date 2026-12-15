@@ -166,7 +166,7 @@ struct PersonManagementView: View {
                 Label(person.isArchived ? "Restore" : "Archive", systemImage: person.isArchived ? "arrow.uturn.backward" : "archivebox")
                     .labelStyle(.iconOnly)
             }
-            .tint(person.isArchived ? .groceryAccent : .orange)
+            .tint(person.isArchived ? .groceryAccentFill : .orange)
             .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.people.archive.\(person.id.uuidString)")
             Button(role: .destructive) { beginRemoval(person) } label: {

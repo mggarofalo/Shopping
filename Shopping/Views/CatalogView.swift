@@ -460,14 +460,14 @@ struct CatalogView: View {
                     Button { prepareIndividualAdd(item) } label: {
                         Label("Add to list", systemImage: "note.text.badge.plus").labelStyle(.iconOnly)
                     }
-                    .tint(.groceryAccent)
+                    .tint(.groceryAccentFill)
                     .accessibilityIdentifier("shopping.catalog.addToList.\(item.id.uuidString)")
                 }
             }
             Button { prepareArchive(item) } label: {
                 Label(item.isArchived ? "Restore" : "Archive", systemImage: item.isArchived ? "arrow.uturn.backward" : "archivebox").labelStyle(.iconOnly)
             }
-            .tint(item.isArchived ? .groceryAccent : .orange)
+            .tint(item.isArchived ? .groceryAccentFill : .orange)
             .accessibilityLabel(item.isArchived ? "Restore" : "Archive")
             .accessibilityIdentifier("shopping.catalog.swipeArchive.\(item.id.uuidString)")
             Button(role: .destructive) { prepareRemoval(item) } label: {

@@ -79,6 +79,12 @@ Apply tint above the persistence root so onboarding, home sheets and recovery
 share the tab UI's accent. Preserve urgent-item styling (`groceryUrgent`), orange
 warning/removal-from-cart/archive actions and red destructive actions.
 
+Where the accent fills behind white symbols or text (swipe actions and
+`.borderedProminent` buttons), use `Color.groceryAccentFill` instead. It matches the
+accent except in dark appearance with Increase Contrast, where the accent lightens for
+contrast against the background and the fill darkens for contrast against white.
+`AppPresentationTests/testCustomColoursStrengthenWithIncreaseContrast` checks both.
+
 `AppPresentationTests/testGroceryAccentSharesTheGlobalAdaptivePalette` checks the
 global asset and explicit accent resolve to the same light and dark colors.
 Appearance screenshot review must still verify native controls, selections,

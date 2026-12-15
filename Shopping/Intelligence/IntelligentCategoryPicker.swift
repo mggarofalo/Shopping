@@ -279,27 +279,42 @@ struct IntelligentCategoryPicker: View {
 
     @MainActor
     private func runRecommendation(_ request: CategoryIntelligenceRequest) async {
+        let outcome = await Self.recommendationOutcome(
+            for: request,
+            classifier: FoundationModelCategoryClassifier(),
+            isCurrent: { resultIsCurrent(request) }
+        )
+        if let outcome { result = outcome }
+    }
+
+    /// What a finished classification shows, or nil when cancellation, a newer request
+    /// or a dismissal owns the picker instead, on success and failure alike (SHOPPING-409).
+    @MainActor
+    static func recommendationOutcome(
+        for request: CategoryIntelligenceRequest,
+        classifier: some CategoryIntelligenceClassifying,
+        isCurrent: () -> Bool
+    ) async -> ResultState? {
         do {
-            let proposal = try await FoundationModelCategoryClassifier().classify(request)
+            let proposal = try await classifier.classify(request)
             try Task.checkCancellation()
-            guard resultIsCurrent(request) else { return }
+            guard isCurrent() else { return nil }
             switch proposal {
             case .category(let categoryID):
                 guard let category = request.candidates.first(where: { $0.id == categoryID }) else {
-                    result = .failed("The recommended category is no longer available.")
-                    return
+                    return .failed("The recommended category is no longer available.")
                 }
-                result = .existing(categoryID, category.name)
+                return .existing(categoryID, category.name)
             case .newCategory(let categoryName):
-                result = .newCategory(categoryName)
+                return .newCategory(categoryName)
             case .abstain:
-                result = .abstained
+                return .abstained
             }
         } catch is CancellationError {
-            return
+            return nil
         } catch {
-            guard resultIsCurrent(request) else { return }
-            result = .failed("Choose a category manually or try again.")
+            guard isCurrent() else { return nil }
+            return .failed("Choose a category manually or try again.")
         }
     }
 
@@ -323,7 +338,7 @@ struct IntelligentCategoryPicker: View {
         )
     }
 
-    private enum ResultState: Equatable {
+    enum ResultState: Equatable {
         case idle
         case running
         case existing(UUID, String)

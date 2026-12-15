@@ -62,8 +62,8 @@ A checkout SHALL count as published once its receipts and those of every undo of
 - **THEN** its section shows the not-sent copy instead of `Saved purchase awaiting home processing`
 
 #### Scenario: Read-only home
-- **WHEN** the shopper undoes a purchase offline
-- **THEN** the restored entry shows no `Already purchased` notice from that purchase
+- **WHEN** a checkout is held because the home became read-only
+- **THEN** its section shows `Saved purchase awaiting home processing`
 
 ### Requirement: Undo only restores matching groceries
 `Undo this purchase` SHALL restore a purchased grocery only when no replacement occurrence supersedes it, no earlier undo of the same checkout restored it, the shopper's cart edits for it are exactly those captured, and its demand evidence still equals the capture. A restored grocery SHALL return to My cart and stop counting as fulfilled by that checkout.

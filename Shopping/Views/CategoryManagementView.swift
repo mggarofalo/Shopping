@@ -226,7 +226,7 @@ struct CategoryManagementView: View {
             Button { setArchived(category, !category.isArchived) } label: {
                 Label(category.isArchived ? "Restore" : "Archive", systemImage: category.isArchived ? "arrow.uturn.backward" : "archivebox").labelStyle(.iconOnly)
             }
-            .tint(category.isArchived ? .groceryAccent : .orange)
+            .tint(category.isArchived ? .groceryAccentFill : .orange)
             .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.categories.archive.\(category.id.uuidString)")
             if categoryHasReferences(category) {

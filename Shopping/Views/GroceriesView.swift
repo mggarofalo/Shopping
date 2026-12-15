@@ -473,6 +473,7 @@ struct GroceriesView: View {
             if !hasActiveUncartedNeeds {
                 Button("Add item") { presentAdd() }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .disabled(canonicalList == nil)
             } else {
                 Button("Reset filters", action: resetView)

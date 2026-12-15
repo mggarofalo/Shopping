@@ -228,7 +228,7 @@ A cart row's card SHALL offer `Remove from your cart` (identifier `watch.item.re
 - **WHEN** the card's row has a save pending
 - **THEN** the bottom reads `Saving cart…`
 
-#### Scenario: Unconfirmed add
+#### Scenario: Unconfirmed edit
 - **WHEN** the card's add, quantity change or removal is unconfirmed
 - **THEN** the bottom reads `Update unconfirmed`
 

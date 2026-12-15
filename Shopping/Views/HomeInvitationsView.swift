@@ -86,6 +86,7 @@ struct HomeInvitationsView: View {
                 .multilineTextAlignment(.center)
             Button("Check Again") { checkAgain() }
                 .buttonStyle(.borderedProminent)
+                .tint(.groceryAccentFill)
                 .disabled(isRetrying)
                 .padding(.top, 20)
                 .accessibilityIdentifier("shopping.invitation.checkAgain")
@@ -112,6 +113,7 @@ struct HomeInvitationsView: View {
                     stateTitle("\(name) is ready")
                     Button("Open") { open(invitation.id, graph: graph) }
                         .buttonStyle(.borderedProminent)
+                        .tint(.groceryAccentFill)
                         .padding(.top, 20)
                 }
             case .failed(let failure):
@@ -147,6 +149,7 @@ struct HomeInvitationsView: View {
     private var retryButton: some View {
         Button("Retry") { retry() }
             .buttonStyle(.borderedProminent)
+            .tint(.groceryAccentFill)
             .disabled(isRetrying)
             .padding(.top, 20)
             .accessibilityIdentifier("shopping.invitation.retry")

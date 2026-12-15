@@ -65,7 +65,7 @@ struct GroceryNeedRow: View, Equatable {
                 } label: {
                     Label(cartActionTitle, systemImage: cartActionSymbol).labelStyle(.iconOnly)
                 }
-                .tint(model.isCarted ? .orange : .groceryAccent)
+                .tint(model.isCarted ? .orange : .groceryAccentFill)
                 .disabled(!model.cartActionAvailable)
                 .accessibilityIdentifier("shopping.checklist.cart.\(model.needID.uuidString)")
             }

@@ -59,6 +59,28 @@ final class ListScrollingWorkTests: XCTestCase {
         }
     }
 
+    func testCartRefreshWithoutChangesRebuildsNoCartRow() async throws {
+        try await whileMounted({ fixture in
+            // Every fixture need in my cart, so My cart's rows fill several screens.
+            let service = PersonalCartService(persistence: fixture.persistence,
+                sessionProvider: try PersonalCartFixtureSessionProvider())
+            for needID in fixture.ids.needIDs.values {
+                _ = try service.cart(needID: needID, householdID: fixture.ids.householdID, listID: fixture.ids.listID)
+            }
+            let cart = PersonalCartPresentation(service: service,
+                householdID: fixture.ids.householdID, listID: fixture.ids.listID)
+            return NavigationStack { PersonalCartView(cart: cart, navigation: GroceryNavigationState()) }
+        }, run: { list in
+            PersonalCartRowLabel.renderedNeedIDs = []
+            // A save reloads the cart and a merge refreshes the screen's fetches; neither changes a row.
+            for name in [Notification.Name.NSManagedObjectContextDidSave, .NSManagedObjectContextObjectsDidChange] {
+                NotificationCenter.default.post(name: name, object: list.context)
+                try await self.settle()
+            }
+            XCTAssertEqual(PersonalCartRowLabel.renderedNeedIDs, [], "Unchanged cart rows were rebuilt")
+        })
+    }
+
     func testCatalogEditRebuildsOnlyOnScreenCatalogRows() async throws {
         try await whileMounted { CatalogView(navigation: GroceryNavigationState()) } run: { list in
             let items = try list.context.fetch(Item.fetchRequest())
@@ -130,6 +152,13 @@ final class ListScrollingWorkTests: XCTestCase {
     private func whileMounted<Content: View>(
         @ViewBuilder _ content: () -> Content, run body: (MountedList) async throws -> Void
     ) async throws {
+        try await whileMounted({ _ in content() }, run: body)
+    }
+
+    /// As above, for a screen built from the fixture it reads.
+    private func whileMounted<Content: View>(
+        _ content: (ShoppingPreviewEnvironment) throws -> Content, run body: (MountedList) async throws -> Void
+    ) async throws {
         var screen: HostedScreen? = try host(content: content)
         var failure: Error?
         do {
@@ -141,7 +170,7 @@ final class ListScrollingWorkTests: XCTestCase {
         if let failure { throw failure }
     }
 
-    private func host<Content: View>(@ViewBuilder content: () -> Content) throws -> HostedScreen {
+    private func host<Content: View>(content: (ShoppingPreviewEnvironment) throws -> Content) throws -> HostedScreen {
         let lifetime = fixtureLifetime
         addTeardownBlock { try lifetime.cleanup() }
         let storeURL = try fixtureLifetime.makeDirectory().appendingPathComponent("scrolling.sqlite")
@@ -159,7 +188,7 @@ final class ListScrollingWorkTests: XCTestCase {
         let previousWindow = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        window.rootViewController = UIHostingController(rootView: content()
+        window.rootViewController = UIHostingController(rootView: try content(fixture)
             .environment(\.managedObjectContext, context)
             .environment(\.needService, fixture.service)
             .environment(\.persistenceSelection, fixture.selection))

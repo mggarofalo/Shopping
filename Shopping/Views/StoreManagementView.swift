@@ -302,7 +302,7 @@ struct StoreManagementView: View {
                 Label(store.isArchived ? "Restore" : "Archive", systemImage: store.isArchived ? "arrow.uturn.backward" : "archivebox")
                     .labelStyle(.iconOnly)
             }
-            .tint(store.isArchived ? .groceryAccent : .orange)
+            .tint(store.isArchived ? .groceryAccentFill : .orange)
             .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.stores.archive.\(store.id.uuidString)")
             Button(role: .destructive) { beginDeletion(store) } label: {

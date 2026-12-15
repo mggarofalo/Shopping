@@ -150,6 +150,19 @@ struct CategoryIntelligenceTests {
             request, pendingRequest: request, itemName: "oat milk", requestedSelection: nil, currentSelection: nil))
     }
 
+    @Test("A failed classification for an outdated request leaves the picker alone")
+    @MainActor
+    func lateFailureLeavesThePickerAlone() async {
+        // SHOPPING-409: the catch must not replace a newer request's state with a stale error.
+        let request = CategoryIntelligenceRequest(itemName: "Milk", candidates: CategoryIntelligenceFixtures.candidates)
+        let stale = await IntelligentCategoryPicker.recommendationOutcome(
+            for: request, classifier: FailingCategoryClassifier(), isCurrent: { false })
+        #expect(stale == nil)
+        let current = await IntelligentCategoryPicker.recommendationOutcome(
+            for: request, classifier: FailingCategoryClassifier(), isCurrent: { true })
+        #expect(current == .failed("Choose a category manually or try again."))
+    }
+
     @Test("Evaluation propagates model failures without manufacturing a suggestion")
     func generationFailurePropagates() async {
         await #expect(throws: CategoryIntelligenceError.generationFailed) {

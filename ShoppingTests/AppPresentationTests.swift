@@ -26,6 +26,17 @@ final class AppPresentationTests: XCTestCase {
                     contrast(color.resolvedColor(with: normal), background),
                     "\(name) in \(style == .dark ? "dark" : "light") appearance")
             }
+            // Where the accent fills behind white symbols or text, Increase Contrast must not lower
+            // white-on-fill contrast (SHOPPING-516), and the fill matches the accent elsewhere.
+            let fill = try XCTUnwrap(UIColor(named: "AccentFillColor", in: Bundle(for: NeedService.self), compatibleWith: nil))
+            let white = UIColor.white
+            XCTAssertGreaterThan(contrast(white, fill.resolvedColor(with: high)), contrast(white, fill.resolvedColor(with: normal)),
+                "white on the accent fill in \(style == .dark ? "dark" : "light") appearance")
+            XCTAssertGreaterThanOrEqual(contrast(white, fill.resolvedColor(with: high)), 4.5)
+            XCTAssertEqual(fill.resolvedColor(with: normal), accent.resolvedColor(with: normal))
+            if style == .light {
+                XCTAssertEqual(fill.resolvedColor(with: high), accent.resolvedColor(with: high))
+            }
         }
     }
 

@@ -455,9 +455,12 @@ jobs:
   watch-tests:
     if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.siri_launch_diagnostic && !inputs.compatibility_canary) }}
     needs: cheap-contracts
-    # Not a required check. Watch unit tests only; Watch UI tests stay local (docs/test-ownership.md).
+    # Advisory: continue-on-error keeps a Watch failure from failing the run, which the release
+    # and ShoppingFull preflight gates read. Watch unit tests only; Watch UI tests stay local
+    # (docs/test-ownership.md).
     name: Watch Tests
     runs-on: macos-15
+    continue-on-error: true
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

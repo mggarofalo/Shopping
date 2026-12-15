@@ -99,7 +99,7 @@ struct PersonalCartView: View {
             CompactGrocerySections(sections: sections, itemID: \.id) { _, row in
                 let entry = row.entry
                 Button { present(.item(entry)) } label: {
-                    PersonalCartRowLabel(model: row.model)
+                    PersonalCartRowLabel(model: row.model).equatable()
                 }
                 .buttonStyle(.plain)
                 .disabled(isPending(entry))
@@ -125,6 +125,7 @@ struct PersonalCartView: View {
                 ToolbarItem(placement: .bottomBar) {
                     Button("Check out (\(visibleEntries.count))") { prepare(sections.flatMap(\.items).map(\.entry)) }
                         .buttonStyle(.borderedProminent)
+                        .tint(.groceryAccentFill)
                         // Only local pending edits disable checkout; household sync state never does.
                         .disabled(isPreparingCheckout || visibleEntries.isEmpty ||
                             visibleEntries.contains(where: isPending))
@@ -198,12 +199,26 @@ struct PersonalCartRow: Identifiable {
 }
 
 /// The Groceries row content, read-only: tapping opens the Cart item sheet instead of the editor.
-private struct PersonalCartRowLabel: View {
+/// Equatable on its model, so a screen update that leaves the row's data unchanged skips it
+/// (docs/ui-responsiveness.md).
+struct PersonalCartRowLabel: View, Equatable {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let model: GroceryRowModel
 
+#if DEBUG
+    /// Records each body evaluation, so tests can prove unchanged rows are skipped.
+    @MainActor static var renderedNeedIDs: [UUID] = []
+#endif
+
+    static func == (lhs: PersonalCartRowLabel, rhs: PersonalCartRowLabel) -> Bool {
+        lhs.model == rhs.model
+    }
+
     var body: some View {
-        Group {
+#if DEBUG
+        let _ = Self.renderedNeedIDs.append(model.needID)
+#endif
+        return Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
                     GroceryRowDetails(model: model)

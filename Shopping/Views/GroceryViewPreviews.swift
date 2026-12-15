@@ -28,6 +28,11 @@ extension Color {
     // The app's global accent and explicit selection styling share this
     // adaptive asset so native controls never fall back to a separate blue.
     static let groceryAccent = Color("AccentColor")
+
+    /// The accent where it fills behind white symbols or text (swipe actions, prominent buttons).
+    /// It matches the accent except in dark Increase Contrast, where the accent lightens for
+    /// contrast against the background and the fill darkens for contrast against white.
+    static let groceryAccentFill = Color("AccentFillColor")
 }
 
 private struct GroceryFiltersPreview: View {

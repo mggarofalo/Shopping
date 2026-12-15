@@ -148,6 +148,7 @@ struct CartedGroceriesView: View {
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .disabled(isPreparingCheckout || isConfirmingCheckout)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel(checkoutLabel(count: visibleCarted.count))
