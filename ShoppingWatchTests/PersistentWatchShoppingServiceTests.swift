@@ -611,6 +611,25 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertFalse(snapshot.canCheckout)
     }
 
+    func testUnreadableHouseholdListDoesNotSayTheItemIsGone() async throws {
+        let f = try fixture(), service = adapter(f)
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            // An unreadable shared demand record makes the household projection unknown.
+            let household = try XCTUnwrap(context.fetch(Household.fetchRequest()).first { $0.id == f.householdID })
+            let record = HouseholdCartRecord(context: context)
+            record.id = UUID(); record.kind = "demand"; record.payload = Data("not a record".utf8)
+            record.household = household
+            try context.save()
+        }
+        let snapshot = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(snapshot.cartSections.flatMap(\.items).first)
+        XCTAssertEqual(row.unavailableReason, "The household list could not be read. Your saved cart entry is retained.")
+        XCTAssertTrue(row.canRemove)
+        XCTAssertFalse(snapshot.canCheckout)
+    }
+
     func testBuyAnywayRetriesExactCaptureAndAcknowledgesOnlyDisplayedReceipts() async throws {
         enum Injected: Error { case stop }
         let f = try fixture()

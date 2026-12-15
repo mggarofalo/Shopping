@@ -627,6 +627,8 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             // Unresolved rules carry no Any store flag, so they must win over the store test.
             else if !entry.purchaseRulesResolved { row.unavailableReason = "Purchase rules are unavailable. Remove this saved entry or wait for synchronization." }
             else if !entry.anyStore && entry.storeIDs.isDisjoint(with: activeStores) { row.unavailableReason = "No eligible store is available. You can remove this saved entry." }
+            // Unknown demand also reads as unavailable; it must not be called gone (SHOPPING-421).
+            else if entry.demandUnknown { row.unavailableReason = "The household list could not be read. Your saved cart entry is retained." }
             else if !entry.demandAvailable && entry.purchaseNotices.isEmpty { row.unavailableReason = "This item is no longer on the household list." }
             return row
         }

@@ -276,6 +276,10 @@ A cart row that cannot be bought SHALL state one reason, SHALL still allow Remov
 - **WHEN** the entry's rules are resolved, it is not Any store, and none of its stores is active
 - **THEN** the card says `No eligible store is available. You can remove this saved entry.`
 
+#### Scenario: Household list unreadable
+- **WHEN** the household list cannot be read, so whether the need is still listed is unknown
+- **THEN** the card says `The household list could not be read. Your saved cart entry is retained.` and does not say the item is gone
+
 #### Scenario: Need gone
 - **WHEN** the need has left the household list and there is no purchase notice
 - **THEN** the card says `This item is no longer on the household list.`
