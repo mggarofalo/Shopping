@@ -34,7 +34,8 @@ struct WatchShoppingItem: Identifiable, Equatable {
     var occurrenceID: String { needID ?? id }
     /// This device's own local save of the row's last edit hasn't returned yet.
     var isSavePending = false
-    var isAddUnconfirmed = false
+    /// An add, quantity change or removal whose save could not be confirmed.
+    var isUnconfirmed = false
     /// Where a removed cart row goes; nil when removal takes it off both lists.
     var listReturn: WatchListReturn?
     var canAdd = false
@@ -57,7 +58,7 @@ struct WatchShoppingItem: Identifiable, Equatable {
         row.unavailableReason = nil
         row.listReturn = nil
         row.isSavePending = true
-        row.isAddUnconfirmed = unconfirmed
+        row.isUnconfirmed = unconfirmed
         row.canAdd = false
         row.canRemove = false
         row.canChangeQuantity = false
@@ -68,7 +69,7 @@ struct WatchShoppingItem: Identifiable, Equatable {
     var accessibilityValue: String {
         [quantity.map { "Quantity \($0)" }, rule?.title,
          isUrgent ? "Urgent" : nil,
-         isAddUnconfirmed ? "Cart update not yet confirmed" : isSavePending ? "Saving your cart" : isInOwnCart ? "In your cart" : nil,
+         isUnconfirmed ? "Cart update not yet confirmed" : isSavePending ? "Saving your cart" : isInOwnCart ? "In your cart" : nil,
          otherCarts.isEmpty ? nil : "Also in another shopper’s cart",
          purchasedNotice, unavailableReason]
             .compactMap { $0 }.joined(separator: ", ")

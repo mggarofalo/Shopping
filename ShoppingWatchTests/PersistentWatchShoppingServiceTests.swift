@@ -264,8 +264,8 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         try Data("not a directory".utf8).write(to: selectionDirectory)
         let success = await session.perform(.add(token: row.commandToken, quantity: 8))
         XCTAssertTrue(success)
-        XCTAssertFalse(session.hasUnconfirmedAdd)
-        XCTAssertFalse(session.snapshot.item(id: row.id)?.isAddUnconfirmed ?? true)
+        XCTAssertFalse(session.hasUnconfirmedEdits)
+        XCTAssertFalse(session.snapshot.item(id: row.id)?.isUnconfirmed ?? true)
         // The saved store choice is best effort; it never fails the read (SHOPPING-462).
         let unsaved = try await service.load(storeID: f.storeID)
         XCTAssertEqual(unsaved.availability, .ready)
@@ -277,7 +277,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         await session.reload()
         XCTAssertTrue(FileManager.default.fileExists(atPath: selectionDirectory.appendingPathComponent("store.json").path),
                       "The next read saves the choice once it can")
-        XCTAssertFalse(session.hasUnconfirmedAdd)
+        XCTAssertFalse(session.hasUnconfirmedEdits)
         XCTAssertEqual(session.snapshot.cartCount, 1)
         XCTAssertEqual(session.snapshot.item(id: row.id)?.quantity, 8)
         XCTAssertNotEqual(session.snapshot.item(id: row.id)?.id, row.id)

@@ -26,7 +26,7 @@ final class WatchShoppingSession {
               notice.storeID == savedSnapshot.selectedStoreID else { return nil }
         return .uncertain("Later changes to this item were not applied. Check your cart before trying again.")
     }
-    var hasUnconfirmedAdd: Bool { !uncertain.isEmpty }
+    var hasUnconfirmedEdits: Bool { !uncertain.isEmpty }
     var snapshot: WatchShoppingSnapshot {
         var value = savedSnapshot
         for intent in uncertain { value = intent.project(onto: value, uncertain: true) }
@@ -547,7 +547,7 @@ private struct WatchCartIntent {
         }
         row.commandToken = command.token
         row.isSavePending = true
-        row.isAddUnconfirmed = uncertain
+        row.isUnconfirmed = uncertain
         row.canAdd = false
         row.canRemove = !uncertain
         row.canChangeQuantity = !uncertain
