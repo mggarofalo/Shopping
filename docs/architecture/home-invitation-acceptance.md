@@ -52,7 +52,8 @@ exact account, entry, imported graph and presentation, obtains fresh native acce
 and commits any required explicit rejoin grant before selection. The final local
 discovery/selection phase cannot be superseded by ordinary background discovery;
 a fresh observation follows it. **Not now** resolves only that invitation's choice
-and preserves the current home, or a durable selection hold if no home is active.
+and preserves the current home. The entry stays unresolved, so it keeps a sole
+home from opening automatically; there is no separate saved hold.
 The general picker cannot bypass a pending invitation's own decision. Original
 homes and private carts remain separately reachable; older membership effects
 remain quarantined after rejoin. See the [active-home lifecycle](active-home-lifecycle.md).

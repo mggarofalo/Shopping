@@ -59,6 +59,8 @@ final class ListScrollingWorkTests: XCTestCase {
         }
     }
 
+    /// Guards the property that an unchanged refresh rebuilds no My cart row. It also passes
+    /// without the row's `.equatable()`, so it does not prove that modifier is needed.
     func testCartRefreshWithoutChangesRebuildsNoCartRow() async throws {
         try await whileMounted({ fixture in
             // Every fixture need in my cart, so My cart's rows fill several screens.
