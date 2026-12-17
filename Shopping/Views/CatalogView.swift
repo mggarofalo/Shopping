@@ -33,12 +33,9 @@ struct CatalogView: View {
     @State private var showingFilters = false
     @State private var renderedGroups: [ItemCollectionSection<CatalogCollectionSectionID, Item>] = []
     @State private var editor: CatalogEditSession?
-    @State private var removalTarget: CatalogRemovalTarget?
-    @State private var removalNotice: String?
-    @State private var errorMessage: String?
+    @State private var actions = CatalogActionsModel()
     @State private var selectedIDs: Set<UUID> = []
     @State private var editMode: EditMode = .inactive
-    @State private var batchPreview: ManagementBatchPreview?
     @State private var addConfirmation: CatalogAddConfirmation?
     @State private var pendingRevealID: UUID?
     @State private var highlightedItemID: UUID?
@@ -95,12 +92,12 @@ struct CatalogView: View {
     private var hasNarrowing: Bool {
         !searchText.isEmpty || filters.selectedStoreID != nil || filters.count > 0
     }
-    private var removalAction: CatalogRemovalAction? { removalTarget?.preview.action }
+    private var removalAction: CatalogRemovalAction? { actions.removalTarget?.preview.action }
     private var removalNoticePresented: Binding<Bool> {
-        Binding(get: { removalNotice != nil }, set: { if !$0 { removalNotice = nil } })
+        Binding(get: { actions.removalNotice != nil }, set: { if !$0 { actions.removalNotice = nil } })
     }
     private var removalDialogTitle: String {
-        guard let target = removalTarget else { return "Remove catalog item?" }
+        guard let target = actions.removalTarget else { return "Remove catalog item?" }
         switch target.preview.action {
         case .archive: return "Archive \(target.name)?"
         case .keepArchived: return "Can’t delete \(target.name)"
@@ -158,7 +155,7 @@ struct CatalogView: View {
                                 .disabled(selectedIDs.isEmpty)
                                 .accessibilityIdentifier("shopping.catalog.batchDelete")
                                 .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                                .modifier(CatalogBatchDialogs(preview: $batchPreview, apply: applyBatch))
+                                .modifier(CatalogBatchDialogs(preview: $actions.batchPreview, apply: applyBatch))
                         Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
                         .disabled(!selectedItems.contains(where: { !$0.isArchived }))
                         .accessibilityIdentifier("shopping.catalog.batchArchive")
@@ -194,7 +191,7 @@ struct CatalogView: View {
                     case .handled: break
                     case .refused(let message), .failed(let message):
                         // The editor shows the reason, so the parent doesn't alert.
-                        errorMessage = nil
+                        actions.errorMessage = nil
                         return .failed(message)
                     }
                     guard let confirmation = addConfirmation else { return .completed }
@@ -204,25 +201,25 @@ struct CatalogView: View {
                     // A nil result without an error means the household or list changed
                     // around the add; the editor's item no longer belongs to the shown list.
                     guard await applyCatalogAddResult(token, renewCarted: true) == nil,
-                          let message = errorMessage else {
+                          let message = actions.errorMessage else {
                         editor = nil
                         return nil
                     }
                     // The editor stays open and shows the failure, so the parent doesn't alert.
-                    errorMessage = nil
+                    actions.errorMessage = nil
                     return message
                 }
             }
             .alert("Catalog item archived", isPresented: removalNoticePresented) {
-                Button("OK", role: .cancel) { removalNotice = nil }
+                Button("OK", role: .cancel) { actions.removalNotice = nil }
             } message: {
-                Text(removalNotice ?? "")
+                Text(actions.removalNotice ?? "")
             }
             .alert(
                 removalDialogTitle,
                 isPresented: Binding(
-                    get: { removalTarget != nil },
-                    set: { if !$0 { removalTarget = nil } }
+                    get: { actions.removalTarget != nil },
+                    set: { if !$0 { actions.removalTarget = nil } }
                 )
             ) {
                 if removalAction == .archive {
@@ -231,7 +228,7 @@ struct CatalogView: View {
                     Button("Delete item", role: .destructive, action: applyRemoval)
                 }
                 Button(removalAction == .keepArchived ? "OK" : "Cancel", role: .cancel) {
-                    removalTarget = nil
+                    actions.removalTarget = nil
                 }
             } message: {
                 if removalAction == .archive {
@@ -245,13 +242,13 @@ struct CatalogView: View {
             .alert(
                 "Couldn’t update Catalog",
                 isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: { if !$0 { errorMessage = nil } }
+                    get: { actions.errorMessage != nil },
+                    set: { if !$0 { actions.errorMessage = nil } }
                 )
             ) {
-                Button("OK", role: .cancel) { errorMessage = nil }
+                Button("OK", role: .cancel) { actions.errorMessage = nil }
             } message: {
-                Text(errorMessage ?? "Unknown error")
+                Text(actions.errorMessage ?? "Unknown error")
             }
             .onAppear { refresh(); presentSystemSearch() }
             .onChange(of: navigation.systemCatalogRequestID) { _, _ in presentSystemSearch() }
@@ -447,7 +444,7 @@ struct CatalogView: View {
             if !item.isArchived && membershipAvailable {
                 if membershipConflicts.contains(item.id) {
                     Button("Review duplicates", systemImage: "exclamationmark.triangle") {
-                        errorMessage = "This item has multiple grocery entries. Review them in Groceries before removing it here."
+                        actions.errorMessage = "This item has multiple grocery entries. Review them in Groceries before removing it here."
                     }
                     .tint(.orange)
                 } else if let target = removalTargets[item.id] {
@@ -482,7 +479,7 @@ struct CatalogView: View {
             if !item.isArchived && membershipAvailable {
                 if membershipConflicts.contains(item.id) {
                     Button("Review duplicates", systemImage: "exclamationmark.triangle") {
-                        errorMessage = "This item has multiple grocery entries. Review them in Groceries before removing it here."
+                        actions.errorMessage = "This item has multiple grocery entries. Review them in Groceries before removing it here."
                     }
                     .tint(.orange)
                 } else if let target = removalTargets[item.id] {
@@ -580,7 +577,7 @@ struct CatalogView: View {
                 projectedIDs = .failed
                 removalTargets = [:]
                 renderedGroups = []
-                errorMessage = CatalogErrorCopy.actionMessage(error)
+                actions.errorMessage = CatalogErrorCopy.actionMessage(error)
             }
         }
     }
@@ -622,7 +619,7 @@ struct CatalogView: View {
             guard isCurrent() else { return }
             clearMembership()
             // Keep catalog editing available even if grocery membership cannot be read safely.
-            errorMessage = CatalogErrorCopy.actionMessage(error)
+            actions.errorMessage = CatalogErrorCopy.actionMessage(error)
         }
     }
 
@@ -702,141 +699,71 @@ struct CatalogView: View {
         editor = CatalogEditSession(selection: selection, itemID: item.id, values: item.catalogValues)
     }
 
-    private func prepareArchive(_ item: Item) {
-        guard let list = canonicalList, let householdID = list.household?.id,
-              scopedItems.contains(item), service != nil else { return }
-        let target = CatalogArchiveTarget(
-            itemID: item.id, householdID: householdID, listID: list.id,
-            archived: !item.isArchived
-        )
-        applyArchive(target)
+    /// The screen's environment and list, captured for one command.
+    private var actionContext: CatalogCommandContext {
+        CatalogCommandContext(service: service, presentation: presentation, selection: selection,
+            householdID: canonicalList?.household?.id, listID: canonicalList?.id)
     }
 
-    private func applyArchive(_ target: CatalogArchiveTarget) {
-        guard let service, selection.householdID == target.householdID,
-              selection.listID == target.listID, canonicalList != nil else {
-            errorMessage = "Return to the household where you started this change."
-            return
+    /// Carries out what a command decided the screen should do next.
+    private func apply(_ feedback: CatalogActionFeedback) {
+        if feedback.clearsSelection { clearSelection() }
+        if feedback.refreshes { refresh() }
+        if let toast = feedback.toast {
+            toastCenter?.show(toast.message, severity: toast.severity, duration: toast.duration,
+                              action: toast.action.map(toastAction))
         }
-        Task {
-            do {
-                _ = try await BlockingWriterWork.run {
-                    try service.setCatalogItemArchived(itemID: target.itemID,
-                        householdID: target.householdID, listID: target.listID, archived: target.archived)
-                }
-                guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
-                refresh()
-            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
+        if let haptic = feedback.haptic { hapticFeedback.play(haptic) }
+    }
+
+    private func toastAction(_ action: CatalogActionFeedback.Toast.Action) -> ShoppingToastAction {
+        switch action {
+        case .undoRemoval(let undo):
+            ShoppingToastAction(title: "Undo", accessibilityIdentifier: "shopping.catalog.undoRemove") {
+                guard actions.canUndo(undo, context: actionContext) else { return false }
+                let context = actionContext
+                Task { apply(await actions.restore(undo, context: context)) }
+                return true
+            }
         }
+    }
+
+    private func prepareArchive(_ item: Item) {
+        guard scopedItems.contains(item) else { return }
+        let itemID = item.id, archived = !item.isArchived, context = actionContext
+        Task { apply(await actions.setArchived(itemID: itemID, archived: archived, context: context)) }
     }
 
     private func prepareRemoval(_ item: Item) {
-        guard let service, let list = canonicalList, let householdID = list.household?.id,
-              scopedItems.contains(item) else { return }
-        let itemID = item.id, itemName = item.name, listID = list.id
-        Task {
-            do {
-                let preview = try await BlockingWriterWork.run {
-                    try service.catalogItemRemovalPreview(itemID: itemID,
-                        householdID: householdID, listID: listID)
-                }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                removalTarget = CatalogRemovalTarget(itemID: itemID, householdID: householdID,
-                    listID: listID, name: itemName, preview: preview)
-            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
-        }
+        guard scopedItems.contains(item) else { return }
+        let itemID = item.id, itemName = item.name, context = actionContext
+        Task { await actions.prepareRemoval(itemID: itemID, itemName: itemName, context: context) }
     }
 
     private func applyRemoval() {
-        guard let target = removalTarget, let service,
-              selection.householdID == target.householdID,
-              selection.listID == target.listID, canonicalList != nil else {
-            removalTarget = nil
-            errorMessage = "Return to the household where you started this change."
+        guard let target = actions.removalTarget else {
+            actions.errorMessage = CatalogActionsModel.returnToHousehold
             return
         }
-        guard target.preview.action != .keepArchived else { removalTarget = nil; return }
-        removalTarget = nil
-        Task {
-            do {
-                let appliedAction = try await BlockingWriterWork.run {
-                    try service.removeCatalogItem(itemID: target.itemID,
-                        householdID: target.householdID, listID: target.listID, preview: target.preview)
-                }
-                guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
-                hapticFeedback.play(.warning)
-                refresh()
-                if target.preview.action == .delete, appliedAction == .archive {
-                    removalNotice = "A grocery began using this item, so it was archived instead of permanently deleted."
-                }
-            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
-        }
+        let context = actionContext
+        Task { apply(await actions.applyRemoval(target, context: context)) }
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard let service, let list = canonicalList, let householdID = list.household?.id else { return }
-        let ids = selectedIDs, listID = list.id
-        Task {
-            do {
-                let preview = try await BlockingWriterWork.run {
-                    try service.captureManagementBatch(entity: .catalogItem, action: action,
-                        ids: ids, householdID: householdID, listID: listID)
-                }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                if action == .delete { batchPreview = preview }
-                else { applyBatch(preview.token) }
-            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
-        }
+        let ids = selectedIDs, context = actionContext
+        Task { apply(await actions.prepareBatch(action, ids: ids, context: context)) }
     }
 
     private func removeFromList(_ target: CatalogNeedRemovalTarget) {
-        guard let service, selection.householdID == target.householdID,
-              selection.listID == target.listID, canonicalList != nil else {
-            errorMessage = "The household changed. Select the item again."
-            return
-        }
-        Task {
-            do {
-                let operationID = try await BlockingWriterWork.run {
-                    try service.removeNeed(needID: target.needID, householdID: target.householdID,
-                        listID: target.listID, expectedRevision: target.revision)
-                }
-                guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
-                refresh()
-                hapticFeedback.play(.warning)
-                toastCenter?.show("Removed from grocery list", severity: .success, duration: .undo, action: ShoppingToastAction(
-                    title: "Undo", accessibilityIdentifier: "shopping.catalog.undoRemove"
-                ) {
-                    guard selection.householdID == target.householdID, selection.listID == target.listID else {
-                        errorMessage = "Return to the household where you removed the item to undo it."
-                        return false
-                    }
-                    Task {
-                        do {
-                            let restored = try await BlockingWriterWork.run {
-                                try service.undoClear(operationID: operationID,
-                                    expectedHouseholdID: target.householdID, expectedListID: target.listID)
-                            }
-                            refresh()
-                            if restored == 0 {
-                                errorMessage = "The grocery changed after removal and could not be restored. Review the current list."
-                            }
-                        } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
-                    }
-                    return true
-                })
-            } catch {
-                errorMessage = CatalogErrorCopy.actionMessage(error)
-                refresh()
-            }
-        }
+        let context = actionContext
+        Task { apply(await actions.removeFromList(target, context: context)) }
     }
 
     private enum IndividualAddOutcome {
         case handled
         /// The add was not attempted; the reason has not been shown yet.
         case refused(String)
-        /// The add failed; the reason may already be in `errorMessage`.
+        /// The add failed; the reason may already be in `actions.errorMessage`.
         case failed(String)
     }
 
@@ -852,17 +779,17 @@ struct CatalogView: View {
 
     private func prepareIndividualAdd(itemID: UUID, itemName: String, opensExisting: Bool = true) async -> IndividualAddOutcome {
         guard let preview = await captureCatalogAdd(ids: [itemID]) else {
-            return .failed(errorMessage ?? "The catalog item or household is no longer available.")
+            return .failed(actions.errorMessage ?? "The catalog item or household is no longer available.")
         }
         switch CatalogIndividualAddStep(entry: preview.token.entries.first, opensExisting: opensExisting) {
         case .apply:
             guard await applyCatalogAddResult(preview.token, renewCarted: false) != nil else {
-                return .failed(errorMessage ?? "The catalog item could not be added.")
+                return .failed(actions.errorMessage ?? "The catalog item could not be added.")
             }
         case .openExisting:
             let result = await applyCatalogAddResult(preview.token, renewCarted: false)
             guard let result else {
-                return .failed(errorMessage ?? "The existing grocery could not be opened.")
+                return .failed(actions.errorMessage ?? "The existing grocery could not be opened.")
             }
             if let id = result.existingNeedIDs.first { viewNeed(id) }
         case .confirmNeedAgain:
@@ -893,7 +820,7 @@ struct CatalogView: View {
             guard selection.householdID == householdID, selection.listID == listID else { return nil }
             return preview
         } catch {
-            errorMessage = CatalogErrorCopy.actionMessage(error)
+            actions.errorMessage = CatalogErrorCopy.actionMessage(error)
             return nil
         }
     }
@@ -936,7 +863,7 @@ struct CatalogView: View {
             return result
         } catch {
             addConfirmation = nil
-            errorMessage = CatalogErrorCopy.actionMessage(error)
+            actions.errorMessage = CatalogErrorCopy.actionMessage(error)
             return nil
         }
     }
@@ -963,24 +890,8 @@ struct CatalogView: View {
     }
 
     private func applyBatch(_ token: ManagementBatchToken) {
-        guard let service, selection.householdID == token.householdID, selection.listID == token.listID else {
-            batchPreview = nil; clearSelection(); return
-        }
-        Task {
-            do {
-                let result = try await BlockingWriterWork.run {
-                    try service.applyManagementBatch(token)
-                }
-                guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
-                batchPreview = nil
-                clearSelection()
-                refresh()
-                showCatalogNotice(ManagementBatchCopy.result(result),
-                    severity: result.retainedCount > 0 || result.changedCount > 0
-                        || result.missingCount > 0 ? .notice : .success)
-                hapticFeedback.play(token.action == .delete ? .warning : .success)
-            } catch { batchPreview = nil; errorMessage = CatalogErrorCopy.actionMessage(error) }
-        }
+        let context = actionContext
+        Task { apply(await actions.applyBatch(token, context: context)) }
     }
 
     private func clearSelection() { selectedIDs = []; editMode = .inactive }
