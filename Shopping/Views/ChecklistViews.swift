@@ -101,13 +101,13 @@ struct CartedGroceriesView: View {
             case .empty:
                 Section {
                     ContentUnavailableView {
-                        Label(hasViewNarrowing ? "No matching cart items" : "Nothing in cart", systemImage: "cart")
+                        Label(navigation.isNarrowed ? "No matching cart items" : "Nothing in cart", systemImage: "cart")
                     } description: {
-                        if hasViewNarrowing {
+                        if navigation.isNarrowed {
                             Text("Your filters may hide items already in the cart.")
                         }
                     } actions: {
-                        if hasViewNarrowing {
+                        if navigation.isNarrowed {
                             Button("Reset filters", action: resetView)
                         }
                     }
@@ -309,28 +309,12 @@ struct CartedGroceriesView: View {
         )
     }
 
-    private var hasViewNarrowing: Bool {
-        navigation.selectedStoreID != nil || navigation.activeFilterCount > 0 || !navigation.searchText.isEmpty
-    }
-
-    private var currentNeedFilter: GroceryNeedFilter {
-        GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: navigation.selectedStoreID,
-                includedStoreIDs: navigation.includedStoreIDs,
-                excludedStoreIDs: navigation.excludedStoreIDs
-            ),
-            text: navigation.searchText,
-            categoryID: navigation.categoryID,
-            carted: true,
-            urgency: navigation.urgentOnly ? NeedUrgency.urgent.rawValue : nil
-        )
-    }
+    private var currentNeedFilter: GroceryNeedFilter { navigation.needFilter(carted: true) }
 
     private func configureAndRefresh() {
         guard presentation?.isActive != false else { return }
         navigation.configure(
-            householdID: selection.householdID,
+            selection: selection,
             activeStoreIDs: canonicalList == nil ? nil : Set(validActiveStores.map(\.id)),
             activeCategoryIDs: Set(activeCategories.map(\.id))
         )
@@ -367,9 +351,7 @@ struct CartedGroceriesView: View {
     }
 
     private func resetView() {
-        navigation.searchText = ""
-        navigation.selectAll()
-        navigation.resetFilters()
+        navigation.resetView()
         refreshProjection()
     }
 

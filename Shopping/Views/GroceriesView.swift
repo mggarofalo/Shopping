@@ -147,10 +147,6 @@ struct GroceriesView: View {
         }
     }
 
-    private var hasViewNarrowing: Bool {
-        navigation.selectedStoreID != nil || navigation.activeFilterCount > 0 || !navigation.searchText.isEmpty
-    }
-
     var body: some View {
         Group {
             if presentation?.isActive != false { activeBody }
@@ -681,7 +677,7 @@ struct GroceriesView: View {
         guard selection.householdID == pending.scope.householdID, selection.listID == pending.scope.listID,
               let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
                 .first(where: { $0.id == pending.id && !$0.archived }) else { return }
-        let savedWhileFiltered = !isInMyCart(need) && hasViewNarrowing &&
+        let savedWhileFiltered = !isInMyCart(need) && navigation.isNarrowed &&
             !visibleObjectIDs.contains(need.objectID)
         let name = need.item?.name ?? need.title
         if pending.wasEditing, pending.originalCategoryID != pending.savedCategoryID {
@@ -777,10 +773,9 @@ struct GroceriesView: View {
     private func configureAndRefresh() {
         guard presentation?.isActive != false else { return }
         navigation.configure(
-            householdID: selection.householdID,
+            selection: selection,
             activeStoreIDs: canonicalList == nil ? nil : Set(activeStores.map(\.id)),
-            activeCategoryIDs: Set(activeCategories.map(\.id)),
-            scopeNamespace: selection.homeScope?.preferenceNamespace
+            activeCategoryIDs: Set(activeCategories.map(\.id))
         )
         refreshProjection()
     }
@@ -867,23 +862,10 @@ struct GroceriesView: View {
         }
     }
 
-    private var currentNeedFilter: GroceryNeedFilter {
-        GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: navigation.selectedStoreID,
-                includedStoreIDs: navigation.includedStoreIDs,
-                excludedStoreIDs: navigation.excludedStoreIDs
-            ),
-            text: navigation.searchText,
-            categoryID: navigation.categoryID,
-            urgency: navigation.urgentOnly ? NeedUrgency.urgent.rawValue : nil
-        )
-    }
+    private var currentNeedFilter: GroceryNeedFilter { navigation.needFilter(carted: nil) }
 
     private func resetView() {
-        navigation.searchText = ""
-        navigation.selectAll()
-        navigation.resetFilters()
+        navigation.resetView()
         refreshProjection()
     }
 
