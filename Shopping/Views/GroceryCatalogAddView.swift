@@ -315,7 +315,7 @@ struct GroceryCatalogAddView: View {
         Task {
             defer { isSelecting = false }
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyCatalogSuggestion(
                         itemID: itemID, itemRevision: itemRevision,
                         expectedNeedID: expectedNeedID, expectedNeedRevision: expectedNeedRevision,
@@ -325,7 +325,7 @@ struct GroceryCatalogAddView: View {
                         renewCarted: false, personID: personID,
                         applyPersonToFocusedNeed: applyPersonToFocusedNeed
                     )
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 complete(with: completion(for: result))
@@ -367,20 +367,20 @@ struct GroceryCatalogAddView: View {
         let selectedStoreID = scope.selectedStoreID, scopeConstraint = addScopeConstraint
         let personID = personID
         do {
-            let preview = try await Task.detached(priority: .userInitiated) {
+            let preview = try await BlockingWriterWork.run {
                 try service.captureCatalogAdd(itemIDs: [result.itemID], householdID: householdID,
                     listID: listID, selectedStoreID: selectedStoreID, scopeConstraint: scopeConstraint)
-            }.value
+            }
             guard preview.needAgainCount == 0 else {
                 return "This item is already in the cart. Choose it from the search results to view it."
             }
             guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
                 return "It doesn’t match the filters Groceries is showing."
             }
-            let applied = try await Task.detached(priority: .userInitiated) {
+            let applied = try await BlockingWriterWork.run {
                 try service.applyCatalogAdd(preview.token, renewCarted: false,
                     scopeConstraint: scopeConstraint, personID: personID)
-            }.value
+            }
             guard selection.householdID == householdID, selection.listID == listID else {
                 return "The household changed. Select the item again."
             }

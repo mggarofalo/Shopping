@@ -59,9 +59,9 @@ struct CategoryCreationView: View {
         Task {
             defer { isSaving = false }
             do {
-                let id = try await Task.detached(priority: .userInitiated) {
+                let id = try await BlockingWriterWork.run {
                     try service.createCategory(name: name, householdID: householdID, listID: listID)
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
                 onSelected(id)

@@ -104,10 +104,10 @@ struct GroceryNeedRow: View, Equatable {
         Task {
             defer { removalPending = false }
             do {
-                let operationID = try await Task.detached(priority: .userInitiated) {
+                let operationID = try await BlockingWriterWork.run {
                     try service.removeNeed(needID: needID, householdID: householdID,
                         listID: listID, expectedRevision: revision)
-                }.value
+                }
                 onRemoved?(operationID, householdID, listID)
                 hapticFeedback.play(.warning)
             } catch { removalError = error.localizedDescription }

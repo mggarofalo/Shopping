@@ -564,10 +564,10 @@ struct CatalogView: View {
                     presentation?.isActive != false
             }
             do {
-                let refreshedIDs = try await Task.detached(priority: .userInitiated) {
+                let refreshedIDs = try await BlockingWriterWork.run {
                     Set(try service.filteredCatalogItemIDs(
                         householdID: householdID, filter: query, includeArchived: showArchived))
-                }.value
+                }
                 guard isCurrent() else { return }
                 ShoppingPerformanceTrace.launchEvent("Catalog projection published", "matches=\(refreshedIDs.count)")
                 // Store changes reread the catalog; republishing equal results would re-render every row.
@@ -599,9 +599,9 @@ struct CatalogView: View {
         }
         guard let listID else { return }
         do {
-            let memberships = try await Task.detached(priority: .userInitiated) {
+            let memberships = try await BlockingWriterWork.run {
                 try service.catalogListMembership(itemIDs: itemIDs, householdID: householdID, listID: listID)
-            }.value
+            }
             guard isCurrent() else { return }
             var targets: [UUID: CatalogNeedRemovalTarget] = [:]
             var conflicts: Set<UUID> = []
@@ -720,10 +720,10 @@ struct CatalogView: View {
         }
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.setCatalogItemArchived(itemID: target.itemID,
                         householdID: target.householdID, listID: target.listID, archived: target.archived)
-                }.value
+                }
                 guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
                 refresh()
             } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
@@ -736,10 +736,10 @@ struct CatalogView: View {
         let itemID = item.id, itemName = item.name, listID = list.id
         Task {
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.catalogItemRemovalPreview(itemID: itemID,
                         householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 removalTarget = CatalogRemovalTarget(itemID: itemID, householdID: householdID,
                     listID: listID, name: itemName, preview: preview)
@@ -759,10 +759,10 @@ struct CatalogView: View {
         removalTarget = nil
         Task {
             do {
-                let appliedAction = try await Task.detached(priority: .userInitiated) {
+                let appliedAction = try await BlockingWriterWork.run {
                     try service.removeCatalogItem(itemID: target.itemID,
                         householdID: target.householdID, listID: target.listID, preview: target.preview)
-                }.value
+                }
                 guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
                 hapticFeedback.play(.warning)
                 refresh()
@@ -778,10 +778,10 @@ struct CatalogView: View {
         let ids = selectedIDs, listID = list.id
         Task {
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.captureManagementBatch(entity: .catalogItem, action: action,
                         ids: ids, householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if action == .delete { batchPreview = preview }
                 else { applyBatch(preview.token) }
@@ -797,10 +797,10 @@ struct CatalogView: View {
         }
         Task {
             do {
-                let operationID = try await Task.detached(priority: .userInitiated) {
+                let operationID = try await BlockingWriterWork.run {
                     try service.removeNeed(needID: target.needID, householdID: target.householdID,
                         listID: target.listID, expectedRevision: target.revision)
-                }.value
+                }
                 guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
                 refresh()
                 hapticFeedback.play(.warning)
@@ -813,10 +813,10 @@ struct CatalogView: View {
                     }
                     Task {
                         do {
-                            let restored = try await Task.detached(priority: .userInitiated) {
+                            let restored = try await BlockingWriterWork.run {
                                 try service.undoClear(operationID: operationID,
                                     expectedHouseholdID: target.householdID, expectedListID: target.listID)
-                            }.value
+                            }
                             refresh()
                             if restored == 0 {
                                 errorMessage = "The grocery changed after removal and could not be restored. Review the current list."
@@ -886,10 +886,10 @@ struct CatalogView: View {
         guard let service, let list = canonicalList, let householdID = list.household?.id else { return nil }
         let listID = list.id
         do {
-            let preview = try await Task.detached(priority: .userInitiated) {
+            let preview = try await BlockingWriterWork.run {
                 try service.captureCatalogAdd(itemIDs: ids, householdID: householdID,
                     listID: listID, selectedStoreID: nil)
-            }.value
+            }
             guard selection.householdID == householdID, selection.listID == listID else { return nil }
             return preview
         } catch {
@@ -914,9 +914,9 @@ struct CatalogView: View {
             return nil
         }
         do {
-            let result = try await Task.detached(priority: .userInitiated) {
+            let result = try await BlockingWriterWork.run {
                 try service.applyCatalogAdd(token, renewCarted: renewCarted)
-            }.value
+            }
             guard selection.householdID == token.householdID, selection.listID == token.listID else { return nil }
             addConfirmation = nil
             clearSelection()
@@ -968,9 +968,9 @@ struct CatalogView: View {
         }
         Task {
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyManagementBatch(token)
-                }.value
+                }
                 guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
                 batchPreview = nil
                 clearSelection()

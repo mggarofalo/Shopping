@@ -64,9 +64,9 @@ struct LegacyCartReviewView: View {
         let householdID = cart.householdID
         let listID = cart.listID
         do {
-            load = .loaded(try await Task.detached(priority: .userInitiated) {
+            load = .loaded(try await BlockingWriterWork.run {
                 try service.pendingLegacyReview(householdID: householdID, listID: listID)
-            }.value)
+            })
         } catch { load = .failed(error.localizedDescription) }
     }
 
@@ -76,9 +76,9 @@ struct LegacyCartReviewView: View {
         Task {
             defer { pendingDecisionIDs.remove(entry.id) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.decideLegacyReview(id: entry.id, claim: claim)
-                }.value
+                }
                 toastCenter?.show(claim ? "Claimed as mine" : "Old cart status discarded", severity: .success)
                 await refresh()
                 cart.refresh()

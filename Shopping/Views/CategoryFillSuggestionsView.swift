@@ -173,7 +173,7 @@ struct CategoryFillSuggestionsView: View {
         let newNeedUrgency = self.newNeedUrgency
         Task {
             defer { isAdding = false }
-            let counts = await Task.detached(priority: .userInitiated) { () -> ([String], Int) in
+            let counts = await BlockingWriterWork.run { () -> ([String], Int) in
                 var added: [String] = [], skipped = 0
                 for candidate in selected {
                     do {
@@ -189,7 +189,7 @@ struct CategoryFillSuggestionsView: View {
                     } catch { skipped += 1 }
                 }
                 return (added, skipped)
-            }.value
+            }
             guard persistenceSelection.householdID == householdID,
                   persistenceSelection.listID == listID else { return }
             let (added, skippedCount) = counts

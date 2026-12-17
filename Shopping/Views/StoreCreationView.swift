@@ -108,10 +108,10 @@ struct StoreCreationView: View {
             defer { isSaving = false }
             do {
                 if archived {
-                    try await Task.detached(priority: .userInitiated) {
+                    _ = try await BlockingWriterWork.run {
                         try service.setStoreArchived(false, storeID: storeID,
                             householdID: householdID, listID: listID)
-                    }.value
+                    }
                 }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
@@ -131,9 +131,9 @@ struct StoreCreationView: View {
         Task {
             defer { isSaving = false }
             do {
-                let id = try await Task.detached(priority: .userInitiated) {
+                let id = try await BlockingWriterWork.run {
                     try service.createStore(name: name, householdID: householdID, listID: listID)
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)

@@ -237,10 +237,10 @@ struct PersonManagementView: View {
         Task {
             defer { batchPending = false }
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.captureManagementBatch(entity: .person, action: action,
                         ids: ids, householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID,
                       editMode.isEditing, selectedIDs == ids else { return }
                 if action == .delete { batchPreview = preview }
@@ -266,9 +266,9 @@ struct PersonManagementView: View {
             batchPreview = nil; clearSelection(); return
         }
         do {
-            let result = try await Task.detached(priority: .userInitiated) {
+            let result = try await BlockingWriterWork.run {
                 try service.applyManagementBatch(token)
-            }.value
+            }
             guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
             batchPreview = nil
             clearSelection()
@@ -305,14 +305,14 @@ struct PersonManagementView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     if let personID {
                         try service.renamePerson(name: name, personID: personID,
                             householdID: householdID, listID: listID)
                     } else {
                         _ = try service.createPerson(name: name, householdID: householdID, listID: listID)
                     }
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
@@ -327,9 +327,9 @@ struct PersonManagementView: View {
         ids.move(fromOffsets: offsets, toOffset: destination)
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run { [ids] in
                     try service.reorderPeople(ids, householdID: householdID, listID: listID)
-                }.value
+                }
             } catch { self.error = error }
         }
     }
@@ -339,10 +339,10 @@ struct PersonManagementView: View {
         let personID = person.id
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.setPersonArchived(archived, personID: personID,
                         householdID: householdID, listID: listID)
-                }.value
+                }
                 hapticFeedback.play(.success)
             } catch { self.error = error }
         }
@@ -353,10 +353,10 @@ struct PersonManagementView: View {
         let personID = person.id
         Task {
             do {
-                let action = try await Task.detached(priority: .userInitiated) {
+                let action = try await BlockingWriterWork.run {
                     try service.personRemovalAction(personID: personID,
                         householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 removal = PersonRemovalSession(person: person, action: action)
             } catch { self.error = error }
@@ -368,10 +368,10 @@ struct PersonManagementView: View {
         let personID = session.person.id, personName = session.person.name, action = session.action
         Task {
             do {
-                let appliedAction = try await Task.detached(priority: .userInitiated) {
+                let appliedAction = try await BlockingWriterWork.run {
                     try service.removePerson(personID: personID, householdID: householdID,
                         listID: listID, confirmedAction: action)
-                }.value
+                }
                 hapticFeedback.play(.warning)
                 removal = nil
                 if action == .delete, appliedAction == .archive {

@@ -373,7 +373,7 @@ struct StoreManagementView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     if let storeID {
                         try service.renameStore(name: name, storeID: storeID,
                             householdID: householdID, listID: listID)
@@ -381,7 +381,7 @@ struct StoreManagementView: View {
                         _ = try service.createStore(name: name,
                             householdID: householdID, listID: listID)
                     }
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
@@ -413,10 +413,10 @@ struct StoreManagementView: View {
             defer { isSaving = false }
             do {
                 if archived {
-                    try await Task.detached(priority: .userInitiated) {
+                    _ = try await BlockingWriterWork.run {
                         try service.setStoreArchived(false, storeID: storeID,
                             householdID: householdID, listID: listID)
-                    }.value
+                    }
                 }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
@@ -434,9 +434,9 @@ struct StoreManagementView: View {
         let householdID = scope.householdID, listID = scope.listID
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run { [ids] in
                     try service.reorderStores(ids, householdID: householdID, listID: listID)
-                }.value
+                }
             } catch { self.error = error }
         }
     }
@@ -463,10 +463,10 @@ struct StoreManagementView: View {
         let householdID = scope.householdID, listID = scope.listID
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.setStoreArchived(archived, storeID: storeID,
                         householdID: householdID, listID: listID)
-                }.value
+                }
                 hapticFeedback.play(.success)
             } catch { self.error = error }
         }
@@ -478,10 +478,10 @@ struct StoreManagementView: View {
         let storeID = store.id, householdID = scope.householdID, listID = scope.listID
         Task {
             do {
-                let action = try await Task.detached(priority: .userInitiated) {
+                let action = try await BlockingWriterWork.run {
                     try service.storeRemovalAction(storeID: storeID,
                         householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 removalAction = action
                 removalScope = scope
@@ -497,10 +497,10 @@ struct StoreManagementView: View {
         let householdID = scope.householdID, listID = scope.listID
         Task {
             do {
-                let appliedAction = try await Task.detached(priority: .userInitiated) {
+                let appliedAction = try await BlockingWriterWork.run {
                     try service.removeStore(storeID: storeID, householdID: householdID,
                         listID: listID, confirmedAction: removalAction)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.warning)
                 clearRemoval()
@@ -522,10 +522,10 @@ struct StoreManagementView: View {
         let ids = selectedIDs, householdID = scope.householdID, listID = scope.listID
         Task {
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.captureManagementBatch(entity: .store, action: action,
                         ids: ids, householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if action == .delete { batchPreview = preview }
                 else { applyBatch(preview.token) }
@@ -539,9 +539,9 @@ struct StoreManagementView: View {
         }
         Task {
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyManagementBatch(token)
-                }.value
+                }
                 guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
                 batchPreview = nil
                 clearSelection()

@@ -367,7 +367,7 @@ struct CategoryManagementView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     if let categoryID {
                         try service.renameCategory(name: name, categoryID: categoryID,
                             householdID: householdID, listID: listID)
@@ -375,7 +375,7 @@ struct CategoryManagementView: View {
                         _ = try service.createCategory(name: name,
                             householdID: householdID, listID: listID)
                     }
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
@@ -412,13 +412,13 @@ struct CategoryManagementView: View {
         let sourceID = source.id, destinationID = destination?.id, destinationName = destination?.name
         Task {
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.captureCategoryMerge(sourceCategoryID: sourceID,
                         destinationCategoryID: destinationID, householdID: householdID, listID: listID)
-                }.value
-                _ = try await Task.detached(priority: .userInitiated) {
+                }
+                _ = try await BlockingWriterWork.run {
                     try service.applyCategoryMerge(preview.token)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 let message: String
                 if preview.referenceCount == 0 {
@@ -443,10 +443,10 @@ struct CategoryManagementView: View {
         let sourceID = source.id
         Task {
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.captureCategoryMerge(sourceCategoryID: sourceID,
                         destinationCategoryID: nil, householdID: householdID, listID: listID)
-                }.value
+                }
                 guard preview.referenceCount == 0 else {
                     toastCenter?.show(
                         "\(preview.token.sourceName) now has items. Delete again to choose where to move them.",
@@ -454,9 +454,9 @@ struct CategoryManagementView: View {
                     )
                     return
                 }
-                _ = try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.applyCategoryMerge(preview.token)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 clearSelection()
                 hapticFeedback.play(.warning)
@@ -480,9 +480,9 @@ struct CategoryManagementView: View {
               canonicalList != nil else { return false }
         Task {
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.undoCategoryMerge(token)
-                }.value
+                }
                 if result.changedCount > 0 || result.missingCount > 0 {
                     toastCenter?.show("Category restored. Some newer item changes were kept.", severity: .notice)
                 }
@@ -502,9 +502,9 @@ struct CategoryManagementView: View {
         ids.move(fromOffsets: offsets, toOffset: destination)
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run { [ids] in
                     try service.reorderCategories(ids, householdID: householdID, listID: listID)
-                }.value
+                }
             } catch { self.error = error }
         }
     }
@@ -514,10 +514,10 @@ struct CategoryManagementView: View {
         let ids = selectedIDs
         Task {
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.captureManagementBatch(entity: .category, action: action,
                         ids: ids, householdID: householdID, listID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 applyBatch(preview.token)
             } catch { self.error = error }
@@ -530,9 +530,9 @@ struct CategoryManagementView: View {
         }
         Task {
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyManagementBatch(token)
-                }.value
+                }
                 guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
                 clearSelection()
                 batchNotice = ManagementBatchCopy.result(result)
@@ -548,10 +548,10 @@ struct CategoryManagementView: View {
         let categoryID = category.id
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.setCategoryArchived(archived, categoryID: categoryID,
                         householdID: householdID, listID: listID)
-                }.value
+                }
                 hapticFeedback.play(.success)
             } catch { self.error = error }
         }
