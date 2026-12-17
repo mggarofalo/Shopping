@@ -599,20 +599,8 @@ struct GroceryEditorView: View {
         return "shopping.grocery.suggestion.\(item.id.uuidString)"
     }
 
-    /// Where the editor shows the items a name collides with, if anywhere.
-    enum CollisionMatches { case above, below, none }
-
-    static func collisionMessage(shownMatches: CollisionMatches) -> String {
-        let lead = "A remembered item already has this name."
-        switch shownMatches {
-        case .above: return "\(lead) Choose an existing match above or explicitly create a distinct item."
-        case .below: return "\(lead) Use an existing item below or explicitly create a distinct item."
-        case .none: return "\(lead) Change the name or explicitly create a distinct item."
-        }
-    }
-
     /// Mirrors what the form shows: `collisionChoices` below the message while promoting, Suggestions above it otherwise.
-    private func shownCollisionMatches(_ ids: [UUID]) -> CollisionMatches {
+    private func shownCollisionMatches(_ ids: [UUID]) -> GroceryEditorErrorCopy.CollisionMatches {
         if mode.isPromoting {
             return scopedItems.contains { ids.contains($0.id) && !$0.isArchived } ? .below : .none
         }
@@ -620,36 +608,7 @@ struct GroceryEditorView: View {
     }
 
     private func message(for error: Error) -> String {
-        guard let serviceError = error as? NeedServiceError else { return error.localizedDescription }
-        switch serviceError {
-        case .catalogNameCollision(let ids):
-            return Self.collisionMessage(shownMatches: shownCollisionMatches(ids))
-        case .activeRememberedNeedConflict:
-            return
-                "That Catalog item is already on the current list. Both items were kept; you can view the existing item or choose another Catalog item."
-        case .invalidQuantity:
-            return "Enter a quantity from 1 to 99, or clear it."
-        case .invalidName:
-            return "Enter an item name."
-        case .storeNotFound, .invalidStoreIdentity:
-            return "A selected store is unavailable. Choose an active store or Any store and try again."
-        case .categoryNotFound:
-            return "This category is unavailable. Choose another category or Uncategorized."
-        case .itemArchived:
-            return "This item is archived in Catalog. Restore it there before adding it again."
-        case .activeRememberedNeedDuplicates, .invalidCatalogIdentity, .invalidOccurrenceIdentity:
-            return
-                "This item has conflicting saved records. Your draft has been kept and nothing was changed."
-        case .scopeChanged, .householdNotFound, .listNotFound, .itemNotFound, .needNotFound:
-            return
-                "The item or household changed. Your draft has been kept; close it and reopen the current item."
-        default:
-            return "The item could not be saved. Your draft has been kept; try again."
-        }
-    }
-
-    private func values() -> RememberedNeedValues {
-        RememberedNeedValues(quantity: form.quantity.map(Int64.init), purchaseNotes: form.purchaseNotes, urgency: form.urgency)
+        GroceryEditorErrorCopy.message(for: error, shownCollisionMatches: shownCollisionMatches)
     }
 
     private func save() {
@@ -666,55 +625,25 @@ struct GroceryEditorView: View {
         guard formValid, let service, let householdID = target.scope.householdID,
             let listID = target.scope.listID
         else { return }
-        if mode.isPromoting {
-            await promoteOneTime()
-            return
-        }
+        let existingItem = selectedCatalogItem.map { (id: $0.id, categoryID: $0.category?.id) }
+        guard let request = GroceryEditorSaveRequest(form: form, needID: target.needID, promotion: mode.promotion,
+            existingItem: existingItem, allowingCatalogNameCollision: allowDuplicate)
+        else { return }
         do {
-            let savedID: UUID
-            let save: GroceryEditorSave = target.needID != nil ? .edited
-                : form.remembered ? .addedCatalogItem : .addedOneTime
-            let catalog = CatalogItemValues(
-                name: form.name, notes: form.catalogNotes, categoryID: form.categoryID,
-                anyStore: form.anyStore, storeIDs: form.storeIDs)
-            let needValues = values()
-            let personID = form.personID, allowDuplicate = self.allowDuplicate
-            let savedCategoryID = form.categoryID
-            if let needID = target.needID {
-                if form.remembered {
-                    try await service.saveRememberedGrocery(
-                        needID: needID, householdID: householdID,
-                        listID: listID, catalog: catalog, need: needValues,
-                        personID: personID,
-                        allowingCatalogNameCollision: allowDuplicate)
-                } else {
-                    try await service.saveOneTimeGrocery(
-                        needID: needID, householdID: householdID,
-                        listID: listID, title: form.name, categoryID: form.categoryID, storeIDs: form.storeIDs,
-                        anyStore: form.anyStore, need: needValues, personID: personID)
-                }
-                savedID = needID
-            } else if form.remembered {
-                savedID = try await BlockingWriterWork.run {
-                    try service.createRememberedGrocery(householdID: householdID, listID: listID,
-                        catalog: catalog, need: needValues, personID: personID,
-                        allowingCatalogNameCollision: allowDuplicate).needID
-                }
-            } else {
-                let title = form.name, notes = form.purchaseNotes, categoryID = form.categoryID
-                let storeIDs = form.storeIDs, anyStore = form.anyStore
-                let quantity = form.quantity.map(Int64.init), urgency = form.urgency
-                savedID = try await BlockingWriterWork.run {
-                    try service.addOneTimeNeed(title: title, notes: notes, categoryID: categoryID,
-                        storeIDs: storeIDs, anyStore: anyStore, quantity: quantity, urgency: urgency,
-                        personID: personID, householdID: householdID, listID: listID)
-                }
-            }
+            let savedID = try await request.run(on: service, householdID: householdID, listID: listID)
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
-                onSaved(savedID, save, savedCategoryID)
+                onSaved(savedID, request.save, request.savedCategoryID)
             }
-        } catch { self.error = error }
+        } catch {
+            self.error = error
+            guard request.isPromotion else { return }
+            if case NeedServiceError.activeRememberedNeedConflict(let needID) = error {
+                conflictingNeedID = needID
+            } else {
+                conflictingNeedID = nil
+            }
+        }
     }
 
     /// Ends editing after a committed write. The callback runs only while the editor's
@@ -747,51 +676,6 @@ struct GroceryEditorView: View {
         conflictingNeedID = nil
         allowDuplicate = false
         error = nil
-    }
-
-    private func promoteOneTime() async {
-        defer { allowDuplicate = false }
-        guard let promotion = mode.promotion, formValid, let service, let needID = target.needID,
-              let householdID = target.scope.householdID, let listID = target.scope.listID else { return }
-        do {
-            let savedCategoryID: UUID?
-            let needValues = values(), personID = form.personID, allowDuplicate = self.allowDuplicate
-            switch promotion {
-            case .create:
-                let selectedCategoryID = form.categoryID
-                let catalog = CatalogItemValues(
-                    name: form.name, notes: form.catalogNotes, categoryID: selectedCategoryID,
-                    anyStore: form.anyStore, storeIDs: form.storeIDs
-                )
-                _ = try await BlockingWriterWork.run {
-                    try service.rememberOneTimeGroceryCreatingItem(
-                        needID: needID, householdID: householdID, listID: listID,
-                        catalog: catalog, need: needValues, personID: personID,
-                        allowingCatalogNameCollision: allowDuplicate)
-                }
-                savedCategoryID = selectedCategoryID
-            case .existing:
-                guard let item = selectedCatalogItem else { return }
-                let itemID = item.id, itemCategoryID = item.category?.id
-                _ = try await BlockingWriterWork.run {
-                    try service.rememberOneTimeGrocery(
-                        needID: needID, householdID: householdID, listID: listID,
-                        existingItemID: itemID, need: needValues, personID: personID)
-                }
-                savedCategoryID = itemCategoryID
-            }
-            finishCommittedWrite(householdID: householdID, listID: listID) {
-                hapticFeedback.play(.success)
-                onSaved(needID, .edited, savedCategoryID)
-            }
-        } catch {
-            self.error = error
-            if case NeedServiceError.activeRememberedNeedConflict(let needID) = error {
-                conflictingNeedID = needID
-            } else {
-                conflictingNeedID = nil
-            }
-        }
     }
 
     private func activeRememberedNeed(id: UUID) -> Need? {
