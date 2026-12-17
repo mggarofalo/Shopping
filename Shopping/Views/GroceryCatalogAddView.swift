@@ -1,7 +1,7 @@
 import CoreData
 import SwiftUI
 
-enum GroceryCatalogAddCompletion {
+enum GroceryCatalogAddCompletion: Equatable {
     case added(UUID)
     case focusExisting(UUID)
 }
@@ -355,42 +355,51 @@ struct GroceryCatalogAddView: View {
         )
     }
 
+    /// The add this sheet's Save and Add runs: its store, filter constraint and person.
+    private var addCommand: CatalogAddCommand? {
+        guard let service, let householdID = scope.householdID, let listID = scope.listID else { return nil }
+        return CatalogAddCommand(service: service, householdID: householdID, listID: listID,
+            selectedStoreID: scope.selectedStoreID, scopeConstraint: addScopeConstraint, personID: personID)
+    }
+
     private func addSavedCatalogItem(_ result: CatalogSaveResult) async -> String? {
-        guard let service, let householdID = scope.householdID, let listID = scope.listID else {
+        guard let command = addCommand else {
             return "The household is no longer available."
         }
-        let selectedStoreID = scope.selectedStoreID, scopeConstraint = addScopeConstraint
-        let personID = personID
         do {
-            let preview = try await BlockingWriterWork.run {
-                try service.captureCatalogAdd(itemIDs: [result.itemID], householdID: householdID,
-                    listID: listID, selectedStoreID: selectedStoreID, scopeConstraint: scopeConstraint)
-            }
-            guard preview.needAgainCount == 0 else {
-                return "This item is already in the cart. Choose it from the search results to view it."
-            }
-            guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
-                return "It doesn’t match the filters Groceries is showing."
-            }
-            let applied = try await BlockingWriterWork.run {
-                try service.applyCatalogAdd(preview.token, renewCarted: false,
-                    scopeConstraint: scopeConstraint, personID: personID)
-            }
-            guard selection.householdID == householdID, selection.listID == listID else {
+            let preview = try await command.capture(itemIDs: [result.itemID])
+            if let refusal = Self.savedItemRefusal(preview) { return refusal }
+            let applied = try await command.apply(preview.token, renewCarted: false)
+            guard selection.householdID == command.householdID, selection.listID == command.listID else {
                 return "The household changed. Select the item again."
             }
-            if let id = applied.addedNeedIDs.first {
-                pendingCompletion = .added(id)
-                return nil
+            guard let completion = Self.savedItemCompletion(applied) else {
+                return CatalogAddCopy.result(applied)
             }
-            if let id = applied.existingNeedIDs.first {
-                pendingCompletion = .focusExisting(id)
-                return nil
-            }
-            return CatalogAddCopy.result(applied)
+            pendingCompletion = completion
+            return nil
         } catch {
             return CatalogErrorCopy.actionMessage(error)
         }
+    }
+
+    /// Why a newly saved item is not added from here, or nil to add it. Unlike Catalog,
+    /// Add to Groceries never renews a carted grocery or adds one its filters would hide.
+    static func savedItemRefusal(_ preview: CatalogAddPreview) -> String? {
+        guard preview.needAgainCount == 0 else {
+            return "This item is already in the cart. Choose it from the search results to view it."
+        }
+        guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
+            return "It doesn’t match the filters Groceries is showing."
+        }
+        return nil
+    }
+
+    /// The grocery the applied add leads to; nil when it added none, so the sheet shows the result.
+    static func savedItemCompletion(_ result: CatalogAddResult) -> GroceryCatalogAddCompletion? {
+        if let id = result.addedNeedIDs.first { return .added(id) }
+        if let id = result.existingNeedIDs.first { return .focusExisting(id) }
+        return nil
     }
 
     private func finishPendingCompletion() {
