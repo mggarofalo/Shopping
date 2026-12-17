@@ -214,7 +214,7 @@ final class ManagementListModel {
     func remove(_ pending: ManagementRemoval, isCurrent: Bool,
                 context: ManagementCommandContext) -> Task<Void, Never>? {
         guard isCurrent, let removal = entity.removal else { return nil }
-        let entity = entity, service = context.service
+        let service = context.service
         let target = (id: pending.targetID, householdID: pending.scope.householdID, listID: pending.scope.listID)
         let confirmed = pending.action
         return Task {
@@ -226,9 +226,7 @@ final class ManagementListModel {
                 context.haptics.play(.warning)
                 self.removal = nil
                 if confirmed == .delete, applied == .archive {
-                    let message = removal.archivedInsteadMessage(pending.name)
-                    if entity.settings.archivedInsteadUsesBatchNotice { batchNotice = message }
-                    else { removalNotice = message }
+                    removalNotice = removal.archivedInsteadMessage(pending.name)
                 }
             } catch {
                 self.removal = nil
@@ -240,23 +238,23 @@ final class ManagementListModel {
     // MARK: Batches
 
     /// Captures a batch over the selection. Delete waits for confirmation; the others apply at once.
+    /// The bar stays locked while it runs, and the batch is dropped if the selection changed meanwhile.
     @discardableResult
     func prepareBatch(_ action: ManagementBatchAction, scope: ManagementCommandScope?,
                       context: ManagementCommandContext) -> Task<Void, Never>? {
-        let locks = entity.settings.locksBatch
-        guard !(locks && batchPending), let scope else { return nil }
+        guard !batchPending, let scope else { return nil }
         let entity = entity, service = context.service
         let ids = selectedIDs, householdID = scope.householdID, listID = scope.listID
-        if locks { batchPending = true }
+        batchPending = true
         return Task {
-            defer { if locks { batchPending = false } }
+            defer { batchPending = false }
             do {
                 let preview = try await BlockingWriterWork.run {
                     try service.captureManagementBatch(entity: entity.kind, action: action,
                         ids: ids, householdID: householdID, listID: listID)
                 }
                 guard context.isActive else { return }
-                if locks { guard editMode.isEditing, selectedIDs == ids else { return } }
+                guard editMode.isEditing, selectedIDs == ids else { return }
                 if action == .delete { batchPreview = preview }
                 else { await performBatch(preview.token, context: context) }
             } catch {
@@ -269,11 +267,10 @@ final class ManagementListModel {
     /// Applies a confirmed batch.
     @discardableResult
     func applyBatch(_ token: ManagementBatchToken, context: ManagementCommandContext) -> Task<Void, Never>? {
-        let locks = entity.settings.locksBatch
-        guard !(locks && batchPending) else { return nil }
-        if locks { batchPending = true }
+        guard !batchPending else { return nil }
+        batchPending = true
         return Task {
-            defer { if locks { batchPending = false } }
+            defer { batchPending = false }
             await performBatch(token, context: context)
         }
     }

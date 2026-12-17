@@ -151,9 +151,9 @@ final class ManagementListModelTests: XCTestCase {
 
         XCTAssertNil(model.removal)
         XCTAssertEqual(try archivedPeople(home), ["Ana"])
-        XCTAssertEqual(model.batchNotice,
+        XCTAssertEqual(model.removalNotice,
             "A grocery was assigned to Ana, so they were archived instead of permanently deleted.")
-        XCTAssertNil(model.removalNotice)
+        XCTAssertNil(model.batchNotice, "The archived-instead notice has its own alert, not the batch result's")
         XCTAssertEqual(haptics, [.warning])
     }
 
@@ -200,20 +200,25 @@ final class ManagementListModelTests: XCTestCase {
                                        isCurrent: true, context: context(home)))
     }
 
-    func testStoreBatchesKeepTodaysUnlockedBehaviour() async throws {
-        let home = try makeHome(people: [], stores: ["Aldi", "Lidl"])
-        let model = ManagementListModel(entity: .stores)
-        model.beginSelection(with: home.stores[0].id)
-        let context = context(home)
+    func testEveryScreenLocksItsBatchAndDropsItWhenTheSelectionChanged() async throws {
+        for entity in [ManagementEntity.people, .stores, .categories] {
+            let home = try makeHome(people: [], stores: ["Aldi", "Lidl"])
+            let model = ManagementListModel(entity: entity)
+            let ids = try recordIDs(for: entity, in: home)
+            model.beginSelection(with: ids[0])
+            let context = context(home)
 
-        let first = model.prepareBatch(.archive, scope: home.scope, context: context)
-        XCTAssertFalse(model.batchPending, "Stores do not lock the bar")
-        model.selectedIDs = [home.stores[1].id]
-        await first?.value
+            let first = model.prepareBatch(.archive, scope: home.scope, context: context)
+            XCTAssertTrue(model.batchPending, "\(entity.kind)")
+            XCTAssertNil(model.prepareBatch(.archive, scope: home.scope, context: context),
+                         "A second tap on \(entity.kind) starts nothing")
+            model.selectedIDs = [ids[1]]
+            await first?.value
 
-        XCTAssertEqual(try storeStates(home), ["Aldi": true, "Lidl": false],
-                       "A changed selection does not drop a Stores batch")
-        XCTAssertNotNil(model.batchNotice)
+            XCTAssertFalse(model.batchPending)
+            XCTAssertNil(model.batchNotice, "The \(entity.kind) batch is dropped after the selection changed")
+            XCTAssertEqual(try archivedCount(for: entity, in: home), 0, "\(entity.kind)")
+        }
     }
 
     func testStoreDeleteThatBecameAnArchiveUsesItsOwnNotice() async throws {
@@ -305,6 +310,30 @@ final class ManagementListModelTests: XCTestCase {
         let context = home.persistence.simulationContext()
         return try context.performAndWait {
             Dictionary(uniqueKeysWithValues: try context.fetch(Store.fetchRequest()).map { ($0.name, $0.isArchived) })
+        }
+    }
+
+    /// Two records of the entity's kind: the fixture's stores, or two new people or categories.
+    private func recordIDs(for entity: ManagementEntity, in home: Home) throws -> [UUID] {
+        let householdID = home.scope.householdID, listID = home.scope.listID
+        switch entity.kind {
+        case .store: return home.stores.map(\.id)
+        case .person: return try ["Ana", "Ben"].map {
+            try home.service.createPerson(name: $0, householdID: householdID, listID: listID) }
+        case .category: return try ["Produce", "Pantry"].map {
+            try home.service.createCategory(name: $0, householdID: householdID, listID: listID) }
+        default: throw XCTSkip("No fixture for \(entity.kind)")
+        }
+    }
+
+    private func archivedCount(for entity: ManagementEntity, in home: Home) throws -> Int {
+        let context = home.persistence.simulationContext()
+        return try context.performAndWait {
+            switch entity.kind {
+            case .store: try context.fetch(Store.fetchRequest()).filter(\.isArchived).count
+            case .person: try context.fetch(Person.fetchRequest()).filter(\.isArchived).count
+            default: try context.fetch(Shopping.Category.fetchRequest()).filter(\.isArchived).count
+            }
         }
     }
 }

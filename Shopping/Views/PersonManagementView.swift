@@ -84,9 +84,16 @@ struct PersonManagementView: View {
                 }
             }
         }
-        .alert("People updated", isPresented: Binding(
+        .alert("Batch update complete", isPresented: Binding(
             get: { model.batchNotice != nil }, set: { if !$0 { model.batchNotice = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(model.batchNotice ?? "") }
+        .alert("Person archived", isPresented: Binding(
+            get: { model.removalNotice != nil }, set: { if !$0 { model.removalNotice = nil } }
+        )) {
+            Button("OK", role: .cancel) { model.removalNotice = nil }
+        } message: {
+            Text(model.removalNotice ?? "")
+        }
         .sheet(item: $model.editor, onDismiss: { model.editorError = nil }) { session in
             ManagementNameEditor(
                 title: session.isCreating ? "Add person" : "Rename person",
@@ -187,8 +194,10 @@ struct PersonManagementView: View {
             titleVisibility: .visible
         ) {
             if let removal = model.removal, removal.action != .keepArchived {
-                Button(removal.action == .archive ? "Archive person" : "Delete person", role: .destructive) {
-                    remove(removal)
+                if removal.action == .archive {
+                    Button("Archive person") { remove(removal) }
+                } else {
+                    Button("Delete person", role: .destructive) { remove(removal) }
                 }
             }
             Button(model.removal?.action == .keepArchived ? "OK" : "Cancel", role: .cancel) { model.removal = nil }

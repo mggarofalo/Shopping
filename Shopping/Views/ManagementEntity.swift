@@ -18,21 +18,11 @@ struct ManagementEntity {
     /// Single delete: what Delete would do now, and doing it. Nil where Delete goes elsewhere.
     let removal: Removal?
 
-    /// Today's differences between the screens, kept until SHOPPING-437 settles them.
-    let settings: Settings
-
     struct Removal {
         let action: @Sendable (NeedService, Target) throws -> StoreRemovalAction
         let remove: @Sendable (NeedService, Target, StoreRemovalAction) throws -> StoreRemovalAction
         /// Shown when a confirmed delete became an archive because something began using the record.
         let archivedInsteadMessage: (_ name: String) -> String
-    }
-
-    struct Settings {
-        /// A batch locks the bar while it runs, and is dropped if the selection changed meanwhile.
-        var locksBatch = false
-        /// The archived-instead notice appears in the batch result alert, not its own alert.
-        var archivedInsteadUsesBatchNotice = false
     }
 
     func draftIdentity(_ id: UUID?) -> String { draftPrefix + "." + (id?.uuidString ?? "new") }
@@ -68,8 +58,7 @@ extension ManagementEntity {
             archivedInsteadMessage: { name in
                 "A grocery was assigned to \(name), so they were archived instead of permanently deleted."
             }
-        ),
-        settings: Settings(locksBatch: true, archivedInsteadUsesBatchNotice: true)
+        )
     )
 
     static let stores = ManagementEntity(
@@ -101,8 +90,7 @@ extension ManagementEntity {
             archivedInsteadMessage: { name in
                 "A saved item or grocery began using \(name), so it was archived instead of permanently deleted."
             }
-        ),
-        settings: Settings()
+        )
     )
 
     /// Categories delete through `CategoryMergeModel`, so they have no single-delete removal.
@@ -123,7 +111,6 @@ extension ManagementEntity {
         reorder: { service, ids, householdID, listID in
             try service.reorderCategories(ids, householdID: householdID, listID: listID)
         },
-        removal: nil,
-        settings: Settings()
+        removal: nil
     )
 }

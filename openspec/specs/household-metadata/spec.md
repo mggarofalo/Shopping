@@ -104,7 +104,7 @@ Delete SHALL permanently remove a store only when no catalog item and no one-tim
 
 #### Scenario: Store in use
 - **WHEN** the user deletes a store that a catalog item is restricted to
-- **THEN** an alert titled `Can’t delete <name>` says `This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.` and offers `Archive store` and `Cancel`
+- **THEN** an alert titled `Archive <name>?` says `This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.` and offers `Archive store`, which is not styled as destructive, and `Cancel`
 
 #### Scenario: Reference appears before a store delete is confirmed
 - **WHEN** a grocery starts using the store after the alert appeared and the user taps `Delete store`
@@ -116,11 +116,11 @@ Delete SHALL permanently remove a store only when no catalog item and no one-tim
 
 #### Scenario: Person with assignments
 - **WHEN** the user deletes a person assigned to groceries
-- **THEN** a dialog titled `Archive <name>?` says `This person is assigned to groceries, so archiving keeps those assignments visible and recoverable.` and offers `Archive person` and `Cancel`
+- **THEN** a dialog titled `Archive <name>?` says `This person is assigned to groceries, so archiving keeps those assignments visible and recoverable.` and offers `Archive person`, which is not styled as destructive, and `Cancel`
 
 #### Scenario: Assignment appears before a person delete is confirmed
 - **WHEN** a grocery is assigned to the person after the dialog appeared and the user taps `Delete person`
-- **THEN** the person is archived and an alert titled `People updated` says `A grocery was assigned to <name>, so they were archived instead of permanently deleted.`
+- **THEN** the person is archived and an alert titled `Person archived` says `A grocery was assigned to <name>, so they were archived instead of permanently deleted.`
 
 #### Scenario: Delete an archived person who is still assigned
 - **WHEN** the user deletes an archived person who is assigned to groceries

@@ -64,6 +64,7 @@ struct CategoryManagementView: View {
                     archiveAvailable: selectedCategories.contains(where: { !$0.isArchived }),
                     restoreAvailable: selectedCategories.contains(where: \.isArchived),
                     editAvailable: selectedCategories.count == 1,
+                    locked: model.batchPending || !selectionAvailable,
                     archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
                     edit: editSelectedCategory
                 ) {

@@ -37,7 +37,7 @@ final class CategoryManagementUITests: XCTestCase {
             format: "label == %@ AND identifier != %@", "Delete", "shopping.people.batchDelete")).firstMatch
         XCTAssertTrue(confirm.existsOrAppears(timeout: 3))
         confirm.tap()
-        XCTAssertTrue(app.alerts["People updated"].existsOrAppears(timeout: 3))
+        XCTAssertTrue(app.alerts["Batch update complete"].existsOrAppears(timeout: 3))
         app.buttons["OK"].tap()
         XCTAssertTrue(app.staticTexts["Michael"].exists)
         XCTAssertTrue(app.staticTexts["Archived"].exists)

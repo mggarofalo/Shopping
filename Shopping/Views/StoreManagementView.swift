@@ -74,6 +74,7 @@ struct StoreManagementView: View {
                     archiveAvailable: selectedStores.contains(where: { !$0.isArchived }),
                     restoreAvailable: selectedStores.contains(where: \.isArchived),
                     editAvailable: selectedStores.count == 1,
+                    locked: model.batchPending || !selectionAvailable,
                     archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
                     edit: editSelectedStore
                 ) {
@@ -334,8 +335,11 @@ struct StoreManagementView: View {
 
     private var removalTitle: String {
         let name = model.removal?.name ?? "store"
-        // Removal starts only from Delete, so an archive outcome means the store is in use.
-        return model.removal?.action == .delete ? "Delete \(name)?" : "Can’t delete \(name)"
+        switch model.removal?.action {
+        case .delete: return "Delete \(name)?"
+        case .archive: return "Archive \(name)?"
+        case .keepArchived, nil: return "Can’t delete \(name)"
+        }
     }
 
     private func archive(_ store: Store) {
