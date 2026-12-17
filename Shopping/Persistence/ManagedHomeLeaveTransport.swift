@@ -193,7 +193,7 @@ final class ManagedHomeLeaveTransport: @unchecked Sendable {
         }
         for status in try repository.homeLeaves() where HomeLeaveZone(share: status.command.origin.share) == zone {
             guard status.command.matches(scope: identity.scope, share: identity.share) else { throw Failure.sharedZone }
-            guard !status.requiresResolution || status.id == authorizationID else { throw HomeLeaveError.pendingLeave }
+            guard !status.requiresResolution || status.id == authorizationID else { throw HomeLeaveError.earlierLeaveUnfinished }
         }
         return home
     }

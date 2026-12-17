@@ -134,6 +134,33 @@ final class RetainedHomeConversionTests: XCTestCase {
         XCTAssertEqual(try HomeDiscoveryService(persistence: fixture.source).discover().homes.count, 2)
     }
 
+    /// SHOPPING-395: copies start as new needs, and a blank kind from old data takes
+    /// the kind its catalog link implies instead of reaching the iCloud home.
+    func testCopiedNeedsStartNewWithAKindForBlankOldData() throws {
+        let fixture = try fixture()
+        let context = fixture.source.simulationContext()
+        try context.performAndWait {
+            for need in try context.fetch(Need.fetchRequest()) where ["Apples", "Bread"].contains(need.title) {
+                need.kind = ""
+                need.revision = 7
+            }
+            try context.save()
+        }
+        let proposed = try RetainedHomeConversionService(persistence: fixture.source)
+            .capture(record: fixture.retained, session: fixture.session)
+        let journal = RetainedHomeConversionJournal(baseDirectory: fixture.directory, session: fixture.session)
+        let bound = try journal.bind(journal.begin(proposed),
+            to: try XCTUnwrap(fixture.target.primaryStore?.identifier))
+        try RetainedHomeConversionService(persistence: fixture.target).apply(bound)
+        let copied: [String: (kind: String, revision: Int64)] = try read(fixture.target) { context in
+            Dictionary(uniqueKeysWithValues: try context.fetch(Need.fetchRequest())
+                .filter { $0.list?.id == bound.graph.listID }.map { ($0.title, ($0.kind, $0.revision)) })
+        }
+        XCTAssertEqual(copied["Apples"]?.kind, NeedKind.remembered.rawValue)
+        XCTAssertEqual(copied["Bread"]?.kind, NeedKind.oneTime.rawValue)
+        XCTAssertEqual(copied.values.map(\.revision), [0, 0])
+    }
+
     func testUnappliedCopyResumedAfterEditsCopiesTheEditedHome() throws {
         let fixture = try fixture()
         let source = RetainedHomeConversionService(persistence: fixture.source)

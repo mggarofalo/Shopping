@@ -101,7 +101,7 @@ When a deletion is recorded for the saved home, at any stage, the app SHALL forg
 - **THEN** the deletion completes and the newer selection stays
 
 ### Requirement: Home discovery
-Discovery SHALL list a household only when its UUID is set and unique, it has exactly one grocery list with a set and unique UUID that points back to it, and both are in the same store. Anything else, including duplicate identities or a list with no household, SHALL mark discovery incomplete and SHALL never be resolved by picking one. Homes SHALL be ordered by stored object URI, not by name.
+Discovery SHALL list a household only when its UUID is set and unique, it has exactly one grocery list with a set and unique UUID that points back to it, and both are in the same store. Anything else, including duplicate identities or a list with no household, SHALL mark discovery incomplete and SHALL never be resolved by picking one. The Homes list SHALL be ordered by each home's shown title, localized and case-insensitive, with the object URI as tie-break.
 
 #### Scenario: Incomplete import
 - **WHEN** a shared household has arrived but its list has not
@@ -110,6 +110,10 @@ Discovery SHALL list a household only when its UUID is set and unique, it has ex
 #### Scenario: Deleted home stays hidden
 - **WHEN** a deleted home's records are still present in the store
 - **THEN** discovery does not list it
+
+#### Scenario: Homes in title order
+- **WHEN** this account has `cabin`, `Beach` and `apartment`
+- **THEN** Homes lists `apartment`, `Beach`, `cabin` on every device
 
 ### Requirement: Deleted homes are hidden
 Homes with a recorded deletion in this account, at any stage, SHALL be hidden; an unfinished starter-replacement deletion SHALL NOT hide the starter.
@@ -137,7 +141,7 @@ A home SHALL be `Checking access`, and not selectable, when it needs a rejoin gr
 - **THEN** the home is listed as `Checking access` and cannot be selected
 
 ### Requirement: Distinct labels for homes with the same name
-Homes whose names match, after trimming leading and trailing whitespace and ignoring case and diacritics, SHALL show a context after the name without changing the saved name. The context SHALL be the role when that role is unique in the group, otherwise a generated tag seeded by the household and list UUIDs. A home whose access is unresolved has no role text, so it SHALL always get a tag. Tags SHALL grow by one word until every title is unique, including against other homes' literal names.
+Homes whose names match, ignoring outer whitespace, the length of inner whitespace runs, case and diacritics, SHALL show a context after the name without changing the saved name. The context SHALL be the role when that role is unique in the group, otherwise a generated tag seeded by the household and list UUIDs. A home whose access is unresolved has no role text, so it SHALL always get a tag. Tags SHALL grow by one word until every title is unique, including against other homes' literal names.
 
 #### Scenario: Owned and joined Home
 - **WHEN** the user owns a home named `Home` and has joined another named `Home`
@@ -150,6 +154,10 @@ Homes whose names match, after trimming leading and trailing whitespace and igno
 #### Scenario: Device-local home with the same name
 - **WHEN** the device-local home and an owned iCloud home are both named `My Home`
 - **THEN** they appear as `My Home · On This iPhone` and `My Home · Owner`
+
+#### Scenario: Names differing only in inner spaces
+- **WHEN** the user owns `My Home` and has joined `My  Home` (two spaces)
+- **THEN** they appear as `My Home · Owner` and `My  Home · Member`
 
 ### Requirement: Homes control in Settings
 Settings SHALL show a `Homes` button (identifier `shopping.home.scope`) with the open home's title beneath it, or `Choose a Home` when no home is open. Tapping it SHALL open the Homes sheet.
@@ -306,7 +314,7 @@ A deletion SHALL hide the home as soon as it is recorded, at any stage; until it
 - **THEN** the home is gone from Homes and its deletion appears only in the `Home deletion` section
 
 ### Requirement: Deletion errors
-Deletion failures SHALL appear in the details list (identifier `shopping.home.error`). When a confirmation fails and a deletion may have been recorded, the details SHALL show the failure with the recorded stage, or `Deletion needs attention.` when the check cannot tell, and `Check Deletion`, which retries the same command; `Delete Home` SHALL stay disabled meanwhile. A check that proves nothing was recorded SHALL clear the stage and `Check Deletion` and re-enable `Delete Home`.
+Deletion failures SHALL appear in the deletion section (identifier `shopping.home.error`). When a confirmation fails and a deletion may have been recorded, the details SHALL show the failure with the recorded stage, or `Deletion needs attention.` when the check cannot tell, and `Check Deletion`, which retries the same command; `Delete Home` SHALL stay disabled meanwhile. A check that proves nothing was recorded SHALL clear the stage and `Check Deletion` and re-enable `Delete Home`.
 
 #### Scenario: Error messages
 - **WHEN** deletion is refused

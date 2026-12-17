@@ -626,7 +626,7 @@ final class PersonalCartPresentationTests: XCTestCase {
         XCTAssertEqual(CatalogNeedStatus(activeNeed: breadNeed, personalCart: nil), .inCart)
         XCTAssertEqual(CatalogNeedStatus(activeNeed: nil, personalCart: presentation), .notNeeded)
         XCTAssertEqual(CatalogNeedStatus.inCart.accessibilityValue(details: "Costco, Publix"), "Costco, Publix · In cart")
-        XCTAssertEqual(CatalogNeedStatus.notNeeded.accessibilityValue(details: "Any Store"), "Any Store")
+        XCTAssertEqual(CatalogNeedStatus.notNeeded.accessibilityValue(details: "Any store"), "Any store")
     }
 
     @MainActor

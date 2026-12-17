@@ -329,7 +329,7 @@ struct GroceryCatalogAddView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 complete(with: completion(for: result))
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -394,7 +394,7 @@ struct GroceryCatalogAddView: View {
             }
             return CatalogAddCopy.result(applied)
         } catch {
-            return CatalogErrorCopy.message(error)
+            return CatalogErrorCopy.actionMessage(error)
         }
     }
 

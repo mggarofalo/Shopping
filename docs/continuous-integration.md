@@ -34,6 +34,12 @@ The shared `Shopping` scheme exposes these plans:
 
 The full and performance plans do not retry failures. A failed UI test remains visible and actionable. The performance flow moved out of ordinary regression coverage because it is a long measurement route, not a product assertion. `ShoppingFull` retains all product, accessibility, appearance, recovery, and device-simulation workflows.
 
+## Watch tests
+
+Every routine Swift CI run also starts a `Watch Tests` job beside `Build & Test`. It runs on `macos-15` with Xcode 16.4, creates an Apple Watch Series 10 (46mm) simulator on watchOS 11.5, and runs `xcodebuild test -scheme ShoppingWatch -only-testing:ShoppingWatchTests`. It is advisory: the job sets `continue-on-error: true`, so a failed or unavailable Watch run shows as a failed job but does not fail the workflow run. The TestFlight gate (`require-release-ci.py`) and the ShoppingFull preflight (`require-full-preflight.py`) read the run's conclusion, so a Watch failure blocks neither; read the job's result yourself before trusting a Watch change. It is not a required check and has no coverage gate; a failure keeps its result bundle as an artifact for 14 days. Watch UI tests (`ShoppingWatchUITests`) stay local because they take minutes per test.
+
+Cost (SHOPPING-459), measured locally on December 8, 2026 with Xcode 27.2 and a Series 12 simulator: build-for-testing from empty DerivedData took 57 seconds and the 138 unit tests took 70 seconds end to end (16 seconds of test execution). The job runs in parallel with `Build & Test`, so it should not lengthen the workflow's wall time. It adds macOS runner minutes on every run: expect about 4–8 minutes on the hosted runner, which is slower than the local Mac, until a hosted run replaces this estimate.
+
 ## Flake ownership
 
 Run 34147351181 counted duplicated Catalog accessibility elements. SHOPPING-60 replaced the parallel custom selection behavior with native `List(selection:)` state and updated the affected queries. The current full plan keeps those assertions enabled.
@@ -63,13 +69,13 @@ xcodebuild -project Shopping.xcodeproj -scheme Shopping -showTestPlans
 Run the fast local gate:
 
 ```bash
-xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFast -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C'
+xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFast -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 Run the complete quick acceptance plan locally:
 
 ```bash
-xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingAcceptance -parallel-testing-enabled NO -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C'
+xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingAcceptance -parallel-testing-enabled NO -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 This combined local result is useful for product feedback, but it cannot replace the separate `ShoppingFast` result used by the CI coverage gate.
@@ -77,7 +83,7 @@ This combined local result is useful for product feedback, but it cannot replace
 Run the tag-filtered critical check:
 
 ```bash
-xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingCritical -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C'
+xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingCritical -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 Before freezing an exhaustive candidate, run the focused UI workflows affected by
@@ -114,14 +120,14 @@ Run exhaustive local coverage:
 .github/scripts/dispatch-remote-shopping-full.sh
 ```
 
-The local Full runner uses two native simulator workers by default. The [complete M2 comparison](shopping-full-runtime.md#phase-33-two-native-workers-on-the-m2-shopping-228) saved 27m32s with all 917 tests passing, at higher memory pressure. Keep local validation exclusive. Use `SHOPPING_FULL_WORKERS=1 .github/scripts/run-local-shopping-full.sh` for serial diagnosis; other worker counts are rejected. Commands and attestations record the selected count. Hosted worker defaults are unchanged.
+The local Full runner uses two native simulator workers by default. The [complete M2 comparison](shopping-full-runtime.md#phase-33-two-native-workers-on-the-m2-shopping-228) saved 27m32s with all 917 tests passing, at higher memory pressure. Keep local validation exclusive. Use `SHOPPING_FULL_WORKERS=1 .github/scripts/run-local-shopping-full.sh` for serial diagnosis; other worker counts are rejected. Commands and attestations record the selected count. Hosted worker defaults are unchanged. The runner looks up the simulator by name (`iPhone 18 Pro` unless `SHOPPING_SIMULATOR_NAME` names another) and stops when exactly one available device does not match; the attestation records the resolved device ID.
 
 The first command refuses a dirty worktree, exports the exact `HEAD` commit to an isolated temporary source snapshot, runs `ShoppingFull` there on the pinned local simulator, and records a pass only if the original worktree still has the same clean `HEAD` afterward. Push that unchanged commit before running the second command. The dispatch command refuses a missing local pass, a dirty worktree, or a remote branch whose head differs from the attested SHA. It publishes the `local/ShoppingFull` status on that exact commit and explicitly dispatches the hosted workflow. The hosted preflight independently requires a successful status on its exact workflow SHA before allocating the macOS exhaustive runner.
 
 Run the performance plan only when measuring a stable environment:
 
 ```bash
-xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingPerformance -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C'
+xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingPerformance -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 Run the signed physical-device plan by replacing the placeholder with the connected device identifier:

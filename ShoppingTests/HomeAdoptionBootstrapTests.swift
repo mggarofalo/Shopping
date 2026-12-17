@@ -1225,8 +1225,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
 
     /// These are two plain SQLite stores. The participant-store lookup and native
     /// rejoin verification boundary are substituted; no CloudKit result is proven.
-    private func importedInvitation(originalHome: Bool = true, ready: Bool = true,
-                                    unrelatedInvitation: Bool = false, secondImportedHome: Bool = false,
+    private func importedInvitation(ready: Bool = true, secondImportedHome: Bool = false,
                                     notifications: NotificationCenter = NotificationCenter()) async throws -> ImportedInvitationFixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -1245,18 +1244,13 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         await provider.refresh()
         let session = try provider.currentSession()
         let originalStore = try PersistenceController(storeURL: privateURL)
-        var original: HomeGraphIdentity?
-        var needID: UUID?
-        if originalHome {
-            let service = NeedService(persistence: originalStore)
-            let home = try service.createHousehold(name: "Original account home")
-            let need = try service.addOneTimeNeed(title: "Original groceries", quantity: 2,
-                householdID: home.householdID, listID: home.listID)
-            let cart = PersonalCartService(persistence: originalStore, sessionProvider: provider)
-            try cart.cart(needID: need, householdID: home.householdID, listID: home.listID)
-            needID = need
-            original = try XCTUnwrap(HomeDiscoveryService(persistence: originalStore).discover().homes.first?.graph)
-        }
+        let service = NeedService(persistence: originalStore)
+        let home = try service.createHousehold(name: "Original account home")
+        let needID = try service.addOneTimeNeed(title: "Original groceries", quantity: 2,
+            householdID: home.householdID, listID: home.listID)
+        let cart = PersonalCartService(persistence: originalStore, sessionProvider: provider)
+        try cart.cart(needID: needID, householdID: home.householdID, listID: home.listID)
+        let original = try XCTUnwrap(HomeDiscoveryService(persistence: originalStore).discover().homes.first?.graph)
         for store in originalStore.container.persistentStoreCoordinator.persistentStores {
             try originalStore.container.persistentStoreCoordinator.remove(store)
         }
@@ -1284,7 +1278,7 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
                 sharedStoreIdentifier: invited.storeIdentifier), graph: invited)
         }
         var unrelatedID: UUID?
-        if unrelatedInvitation || secondImportedHome {
+        if secondImportedHome {
             unrelatedID = try inbox.enqueue(identity: HomeInvitationIdentity(containerIdentifier: session.containerIdentifier,
                 environment: session.environment, share: HomeShareIdentity(recordName: "other-share", zoneName: "zone", zoneOwnerName: "owner")),
                 metadataArchive: Data([2])).id
@@ -2087,19 +2081,6 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(try access(cart, graph: fixture.invited).currentGrants.count, 1, "Retry uses the durable same-entry grant")
     }
 
-    func testNotNowLeavesBlockedMembershipQuarantinedAndDoesNotVerifyOrGrant() async throws {
-        let fixture = try await importedInvitation()
-        let verification = RejoinVerificationProbe()
-        let bootstrap = try await openImportedFixture(fixture, verifyMembership: { await verification.record($0) })
-        let cart = try await blockedInvitedHome(fixture, bootstrap: bootstrap)
-        try await bootstrap.keepCurrentHome(entryID: fixture.entryID)
-        XCTAssertTrue(try access(cart, graph: fixture.invited).requiresExplicitRejoin)
-        XCTAssertTrue(try access(cart, graph: fixture.invited).currentGrants.isEmpty)
-        let calls = await verification.identities
-        XCTAssertTrue(calls.isEmpty)
-        XCTAssertEqual(bootstrap.homeCoordinator.activeScope?.graph, fixture.original)
-    }
-
     func testNewLossDuringHeldNativeVerificationPreventsGrant() async throws {
         let fixture = try await importedInvitation()
         let held = RejoinVerificationProbe()
@@ -2341,28 +2322,6 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(controller.allEntries.first { $0.id == choice.0 }?.state, .ready(choice.1))
     }
 
-    func testNotNowKeepsOriginalScopeAndPrivateCartAndResolvesOnlyChosenInvitation() async throws {
-        let fixture = try await importedInvitation(unrelatedInvitation: true)
-        let bootstrap = try await openImportedFixture(fixture)
-        let original = try XCTUnwrap(fixture.original)
-        try await bootstrap.selectHome(original)
-        let before = try await waitForReady(bootstrap)
-        let cart = try XCTUnwrap(before.personalCartService)
-        let entries = try cart.entries(householdID: original.householdID, listID: original.listID)
-        XCTAssertEqual(entries.map(\.needID), [try XCTUnwrap(fixture.originalNeedID)])
-        try await bootstrap.keepCurrentHome(entryID: fixture.entryID)
-        let after = try await waitForReady(bootstrap)
-        XCTAssertEqual(after.homeScope?.graph, original)
-        XCTAssertEqual(after.presentation.id, before.presentation.id)
-        XCTAssertTrue(before.presentation.isActive)
-        XCTAssertEqual(try cart.entries(householdID: original.householdID, listID: original.listID), entries)
-        let resolved = try XCTUnwrap(bootstrap.invitations?.allEntries.first { $0.id == fixture.entryID })
-        let unrelated = try XCTUnwrap(bootstrap.invitations?.allEntries.first { $0.id == fixture.unrelatedEntryID })
-        XCTAssertTrue(resolved.activationResolved)
-        XCTAssertFalse(unrelated.activationResolved)
-        XCTAssertTrue(bootstrap.homeCoordinator.homes.contains { $0.graph == fixture.invited })
-    }
-
     func testOpenImportedHomeKeepsOriginalDiscoverableAndCartReturnsWithOriginal() async throws {
         let fixture = try await importedInvitation()
         let bootstrap = try await openImportedFixture(fixture)
@@ -2396,23 +2355,6 @@ final class HomeAdoptionBootstrapTests: XCTestCase {
         XCTAssertEqual(returned.homeScope?.graph, original)
         XCTAssertEqual(try XCTUnwrap(returned.personalCartService).entries(householdID: original.householdID,
             listID: original.listID).map(\.needID), [try XCTUnwrap(fixture.originalNeedID)])
-    }
-
-    func testNotNowWithoutOriginalDoesNotSelectSoleImportedHomeAfterRefreshOrRelaunch() async throws {
-        let fixture = try await importedInvitation(originalHome: false)
-        let bootstrap = try await openImportedFixture(fixture)
-        XCTAssertNil(bootstrap.homeCoordinator.activeScope)
-        try await bootstrap.keepCurrentHome(entryID: fixture.entryID)
-        XCTAssertFalse(try XCTUnwrap(bootstrap.invitations).hasPendingActivation)
-        try await bootstrap.refreshHomes()
-        XCTAssertNil(bootstrap.homeCoordinator.activeScope)
-        bootstrap.retireAndFail(ShopperSessionError.temporarilyUnavailable)
-        await bootstrap.runLoadingTransition()
-        let relaunched = try await openImportedFixture(fixture)
-        XCTAssertNil(relaunched.homeCoordinator.activeScope)
-        XCTAssertEqual(relaunched.homeCoordinator.homes.map(\.graph), [fixture.invited])
-        try await relaunched.selectHome(fixture.invited)
-        XCTAssertEqual(relaunched.homeCoordinator.activeScope?.graph, fixture.invited)
     }
 
     func testDiscoverableLoadingHomeCannotBypassInvitationValidationThroughPicker() async throws {

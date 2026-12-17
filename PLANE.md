@@ -13,7 +13,7 @@ SHOPPING-26 is the baseline product specification. SHOPPING-54 refines it with c
 ## Modules and roadmap
 
 | Module | ID | Purpose |
-|---|---|
+|---|---|---|
 | Phase 0: Planning & Repository Setup | `e81e73f2-eba5-478c-a854-0f9ac1951b61` | Historical planning and the confirmed design review. |
 | Phase 1: Build & Sharing Architecture | `bf737d6a-19f8-4cf9-8db6-82df0e831252` | Shell, CI, local architecture, and the eventual sharing foundation. |
 | Phase 2: Core Shopping Loop | `56692a47-d86b-40e6-b82e-edf96ac5efff` | Household needs, catalog purchase rules, filters, urgency, and one-time behavior. |
@@ -61,8 +61,8 @@ Use `Backlog` for unstarted work, `Todo` for selected ready work, `In Progress` 
 2. Do not start blocked work. Prioritize ready issues according to their Plane priority and phase dependencies.
 3. SHOPPING-24 (app shell and CI) and SHOPPING-28 (this guidance) can start immediately.
 4. SHOPPING-27 depends on SHOPPING-24 for the intended local architecture sequence. It establishes the Core Data architecture and local test harness before model work.
-5. Apple Developer enrollment was confirmed complete on September 24, 2026. SHOPPING-10 still requires CloudKit container/capabilities, signing access and two-account setup before live proof; local development is not blocked.
-6. SHOPPING-30 requires SHOPPING-27 and SHOPPING-10, and is the gate for real shared-MVP evidence. Simulations do not substitute for it.
+5. Apple Developer enrollment was confirmed complete on September 24, 2026. SHOPPING-10 (CloudKit container/capabilities, signing access and two-account setup) was completed on October 5, 2026.
+6. SHOPPING-30 requires SHOPPING-27 and SHOPPING-10 (both complete), and is the gate for real shared-MVP evidence. Simulations do not substitute for it.
 
 An obsolete SHOPPING-27 blocked-by-SHOPPING-10 relation was identified during the design review. Its removal must be verified in an authenticated supported Plane UI. The public removal endpoint returned 404, so no state change is assumed here; record the stale edge narrowly until it is removed. The intended dependency remains SHOPPING-27 → SHOPPING-24 only.
 
@@ -70,7 +70,7 @@ An obsolete SHOPPING-27 blocked-by-SHOPPING-10 relation was identified during th
 
 The MVP uses one active household grocery-demand list. Store screens filter that shared set; they do not create store-owned trips. A catalog item remembers its explicit store purchase rules or `Any store`; a current need stores requested quantity and `Normal`/`Urgent` urgency. After personal-cart activation, cart membership and cart quantity belong to the authenticated shopper’s unshared private graph, synchronized between that shopper’s devices. Other household members see advisory presence only. Legacy local cart flags remain unattributed migration data until explicit review.
 
-For selected store `S`, availability is `Any store OR the purchase rule includes S`. No explicit store restriction means Any store, including older saved records. Grocery List and In cart always group by category in the active order configured in Settings, followed by archived categories and then Uncategorized. In a selected-store view, each eligible row uses a compact accessible symbol to distinguish `Only buy here`—where `S` is the only explicit active store and the item is not `Any store`—from `Can buy here`; those purchase rules are not section headings. Rows never show `Needs store`. Archived-only restrictions stay retained and unavailable at other stores. Include/exclude filters work on explicit store membership, exclusions win, and cannot widen availability. Store choices express household buying rules, not retailer stock.
+For selected store `S`, availability is `Any store OR the purchase rule includes S`. No explicit store restriction means Any store, including older saved records. Grocery List and In cart always group by category in the active order configured in Settings, followed by archived categories and then Uncategorized. Rows show a trailing store summary (the item's store names, or `Any store`). In a selected-store view, each eligible row uses a compact accessible symbol to distinguish `Only buy here`—where `S` is the only explicit active store and the item is not `Any store`—from `Can buy here`; those purchase rules are not section headings, and their titles are not row text. Rows never show `Needs store`. Archived-only restrictions stay retained and unavailable at other stores. Include/exclude filters work on explicit store membership, exclusions win, and cannot widen availability. Store choices express household buying rules, not retailer stock.
 
 Ordinary re-add reuses the catalog item's purchase rules, focusing the existing active need rather than duplicating it. One-time needs are separate occurrences: they sync and recover safely, but do not create catalog items, templates, future hints, autocomplete candidates, or learned defaults. Explicit remembering is required to promote one.
 
@@ -80,7 +80,7 @@ Personal checkout must be confirmed and recoverable. It captures exact owner-qua
 
 The recommended baseline is SwiftUI + Core Data + `NSPersistentCloudKitContainer` managed private/shared stores. SwiftData private-device sync does not establish household sharing. Treat managed sharing, CloudKit schema readiness, convergence timing, and two-phone behavior as unproven until SHOPPING-30 records real evidence.
 
-The observed developer environment on September 23 is Xcode 27.0 (27A266a) with the iOS 26.5 iPhone 17 Pro runtime; the app targets iOS 17. Fast local validation is `xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFast -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C'`. Use `ShoppingCritical` for the tag-filtered Swift Testing smoke suite, `ShoppingAcceptance` for Fast plus six representative UI workflows, and `ShoppingFull` for exhaustive local UI coverage. Routine CI runs Fast and the acceptance UI selection separately from one build so Fast coverage remains independent. CI pins `macos-15`, `/Applications/Xcode_16.4.app`, and iOS 18.5 on an iPhone 16 Pro. The fast and full plans collect coverage against the committed ratcheting baseline. `docs/test-strategy.md` and `docs/continuous-integration.md` record ownership, fixtures, coverage, and triggers. Local work may proceed while CloudKit configuration is pending, but the app cannot claim release-ready shared MVP behavior without SHOPPING-10 and SHOPPING-30.
+The observed developer environment on December 8, 2026 is Xcode 27.2 (27B52) with an iOS 27.2 iPhone 18 Pro simulator; the app targets iOS 17. Fast local validation is `xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFast -destination 'platform=iOS Simulator,name=iPhone 18 Pro'`. Use `ShoppingCritical` for the tag-filtered Swift Testing smoke suite, `ShoppingAcceptance` for Fast plus six representative UI workflows, and `ShoppingFull` for exhaustive local UI coverage. Routine CI runs Fast and the acceptance UI selection separately from one build so Fast coverage remains independent. CI pins `macos-15`, `/Applications/Xcode_16.4.app`, and iOS 18.5 on an iPhone 16 Pro. The fast and full plans collect coverage against the committed ratcheting baseline. `docs/test-strategy.md` and `docs/continuous-integration.md` record ownership, fixtures, coverage, and triggers. The app cannot claim release-ready shared MVP behavior without SHOPPING-30.
 
 ## Branching and release
 
@@ -88,7 +88,7 @@ Keep the root checkout on `main` and create every issue, epic, and milestone che
 
 The phase milestone branch is the integration target. Optional epic branches within a phase target the milestone branch, then completed issue branches are squash-merged locally into their parent or milestone. At phase completion, open the milestone-to-`main` PR; The `Build & Test` and `Release SDK Build` checks and independent agent review are mandatory before merging; GitHub approval count remains zero for this single-contributor repository.
 
-Phase 1 and Phase 2 local foundation work merged through PR 1 (`c74cae8`). Phase 3 integrates validated local data recovery and the September 6 grocery UI revisions through PR 2, with the final catalog-caption contrast correction. Physical device validation remains open in SHOPPING-9. This local delivery does not satisfy physical-device or live-sharing acceptance: SHOPPING-10 enrollment and SHOPPING-30 two-account proof remain separate gates.
+Phase 1 and Phase 2 local foundation work merged through PR 1 (`c74cae8`). Phase 3 integrates validated local data recovery and the September 6 grocery UI revisions through PR 2, with the final catalog-caption contrast correction. SHOPPING-9 later completed local and single-iPhone validation ([device validation](docs/device-validation.md)), and SHOPPING-10 completed enrollment and CloudKit setup. Neither satisfies live-sharing acceptance: SHOPPING-30 two-account proof remains a separate gate.
 
 ## Phase 33: App Intents, Siri and Home Experience
 

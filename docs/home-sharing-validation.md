@@ -10,7 +10,7 @@ observations do not establish CloudKit ACLs, zone assignment or delivery.
 | --- | --- | --- |
 | Owner, contributor, read-only | Only owner manages members; restricted shared writes are disabled; private recovery remains retained. | `HomeDetailsModelTests`, `HomePermissionTests`, `HomeDetailsUITests` |
 | Same invite twice, cold/warm | One durable entry and acceptance gate; cold ingress holds selection before discovery. | `HomeInvitationInboxTests`, `HomeInvitationControllerTests`, `ActiveHomeBootstrapTests` |
-| Two invitations, either import/Open order | Independent decisions; no automatic switch; Open resolves only its entry; original groceries/cart remain reachable. | `HomeAdoptionBootstrapTests` interaction extension in SHOPPING-131 |
+| Two invitations, either import/Open order | Independent decisions; only the most recently opened invitation opens automatically, earlier ones wait for Open; Open resolves only its entry; original groceries/cart remain reachable. | `HomeAdoptionBootstrapTests` interaction extension in SHOPPING-131 |
 | Empty home versus absent root | A complete empty home is usable; absent/ambiguous root/list remains Loading without replacement creation. | `ActiveHomeCoordinatorTests`, `HomeInvitationControllerTests` |
 | Nonempty original during join | Not now retains original; Open preserves both graphs and each home’s private cart. | `HomeAdoptionBootstrapTests`, `PersonalCartUITests` |
 | Temporary account loss and A→B | Old commands/callbacks cannot acquire new authority; original partition and drafts remain retained. | `ShopperSessionProviderTests`, `ActiveHomeCoordinatorTests`, `ActiveHomeBootstrapTests` |
@@ -69,7 +69,7 @@ meet these paths; the mockup does not establish native routing or cloud delivery
 | First home | Create Home from the first screen. | Exact durable creation IDs; no automatic replacement after deletion. |
 | Accepted invitation | Native link acceptance opens the exact home when import is ready, without an additional app Join action. | Original home and private carts; newer explicit selection wins. |
 | Deferred invitation | Home control → Open on the invitation. | Durable Not Now decision; independently recoverable invitations. |
-| Switch | Groceries home control → home row. | Groceries names the home; Catalog and My cart show passive context for multiple/retained-local homes; Settings names it in the existing Home row. |
+| Switch | Settings → Homes → home row. | Groceries names the home; Catalog and My cart show passive context for multiple/retained-local homes; Settings names it in the existing Home row. |
 | Saved cart from another home | Saved carts → cart. | A static label names that cart's exact home; the application selector must not identify its contents as belonging to the current home. |
 | Local home → iCloud | Use iCloud in Home Settings. | A distinct owned copy and selectable exact local source; no cart attribution or merge into a joined home. |
 | Delete | Home Settings → Delete Home → named confirmation. | Private history and unrelated homes; pending recovery stays reachable after the root disappears. |
@@ -186,7 +186,7 @@ they do not prove CloudKit server authorization, peer receipt or zone deletion.
 | Owner/participant children | Inspect real private/shared store and zone association after each side adds catalog, need, store and category records; verify receipt on the other phone. |
 | Private cart isolation | Confirm private records are unassociated with the household share; attempt cross-account writes through the actual persistence/access boundary and observe denial. Shared demand edits must still work. |
 | Convergence/conflicts | Record both sides and measured latency for foreground, delayed/offline and reconnect orders; preserve disjoint edits, lifecycle evidence and recovery. Own-device cart replication is a separate same-account check. |
-| Membership changes | Remove, cancel and owner Stop retain required owner data; participant Leave affects only the exact zone and retains private history; offline loss/rejoin never upgrades old effects. |
+| Membership changes | Remove and cancel retain required owner data; participant Leave affects only the exact zone and retains private history; offline loss/rejoin never upgrades old effects. |
 | Interrupted effects | Native callback loss/relaunch, uncertain leave, captured checkout versus offline edits, account changes and missing records; no data-reset repair or duplicate destructive replay. |
 | Device responsiveness | Exact installed source/build, launch and immediate-scroll Animation Hitches trace, native share sheet, large text and required assistive-technology checks. |
 

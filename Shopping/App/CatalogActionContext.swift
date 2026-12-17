@@ -80,10 +80,6 @@ struct CatalogActionContext {
         return preview.token
     }
 
-    func add(itemID: UUID, using token: CatalogAddToken) async throws -> Bool {
-        try await addReceipt(itemID: itemID, using: token).added
-    }
-
     func addReceipt(itemID: UUID, using token: CatalogAddToken) async throws -> (needID: UUID, added: Bool) {
         try validate()
         guard token.householdID == householdID, token.listID == listID,

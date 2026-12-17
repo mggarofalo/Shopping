@@ -2,38 +2,37 @@ import CoreData
 import SwiftUI
 import UIKit
 
-extension Color {
-    static let grocerySecondary = Color(UIColor { traits in
-        UIColor(white: traits.userInterfaceStyle == .dark ? 0.75 : 0.35, alpha: 1)
-    })
+extension UIColor {
+    /// Each custom colour has a stronger variant for Increase Contrast, as the accent asset does.
+    static let grocerySecondary = UIColor { traits in
+        let high = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(white: high ? 0.88 : 0.75, alpha: 1)
+            : UIColor(white: high ? 0.22 : 0.35, alpha: 1)
+    }
 
-    static let groceryUrgent = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.95, green: 0.58, blue: 0.30, alpha: 1)
-            : UIColor(red: 0.60, green: 0.20, blue: 0.07, alpha: 1)
-    })
+    static let groceryUrgent = UIColor { traits in
+        let high = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark
+            ? (high ? UIColor(red: 1.00, green: 0.72, blue: 0.48, alpha: 1)
+                    : UIColor(red: 0.95, green: 0.58, blue: 0.30, alpha: 1))
+            : (high ? UIColor(red: 0.45, green: 0.12, blue: 0.03, alpha: 1)
+                    : UIColor(red: 0.60, green: 0.20, blue: 0.07, alpha: 1))
+    }
+}
+
+extension Color {
+    static let grocerySecondary = Color(uiColor: .grocerySecondary)
+    static let groceryUrgent = Color(uiColor: .groceryUrgent)
 
     // The app's global accent and explicit selection styling share this
     // adaptive asset so native controls never fall back to a separate blue.
     static let groceryAccent = Color("AccentColor")
-}
 
-private struct AddGroceryPreview: View {
-    @Environment(\.persistenceSelection) private var selection
-    @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
-
-    var body: some View {
-        let store = stores.first { $0.name == "Costco" && !$0.isArchived }
-        OneTimeGrocerySheet(
-            scope: GroceryAddScope(
-                householdID: selection.householdID,
-                listID: selection.listID,
-                selectedStoreID: store?.id,
-                selectedStoreName: store?.name
-            ),
-            onSaved: {}
-        )
-    }
+    /// The accent where it fills behind white symbols or text (swipe actions, prominent buttons).
+    /// It matches the accent except in dark Increase Contrast, where the accent lightens for
+    /// contrast against the background and the fill darkens for contrast against white.
+    static let groceryAccentFill = Color("AccentFillColor")
 }
 
 private struct GroceryFiltersPreview: View {
@@ -66,13 +65,6 @@ private struct CompactCostcoPreview: View {
     }
 }
 
-#Preview("Add one-time item · Costco") { ShoppingPreviewHost(.populated) { AddGroceryPreview() } }
-#Preview("Add one-time item · unavailable") {
-    OneTimeGrocerySheet(
-        scope: GroceryAddScope(householdID: nil, listID: nil, selectedStoreID: nil, selectedStoreName: nil),
-        onSaved: {}
-    )
-}
 #Preview("Grocery filters") { ShoppingPreviewHost(.populated) { GroceryFiltersPreview() } }
 #Preview("Groceries in cart") {
     ShoppingPreviewHost(.populated) {

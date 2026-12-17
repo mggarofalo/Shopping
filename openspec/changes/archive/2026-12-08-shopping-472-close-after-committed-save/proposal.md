@@ -8,6 +8,8 @@ When the user switched home while a catalog save was being written, the save sto
 
 No Core Data model version, migration or CloudKit schema change. Watch and Siri are unchanged.
 
+Out of scope: a home change before the save commits (unchanged), moving the saved item to the new home, and the grocery editor, which already closes.
+
 ## Capabilities
 
 ### Modified Capabilities

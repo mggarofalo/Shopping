@@ -135,7 +135,7 @@ Store buttons SHALL follow the rule in watch-cart `Actions wait for cart saves`.
 - **THEN** the store buttons are disabled until the save finishes
 
 ### Requirement: Store counts
-Each store in `Stores` SHALL show two counts, `Only buy here` (closed padlock) and `Can buy here` (open padlock), as defined by store-eligibility's Store counts, whatever store is selected, counting only needs the groceries list may show. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
+Each store in `Stores` SHALL show two counts, `Only buy here` (`lock.fill`) and `Can buy here` (`lock.open.fill`), the rows' symbols, as defined by store-eligibility's Store counts, whatever store is selected, counting only needs the groceries list may show. Another shopper's cart SHALL NOT reduce the counts. Each button SHALL have identifier `watch.store.<store UUID>` and read `N only buy here, M can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts stable across stores
 - **WHEN** the shopper switches from Costco to Publix with no cart change
@@ -228,8 +228,8 @@ A cart row's card SHALL offer `Remove from your cart` (identifier `watch.item.re
 - **WHEN** the card's row has a save pending
 - **THEN** the bottom reads `Saving cart…`
 
-#### Scenario: Unconfirmed add
-- **WHEN** the card's add or quantity change is unconfirmed
+#### Scenario: Unconfirmed edit
+- **WHEN** the card's add, quantity change or removal is unconfirmed
 - **THEN** the bottom reads `Update unconfirmed`
 
 ### Requirement: Card quantity control
@@ -268,13 +268,17 @@ A cart row that cannot be bought SHALL state one reason, SHALL still allow Remov
 - **WHEN** the shopper's access to the home is read-only
 - **THEN** the card says `Household changes are unavailable. You can still remove your saved cart items.`
 
+#### Scenario: Unresolved rules
+- **WHEN** the entry's purchase rules are unresolved, whether or not one of its stores is active
+- **THEN** the card says `Purchase rules are unavailable. Remove this saved entry or wait for synchronization.`
+
 #### Scenario: No active store
-- **WHEN** the entry is not Any store and none of its stores is active
+- **WHEN** the entry's rules are resolved, it is not Any store, and none of its stores is active
 - **THEN** the card says `No eligible store is available. You can remove this saved entry.`
 
-#### Scenario: Unresolved rules
-- **WHEN** the entry's purchase rules are unresolved but one of its stores is active
-- **THEN** the card says `Purchase rules are unavailable. Remove this saved entry or wait for synchronization.`
+#### Scenario: Household list unreadable
+- **WHEN** the household list cannot be read, so whether the need is still listed is unknown
+- **THEN** the card says `The household list could not be read. Your saved cart entry is retained.` and does not say the item is gone
 
 #### Scenario: Need gone
 - **WHEN** the need has left the household list and there is no purchase notice

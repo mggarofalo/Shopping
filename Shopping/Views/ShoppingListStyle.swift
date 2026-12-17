@@ -41,6 +41,16 @@ extension View {
         modifier(ShoppingSearchPresentation(text: text, isPresented: isPresented, prompt: prompt))
     }
 
+    /// Keeps the navigation bar's title and buttons, such as Add, while search is active (SHOPPING-491).
+    @ViewBuilder
+    func shoppingSearchKeepsToolbar() -> some View {
+        if #available(iOS 17.1, *) {
+            searchPresentationToolbarBehavior(.avoidHidingContent)
+        } else {
+            self
+        }
+    }
+
     func shoppingListRowInsets() -> some View {
         listRowInsets(ShoppingListMetrics.rowInsets)
     }
@@ -133,6 +143,35 @@ extension ShoppingFeedbackBar where Action == EmptyView {
     }
 }
 
+/// Count phrases for checkout and undo copy, so a count of one reads in the singular.
+enum CountCopy {
+    static func items(_ count: Int) -> String { count == 1 ? "1 item" : "\(count) items" }
+
+    static func changedItems(_ count: Int) -> String {
+        count == 1 ? "1 changed item" : "\(count) changed items"
+    }
+
+    static func personalCheckout(purchased: Int, skipped: Int, pendingPublication: Bool) -> String {
+        var message = "Checked out \(items(purchased))."
+        if skipped > 0 { message += " Kept \(changedItems(skipped))." }
+        if pendingPublication { message += " Household sync pending." }
+        return message
+    }
+
+    static func personalRestore(restored: Int, unchanged: Int, pendingPublication: Bool) -> String {
+        var message = "Restored \(items(restored)); left \(unchanged) unchanged. "
+            + "Other shoppers’ purchases and newer requests are retained."
+        if pendingPublication { message += " Saved undo awaiting home processing." }
+        return message
+    }
+
+    static func legacyCheckout(cleared: Int, skipped: Int) -> String {
+        skipped == 0
+            ? "Checked out \(items(cleared))"
+            : "Checked out \(cleared); skipped \(changedItems(skipped))"
+    }
+}
+
 enum ManagementBatchCopy {
     static func title(_ preview: ManagementBatchPreview) -> String {
         let noun: String
@@ -154,7 +193,10 @@ enum ManagementBatchCopy {
         if preview.deleteCount > 0 { parts.append("\(preview.deleteCount) will be permanently deleted") }
         if preview.archiveCount > 0 { parts.append("\(preview.archiveCount) will be archived") }
         if preview.restoreCount > 0 { parts.append("\(preview.restoreCount) will be restored") }
-        if preview.retainedCount > 0 { parts.append("\(preview.retainedCount) will be retained because it is already in that state or must remain recoverable") }
+        if preview.retainedCount > 0 {
+            let verb = preview.retainedCount == 1 ? "it is" : "they are"
+            parts.append("\(preview.retainedCount) will be retained because \(verb) already in that state or must remain recoverable")
+        }
         let summary = parts.isEmpty ? "No selected records are still available" : parts.joined(separator: ". ")
         return summary + ". Changes made after this review will be skipped."
     }

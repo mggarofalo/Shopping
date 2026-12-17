@@ -67,8 +67,6 @@ struct PersistenceRootView: View {
         .environment(\.presentHomes) { present(.homes) }
         .environment(\.presentInvitation) { present(.invitation($0)) }
         .environment(\.homeEditorDraftStore, bootstrap.editorDrafts)
-        .environment(\.sharingStatusDescription, bootstrap.sharingStatusDescription)
-        .environment(\.sharingStatusPresentation, bootstrap.sharingStatusPresentation)
         .onChange(of: requestedInvitationID, initial: true) { _, id in
             sheets.requestedInvitationChanged(id)
         }
@@ -132,7 +130,6 @@ struct PersistenceRootView: View {
         .environment(\.managedObjectContext, ready.persistence.container.viewContext)
         .environment(\.needService, ready.service)
         .environment(\.personalCart, ready.personalCart)
-        .environment(\.activatePersonalCart, { bootstrap.activatePersonalCarts(importLegacy: $0) })
         .environment(\.persistenceSelection, PersistenceSelection(
             householdID: ready.householdID,
             listID: ready.listID,
@@ -149,6 +146,7 @@ struct PersistenceRootView: View {
             } actions: {
                 Button("Create Home") { createFirstHome() }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .disabled(isCreatingFirstHome || bootstrap.homeEntry.isCreatingHome)
                     .accessibilityIdentifier("shopping.home.createFirst")
                 if !bootstrap.homeEntry.invitations.isEmpty ||
@@ -177,6 +175,7 @@ struct PersistenceRootView: View {
             } actions: {
                 Button("Homes") { present(.homes) }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .accessibilityIdentifier("shopping.home.choose")
                 savedCartsLink
             }

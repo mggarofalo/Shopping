@@ -7,6 +7,7 @@ struct PersonalCheckoutView: View {
     var onCheckedOut: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shoppingToastCenter) private var toastCenter
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @Environment(\.persistencePresentation) private var presentation
     @State private var acknowledged: Set<UUID> = []
     @State private var error: String?
@@ -19,7 +20,7 @@ struct PersonalCheckoutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Text("\(token.captures.count) items")
+                Text(CountCopy.items(token.captures.count))
                     .font(.subheadline).foregroundStyle(.secondary)
                 ForEach(token.captures, id: \.entry.id) { capture in
                     VStack(alignment: .leading, spacing: 8) {
@@ -71,11 +72,11 @@ struct PersonalCheckoutView: View {
             do {
                 let result = try await cart.checkout(capture, buyAnywayReceiptIDs: acknowledged)
                 guard presentation?.isActive != false else { return }
-                var message = "Checked out \(result.purchasedCount) items."
-                if result.skippedCount > 0 { message += " Kept \(result.skippedCount) changed items." }
-                if result.pendingPublication { message += " Household sync pending." }
+                let message = CountCopy.personalCheckout(purchased: result.purchasedCount,
+                    skipped: result.skippedCount, pendingPublication: result.pendingPublication)
                 let complete = result.skippedCount == 0 && !result.pendingPublication
                 toastCenter?.show(message, severity: complete ? .success : .notice)
+                if result.purchasedCount > 0 { hapticFeedback.play(.success) }
                 onCheckedOut()
                 dismiss()
             } catch { self.error = error.localizedDescription }

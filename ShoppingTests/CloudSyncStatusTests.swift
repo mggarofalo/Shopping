@@ -189,6 +189,12 @@ final class CloudSyncStatusTests: XCTestCase {
                                       "two": NSError(domain: CKErrorDomain, code: CKError.Code.networkFailure.rawValue)]
         ])
         XCTAssertEqual(CloudSyncStatus.Failure.classify(partial), .quota)
+        // SHOPPING-475: the same ranking as the Sharing details notice, so account beats configuration.
+        let mixed = NSError(domain: CKErrorDomain, code: CKError.Code.partialFailure.rawValue, userInfo: [
+            CKPartialErrorsByItemIDKey: ["one": NSError(domain: CKErrorDomain, code: CKError.Code.badContainer.rawValue),
+                                      "two": NSError(domain: CKErrorDomain, code: CKError.Code.notAuthenticated.rawValue)]
+        ])
+        XCTAssertEqual(CloudSyncStatus.Failure.classify(mixed), .account)
         XCTAssertEqual(CloudSyncStatus.Failure.classify(NSError(domain: "Other", code: 1)), .unknown)
     }
 

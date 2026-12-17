@@ -7,7 +7,7 @@ Covers the screens and sheets that manage a home's stores, categories and people
 ## Requirements
 
 ### Requirement: Management screens
-The `Stores`, `Categories` and `People` screens SHALL list only the current home's records: active ones in display order, then, when any exist, an `Archived` section whose rows show `Archived`. Tapping a row outside selection mode SHALL open rename.
+The `Stores`, `Categories` and `People` screens SHALL list only the current home's records, and none while the home's grocery list is unreadable: active ones in display order, then, when any exist, an `Archived` section whose rows show `Archived`. Tapping a row outside selection mode SHALL open rename.
 
 #### Scenario: Archived section
 - **WHEN** a home has active Costco and archived Publix
@@ -17,12 +17,20 @@ The `Stores`, `Categories` and `People` screens SHALL list only the current home
 - **WHEN** a home has no people
 - **THEN** People shows an empty list, `Select` is disabled and the add button is enabled
 
+#### Scenario: Unreadable home
+- **WHEN** the home's grocery list becomes unreadable while People is open
+- **THEN** People lists no rows and Add and Select are disabled
+
 ### Requirement: Row actions
-Each row SHALL offer trailing swipe actions Archive or Restore, and Delete, with no full swipe. Its context menu SHALL offer `Select`, Archive or Restore, and Delete; category rows SHALL also offer `Merge Into`. Identifiers SHALL be `shopping.<stores|categories|people>.archive.<UUID>`, `.delete.<UUID>` and, for the context `Select`, `.contextSelect.<UUID>`.
+Each row SHALL offer trailing swipe actions Archive or Restore, and Delete, with no full swipe, disabled while the home is unreadable. Its context menu SHALL offer `Select`, Archive or Restore, and Delete; category rows SHALL also offer `Merge Into`. A row action SHALL do nothing when the home is unreadable or the record is no longer listed. Identifiers SHALL be `shopping.<stores|categories|people>.archive.<UUID>`, `.delete.<UUID>` and, for the context `Select`, `.contextSelect.<UUID>`.
 
 #### Scenario: Swipe an archived store
 - **WHEN** the user swipes an archived store row
 - **THEN** the actions are Restore and Delete
+
+#### Scenario: Stale person row
+- **WHEN** the home becomes unreadable while a person's swipe actions are showing
+- **THEN** Archive and Delete are disabled and nothing is written
 
 ### Requirement: Row accessibility actions
 Each management row SHALL offer named accessibility actions `Edit <name>` and `Archive <name>` or `Restore <name>`. Store and person rows SHALL also offer `Delete <name>`. Category rows SHALL offer `Merge into <other>` for every other category (`Merge into <other>, Archived` for an archived one), then `Move items to Uncategorized and delete <name>` when the category is in use, or `Delete <name>` when it is not.
@@ -36,7 +44,7 @@ Adding or renaming SHALL use a sheet titled `Add store`, `Rename store`, `Add ca
 
 #### Scenario: Save fails
 - **WHEN** saving a category fails
-- **THEN** the draft stays and the screen raises an alert titled `Couldn’t update categories`
+- **THEN** the draft stays and the sheet shows the error's description in red
 
 ### Requirement: Name editor enablement
 Save, including the keyboard's Done key, SHALL work only when the trimmed name is not empty, the target is available and no save is running. While saving, the field and `Cancel` SHALL be disabled and the sheet SHALL NOT be swiped away.
@@ -61,7 +69,7 @@ The store, category and person name editors and the `Add store` and `Add categor
 - **THEN** the field is empty
 
 ### Requirement: Management errors
-A failed management command SHALL leave the data unchanged and raise an alert titled `Couldn’t update stores`, `Couldn’t update categories` or `Couldn’t update people` with an `OK` button and the error's system description. The exceptions are a category delete or undo refused because the category changed, which show only the toast in household-metadata.
+A failed save from a name editor SHALL leave the data unchanged and show the error's system description in red in that sheet until the next save or the sheet closes. Any other failed management command SHALL leave the data unchanged and raise an alert titled `Couldn’t update stores`, `Couldn’t update categories` or `Couldn’t update people` with `OK` and the error's description, except a category delete or undo refused because it changed, which shows only the household-metadata toast.
 
 #### Scenario: Stale reorder
 - **WHEN** a reorder fails because another device added a store
@@ -75,7 +83,7 @@ Each screen SHALL have `Select` and an add button labelled `Add store`, `Add cat
 - **THEN** the title reads `1 Selected` and tapping `Pantry` makes it `2 Selected`
 
 ### Requirement: Selection mode ends on leave or home change
-Leaving the screen, or a home change, SHALL clear the selection. On a home change, People SHALL also close its name editor and its delete dialogs; Stores and Categories SHALL only leave selection mode. In selection mode a row's context menu SHALL be empty.
+Leaving the screen SHALL clear the selection. A home change SHALL rebuild the screens (app-shell), which ends selection mode and closes any open name editor, delete dialog or batch review. In selection mode a row's context menu SHALL be empty.
 
 #### Scenario: Selection mode ends on leave or home change
 - **WHEN** the People rename sheet is open and the user switches home
@@ -100,7 +108,7 @@ A batch SHALL capture each selected record's revision, then apply only to record
 - **THEN** the unchanged person is processed and the result includes `Skipped 1 changed`
 
 ### Requirement: Batch delete review
-Batch Delete of stores or people SHALL first show a dialog titled `Delete selected stores?` or `Delete selected people?` that counts what will happen and ends `Changes made after this review will be skipped.` The confirm button SHALL read `Delete` for stores and `Confirm` for people. Categories SHALL have no multi-record delete. When no selected record is still available at review, the dialog SHALL read `No selected records are still available. Changes made after this review will be skipped.`
+Batch Delete of stores or people SHALL first show a dialog titled `Delete selected stores?` or `Delete selected people?` that counts what will happen and ends `Changes made after this review will be skipped.` Retained records SHALL read `1 will be retained because it is` or `<n> will be retained because they are`. The confirm button SHALL read `Delete`. Categories SHALL have no multi-record delete.
 
 #### Scenario: Delete summary
 - **WHEN** the user selects three stores, two unused and one active store in use, and taps Delete
@@ -110,9 +118,21 @@ Batch Delete of stores or people SHALL first show a dialog titled `Delete select
 - **WHEN** the selection includes an archived store that is still in use
 - **THEN** the dialog counts it as `1 will be retained because it is already in that state or must remain recoverable`
 
+#### Scenario: Two retained records
+- **WHEN** the selection includes two archived stores that are still in use
+- **THEN** the dialog counts them as `2 will be retained because they are already in that state or must remain recoverable`
+
+#### Scenario: Nothing still available
+- **WHEN** no selected record is still available at review
+- **THEN** the dialog reads `No selected records are still available. Changes made after this review will be skipped.`
+
 #### Scenario: Mixed batch delete
 - **WHEN** the user selects an unused store and a store in use, taps Delete and confirms
 - **THEN** the unused store is deleted, the used store is archived, and the result reads `Deleted 1. Archived 1 still in use instead of deleting.`
+
+#### Scenario: Confirm a people delete
+- **WHEN** the user selects people and taps Delete
+- **THEN** the dialog's confirm button reads `Delete`, as it does for stores
 
 ### Requirement: Batch result wording
 The batch result SHALL join the parts that apply, in this order, with full stops: `Deleted <n>`, `Archived <n>`, `Archived <n> still in use instead of deleting`, `Restored <n>`, `Retained <n>`, `Skipped <n> changed`, `Skipped <n> unavailable`. When none apply it SHALL read `No items needed changes.`
@@ -122,11 +142,15 @@ The batch result SHALL join the parts that apply, in this order, with full stops
 - **THEN** the result reads `Restored 1. Retained 1.`
 
 ### Requirement: Management haptics
-A successful save, archive, restore, category undo or batch archive or restore SHALL play a success haptic. A completed delete, delete-or-archive confirmation, category merge or delete-by-moving, or a refused category undo SHALL play a warning haptic. The `Add store` and `Add category` sheets and reorders SHALL play none.
+A successful save, archive, restore, category undo or batch archive or restore SHALL play a success haptic. A completed delete, delete-or-archive confirmation, category merge or delete-by-moving, or a refused category undo SHALL play a warning haptic. An editor's `Add store` sheet SHALL play a success haptic when it creates or restores a store. The `Add category` sheet, choosing an active store and reorders SHALL play none.
 
 #### Scenario: Delete feedback
 - **WHEN** the user confirms `Delete store`
 - **THEN** the device plays a warning haptic
+
+#### Scenario: Store created from an editor
+- **WHEN** the user saves `Costco` in the item editor's `Add store` sheet
+- **THEN** the device plays a success haptic and `Costco` is selected
 
 ### Requirement: Add a store or category from an editor
 Catalog item and grocery editors SHALL offer `Add store` and `Add category` sheets that create the record, select it in the editor and close. Saving SHALL always create a new record, even when the name matches an existing one (unlike a category suggestion's `Create`, see household-metadata).
@@ -136,11 +160,15 @@ Catalog item and grocery editors SHALL offer `Add store` and `Add category` shee
 - **THEN** a `Frozen` category is created and selected for the item
 
 ### Requirement: Editor creation sheet states
-The name field SHALL take focus, Save SHALL be disabled while the name is blank, the home is unavailable or a save is running, `Cancel` and swipe-dismiss SHALL be disabled while saving, and a failure SHALL appear in the sheet in red with the draft kept. In `Add store`, the keyboard's Done skips the blank-name check and shows the system's error.
+The name field SHALL take focus, Save and the keyboard's Done SHALL do nothing while the name is blank, the home is unavailable or a save is running, `Cancel` and swipe-dismiss SHALL be disabled while saving, and a failure SHALL appear in the sheet in red with the draft kept.
 
 #### Scenario: Blank name
 - **WHEN** the field holds only spaces
 - **THEN** Save is disabled
+
+#### Scenario: Done on a blank name
+- **WHEN** the `Add store` field holds only spaces and the user presses the keyboard's Done
+- **THEN** nothing is saved and no error appears
 
 ### Requirement: Editor creation sheet identifiers
 Identifiers SHALL be `shopping.tags.storeName`, `shopping.tags.storeSave`, `shopping.tags.storeCancel`, `shopping.category.name`, `shopping.category.save` and `shopping.category.cancel`.
@@ -157,8 +185,23 @@ The `Add store` sheet SHALL list under `Existing stores` the home's stores whose
 - **THEN** Costco is restored, placed last among active stores, and selected in the editor
 
 ### Requirement: Add store sheet notes
-The `Add store` sheet SHALL show `Save store adds it to your household. The item is saved separately.` When the home is not available, and also while a save is running, it SHALL show `This household is unavailable. Your store draft is still here.`
+The `Add store` sheet SHALL show `Save store adds it to your household. The item is saved separately.` When the home is not available, it SHALL show `This household is unavailable. Your store draft is still here.` A running save SHALL NOT show that message.
 
 #### Scenario: Home unreadable
 - **WHEN** the home's grocery list stops being readable while the sheet is open
 - **THEN** the sheet shows the unavailable message and Save is disabled
+
+#### Scenario: Saving
+- **WHEN** the user taps Save store and the save is running
+- **THEN** Save and the `Existing stores` choices are disabled and the unavailable message is not shown
+
+### Requirement: Offer existing stores in Settings Add store
+The Settings `Add store` sheet SHALL list under `Existing stores` the home's stores whose name contains the typed text, matched as in the editor's `Add store` sheet. An active store SHALL read `Use <name>` and close the sheet without creating a store. An archived one SHALL read `Restore <name>`, restore it with a success haptic and close the sheet. Rename sheets SHALL show no suggestions.
+
+#### Scenario: Restore instead of duplicating
+- **WHEN** Publix is archived and the user types `pub` in Settings `Add store` and chooses `Restore Publix`
+- **THEN** Publix is restored, no new store is created and the sheet closes
+
+#### Scenario: Existing active store
+- **WHEN** Costco is active and the user types `costco` in Settings `Add store`
+- **THEN** the sheet offers `Use Costco`, and choosing it closes the sheet without creating a store

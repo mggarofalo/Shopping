@@ -57,7 +57,7 @@ Selected commands capture IDs/revisions and run through the background managemen
 
 ## Primary bottom action
 
-A screen's single primary action at the bottom, such as My cart's Check out, is a `ToolbarItem(placement: .bottomBar)` button with `.borderedProminent` style. Do not build a custom bar in a `safeAreaInset` for it. A pushed screen with a primary bottom action hides the tab bar with `.toolbar(.hidden, for: .tabBar)`, as UIKit's `hidesBottomBarWhenPushed` does; iOS 26 floats the tab bar over a bottom toolbar, which hid Check out under it. The title states the action and its count, as in `Check out (3)`, and the button carries a stable accessibility identifier (`shopping.personalCart.checkout`). Hide the item when there is nothing to act on; disable it only while it is temporarily unavailable. Batch-selection bars in a `safeAreaInset` (Catalog, Stores, Categories, People) are multi-action edit-mode bars, not primary actions, and are unchanged by this rule.
+A screen's single primary action at the bottom, such as My cart's Check out, is a `ToolbarItem(placement: .bottomBar)` button with `.borderedProminent` style. Do not build a custom bar in a `safeAreaInset` for it. A pushed screen with a primary bottom action hides the tab bar with `.toolbar(.hidden, for: .tabBar)`, as UIKit's `hidesBottomBarWhenPushed` does; iOS 26 floats the tab bar over a bottom toolbar, which hid Check out under it. The title states the action and its count, as in `Check out (3)`, and the button carries a stable accessibility identifier (`shopping.personalCart.checkout`). Hide the item when there is nothing to act on; disable it only while it is temporarily unavailable. Batch-selection bars in a `safeAreaInset` (Catalog, Stores, Categories, People) are multi-action edit-mode bars, not primary actions, and are unchanged by this rule. The legacy In cart screen (`CartedGroceriesView`, used before personal carts) predates this rule: its checkout is still a circular icon-only button in a bottom `safeAreaInset` (`shopping.checkout.start`). Do not copy it into new screens.
 
 ## Toasts
 
@@ -79,6 +79,12 @@ Apply tint above the persistence root so onboarding, home sheets and recovery
 share the tab UI's accent. Preserve urgent-item styling (`groceryUrgent`), orange
 warning/removal-from-cart/archive actions and red destructive actions.
 
+Where the accent fills behind white symbols or text (swipe actions and
+`.borderedProminent` buttons), use `Color.groceryAccentFill` instead. It matches the
+accent except in dark appearance with Increase Contrast, where the accent lightens for
+contrast against the background and the fill darkens for contrast against white.
+`AppPresentationTests/testCustomColoursStrengthenWithIncreaseContrast` checks both.
+
 `AppPresentationTests/testGroceryAccentSharesTheGlobalAdaptivePalette` checks the
 global asset and explicit accent resolve to the same light and dark colors.
 Appearance screenshot review must still verify native controls, selections,
@@ -87,4 +93,4 @@ color consistency or contrast.
 
 ## Verification
 
-`ShoppingAppearanceUITests/testGroceryAndCatalogShareRowHeightAndFilterControlDimensions` checks equal bare-row heights, scope-control dimensions and plus dimensions. `testGroceryStoreNamesTrailLikeCatalogAndRowsSizeToContent` checks trailing grocery store names in the Catalog column, notes under the name, content-sized rows and corner clearance at Large, and stores stacked below the full-width name at AX XXXL. `testEquivalentGroceryAndCatalogRowsAndSectionsMatch` compares equivalent rows (single line, two-line store summary, quantity) and section spacing on both pages within 0.5 points at Large and AX XXXL. `testCatalogColumnsPreserveLongTextAndCompleteStoreAccessibility` keeps the 2:1 width bound at Large and the full-width name at AX XXXL. The existing column and content-sized table tests retain long notes, large text, assignment and quantity/cart proof. `CategoryManagementUITests` checks native selection across management screens, People selection/reset and safe removal. Review their screenshot attachments as well as geometry assertions. `StoreManagementTests` owns the person-batch safety rules.
+`ShoppingAppearanceUITests/testGroceryAndCatalogShareRowHeightAndFilterControlDimensions` checks equal bare-row heights, scope-control dimensions and plus dimensions. `testGroceryStoreNamesTrailLikeCatalogAndRowsSizeToContent` checks trailing grocery store names in the Catalog column, notes under the name, content-sized rows and corner clearance at Large, and stores stacked below the full-width name at AX XXXL. `testEquivalentGroceryAndCatalogRowsAndSectionsMatch` compares equivalent rows (single line, two-line store summary, quantity, and notes at Large) and section spacing on both pages within 0.5 points at Large and AX XXXL. `testCatalogColumnsPreserveLongTextAndCompleteStoreAccessibility` keeps the 2:1 width bound at Large and the full-width name at AX XXXL. The existing column and content-sized table tests retain long notes, large text, assignment and quantity/cart proof. `CategoryManagementUITests` checks native selection across management screens, People selection/reset and safe removal. Review their screenshot attachments as well as geometry assertions. `StoreManagementTests` owns the person-batch safety rules.

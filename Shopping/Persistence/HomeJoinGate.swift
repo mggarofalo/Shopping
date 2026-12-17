@@ -2,12 +2,14 @@ import CoreData
 import Foundation
 
 enum HomeLeaveError: Error, LocalizedError {
-    case pendingLeave, privateHistoryPending
+    case pendingLeave, privateHistoryPending, earlierLeaveUnfinished
 
     var errorDescription: String? {
         switch self {
         case .pendingLeave:
             return "Finish leaving this home before joining it again. Your personal cart and history are retained."
+        case .earlierLeaveUnfinished:
+            return "An earlier leave of this home is unfinished. Finish it from Homes first."
         case .privateHistoryPending:
             return "Saved membership information is still arriving. Check again before joining this home."
         }

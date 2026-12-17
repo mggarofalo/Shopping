@@ -377,8 +377,6 @@ final class HomeSharingStatusBootstrapTests: XCTestCase {
         XCTAssertNil(f.bootstrap.sharingStatusCheckProblem)
         XCTAssertFalse(f.bootstrap.isCheckingSharingStatus)
         XCTAssertTrue(try savedWork(f.bootstrap).contains("0 saved checkout operations"))
-        XCTAssertEqual(f.bootstrap.sharingStatusCheckMessage,
-            "Saved work was checked on this device. iCloud activity is shown from existing observations.")
         XCTAssertFalse(f.bootstrap.homeSharingStatus.sections.contains { $0.id == .ownedStore || $0.id == .sharedStore },
             "Local fixture stores must not masquerade as attached CloudKit stores")
     }
@@ -448,11 +446,9 @@ final class HomeSharingStatusBootstrapTests: XCTestCase {
         await deadline.open()
         await check.value
         XCTAssertFalse(f.bootstrap.isCheckingSharingStatus)
-        XCTAssertTrue(f.bootstrap.sharingStatusCheckMessage?.contains("longer than expected") == true)
         XCTAssertEqual(f.bootstrap.sharingStatusCheckProblem, "The check took too long. Try again.")
         await f.bootstrap.checkSharingStatus()
         XCTAssertFalse(f.bootstrap.isCheckingSharingStatus)
-        XCTAssertTrue(f.bootstrap.sharingStatusCheckMessage?.contains("still finishing") == true)
         XCTAssertEqual(f.bootstrap.sharingStatusCheckProblem, "The previous check is still finishing. Try again shortly.")
         await read.open()
         try await drain(f.bootstrap)

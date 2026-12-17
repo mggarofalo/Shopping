@@ -34,7 +34,8 @@ struct WatchShoppingItem: Identifiable, Equatable {
     var occurrenceID: String { needID ?? id }
     /// This device's own local save of the row's last edit hasn't returned yet.
     var isSavePending = false
-    var isAddUnconfirmed = false
+    /// An add, quantity change or removal whose save could not be confirmed.
+    var isUnconfirmed = false
     /// Where a removed cart row goes; nil when removal takes it off both lists.
     var listReturn: WatchListReturn?
     var canAdd = false
@@ -45,8 +46,9 @@ struct WatchShoppingItem: Identifiable, Equatable {
     var isCheckoutReady: Bool { isInOwnCart && purchasedNotice == nil && unavailableReason == nil }
 
     /// The grocery row a pending remove shows at once. It isn't addable until the
-    /// remove's own receipt mints an Add token, which replaces it.
-    func returnedToList() -> WatchShoppingItem? {
+    /// remove's own receipt mints an Add token, which replaces it. An unconfirmed
+    /// remove says so rather than showing as still saving.
+    func returnedToList(unconfirmed: Bool) -> WatchShoppingItem? {
         guard isInOwnCart, let listReturn else { return nil }
         var row = self
         row.id = occurrenceID
@@ -56,7 +58,7 @@ struct WatchShoppingItem: Identifiable, Equatable {
         row.unavailableReason = nil
         row.listReturn = nil
         row.isSavePending = true
-        row.isAddUnconfirmed = false
+        row.isUnconfirmed = unconfirmed
         row.canAdd = false
         row.canRemove = false
         row.canChangeQuantity = false
@@ -67,7 +69,7 @@ struct WatchShoppingItem: Identifiable, Equatable {
     var accessibilityValue: String {
         [quantity.map { "Quantity \($0)" }, rule?.title,
          isUrgent ? "Urgent" : nil,
-         isAddUnconfirmed ? "Cart update not yet confirmed" : isSavePending ? "Saving your cart" : isInOwnCart ? "In your cart" : nil,
+         isUnconfirmed ? "Cart update not yet confirmed" : isSavePending ? "Saving your cart" : isInOwnCart ? "In your cart" : nil,
          otherCarts.isEmpty ? nil : "Also in another shopper’s cart",
          purchasedNotice, unavailableReason]
             .compactMap { $0 }.joined(separator: ", ")
@@ -110,7 +112,6 @@ struct WatchShoppingSnapshot: Equatable {
     var recentCheckouts: [WatchRecoveryOperation] = []
     var canCheckout = false
     // Observed status, not inferred from phone reachability. Offline does not disable commands.
-    var statusMessage: String?
     var syncStatus = WatchSyncStatus()
     /// Why the groceries list is empty when no store's groceries can be shown.
     var groceriesUnavailableReason: String?
@@ -202,6 +203,25 @@ struct WatchRecoveryOperation: Identifiable, Equatable {
     let canRestore: Bool
 }
 
+extension WatchRecoveryOperation {
+    /// `Recently cleared` copy: what was bought, then whether the home has it yet.
+    static func summary(purchasedCount: Int, restored: Bool, publication: PersonalPublicationState) -> String {
+        let base = restored ? "Purchase restored" : "\(purchasedCount) purchased"
+        switch publication {
+        case .published: return base
+        case .pending, .held: return restored ? base : base + " · Sync pending"
+        case .notSent(let reason, let undoOnly):
+            let cause = switch reason {
+            case .homeDeleted: "Home deleted"
+            case .savedWithoutAccess: "saved without access"
+            case .leftHome: "you left this Home"
+            case .lostAccess: "access lost"
+            }
+            return base + " · \(undoOnly ? "Undo not sent" : "Not sent"): \(cause)"
+        }
+    }
+}
+
 struct WatchActionResult: Identifiable, Equatable {
     let id: UUID
     let title: String
@@ -228,13 +248,11 @@ enum WatchShoppingSheet: Identifiable {
 /// Feedback from the Watch session. `WatchShoppingSession` owns when each kind clears:
 /// - every kind clears on explicit dismissal, when a new edit or command is accepted,
 ///   and when the cart authority changes;
-/// - `info`, `busy` and `uncertain` belong to the scope that produced them, so a
+/// - `busy` and `uncertain` belong to the scope that produced them, so a
 ///   store change or an unavailable snapshot clears them;
 /// - `uncertain` is replaced once a read resolves the uncertainty;
 /// - `failure` survives unrelated snapshots and background reads until dismissed.
 enum WatchNotice: Equatable {
-    /// An outcome worth reporting that is not a failure.
-    case info(String)
     /// A command was refused because another one is still finishing.
     case busy(String)
     /// An edit may or may not have been saved, or later edits were canceled. The cart needs checking.
@@ -244,22 +262,21 @@ enum WatchNotice: Equatable {
 
     var message: String {
         switch self {
-        case .info(let message), .busy(let message), .uncertain(let message), .failure(let message): message
+        case .busy(let message), .uncertain(let message), .failure(let message): message
         }
     }
     var title: String {
         switch self {
-        case .info: "Cart changed"
         case .busy: "Still finishing"
         case .uncertain: "Check your cart"
         case .failure: "Couldn’t update Shopping"
         }
     }
 
-    /// Informational or busy feedback that a real failure may replace.
+    /// Busy feedback that a real failure may replace.
     var isTransient: Bool {
         switch self {
-        case .info, .busy: true
+        case .busy: true
         case .uncertain, .failure: false
         }
     }

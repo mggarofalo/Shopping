@@ -21,7 +21,7 @@ final class LocalDataRegressionTests: XCTestCase {
             item.revision = .max
             try context.save()
         }
-        XCTAssertThrowsError(try service.removeCategory(
+        XCTAssertThrowsError(try service.deleteCategoryMovingItemsToUncategorized(
             categoryID: categoryID, householdID: ids.householdID, listID: ids.listID
         )) { XCTAssertEqual($0 as? NeedServiceError, .scopeChanged) }
         try context.performAndWait {

@@ -83,6 +83,21 @@ final class HomeDeletionTests: XCTestCase {
         XCTAssertThrowsError(try NeedService(persistence: reopened).createLocalHousehold(command: replay))
     }
 
+    func testSavedCartLabelPrefersTheLiveHomeOverAnUnfinishedDeletionRecord() async throws {
+        let f = try fixture(account: true), cart = try XCTUnwrap(f.cart)
+        let savedScope = PersonalCartScopeSnapshot(householdID: f.graph.householdID, listID: f.graph.listID)
+        let command = try await HomeDeletionService(persistence: f.persistence, cart: cart).prepare(graph: f.graph, scope: f.scope)
+        try cart.transact { try $0.retainHomeDeletion(command) }
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            let home = try XCTUnwrap(context.fetch(Household.fetchRequest()).first { $0.id == f.graph.householdID })
+            home.name = "Lake House"
+            try context.save()
+        }
+        let live = try await cart.savedCartHomeDisplays(for: [savedScope])
+        XCTAssertEqual(live.first?.name, "Lake House", "The home still exists, so it keeps its current name")
+    }
+
     func testOwnedUnsharedDeletionRetainsPrivateCartAndEveryPriorSemanticRecord() async throws {
         let f = try fixture(account: true), cart = try XCTUnwrap(f.cart)
         let savedScope = PersonalCartScopeSnapshot(householdID: f.graph.householdID, listID: f.graph.listID)

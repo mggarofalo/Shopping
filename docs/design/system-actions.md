@@ -1,4 +1,4 @@
-# System actions · 1.6.3 candidate
+# System actions
 
 Milk & Bananas advertises two actions: Add item and Search catalog. The
 Open grocery list intent remains callable for existing saved shortcuts. The icon menu is a UIKit Home Screen Quick Action surface. Siri and
@@ -70,7 +70,7 @@ execution checks current Home-qualified identity and captured revisions.
 The iOS 27 adapter adopts `.reminders.createReminder` with a free-form title and
 returns the durable saved occurrence as a reminder entity. Only the selected
 Home’s grocery list is exposed. List lookup recognizes “shopping list”, “my shopping list”,
-“the shopping list”, “grocery list”, “groceries”, “shopping” and the app’s own
+“the shopping list”, “grocery list”, “my grocery list”, “the grocery list”, “groceries”, “shopping” and the app’s own
 name (“Milk and Bananas”, “Milk & Bananas”), since the app has one list per Home. This only resolves
 the list after Siri selects the app; it does not reserve unqualified requests or
 set a system default reminder app. Purchased or superseded occurrences are excluded
@@ -165,15 +165,17 @@ The session also says that iOS already learns from Siri and Shortcuts runs, and 
 donate UI actions only. So these donate:
 
 - choosing an item, or saving a new catalog item, in the Add sheet;
-- saving a new grocery in the editor, including choosing one of its suggestions;
-- Need again on a purchased catalog item;
+- saving a new catalog grocery in the editor, including choosing one of its suggestions;
 - adding suggested items to a category;
-- adding from the Catalog tab, one item or a selection, once the add has applied.
+- adding from the Catalog tab, one item or a selection, including Need again on a
+  purchased catalog item there, once the add has applied.
   A batch where any item failed donates nothing, because the result does not say
   which items applied.
 
 These never donate: both Siri actions, adds in an Add sheet or editor opened by a
-Siri or Shortcuts handoff, editing a grocery, moving one out of the cart, sync and
+Siri or Shortcuts handoff, editing a grocery, a one-time grocery (SHOPPING-431),
+moving one out of the cart (including the editor's Need again on a carted
+suggestion), sync and
 imports, Watch receipts, previews and every test host. The icon menu's Add item
 opens the normal Add sheet, and adds there donate. Only the UI layer calls the donor (`GroceryAddDonor`); persistence, sync and
 Watch code cannot reach it.
@@ -240,6 +242,12 @@ Both Add actions log start, outcome and the error's type, domain and code, witho
 sysdiagnose archives keep. A request with no “started” line never reached the app.
 
 ## Validation evidence
+
+> **Historical record.** The runs below were captured in October 2026 and
+> name the APIs of that time. The modern voice add now hands off with
+> `continueInForeground` and `Add item` with `requestToContinueInForeground`, both
+> only when the app is not in front. Current behaviour is in the `siri-actions`,
+> `system-navigation` and `add-donations` specs in `openspec/specs/`.
 
 On October 9, Xcode 27 / iPhone 18 Pro simulator iOS 27.0 (24A434), an isolated AppIntentsTesting probe queried `CatalogItemEntity` for the seeded Bananas item and executed all three intents through Apple's native out-of-process interface. The query returned one entity; Add completed, Search opened Catalog, and Open returned to Groceries. `/tmp/shopping-phase33-native-intents-seeded.xcresult` passed 1/1 without skips. The SDK 27-only diagnostic was not added to the iOS 17/Xcode 16.4 CI sources.
 

@@ -269,6 +269,30 @@ final class ShoppingLaunchTests: XCTestCase {
         XCTAssertTrue(storeManagementRow(named: "Corner Shop", in: app).existsOrAppears(timeout: 2))
     }
 
+    func testInlineAddStoreRestoresAndUsesAnArchivedStoreInsteadOfCreatingOne() {
+        let app = launchApp(fixture: "populated")
+        openOneTimeAdd(in: app, groceryName: "Reused store grocery")
+        revealInlineAddStore(in: app).tap()
+        XCTAssertTrue(app.navigationBars["Add store"].existsOrAppears(timeout: 2))
+        XCTAssertTrue(app.keyboards.firstMatch.existsOrAppears(timeout: 2))
+        app.textFields["shopping.tags.storeName"].typeText("neighborhood")
+        let reuse = app.buttons["Restore and use Neighborhood Market (closed)"]
+        XCTAssertTrue(reuse.existsOrAppears(timeout: 2))
+        reuse.tap()
+
+        XCTAssertTrue(app.navigationBars["Add item"].existsOrAppears(timeout: 3))
+        let selectedStore = app.buttons["Neighborhood Market (closed)"]
+        XCTAssertTrue(selectedStore.existsOrAppears(timeout: 2))
+        XCTAssertEqual(selectedStore.value as? String, "Selected")
+        app.buttons["Cancel"].tap()
+
+        openStoreManagement(in: app)
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Neighborhood Market"))
+        XCTAssertTrue(rows.firstMatch.existsOrAppears(timeout: 2))
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertFalse(rows.firstMatch.label.contains("Archived"))
+    }
+
     func testCategoryAndUrgentFilterChipsNarrowThenBroadenTheExistingGroceries() {
         let app = launchApp(fixture: "populated")
         XCTAssertTrue(app.staticTexts["Granola"].existsOrAppears(timeout: 3))
@@ -490,7 +514,9 @@ final class ShoppingLaunchTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit catalog item"].existsOrAppears(timeout: 2))
         reveal(app.buttons["shopping.catalog.archive"], in: app)
         app.buttons["shopping.catalog.archive"].tap()
-        tapArchiveStateConfirmation(in: "Archive this catalog item?", app: app)
+        // An unchanged form archives at once, with no discard-edits alert (SHOPPING-408).
+        XCTAssertFalse(app.navigationBars["Edit catalog item"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.alerts["Archive this catalog item?"].exists)
         XCTAssertFalse(app.staticTexts["Granola"].waitForExistence(timeout: 2))
 
         app.buttons["shopping.catalog.filters"].tap()
@@ -755,17 +781,6 @@ final class ShoppingLaunchTests: XCTestCase {
         reveal(archived, in: app)
         archived.tap()
         XCTAssertTrue(archived.isSelected)
-    }
-
-    private func tapArchiveStateConfirmation(in title: String, app: XCUIApplication) {
-        let confirmation = app.alerts[title]
-        XCTAssertTrue(confirmation.existsOrAppears(timeout: 2))
-        let action = confirmation.buttons["shopping.catalog.confirmArchiveState"].firstMatch
-        XCTAssertTrue(action.existsOrAppears(timeout: 2))
-        action.tap()
-        XCTAssertFalse(confirmation.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.navigationBars["Catalog"].existsOrAppears(timeout: 2))
-        XCTAssertFalse(app.navigationBars["Edit catalog item"].exists)
     }
 
     private func catalogItem(named name: String, in app: XCUIApplication) -> XCUIElement {

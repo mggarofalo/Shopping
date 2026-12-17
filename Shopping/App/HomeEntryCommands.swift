@@ -38,13 +38,7 @@ struct HomeEntryCommands {
 
     func dismissJoin(_ id: UUID) async throws { try await bootstrap.dismissJoin(id) }
 
-    func deferInvitation(_ id: UUID) async throws {
-        try await bootstrap.keepCurrentHome(entryID: id)
-    }
-
     func retryInvitation(_ id: UUID) { bootstrap.invitations?.retry(id) }
-
-    func dismissInvitation(_ id: UUID) { bootstrap.invitations?.dismiss(id) }
 
     func openRetainedLocalHome() async throws { try await bootstrap.openRetainedLocalHome() }
 

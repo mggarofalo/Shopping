@@ -77,14 +77,16 @@ final class GroceryNavigationState: ObservableObject {
         includedStoreIDs.count + excludedStoreIDs.count + (urgentOnly ? 1 : 0) + (categoryID == nil ? 0 : 1)
     }
 
+    /// Pass nil `activeStoreIDs` while the home's list is unresolved: its active stores and
+    /// categories are unknown then, so the saved view is restored but not sanitized (SHOPPING-415).
     func configure(
         householdID: UUID?,
-        activeStoreIDs: Set<UUID>,
+        activeStoreIDs: Set<UUID>?,
         activeCategoryIDs: Set<UUID> = [],
         scopeNamespace: String? = nil
     ) {
         guard self.householdID != householdID || self.scopeNamespace != scopeNamespace else {
-            sanitize(activeStoreIDs: activeStoreIDs, activeCategoryIDs: activeCategoryIDs)
+            if let activeStoreIDs { sanitize(activeStoreIDs: activeStoreIDs, activeCategoryIDs: activeCategoryIDs) }
             return
         }
         isRestoring = true
@@ -108,7 +110,7 @@ final class GroceryNavigationState: ObservableObject {
             categoryID = nil
         }
         isRestoring = false
-        sanitize(activeStoreIDs: activeStoreIDs, activeCategoryIDs: activeCategoryIDs)
+        if let activeStoreIDs { sanitize(activeStoreIDs: activeStoreIDs, activeCategoryIDs: activeCategoryIDs) }
     }
 
     func selectAll() { selectedStoreID = nil }
@@ -233,53 +235,15 @@ struct GroceryAddScope: Identifiable, Equatable {
         self.urgentOnly = urgentOnly
         self.origin = origin
     }
-
-    func addOneTime(
-        title: String,
-        usesSelectedStore: Bool,
-        currentSelection: PersistenceSelection,
-        service: NeedService?
-    ) throws -> UUID {
-        try addOneTime(
-            title: title,
-            selectedStoreIDs: usesSelectedStore ? Set(selectedStoreID.map { [$0] } ?? []) : [],
-            anyStore: !usesSelectedStore,
-            currentSelection: currentSelection,
-            service: service
-        )
-    }
-
-    func addOneTime(
-        title: String,
-        selectedStoreIDs: Set<UUID>,
-        anyStore: Bool,
-        currentSelection: PersistenceSelection,
-        service: NeedService?
-    ) throws -> UUID {
-        guard currentSelection.householdID == householdID,
-              currentSelection.listID == listID else {
-            throw GroceryAddError.selectionChanged
-        }
-        guard let service, householdID != nil, let listID else {
-            throw GroceryAddError.householdUnavailable
-        }
-        return try service.addOneTimeNeed(
-            title: title, storeIDs: selectedStoreIDs, anyStore: anyStore, listID: listID
-        )
-    }
-
 }
 
 enum GroceryAddError: LocalizedError, Equatable {
     case householdUnavailable
-    case selectionChanged
 
     var errorDescription: String? {
         switch self {
         case .householdUnavailable:
             return "This household is not available yet. Try again when loading finishes."
-        case .selectionChanged:
-            return "The selected household changed. Close this draft and add the grocery again."
         }
     }
 }

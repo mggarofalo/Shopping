@@ -66,7 +66,7 @@ struct WatchItemCard: View {
         .navigationTitle("Item")
         .safeAreaInset(edge: .bottom, spacing: 4) {
             if session.snapshot.item(id: itemID)?.isSavePending == true {
-                Text(session.snapshot.item(id: itemID)?.isAddUnconfirmed == true ? "Update unconfirmed" : "Saving cart…")
+                Text(session.snapshot.item(id: itemID)?.isUnconfirmed == true ? "Update unconfirmed" : "Saving cart…")
                     .font(.caption2)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .padding(.bottom, 8)

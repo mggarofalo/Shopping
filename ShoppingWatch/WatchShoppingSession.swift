@@ -26,7 +26,7 @@ final class WatchShoppingSession {
               notice.storeID == savedSnapshot.selectedStoreID else { return nil }
         return .uncertain("Later changes to this item were not applied. Check your cart before trying again.")
     }
-    var hasUnconfirmedAdd: Bool { !uncertain.isEmpty }
+    var hasUnconfirmedEdits: Bool { !uncertain.isEmpty }
     var snapshot: WatchShoppingSnapshot {
         var value = savedSnapshot
         for intent in uncertain { value = intent.project(onto: value, uncertain: true) }
@@ -43,17 +43,11 @@ final class WatchShoppingSession {
         return isBusy ? .busy : .available
     }
     var canRunCommand: Bool { commandAvailability == .available }
-    /// Cart edits are still saving. Unconfirmed edits instead wait for a read (`hasUnconfirmedAdd`).
-    var isSavingCartEdits: Bool { commandAvailability == .savingEdits }
     private(set) var notice: WatchNotice?
     var sheet: WatchShoppingSheet?
     var checkoutPreview: WatchCheckoutPreview? {
         guard case .checkout(let preview) = sheet else { return nil }
         return preview
-    }
-    var result: WatchActionResult? {
-        guard case .result(let result) = sheet else { return nil }
-        return result
     }
     private let service: any WatchShoppingService
     private var reloadRequested = false
@@ -337,9 +331,11 @@ final class WatchShoppingSession {
                 if unresolved {
                     let uncertaintyMessage = "Your cart update could not be confirmed. It may already be saved. Check the cart before trying again."
                     notice = .uncertain([uncertaintyMessage, cancellationNotice?.message].compactMap { $0 }.joined(separator: " "))
+                } else if !applied {
+                    notice = .failure([message, cancellationNotice?.message].compactMap { $0 }.joined(separator: " "))
                 } else if let cancellationNotice {
                     notice = cancellationNotice
-                } else if !applied { notice = .failure(message) }
+                }
                 complete(intent.id, success: applied)
             }
         }
@@ -401,9 +397,7 @@ final class WatchShoppingSession {
     func prepareCheckout() async {
         guard snapshot.canCheckout, let storeID = snapshot.selectedStore?.id else { return }
         await run {
-            let preview = try await self.service.captureCheckout(storeID: storeID)
-            guard !preview.rows.isEmpty else { return .emptyCapture(try await self.service.load(storeID: storeID)) }
-            return .checkout(preview)
+            .checkout(try await self.service.captureCheckout(storeID: storeID))
         }
     }
 
@@ -421,7 +415,6 @@ final class WatchShoppingSession {
         case snapshot(WatchShoppingSnapshot)
         /// A local result patched from its own outcome. A later read confirms it.
         case receipt(WatchShoppingSnapshot)
-        case emptyCapture(WatchShoppingSnapshot)
         case checkout(WatchCheckoutPreview)
         case result(WatchActionResult)
     }
@@ -469,9 +462,6 @@ final class WatchShoppingSession {
         case .receipt(let value):
             applySnapshot(value)
             reloadRequested = true
-        case .emptyCapture(let value):
-            applySnapshot(value)
-            notice = .info("Your cart changed. There are no eligible items to check out.")
         case .checkout(let preview): sheet = .checkout(preview)
         case .result(let result):
             let sameAuthority = snapshot.authorityID == result.snapshot.authorityID
@@ -543,13 +533,21 @@ private struct WatchCartIntent {
         case .setQuantity(_, let quantity): row.quantity = quantity
         case .remove:
             // The row moves to groceries now, never after its save or a read.
-            value.replaceItem(occurrenceID: occurrenceID, with: row.returnedToList(), section: section)
-            return value
+            if let returned = row.returnedToList(unconfirmed: uncertain) {
+                value.replaceItem(occurrenceID: occurrenceID, with: returned, section: section)
+                return value
+            }
+            // With no list to return to, a pending remove leaves at once; an unconfirmed
+            // one stays in the cart, marked below, until a read resolves it.
+            guard uncertain else {
+                value.replaceItem(occurrenceID: occurrenceID, with: nil, section: section)
+                return value
+            }
         case .buyAnyway: return saved
         }
         row.commandToken = command.token
         row.isSavePending = true
-        row.isAddUnconfirmed = uncertain
+        row.isUnconfirmed = uncertain
         row.canAdd = false
         row.canRemove = !uncertain
         row.canChangeQuantity = !uncertain

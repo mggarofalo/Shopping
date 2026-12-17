@@ -51,7 +51,7 @@ The historical September 8 file-level inventory below covers the 221 tests then 
 | `PersistenceContainerTests.swift` | 15 | Integration | Persistent stores and history | Fast | Store routing, history, journaling, load failure, and imported graphs. |
 | `PersistenceHarnessTests.swift` | 16 | Integration | Disk-backed local harness | Fast | Save ordering, relaunch, trimming, recovery, and store ownership. |
 | `PreviewFixtureTests.swift` | 7 | Integration | App-owned fixture stores | Fast | Fixture content, writable paths, pruning, and deliberate relaunch. |
-| `SchemaVersionTests.swift` | 3 | Integration | Bundled model and saved fixture | Fast | Schema contract, optional IDs, migration, and recovery graph. |
+| `SchemaVersionTests.swift` | 4 | Integration | Bundled model and saved V1 and V6 fixtures | Fast | Schema contract, optional IDs, V1 and V6 migration, and recovery graph. |
 | `StoreManagementTests.swift` | 15 | Integration | Multiple persistent stores | Fast | Canonical scope, ordering, archive, restore, and removal. |
 | `CategoryManagementUITests.swift` | 6 | UI | Simulator app and isolated store | Slow | Full plan; native selection and accessibility workflows. |
 | `ChecklistUITests.swift` | 7 | UI | Simulator app and isolated store | Slow | Full plan; cart, clear, recovery, quantity, and accessibility. |
@@ -64,7 +64,7 @@ The historical September 8 file-level inventory below covers the 221 tests then 
 | `PerformanceRegressionTests.swift` | 3 | Performance | Loaded in-memory service fixture | Measured | Performance plan only; service and catalog-suggestion latency baselines. |
 | `PerformanceFlowUITests.swift` | 2 | Performance | Loaded simulator fixture | Measured | Performance plan only; UI trace routes and metrics. |
 
-`LocalTwoContextHarness.swift` and `Fixtures/generate-shopping-v1-fixture.swift` are support code, not test suites.
+`LocalTwoContextHarness.swift`, `Fixtures/generate-shopping-v1-fixture.swift` and `Fixtures/generate-shopping-v6-fixture.swift` are support code, not test suites.
 
 ## Inventory findings
 
@@ -87,7 +87,7 @@ Routine CI builds this plan once, then runs `ShoppingFast` and the selected UI t
 
 ## Fixtures and relaunch
 
-Every test creates a unique store. Unit tests use no store. Integration tests use in-memory stores or unique directories under the test host’s temporary directory. UI tests pass a requested path through `SHOPPING_UI_TEST_STORE_PATH`. The app keeps writable Simulator paths and maps paths from another device-runner sandbox into its own Application Support directory.
+Every test creates a unique store. Unit tests use no store. Integration tests use in-memory stores or unique directories under the test host’s temporary directory. UI tests pass a requested path through `SHOPPING_UI_TEST_STORE_PATH`. The app keeps writable Simulator paths and maps paths from another device-runner sandbox into its own Application Support directory. This launch-environment store selection, and the performance fixtures chosen by `SHOPPING_PERFORMANCE_FIXTURE`, exist only in Debug builds; profile them with a Debug build, since Release ignores them.
 
 Fixture launch is idempotent. A deliberate relaunch removes `SHOPPING_UI_TEST_FIXTURE`, reuses the resolved store path, and does not seed again. The pruning policy removes only complete app-owned SQLite groups and old history tokens. It never reads, writes, logs, or deletes the user’s normal Shopping store.
 
@@ -107,9 +107,10 @@ The September 8 `ShoppingFast` baselines are toolchain-specific because Xcode 16
 | --- | ---: | ---: |
 | Whole `Shopping.app` target, Xcode 16.4 | 39.33% | 31.86% |
 | Whole `Shopping.app` target, Xcode 26.6 | 41.71% | 34.84% |
+| Whole `Shopping.app` target, Xcode 27.2 (local, December 8, 2026) | 57.19% | 58.30% |
 | Deterministic domain and service files | 96.42% | Not gated |
 
-The gate allows a 0.5 percentage-point change before it treats the result as a material regression. Raise the committed baseline when coverage grows. Do not lower it to make a change pass.
+The Xcode 27.2 row comes from a clean local `ShoppingFast` run (1,125 passed, 1 skipped) at `a85f879` on the iPhone 18 Pro iOS 27.2 simulator, so `check-coverage.sh` can run on the current build Mac. Hosted CI still gates on Xcode 16.4. The gate allows a 0.5 percentage-point change before it treats the result as a material regression. Raise the committed baseline when coverage grows. Do not lower it to make a change pass.
 
 The deterministic scope includes `CatalogFilter.swift`, `GroceryNavigationState.swift`, `NeedService.swift`, `PersistenceConfiguration.swift`, and `PersistenceModels.swift`. It exceeds the 90% goal. The fast whole-app number remains below 80% because `ShoppingFast` deliberately does not render the large SwiftUI view files. `ShoppingFull` owns those paths; its final local validation reached 89.83% line coverage and 82.73% function coverage for `Shopping.app`, clearing the maintained-source goal without slowing required pull-request feedback. Generated Core Data accessors need no exclusion because this project defines its managed object properties in maintained source.
 
@@ -133,7 +134,7 @@ artifacts="$(mktemp -d "${TMPDIR:-/tmp}/shopping-timing.XXXXXX")"
 .github/scripts/test-timing.py run --phases "$artifacts/Phases.jsonl" --phase test --record-command \
   --log "$artifacts/Test.log" -- \
   xcodebuild test -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFull \
-  -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   -only-testing:ShoppingTests/ChecklistUITests \
   -resultBundlePath "$artifacts/Results.xcresult"
 .github/scripts/test-timing.py report --plan ShoppingFull --metadata "$artifacts/Metadata.json" \
@@ -157,7 +158,7 @@ The six UI workflows using `SystemTextSize` need the host Simulator driver:
 ```sh
 .github/scripts/with-system-text-size.py -- xcodebuild test \
   -project Shopping.xcodeproj -scheme Shopping -testPlan ShoppingFull \
-  -destination 'platform=iOS Simulator,id=15066BE0-662A-4573-AA67-12E84FA0C39C' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   -only-testing:ShoppingTests/HomeSharingStatusUITests/testStatusCheckAndReturnKeepSavedHomeAtAccessibilityTextSize
 ```
 

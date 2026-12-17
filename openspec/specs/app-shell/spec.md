@@ -35,11 +35,15 @@ When the app opens a different home, or reopens the current one after closing it
 - **THEN** the app shows the Groceries tab of that home with no toast
 
 ### Requirement: Accent colour
-The app SHALL tint the tabs and the screens shown before them with the grocery accent colour: sRGB 0.10, 0.32, 0.23 in light appearance and 0.35, 0.72, 0.55 in dark appearance.
+The app SHALL tint the tabs and the screens shown before them with the grocery accent colour: sRGB 0.10, 0.32, 0.23 in light appearance and 0.35, 0.72, 0.55 in dark appearance. With Increase Contrast on, the accent SHALL be 0.05, 0.22, 0.15 in light and 0.55, 0.88, 0.70 in dark, and the secondary text and urgent colours SHALL also move further from the background.
 
 #### Scenario: Dark appearance
 - **WHEN** the app draws in dark appearance
 - **THEN** tinted controls use the lighter green
+
+#### Scenario: Increase Contrast
+- **WHEN** Increase Contrast is on
+- **THEN** the accent, secondary text and urgent colours each have more contrast against the background than without it
 
 ### Requirement: Settings screen sections
 The Settings tab SHALL show an inline-titled `Settings` list with these sections, top to bottom:
@@ -86,7 +90,7 @@ Settings SHALL show a `Siri & Shortcuts` section with the system Shortcuts link 
 - **THEN** the footer reads `Say “Add an item in Milk and Bananas,” then say its name. New items open in the app for you to review and save.`
 
 ### Requirement: Haptic events
-The app SHALL use three haptic events for command feedback: a light impact for small changes, a success notification for completed work and a warning notification for removals, deletions and a refused category undo. Each screen's spec says when it plays them; screens whose spec names no haptic play none, and so do the Watch, My cart, saved carts and Siri.
+The app SHALL use three haptic events for command feedback: a light impact for small changes, a success notification for completed work and a warning notification for removals, deletions and a refused category undo. Each screen's spec says when it plays them; screens whose spec names no haptic play none, and so do the Watch and Siri.
 
 #### Scenario: Removal
 - **WHEN** a command that plays the warning event completes
@@ -145,3 +149,10 @@ A screen with its own bottom toolbar or bottom bar SHALL show toasts above that 
 #### Scenario: Checkout stays reachable
 - **WHEN** a toast is visible on My cart
 - **THEN** the toast sits above the `Check out` button, and the button can still be tapped
+
+### Requirement: Accent fill colour
+Swipe actions and prominent buttons that put white symbols or text on the accent SHALL fill with the accent fill colour. It SHALL match the accent colour except in dark appearance with Increase Contrast, where it SHALL be sRGB 0.10, 0.45, 0.32, so turning on Increase Contrast raises the contrast of white on the fill in both appearances.
+
+#### Scenario: Dark Increase Contrast swipe action
+- **WHEN** Increase Contrast is on in dark appearance and the user swipes a grocery row
+- **THEN** the white `Add to cart` symbol has more contrast against its green fill than without Increase Contrast

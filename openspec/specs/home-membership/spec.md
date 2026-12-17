@@ -7,7 +7,7 @@ Covers who belongs to a shared home: the Members list and its labels, what each 
 ## Requirements
 
 ### Requirement: Members come from a fresh read of the share
-Home details SHALL list members under `Members` (`shopping.home.membersHeading`) from a fresh server read of the home's share. A listed participant's role SHALL be `Contributor` when its share permission is read-write and read-only otherwise; the viewer's own access additionally requires the home to be editable, so the viewer's own row can read `Contributor` while their access is read-only.
+Home details SHALL list members under `Members` (`shopping.home.membersHeading`) from a fresh server read of the home's share. A listed participant's role SHALL be `Contributor` when its share permission is read-write and read-only otherwise; the viewer's own row SHALL take its role from the viewer's access, which also requires the home to be editable.
 
 #### Scenario: Unshared home
 - **WHEN** an owner opens details of a home that has never been shared
@@ -17,15 +17,23 @@ Home details SHALL list members under `Members` (`shopping.home.membersHeading`)
 - **WHEN** a share has one accepted contributor and one pending participant
 - **THEN** Members lists the owner and the contributor, and the pending participant appears only under Invitations
 
+#### Scenario: Own row follows access
+- **WHEN** the viewer's share permission is read-write but the home cannot be edited
+- **THEN** the viewer's own row shows `Read-only access`, not `Contributor`
+
 ### Requirement: Who is listed in Members
-Removed participants SHALL be omitted, pending participants SHALL be listed under Invitations (participants whose acceptance is unknown stay in Members), and members SHALL be ordered by CloudKit participant ID.
+Removed participants SHALL be omitted, pending participants SHALL be listed under Invitations (participants whose acceptance is unknown stay in Members), and members SHALL be ordered owner first, then the current user, then by title compared localized and case-insensitively, with participant ID as tie-break.
 
 #### Scenario: Who is listed in Members
 - **WHEN** a participant's acceptance is unknown
 - **THEN** it is listed in Members, not under Invitations
 
+#### Scenario: Owner first
+- **WHEN** a contributor `Amy` views a home owned by `Zed` with member `Bea`
+- **THEN** Members lists `Zed`, then `Amy · You`, then `Bea`
+
 ### Requirement: Unsupported shares are refused
-The app SHALL accept a share only when it has no public permission and the current user is an accepted owner or private user whose role matches the store it was read from. Otherwise it SHALL keep the home's data and hide members and member actions. A share whose participant IDs are empty or repeated, or that has other than one owner, SHALL also be refused.
+The app SHALL accept a share only when it has no public permission and the current user is an accepted owner or private user whose role matches the store it was read from. Otherwise it SHALL keep the home's data and hide members and member actions. A share whose participant IDs are empty or repeated, or that has other than one owner, SHALL be refused the same way.
 
 #### Scenario: Public permission
 - **WHEN** a home's share has public read permission
@@ -33,7 +41,7 @@ The app SHALL accept a share only when it has no public permission and the curre
 
 #### Scenario: Two owners
 - **WHEN** a share lists two owners
-- **THEN** the refresh fails with `This invitation could not be verified. No replacement invitation was created.`
+- **THEN** Home details shows `This home’s access settings are not supported. Its groceries have been retained.` with `Check again`, and no members or member actions
 
 ### Requirement: Member titles
 A member's title (`shopping.home.member.<participantID>`) SHALL be their email, else their name, else `Owner`, `Contributor` or `Member`; a pending participant SHALL read `Invitation pending`. The current user's row SHALL read `<label> · You` when an email or name is known, else `You`.
@@ -69,7 +77,7 @@ Owners SHALL invite, rename, remove members, cancel invitations and delete the h
 - **THEN** there is no `Leave Home` button
 
 ### Requirement: Member actions menu
-A member row SHALL have an actions menu (`shopping.home.memberActions.<participantID>`, labelled `Actions for <title>`) only for an owner viewing another, non-owner member. Because pending participants are listed under Invitations, the menu SHALL offer `Remove contributor` (`shopping.home.remove.<participantID>`), whatever the member's role.
+A member row SHALL have an actions menu (`shopping.home.memberActions.<participantID>`, labelled `Actions for <title>`) only for an owner viewing another, non-owner member. Because pending participants are listed under Invitations, the menu SHALL offer `Remove member` (`shopping.home.remove.<participantID>`), whatever the member's role.
 
 #### Scenario: Owner's own row
 - **WHEN** the owner views Members
@@ -94,7 +102,7 @@ Removing or cancelling SHALL need confirmation, and the owner and current user S
 - **THEN** the alert title reads `Cancel invitation?`
 
 #### Scenario: Remove confirmation
-- **WHEN** the owner taps `Remove contributor` for `Sam` in `Garofalo Home`
+- **WHEN** the owner taps `Remove member` for `Sam` in `Garofalo Home`
 - **THEN** the alert reads `Remove “Sam”?` with `They’ll lose access to “Garofalo Home”.`, `Remove Member` and `Cancel`
 
 #### Scenario: Keep the invitation
@@ -165,7 +173,7 @@ Sharing commands on Home details SHALL describe CloudKit failures by kind, and S
 - **THEN** the error reads `iCloud couldn’t find this home’s sharing information. Check members again.`
 
 ### Requirement: Membership error messages
-The CloudKit messages above and the membership errors in this and the next requirement SHALL also be used for home deletion (home-lifecycle). Membership errors SHALL read: `Enter a name for the person you’re inviting.` (no invitation name); `Only this home’s owner can manage invitations.`; `Your home or iCloud account changed. Return to the original home to continue.`; `Creating invitation links requires iOS 18 or later.`; `Sharing is not ready yet. Check again before inviting someone.`
+The CloudKit messages above and the membership errors in this and the next requirement SHALL also be used for home deletion (home-lifecycle). Membership errors SHALL read: `Enter a name for the person you’re inviting.` (no invitation name); `Only this home’s owner can manage invitations.`; `Your home or iCloud account changed. Return to the original home to continue.`; `Inviting someone requires iOS 18 or later.`; `Sharing is not ready yet. Check again before inviting someone.`
 
 #### Scenario: Sharing not ready
 - **WHEN** an invitation command finds that sharing is not ready
@@ -207,7 +215,7 @@ An accepted, non-owner member SHALL be able to leave with `Leave Home` (`shoppin
 
 #### Scenario: Another leave of the same zone unfinished
 - **WHEN** the member tries to leave while an earlier leave of the same shared zone is unresolved
-- **THEN** the leave fails with `Finish leaving this home before joining it again. Your personal cart and history are retained.`
+- **THEN** the leave fails with `An earlier leave of this home is unfinished. Finish it from Homes first.`
 
 ### Requirement: Unfinished leaves are only checked
 A submitted leave SHALL only be checked afterwards, completing when the shared zone is gone and no local home data remains; it SHALL never be purged again. A recorded but unsubmitted leave SHALL be finished only on the device and store where it started, with a verified account. A submitted leave from another device SHALL NOT be checked on this one.
@@ -263,3 +271,18 @@ Household writes SHALL be refused while access is read-only or lost or the acces
 #### Scenario: Owner revokes access
 - **WHEN** the owner removes a member and the member's app refreshes access
 - **THEN** the member's household edits are refused and their private cart stays usable
+
+### Requirement: Command feedback beside the command
+Home details SHALL show a command's progress (identifier `shopping.home.progress`, or `shopping.home.invitation.progress` for named-invitation commands) and its failure (identifier `shopping.home.error`) in the section holding its button: invitation commands in Invitations, leaving in Leave Home, deletion in the deletion section, member removal in Members. If that section is hidden, they SHALL appear in Members. A named-invitation failure SHALL show on its invitation page or name sheet instead.
+
+#### Scenario: Failed leave
+- **WHEN** a member's `Leave Home` fails
+- **THEN** the failure appears in the section with `Leave Home`, not at the bottom of the list
+
+#### Scenario: Removal progress
+- **WHEN** the owner confirms removing a member
+- **THEN** `Checking membership…` and then `Updating membership…` appear in Members, not in the Sharing section
+
+#### Scenario: Failed named invitation
+- **WHEN** creating a named invitation from the name sheet fails
+- **THEN** the failure shows on the name sheet and Home details shows no `shopping.home.error` for it

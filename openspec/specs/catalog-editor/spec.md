@@ -58,7 +58,7 @@ When the typed name equals another item's name, ignoring case, diacritics, width
 
 #### Scenario: Item deleted elsewhere
 - **WHEN** the edited item is deleted on another device while the editor is open
-- **THEN** Save and `Save and Add to List` are disabled and the draft stays on screen
+- **THEN** Save and `Save and Add to List` are disabled, the draft stays on screen and the editor says `This catalog item is no longer available. Your draft has been kept.`
 
 ### Requirement: Catalog editor errors
 A failed save SHALL keep the form and show the reason in it.
@@ -114,18 +114,26 @@ In a home without personal carts, `Save and Add to List` for an item whose groce
 - **THEN** the editor closes and the toast reads `Needed again 1.`
 
 ### Requirement: Archive and restore from the editor
-An existing item SHALL offer `Archive item` or `Restore item` (`shopping.catalog.archive`) with `Archiving hides this catalog item. Groceries already on your list stay there.` Archive SHALL confirm with `Archive this catalog item?`. Restore SHALL apply at once when the form has no edits, and otherwise confirm with `Restore this catalog item?`.
+An existing item SHALL offer `Archive item` or `Restore item` (`shopping.catalog.archive`) with `Archiving hides this catalog item. Groceries already on your list stay there.` Archive and Restore SHALL apply at once when the form has no edits, and otherwise confirm with `Archive this catalog item?` or `Restore this catalog item?`.
 
 #### Scenario: Immediate restore
 - **WHEN** the user restores an archived item without editing the form
 - **THEN** the item is restored at once
 
+#### Scenario: Immediate archive
+- **WHEN** the user archives an item without editing the form
+- **THEN** the item is archived at once, with no alert, and the editor closes
+
 ### Requirement: Archive confirmation
-Both alerts SHALL say `Current groceries and saved purchase rules are preserved. Unsaved edits in this form will be discarded.` with the action (`shopping.catalog.confirmArchiveState`) and `Keep editing`. A completed archive or restore SHALL close the editor.
+Both alerts SHALL say `Current groceries and saved purchase rules are preserved. Unsaved edits in this form will be discarded.` with the action (`shopping.catalog.confirmArchiveState`) and `Keep editing`. A completed archive or restore SHALL close the editor, even when another home was opened while it ran.
 
 #### Scenario: Archive from the editor
-- **WHEN** the user taps `Archive item` and confirms
+- **WHEN** the user edits the form, taps `Archive item` and confirms
 - **THEN** the item is archived without the unsaved form edits and the editor closes
+
+#### Scenario: Home changed during the archive
+- **WHEN** the user confirms `Archive item` and another home is opened before the archive finishes
+- **THEN** the item is archived and the editor closes
 
 ### Requirement: Catalog editor drafts
 The catalog editor SHALL keep one draft per item it was opened for, and one shared draft for all new items, saved on every change, and restore it when that editor opens again from the same values (`editor-drafts`).

@@ -471,44 +471,6 @@ final class GroceryEditingTests: XCTestCase {
         XCTAssertEqual(try snapshot(needID, persistence: persistence), before)
     }
 
-    func testScopedOneTimeUncartPreservesDraftValuesAndCatalogIsolation() throws {
-        let persistence = try makePersistence()
-        let service = NeedService(persistence: persistence)
-        let selected = try service.createHousehold()
-        let foreign = try service.createHousehold()
-        let storeID = try service.createStore(name: "Costco", householdID: selected.householdID)
-        let needID = try service.addOneTimeNeed(
-            title: "Napkins",
-            notes: "Blue",
-            storeIDs: [storeID],
-            anyStore: false,
-            quantity: 4,
-            urgency: .urgent,
-            householdID: selected.householdID,
-            listID: selected.listID
-        )
-        try service.setCarted(true, needID: needID)
-        let before = try snapshot(needID, persistence: persistence)
-
-        XCTAssertThrowsError(try service.uncartNeed(
-            needID: needID, householdID: foreign.householdID, listID: foreign.listID
-        )) { XCTAssertEqual($0 as? NeedServiceError, .scopeChanged) }
-        XCTAssertEqual(try snapshot(needID, persistence: persistence), before)
-
-        try service.uncartNeed(
-            needID: needID, householdID: selected.householdID, listID: selected.listID
-        )
-        let after = try snapshot(needID, persistence: persistence)
-        XCTAssertFalse(after.carted)
-        XCTAssertEqual(after.title, before.title)
-        XCTAssertEqual(after.quantity, before.quantity)
-        XCTAssertEqual(after.notes, before.notes)
-        XCTAssertEqual(after.urgency, before.urgency)
-        XCTAssertEqual(after.oneTimeStoreIDs, before.oneTimeStoreIDs)
-        XCTAssertEqual(after.revision, before.revision + 1)
-        XCTAssertTrue(try service.allCatalogItemIDs(householdID: selected.householdID).isEmpty)
-    }
-
     func testUndoSafelySkipsImportedRevisionThatCannotAdvance() throws {
         let persistence = try makePersistence()
         let service = NeedService(persistence: persistence)
@@ -931,4 +893,89 @@ private final class GroceryCreationThrowingJournal: ShareAssociationJournal {
     func pending() throws -> [PendingShareAssociation] { [] }
 
     func acknowledge(householdURI: URL, objectURIs: Set<URL>) throws {}
+
+    /// SHOPPING-405: copy names only controls that are shown; there is no `All` control.
+    func testGroceriesCopyNamesOnlyShownControls() {
+        let lead = "A remembered item already has this name."
+        XCTAssertEqual(GroceryEditorView.collisionMessage(shownMatches: .above),
+                       "\(lead) Choose an existing match above or explicitly create a distinct item.")
+        XCTAssertEqual(GroceryEditorView.collisionMessage(shownMatches: .below),
+                       "\(lead) Use an existing item below or explicitly create a distinct item.")
+        XCTAssertEqual(GroceryEditorView.collisionMessage(shownMatches: .none),
+                       "\(lead) Change the name or explicitly create a distinct item.")
+        XCTAssertEqual(GroceriesView.filteredEmptyHint(storeSelected: true),
+            "Clear the selected store, or try another store, search, or filters. Your shared grocery list is unchanged.")
+        XCTAssertEqual(GroceriesView.filteredEmptyHint(storeSelected: false),
+            "Try another search or filters. Your shared grocery list is unchanged.")
+        for hint in [true, false].map(GroceriesView.filteredEmptyHint(storeSelected:)) {
+            XCTAssertFalse(hint.contains("All"), hint)
+        }
+    }
+
+    /// SHOPPING-455: the `Where to buy` pills. No store chosen reads as Any store; Any store can be
+    /// explicit beside chosen stores, and choosing the first or removing the last store turns it off.
+    func testPurchaseRuleChoicePillRules() {
+        let costco = UUID(), publix = UUID()
+        var choice = PurchaseRuleChoice(storeIDs: [], anyStore: false)
+        XCTAssertTrue(choice.isAnyStoreSelected)
+        choice.toggleAnyStore()
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [], anyStore: false), "Any store stays implicit")
+
+        choice.toggle(costco)
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [costco], anyStore: false))
+        XCTAssertFalse(choice.isAnyStoreSelected)
+        choice.toggleAnyStore()
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [costco], anyStore: true))
+        XCTAssertTrue(choice.isAnyStoreSelected, "Any store pill with stores chosen")
+        choice.toggle(publix)
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [costco, publix], anyStore: true))
+        choice.toggle(costco)
+        choice.toggle(publix)
+        XCTAssertEqual(choice, PurchaseRuleChoice(storeIDs: [], anyStore: false), "removing the last store")
+
+        var explicit = PurchaseRuleChoice(storeIDs: [], anyStore: true)
+        explicit.toggle(costco)
+        XCTAssertEqual(explicit, PurchaseRuleChoice(storeIDs: [costco], anyStore: false), "choosing the first store")
+    }
+
+    /// SHOPPING-455: the hints under `Where to buy`.
+    func testPurchaseRuleChoiceHints() {
+        let active = UUID(), archived = UUID(), deleted = UUID()
+        let valid: Set<UUID> = [active, archived], activeIDs: Set<UUID> = [active]
+        func hints(_ storeIDs: Set<UUID>, anyStore: Bool) -> [PurchaseRuleChoice.Hint] {
+            PurchaseRuleChoice(storeIDs: storeIDs, anyStore: anyStore).hints(validStoreIDs: valid, activeStoreIDs: activeIDs)
+        }
+        XCTAssertEqual(hints([], anyStore: false), [])
+        XCTAssertEqual(hints([active], anyStore: false), [])
+        XCTAssertEqual(hints([active], anyStore: true), [.anyStoreKeepsSavedStores])
+        XCTAssertEqual(hints([archived], anyStore: false), [.chooseActiveStore])
+        XCTAssertEqual(hints([archived], anyStore: true), [.anyStoreKeepsSavedStores])
+        XCTAssertEqual(hints([deleted], anyStore: false), [.removeUnavailableStores, .chooseActiveStore])
+        XCTAssertEqual(hints([active, deleted], anyStore: false), [.removeUnavailableStores])
+        XCTAssertEqual(PurchaseRuleChoice.Hint.chooseActiveStore.text, "Choose an active store or turn on Any store.")
+        XCTAssertEqual(PurchaseRuleChoice.Hint.removeUnavailableStores.text,
+                       "Remove unavailable stores, then choose where to buy.")
+        XCTAssertEqual(PurchaseRuleChoice.Hint.anyStoreKeepsSavedStores.text,
+                       "Can buy at any store; the saved stores remain available if you turn this off.")
+
+        var choice = PurchaseRuleChoice(storeIDs: [active, deleted], anyStore: false)
+        choice.removeStores(notIn: valid)
+        XCTAssertEqual(choice.storeIDs, [active])
+    }
+
+    /// SHOPPING-455: a row's store summary drops trailing stores into `+<n>`, noting archived ones.
+    func testStoreSummaryTruncation() {
+        let labels = ["Costco", "Publix", "Walmart (archived)"]
+        func summary(_ count: Int, anyStore: Bool = false) -> String {
+            ShoppingItemStoreSummary.summary(anyStore: anyStore, storeLabels: labels, showing: count)
+        }
+        XCTAssertEqual(summary(3), "Costco, Publix, Walmart (archived)")
+        XCTAssertEqual(summary(2), "Costco, Publix, +1 (includes archived)")
+        XCTAssertEqual(summary(1), "Costco, +2 (includes archived)")
+        XCTAssertEqual(summary(0), "+3 (includes archived)")
+        XCTAssertEqual(ShoppingItemStoreSummary.summary(anyStore: false, storeLabels: ["Costco", "Publix"], showing: 1),
+                       "Costco, +1")
+        XCTAssertEqual(summary(1, anyStore: true),
+                       "\(CatalogSuggestionPurchaseSummary.anyStoreLabel), Costco, +2 (includes archived)")
+    }
 }

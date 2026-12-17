@@ -4,6 +4,90 @@ import XCTest
 @testable import Shopping
 
 final class AppPresentationTests: XCTestCase {
+    func testCustomColoursStrengthenWithIncreaseContrast() throws {
+        func luminance(_ color: UIColor) -> CGFloat {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            XCTAssertTrue(color.getRed(&r, green: &g, blue: &b, alpha: &a))
+            func linear(_ c: CGFloat) -> CGFloat { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+        func contrast(_ a: UIColor, _ b: UIColor) -> CGFloat {
+            let (x, y) = (luminance(a), luminance(b))
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        let accent = try XCTUnwrap(UIColor(named: "AccentColor", in: Bundle(for: NeedService.self), compatibleWith: nil))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let normal = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = .normal }
+            let high = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = .high }
+            let background = UIColor.systemBackground.resolvedColor(with: normal)
+            for (name, color) in [("secondary", UIColor.grocerySecondary), ("urgent", .groceryUrgent), ("accent", accent)] {
+                XCTAssertGreaterThan(
+                    contrast(color.resolvedColor(with: high), background),
+                    contrast(color.resolvedColor(with: normal), background),
+                    "\(name) in \(style == .dark ? "dark" : "light") appearance")
+            }
+            // Where the accent fills behind white symbols or text, Increase Contrast must not lower
+            // white-on-fill contrast (SHOPPING-516), and the fill matches the accent elsewhere.
+            let fill = try XCTUnwrap(UIColor(named: "AccentFillColor", in: Bundle(for: NeedService.self), compatibleWith: nil))
+            let white = UIColor.white
+            XCTAssertGreaterThan(contrast(white, fill.resolvedColor(with: high)), contrast(white, fill.resolvedColor(with: normal)),
+                "white on the accent fill in \(style == .dark ? "dark" : "light") appearance")
+            XCTAssertGreaterThanOrEqual(contrast(white, fill.resolvedColor(with: high)), 4.5)
+            XCTAssertEqual(fill.resolvedColor(with: normal), accent.resolvedColor(with: normal))
+            if style == .light {
+                XCTAssertEqual(fill.resolvedColor(with: high), accent.resolvedColor(with: high))
+            }
+        }
+    }
+
+    func testCheckoutAndUndoCopyUsesTheSingularForOne() {
+        XCTAssertEqual(CountCopy.items(1), "1 item")
+        XCTAssertEqual(CountCopy.items(0), "0 items")
+        XCTAssertEqual(CountCopy.items(3), "3 items")
+        XCTAssertEqual(CountCopy.personalCheckout(purchased: 1, skipped: 1, pendingPublication: false),
+            "Checked out 1 item. Kept 1 changed item.")
+        XCTAssertEqual(CountCopy.personalCheckout(purchased: 2, skipped: 3, pendingPublication: true),
+            "Checked out 2 items. Kept 3 changed items. Household sync pending.")
+        XCTAssertEqual(CountCopy.personalRestore(restored: 1, unchanged: 1, pendingPublication: false),
+            "Restored 1 item; left 1 unchanged. Other shoppers’ purchases and newer requests are retained.")
+        XCTAssertEqual(CountCopy.personalRestore(restored: 0, unchanged: 1, pendingPublication: true),
+            "Restored 0 items; left 1 unchanged. Other shoppers’ purchases and newer requests are retained."
+                + " Saved undo awaiting home processing.")
+        XCTAssertEqual(CountCopy.legacyCheckout(cleared: 1, skipped: 0), "Checked out 1 item")
+        XCTAssertEqual(CountCopy.legacyCheckout(cleared: 2, skipped: 1), "Checked out 2; skipped 1 changed item")
+        XCTAssertEqual(CountCopy.legacyCheckout(cleared: 0, skipped: 3), "Checked out 0; skipped 3 changed items")
+    }
+
+    func testCatalogActionErrorsDoNotMentionADraft() {
+        // Catalog list actions and Add to Groceries have no draft (SHOPPING-406).
+        let errors: [NeedServiceError] = [.scopeChanged, .householdNotFound, .listNotFound, .itemNotFound,
+            .invalidCatalogIdentity, .invalidStoreIdentity]
+        for error in errors {
+            XCTAssertFalse(CatalogErrorCopy.actionMessage(error).localizedCaseInsensitiveContains("draft"), "\(error)")
+            XCTAssertTrue(CatalogErrorCopy.message(error).localizedCaseInsensitiveContains("draft"), "\(error)")
+        }
+        XCTAssertEqual(CatalogErrorCopy.actionMessage(NeedServiceError.itemNotFound),
+            "This catalog item is no longer available.")
+        XCTAssertEqual(CatalogErrorCopy.actionMessage(NeedServiceError.scopeChanged),
+            "The household or selected details changed. Try again.")
+        XCTAssertEqual(CatalogErrorCopy.actionMessage(NeedServiceError.invalidName),
+            CatalogErrorCopy.message(NeedServiceError.invalidName))
+    }
+
+    func testBatchReviewRetainedPhraseAgreesWithItsCount() {
+        func preview(retained: Int) -> ManagementBatchPreview {
+            ManagementBatchPreview(token: ManagementBatchToken(id: UUID(), householdID: UUID(), listID: UUID(),
+                entity: .store, action: .delete, entries: []),
+                archiveCount: 0, restoreCount: 0, deleteCount: 0, retainedCount: retained)
+        }
+        XCTAssertEqual(ManagementBatchCopy.message(preview(retained: 1)),
+            "1 will be retained because it is already in that state or must remain recoverable."
+                + " Changes made after this review will be skipped.")
+        XCTAssertEqual(ManagementBatchCopy.message(preview(retained: 2)),
+            "2 will be retained because they are already in that state or must remain recoverable."
+                + " Changes made after this review will be skipped.")
+    }
+
     @MainActor
     func testQuantityEntryDistinguishesBlankFromInvalidText() {
         for text in ["", "1", "9", "10", "99", "01"] {
@@ -276,11 +360,50 @@ final class AppPresentationTests: XCTestCase {
     func testToastSeverityIsIndependentOfDuration() throws {
         let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
         center.show("Checked out 2 items.", severity: .success)
-        center.show("Checked out 1 items. Kept 1 changed items.", severity: .notice)
+        center.show("Checked out 1 item. Kept 1 changed item.", severity: .notice)
         center.show("Couldn’t remove Milk.", severity: .failure)
         center.show("Item removed", severity: .success, duration: .undo)
         XCTAssertEqual(center.toasts.map(\.severity), [.success, .notice, .failure, .success])
         XCTAssertEqual(center.toasts.map(\.duration), [.short, .long, .long, .undo])
+    }
+
+    /// SHOPPING-391: every Undo of a clear, including Groceries' single-item Undo, reports what came back.
+    func testClearRestoreNoticeReportsWhatWasRestored() {
+        let cases: [(restored: Int, expected: Int, message: String, severity: ShoppingToastSeverity)] = [
+            (1, 1, "Restored 1 item", .success),
+            (3, 3, "Restored 3 items", .success),
+            (1, 2, "Restored 1; skipped 1 with newer changes.", .notice),
+            (0, 1, "Nothing restored. These groceries were already restored or have newer changes.", .notice),
+        ]
+        for item in cases {
+            let notice = ClearRestoreNotice(restored: item.restored, expected: item.expected)
+            XCTAssertEqual(notice.message, item.message)
+            XCTAssertEqual(notice.severity, item.severity, item.message)
+        }
+    }
+
+    @MainActor
+    func testRestoreNoticeIsShownAsAToast() {
+        let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
+        center.showRestoreNotice(restored: 0, expected: 1)
+        XCTAssertEqual(center.toasts.map(\.message),
+                       ["Nothing restored. These groceries were already restored or have newer changes."])
+        XCTAssertEqual(center.toasts.map(\.severity), [.notice])
+    }
+
+    /// SHOPPING-414: save feedback is decided from the read requested after the save, not an earlier one.
+    func testAwaitingReadReleasesOnlyAtOrAfterItsRead() {
+        var gate = AwaitingRead<String>()
+        XCTAssertNil(gate.take(published: 1))
+        gate.hold("Milk", untilRead: 3)
+        XCTAssertNil(gate.take(published: 2), "an earlier read must not decide")
+        XCTAssertEqual(gate.take(published: 3), "Milk")
+        XCTAssertNil(gate.take(published: 3), "released once")
+        gate.hold("Eggs", untilRead: 4)
+        XCTAssertEqual(gate.take(published: 6), "Eggs", "a later read includes the save too")
+        gate.hold("Soap", untilRead: 7)
+        gate.drop()
+        XCTAssertNil(gate.take(published: 7))
     }
 
     func testCategoryFillNoticeTitlesMatchOutcome() {

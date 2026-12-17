@@ -190,16 +190,14 @@ final class RetainedHomeConversionService: @unchecked Sendable {
                     for value in graph.needs {
                         let object: Need = insert("Need", into: context, store: store)
                         object.id = value.id
-                        object.kind = value.kind
+                        object.kind = NeedKind(stored: value.kind, hasItem: value.itemID != nil).rawValue
                         object.title = value.title
                         object.notes = value.notes
                         object.quantity = value.quantity
                         object.urgency = value.urgency
-                        object.revision = value.revision
-                        object.archived = false
+                        object.lifecycle = .new
                         object.carted = false
                         object.cartedAt = nil
-                        object.clearOperationID = nil
                         object.oneTimeAnyStore = value.oneTimeAnyStore
                         object.list = list
                         object.item = value.itemID.flatMap { items[$0] }

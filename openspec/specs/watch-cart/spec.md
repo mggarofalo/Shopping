@@ -51,7 +51,7 @@ A queued edit SHALL be saved only in the account, home access and store where it
 - **THEN** it is not saved and the Watch says `The shopping scope changed. Review the cart again.`
 
 ### Requirement: Failed saves are checked once, never retried
-When a save fails, the Watch SHALL read its store once to learn whether the change was written, and SHALL NOT submit it again. If the change is there, no error SHALL be shown. If it is not, the Watch SHALL show the save's error, unless later queued edits to the same item were dropped: then it SHALL show `Later changes to this item were not applied. Check your cart before trying again.` under `Check your cart` instead of the error.
+When a save fails, the Watch SHALL read its store once to learn whether the change was written, and SHALL NOT submit it again. If the change is there, no error SHALL be shown. If it is not, the Watch SHALL show the save's error under `Couldn’t update Shopping`, followed by ` Later changes to this item were not applied. Check your cart before trying again.` when later queued edits to the same item were dropped.
 
 #### Scenario: Failed add
 - **WHEN** an add fails and the read shows no cart entry
@@ -67,7 +67,7 @@ When a save fails, the Watch SHALL read its store once to learn whether the chan
 
 #### Scenario: Failed add with a dropped edit
 - **WHEN** an add fails, the read shows no entry, and a quantity change was queued behind it
-- **THEN** the alert is titled `Check your cart` and reads `Later changes to this item were not applied. Check your cart before trying again.`, not the add's error
+- **THEN** the alert is titled `Couldn’t update Shopping` and reads the add's error followed by `Later changes to this item were not applied. Check your cart before trying again.`
 
 ### Requirement: Queued edits after a failed save
 Later queued edits to the same item SHALL be dropped; edits to other items SHALL continue.
@@ -92,11 +92,15 @@ When the read after a failed save also fails, the edit SHALL stay shown as uncon
 - **THEN** it reads `A cart update could not be confirmed.` with `Check cart` (identifier `watch.cartEdits.check`)
 
 ### Requirement: Unconfirmed removes
-An unconfirmed Remove SHALL instead show as a grocery row still saving (clock, `Saving your cart`), or no row when the grocery would not return to the list, with its controls disabled.
+An unconfirmed Remove SHALL instead show as a grocery row marked unconfirmed (clock, `Cart update not yet confirmed`) with its controls disabled. When the grocery would not return to the list, the row SHALL stay in the cart, marked the same way with its controls disabled, until a read resolves it.
 
 #### Scenario: Unconfirmed removes
 - **WHEN** a Remove fails and the check read also fails
-- **THEN** the grocery row shows the clock and `Saving your cart`, with its controls disabled
+- **THEN** the grocery row shows the clock and `Cart update not yet confirmed`, with its controls disabled
+
+#### Scenario: Unconfirmed remove with no list to return to
+- **WHEN** a Remove of a cart row that would not return to the list fails and the check read also fails
+- **THEN** the row stays in the cart with the clock and `Cart update not yet confirmed`, with its controls disabled, until a read shows whether it is still in the cart
 
 ### Requirement: Actions wait for cart saves
 Checkout, its confirmation, Buy anyway, Restore and store switching SHALL be disabled while any cart edit is saving or unconfirmed, or while another of these actions is running. Add and Remove from the card and swipe SHALL be disabled while one of these actions is running.
@@ -205,11 +209,19 @@ A cart entry with an Already purchased notice SHALL show `Already purchased.` an
 - **THEN** the Watch row shows `Already purchased.`, not a purchase by another shopper
 
 ### Requirement: Recently cleared
-`Recently cleared`, reached from `Stores`, SHALL list this shopper's checkouts in the current home, newest first, headed by the store name or `Saved purchase`, with `N purchased` (adding ` · Sync pending` until published) or `Purchase restored` when every item was restored. With none it SHALL read `Nothing to recover`. It SHALL survive relaunch.
+`Recently cleared`, reached from `Stores`, SHALL list this shopper's checkouts in the current home, newest first, headed by the store name or `Saved purchase`, with `N purchased` (adding ` · Sync pending` until published) or `Purchase restored` when every item was restored. One never to be sent SHALL instead add ` · Not sent: ` (` · Undo not sent: ` for an undo) and its reason. With none it SHALL read `Nothing to recover`. It SHALL survive relaunch.
 
 #### Scenario: Just checked out
 - **WHEN** the shopper opens `Recently cleared` right after a checkout of two items
 - **THEN** the first entry reads `2 purchased · Sync pending`
+
+#### Scenario: Left the home
+- **WHEN** the shopper checked out two items offline and then left the home
+- **THEN** the entry reads `2 purchased · Not sent: you left this Home`
+
+#### Scenario: Reasons a checkout is not sent
+- **WHEN** a checkout will never be sent
+- **THEN** its reason reads `Home deleted`, `saved without access`, `you left this Home` or `access lost`, matching My purchases on iPhone
 
 ### Requirement: Restore cleared items
 `Restore items` SHALL be enabled when the home accepts changes, the checkout purchased something that is not all restored, and no edit or action is in flight. It SHALL confirm with `Restore your cleared items?` and `Newer changes will be kept. Other shoppers’ carts are unchanged.`, offering `Restore items` and `Cancel`, then show `Restore saved` with `N restored; M skipped.` (adding ` Household update will sync later.` when it cannot be published yet) and skipped names under `Left unchanged`.
@@ -225,6 +237,10 @@ A cart entry with an Already purchased notice SHALL show `Already purchased.` an
 #### Scenario: Read-only home
 - **WHEN** the home is read-only
 - **THEN** the history is listed and `Restore items` is disabled
+
+#### Scenario: Already restored elsewhere
+- **WHEN** the checkout is restored on iPhone while the Watch's `Restore your cleared items?` confirmation is open, and the shopper then taps `Restore items`
+- **THEN** nothing is restored and the alert reads `This purchase was already restored.`
 
 ### Requirement: Restore follows the iPhone rules
 Which items return SHALL follow purchase-history's Undo only restores matching groceries.

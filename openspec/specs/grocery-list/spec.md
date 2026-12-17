@@ -69,7 +69,7 @@ The row's edit control (`shopping.grocery.row.<need id>`) SHALL be labelled `Edi
 
 #### Scenario: Urgent assigned grocery
 - **WHEN** an urgent `Milk` for Alex with quantity 2 may be bought anywhere and no store is selected
-- **THEN** the value is `Urgent, Any Store, Quantity 2, For Alex`
+- **THEN** the value is `Urgent, Any store, Quantity 2, For Alex`
 
 ### Requirement: Selected-store row symbols
 When a store is selected, each row SHALL show a symbol before its store summary: a closed padlock for `Only buy here` and an open padlock for `Can buy here`, with that title in the row's accessibility value. Without a selected store, rows SHALL show no symbol. Rows SHALL NOT repeat the rule as visible text.
@@ -115,7 +115,7 @@ With personal carts, when a complete read succeeded earlier and a later cart or 
 - **THEN** the earlier rows stay and the notice offers `Try Again`
 
 ### Requirement: Empty states
-When a completed read shows no rows, Groceries SHALL distinguish an empty list from a filtered one. With no outstanding grocery outside my cart it SHALL show `Your grocery list`, `Add an item to get started.` and `Add item`. Otherwise it SHALL show `No matching groceries`, `Try All, another store, search, or filters. Your shared grocery list is unchanged.` and `Reset filters`. The state SHALL carry the identifier `shopping.emptyState`.
+When a completed read shows no rows, Groceries SHALL distinguish an empty list from a filtered one. With no outstanding grocery outside my cart it SHALL show `Your grocery list`, `Add an item to get started.` and `Add item`. Otherwise it SHALL show `No matching groceries`, the filtered hint and `Reset filters`. The state SHALL carry the identifier `shopping.emptyState`.
 
 #### Scenario: Empty list
 - **WHEN** nothing is outstanding
@@ -148,11 +148,11 @@ VoiceOver SHALL offer the row actions `In cart <name>` and `Remove <name>`. Rows
 - **THEN** the actions are `Remove from cart` and `Remove`
 
 ### Requirement: Remove a row and undo
-`Remove` (`shopping.checklist.remove.<need id>`) SHALL remove the grocery without confirmation, play a warning haptic and show `Item removed` with `Undo` (`shopping.grocery.undoRemove`) for 10 seconds. Each removal SHALL keep its own `Undo`. A failed removal SHALL raise `Couldn’t remove item`. `Undo` SHALL restore the grocery only if it was not changed or replaced since; when nothing can be restored the app SHALL show no message.
+`Remove` (`shopping.checklist.remove.<need id>`) SHALL remove the grocery without confirmation, play a warning haptic and show `Item removed` with `Undo` (`shopping.grocery.undoRemove`) for 10 seconds. Each removal SHALL keep its own `Undo`. A failed removal SHALL raise `Couldn’t remove item`. `Undo` SHALL restore the grocery only if it was not changed or replaced since, then report the result ("Undo reports its result").
 
 #### Scenario: Swipe remove and undo
 - **WHEN** the user swipes `Remove` on `Eggs` and taps `Undo` within 10 seconds
-- **THEN** `Eggs` returns to the list unchanged
+- **THEN** `Eggs` returns to the list unchanged and the toast reads `Restored 1 item`
 
 #### Scenario: Home switch
 - **WHEN** the user removes an item and switches home
@@ -164,7 +164,7 @@ VoiceOver SHALL offer the row actions `In cart <name>` and `Remove <name>`. Rows
 
 #### Scenario: Undo after a re-add
 - **WHEN** the user removes `Milk`, adds `Milk` again and taps `Undo`
-- **THEN** the toast closes, nothing is restored and no message explains it
+- **THEN** the `Item removed` toast closes, nothing is restored and the toast reads `Nothing restored. These groceries were already restored or have newer changes.`
 
 ### Requirement: Undo failure keeps the toast
 Undo SHALL restore off the main actor, ignore further taps on the same `Undo` while it runs, and close the toast only after the restore returns. If it throws, an alert titled `Couldn’t undo remove` SHALL show the error's description and the `Item removed` toast SHALL stay. A refused or failed `Undo` SHALL play no haptic.
@@ -203,7 +203,7 @@ Text that grocery-needs' quantity rule rejects SHALL show `Use a number from 1 t
 - **THEN** the range message appears and `Done` is disabled
 
 ### Requirement: Feedback after a save
-After an add or edit, the app SHALL wait until the editor or Add sheet has closed and the saved need is visible before giving feedback. A plain add or edit that stays visible SHALL show no toast.
+After an add or edit, the app SHALL wait until the editor or Add sheet has closed, the saved need is visible and a list read requested after that has published, and SHALL decide whether current filters hide the need from that read. A plain add or edit that stays visible SHALL show no toast. A failed read or a home or list change SHALL drop the feedback.
 
 #### Scenario: Category move
 - **WHEN** the user edits `Yogurt` from Dairy to Snacks
@@ -220,6 +220,10 @@ After an add or edit, the app SHALL wait until the editor or Add sheet has close
 #### Scenario: Moved and hidden
 - **WHEN** an edit changes the category and the current filters now hide the grocery
 - **THEN** the notice reads `<name> moved to <category>. Current filters hide this item.` with `Show all`
+
+#### Scenario: Decided from the new read
+- **WHEN** Costco is selected, the user edits `Milk` to be bought only at Publix, and the saved change reaches the screen before the next list read finishes
+- **THEN** no feedback appears until that read publishes, and the notice then says `Current filters hide this item`
 
 ### Requirement: Open a grocery from elsewhere
 When another screen or sheet asks to show an existing grocery, the app SHALL switch to the Groceries tab and open that need's editor. If the need is not yet visible to the screen, the request SHALL wait until it is. A home change SHALL drop the request.
@@ -285,3 +289,39 @@ The Add, editor, filters, share and category-fill sheets SHALL be presented one 
 #### Scenario: Editor after Add sheet
 - **WHEN** the user taps `Add One-Time Item` in Add to Groceries
 - **THEN** the Add sheet closes and then the one-time editor opens
+
+### Requirement: Undo reports its result
+After `Undo` restores, the app SHALL show `Restored 1 item`, or when nothing was restored `Nothing restored. These groceries were already restored or have newer changes.`, the same notice as Recently cleared.
+
+#### Scenario: Nothing to restore
+- **WHEN** the removed grocery was already restored from Recently cleared and the user taps `Undo`
+- **THEN** the toast reads `Nothing restored. These groceries were already restored or have newer changes.`
+
+### Requirement: Undo while the list is unresolved
+When the selected home's list cannot be resolved, `Undo` SHALL restore nothing, keep the `Item removed` toast and show `The list isn’t ready yet. Try Undo again in a moment.`
+
+#### Scenario: List not resolved
+- **WHEN** the user taps `Undo` while the selected home's list is not resolved
+- **THEN** nothing is restored, the `Item removed` toast stays and the app says `The list isn’t ready yet. Try Undo again in a moment.`
+
+### Requirement: Filtered empty-state hint
+With a store selected the filtered hint SHALL read `Clear the selected store, or try another store, search, or filters. Your shared grocery list is unchanged.`; with none selected it SHALL read `Try another search or filters. Your shared grocery list is unchanged.` It SHALL NOT name an `All` control.
+
+#### Scenario: Store selected
+- **WHEN** Costco is selected and no outstanding grocery can be bought there
+- **THEN** the hint begins `Clear the selected store`
+
+#### Scenario: No store selected
+- **WHEN** no store is selected and the search matches nothing
+- **THEN** the hint reads `Try another search or filters. Your shared grocery list is unchanged.`
+
+### Requirement: Groceries toasts are announced once
+Groceries SHALL NOT post its own accessibility announcement for a message it shows as a toast; the toast system's announcement (app-shell, "Toast accessibility") SHALL be the only one.
+
+#### Scenario: Category move
+- **WHEN** VoiceOver is on and the user saves `Milk` into another category
+- **THEN** VoiceOver announces `Milk moved to Dairy.` once
+
+#### Scenario: Category move under filters
+- **WHEN** the moved item is hidden by the current filters
+- **THEN** VoiceOver announces only the toast's message, `Milk moved to Dairy. Current filters hide this item.`

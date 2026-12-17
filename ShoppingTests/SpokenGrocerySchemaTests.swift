@@ -23,6 +23,10 @@ struct SpokenGrocerySchemaTests {
         #expect(entity.id == context.entityID(for: first.needID))
         #expect(entity.title == "Milk")
         #expect(entity.list.id == GroceryListEntity(context: context).id)
+        // SHOPPING-432: the grocery forms of the list name resolve like the shopping ones.
+        for name in [" My Grocery List ", "the grocery list", "my shopping list"] {
+            #expect(GroceryListEntity.GroceryListEntityQuery.aliases.contains(CatalogProjection.normalizedName(name)), "\(name)")
+        }
         #expect(!entity.isCompleted)
         let duplicate = try await intent.prepare(context: context)
         let repeated = try await duplicate.add(entityID: context.entityID(for: id))

@@ -51,6 +51,14 @@ enum NavigationFetchRequests {
     }
 }
 
+/// What a grocery editor save did, so Groceries can tell an add from an edit or a cart move.
+enum GroceryEditorSave: Equatable {
+    case addedCatalogItem
+    case addedOneTime
+    case edited
+    case movedOutOfCart
+}
+
 struct PendingSavedNeed {
     let id: UUID
     let scope: GroceryAddScope
@@ -58,36 +66,33 @@ struct PendingSavedNeed {
     let originalCategoryID: UUID?
     let savedCategoryID: UUID?
     let wasEditing: Bool
-    /// The save put an item on the list, rather than editing a need or moving one out of the cart.
-    let isAdd: Bool
+    /// The save put a catalog item on the list, rather than adding a one-time grocery,
+    /// editing a need or moving one out of the cart.
+    let addsCatalogItem: Bool
 
-    /// Only adds the user made in the app's screens are donated to Siri (SHOPPING-282).
-    var donatesAdd: Bool { isAdd && scope.origin == .app }
+    /// Only catalog items the user added on the app's screens are donated to Siri
+    /// (SHOPPING-282); one-time groceries and cart moves never are (SHOPPING-431).
+    var donatesAdd: Bool { addsCatalogItem && scope.origin == .app }
 
     /// The Add sheet put a catalog item on the list.
     static func catalogAdd(_ id: UUID, scope: GroceryAddScope) -> Self {
         Self(id: id, scope: scope, expectsUncarted: true, originalCategoryID: nil,
-             savedCategoryID: nil, wasEditing: false, isAdd: true)
+             savedCategoryID: nil, wasEditing: false, addsCatalogItem: true)
     }
 
-    /// The editor created a grocery, or saved changes to the need it opened with.
-    static func editorSave(_ id: UUID, target: GroceryEditorTarget, savedCategoryID: UUID?,
-                           expectsUncarted: Bool) -> Self {
+    /// The editor created a grocery, saved changes to the need it opened with, or moved a
+    /// suggested grocery out of the cart.
+    static func editorSave(_ id: UUID, target: GroceryEditorTarget, save: GroceryEditorSave,
+                           savedCategoryID: UUID?, expectsUncarted: Bool) -> Self {
         Self(id: id, scope: target.scope, expectsUncarted: expectsUncarted,
              originalCategoryID: target.originalCategoryID, savedCategoryID: savedCategoryID,
-             wasEditing: target.needID != nil, isAdd: target.needID == nil)
-    }
-
-    /// Need again re-added a purchased catalog item, or only moved a need out of the cart.
-    static func needAgain(_ id: UUID, scope: GroceryAddScope, savedCategoryID: UUID?, addedToList: Bool) -> Self {
-        Self(id: id, scope: scope, expectsUncarted: true, originalCategoryID: nil,
-             savedCategoryID: savedCategoryID, wasEditing: false, isAdd: addedToList)
+             wasEditing: target.needID != nil, addsCatalogItem: save == .addedCatalogItem)
     }
 
     /// Undoing a cart move restored a need that was already on the list.
     static func uncarted(_ id: UUID, scope: GroceryAddScope) -> Self {
         Self(id: id, scope: scope, expectsUncarted: true, originalCategoryID: nil,
-             savedCategoryID: nil, wasEditing: false, isAdd: false)
+             savedCategoryID: nil, wasEditing: false, addsCatalogItem: false)
     }
 }
 
@@ -250,9 +255,9 @@ enum GroceryPersonLabel {
 
 enum GroceryPurchaseRuleLabel {
     static func text(anyStore: Bool, stores: Set<Store>, activeStores: [Store]) -> String? {
-        let names = activeStores.filter { stores.contains($0) }.map(\.name).sorted()
+        let names = CatalogSuggestionPurchaseSummary.sortedStoreLabels(activeStores.filter { stores.contains($0) }.map(\.name))
         if anyStore {
-            return (["Any Store"] + names).joined(separator: ", ")
+            return ([CatalogSuggestionPurchaseSummary.anyStoreLabel] + names).joined(separator: ", ")
         }
         guard !names.isEmpty else { return nil }
         return names.joined(separator: ", ")

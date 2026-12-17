@@ -52,7 +52,7 @@ final class GroceryEditingUITests: XCTestCase {
         XCTAssertTrue(suggestion.existsOrAppears(timeout: 2))
         XCTAssertEqual(app.textFields["shopping.grocery.name"].value as? String, "cafe")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        XCTAssertEqual(suggestion.value as? String, "Uncategorized · Any Store")
+        XCTAssertEqual(suggestion.value as? String, "Uncategorized · Any store")
         app.buttons["shopping.grocery.cancel"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["shopping.emptyState"].existsOrAppears(timeout: 2))
 
@@ -87,7 +87,7 @@ final class GroceryEditingUITests: XCTestCase {
         reveal(suggestion, in: app)
         XCTAssertTrue(suggestion.existsOrAppears(timeout: 2))
         XCTAssertTrue(suggestion.isHittable)
-        XCTAssertEqual(suggestion.value as? String, "Produce · Any Store · On grocery list")
+        XCTAssertEqual(suggestion.value as? String, "Produce · Any store · On grocery list")
         attachScreenshot(named: "Catalog suggestion at accessibility text size", app: app)
         let name = app.textFields["shopping.grocery.name"]
         revealAbove(name, in: app)
@@ -104,7 +104,7 @@ final class GroceryEditingUITests: XCTestCase {
         // Searching the catalog implies an item is saved there, so an unneeded item has no state line.
         let expected = [
             ("shopping.grocery.suggestion.", "Need again Basil", "Produce · Publix"),
-            ("shopping.grocery.activeMatch.", "Edit current Bananas", "Produce · Any Store · On grocery list"),
+            ("shopping.grocery.activeMatch.", "Edit current Bananas", "Produce · Any store · On grocery list"),
             ("shopping.grocery.activeMatch.", "Edit current Blueberries", "Produce · Costco · In cart"),
         ]
         for (identifier, label, value) in expected {

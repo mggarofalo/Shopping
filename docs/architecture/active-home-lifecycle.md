@@ -49,8 +49,10 @@ explicit rejoin grant when needed. Its final local discovery/selection reserves
 that presentation against ordinary refresh; a fresh observation follows release.
 The native verification wait does not reserve ordinary home discovery.
 
-**Not now** resolves only that entry's choice and retains the current home. With
-no selected home, it persists a selection hold. Two invitations keep independent
+**Not Now** on the Invitation sheet withdraws only that entry's automatic opening
+and retains the current home. The entry stays unresolved, so, like any pending
+invitation, it keeps a sole home from opening automatically, including after
+relaunch; there is no separate saved hold. Two invitations keep independent
 entries and choices. A later import cannot replace an explicit selection. The
 general home picker cannot bypass a pending invitation's choice.
 
@@ -62,10 +64,11 @@ authority. The owner uses the [private one-time-link flow](0003-home-invitations
 without an email lookup. A pending link reserves one participant; the share
 sheet's completion does not prove acceptance or grocery delivery.
 
-Remove contributor, Cancel invitation and Stop sharing capture exact non-owner
-participants and retain a durable private operation before native effects.
-Stop sharing preserves the owner share, home, groceries and identities; it does
-not purge a zone. A later invitation is outside an earlier captured removal.
+Remove member and Cancel invitation capture exact non-owner participants and
+retain a durable private operation before native effects. They preserve the
+owner share, home, groceries and identities and do not purge a zone. (Stop
+sharing was removed from the app; saved removals with that purpose still
+recover.) A later invitation is outside an earlier captured removal.
 Uncertain outcomes require fresh observations before explicit retry.
 
 Observed access loss records an account/home/share-qualified boundary in the

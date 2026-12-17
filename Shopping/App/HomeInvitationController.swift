@@ -159,15 +159,6 @@ final class HomeInvitationController: ObservableObject {
         process()
     }
 
-    func dismiss(_ id: UUID) {
-        let change = allEntries.first(where: { $0.id == id }).map { beginChoiceChange($0.identity) }
-        submit({ try $0.dismiss(id: id) }) { [weak self] result in
-            if let change { self?.pendingChoiceChanges.removeValue(forKey: change) }
-            if case .failure = result { self?.problem = "The invitation could not be dismissed. Try again." }
-            self?.publish()
-        }
-    }
-
     func dismissAndWait(_ id: UUID) async throws {
         let change = allEntries.first(where: { $0.id == id }).map { beginChoiceChange($0.identity) }
         defer { if let change { pendingChoiceChanges.removeValue(forKey: change) }; publish() }

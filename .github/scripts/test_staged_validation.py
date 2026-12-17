@@ -401,6 +401,17 @@ class StagedValidationTests(unittest.TestCase):
         self.assertNotIn('continue-on-error', steps[0])
         self.assertNotIn('continue-on-error', job)
 
+    def test_watch_tests_job_is_advisory(self):
+        # Release and ShoppingFull preflight read the run conclusion; a Watch failure must not fail it.
+        workflow = json.loads(subprocess.check_output(['ruby', '-rjson', '-ryaml', '-e',
+            'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true))',
+            str(stage.ROOT / '.github/workflows/swift-ci.yml')]))
+        jobs = workflow['jobs']
+        self.assertIs(jobs['watch-tests'].get('continue-on-error'), True)
+        for name, job in jobs.items():
+            needs = job.get('needs', [])
+            self.assertNotIn('watch-tests', [needs] if isinstance(needs, str) else needs, name)
+
 
 if __name__ == '__main__':
     unittest.main()

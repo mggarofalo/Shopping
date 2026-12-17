@@ -82,12 +82,12 @@ struct GroceryEditorView: View {
     @State private var didRequestInitialFocus = false
     @FocusState private var focusedField: GroceryEditorField?
     let target: GroceryEditorTarget
-    let onSaved: (UUID, UUID?) -> Void
+    let onSaved: (UUID, GroceryEditorSave, UUID?) -> Void
     let onFocusNeed: (UUID) -> Void
     let onRemoved: (UUID, GroceryAddScope) -> Void
 
     init(
-        target: GroceryEditorTarget, onSaved: @escaping (UUID, UUID?) -> Void, onFocusNeed: @escaping (UUID) -> Void,
+        target: GroceryEditorTarget, onSaved: @escaping (UUID, GroceryEditorSave, UUID?) -> Void, onFocusNeed: @escaping (UUID) -> Void,
         onRemoved: @escaping (UUID, GroceryAddScope) -> Void
     ) {
         self.target = target
@@ -644,7 +644,7 @@ struct GroceryEditorView: View {
                 Text("Suggestions")
             } footer: {
                 if let selectedStoreName = target.scope.selectedStoreName {
-                    Text("Showing saved items available for \(selectedStoreName). Use All on Groceries to reuse other Catalog items.")
+                    Text("Showing saved items available for \(selectedStoreName). Clear the store on Groceries to reuse other Catalog items.")
                 } else {
                     Text("Choosing a suggestion is explicit. Typing does not change your Catalog or grocery list.")
                 }
@@ -671,12 +671,31 @@ struct GroceryEditorView: View {
         return "shopping.grocery.suggestion.\(item.id.uuidString)"
     }
 
+    /// Where the editor shows the items a name collides with, if anywhere.
+    enum CollisionMatches { case above, below, none }
+
+    static func collisionMessage(shownMatches: CollisionMatches) -> String {
+        let lead = "A remembered item already has this name."
+        switch shownMatches {
+        case .above: return "\(lead) Choose an existing match above or explicitly create a distinct item."
+        case .below: return "\(lead) Use an existing item below or explicitly create a distinct item."
+        case .none: return "\(lead) Change the name or explicitly create a distinct item."
+        }
+    }
+
+    /// Mirrors what the form shows: `collisionChoices` below the message while promoting, Suggestions above it otherwise.
+    private func shownCollisionMatches(_ ids: [UUID]) -> CollisionMatches {
+        if mode.isPromoting {
+            return scopedItems.contains { ids.contains($0.id) && !$0.isArchived } ? .below : .none
+        }
+        return suggestedItems.contains { ids.contains($0.id) } ? .above : .none
+    }
+
     private func message(for error: Error) -> String {
         guard let serviceError = error as? NeedServiceError else { return error.localizedDescription }
         switch serviceError {
-        case .catalogNameCollision:
-            return
-                "A remembered item already has this name. Choose an existing match above or explicitly create a distinct item."
+        case .catalogNameCollision(let ids):
+            return Self.collisionMessage(shownMatches: shownCollisionMatches(ids))
         case .activeRememberedNeedConflict:
             return
                 "That Catalog item is already on the current list. Both items were kept; you can view the existing item or choose another Catalog item."
@@ -725,6 +744,8 @@ struct GroceryEditorView: View {
         }
         do {
             let savedID: UUID
+            let save: GroceryEditorSave = target.needID != nil ? .edited
+                : remembered ? .addedCatalogItem : .addedOneTime
             let catalog = CatalogItemValues(
                 name: name, notes: catalogNotes, categoryID: categoryID,
                 anyStore: anyStore, storeIDs: storeIDs)
@@ -746,24 +767,24 @@ struct GroceryEditorView: View {
                 }
                 savedID = needID
             } else if remembered {
-                savedID = try await Task.detached(priority: .userInitiated) {
+                savedID = try await BlockingWriterWork.run {
                     try service.createRememberedGrocery(householdID: householdID, listID: listID,
                         catalog: catalog, need: needValues, personID: personID,
                         allowingCatalogNameCollision: allowDuplicate).needID
-                }.value
+                }
             } else {
                 let title = name, notes = purchaseNotes, categoryID = self.categoryID
                 let storeIDs = self.storeIDs, anyStore = self.anyStore
                 let quantity = self.quantity.map(Int64.init), urgency = self.urgency
-                savedID = try await Task.detached(priority: .userInitiated) {
+                savedID = try await BlockingWriterWork.run {
                     try service.addOneTimeNeed(title: title, notes: notes, categoryID: categoryID,
                         storeIDs: storeIDs, anyStore: anyStore, quantity: quantity, urgency: urgency,
                         personID: personID, householdID: householdID, listID: listID)
-                }.value
+                }
             }
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
-                onSaved(savedID, savedCategoryID)
+                onSaved(savedID, save, savedCategoryID)
             }
         } catch { self.error = error }
     }
@@ -814,26 +835,26 @@ struct GroceryEditorView: View {
                     name: name, notes: catalogNotes, categoryID: selectedCategoryID,
                     anyStore: anyStore, storeIDs: storeIDs
                 )
-                _ = try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.rememberOneTimeGroceryCreatingItem(
                         needID: needID, householdID: householdID, listID: listID,
                         catalog: catalog, need: needValues, personID: personID,
                         allowingCatalogNameCollision: allowDuplicate)
-                }.value
+                }
                 savedCategoryID = selectedCategoryID
             case .existing:
                 guard let item = selectedCatalogItem else { return }
                 let itemID = item.id, itemCategoryID = item.category?.id
-                _ = try await Task.detached(priority: .userInitiated) {
+                _ = try await BlockingWriterWork.run {
                     try service.rememberOneTimeGrocery(
                         needID: needID, householdID: householdID, listID: listID,
                         existingItemID: itemID, need: needValues, personID: personID)
-                }.value
+                }
                 savedCategoryID = itemCategoryID
             }
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
-                onSaved(needID, savedCategoryID)
+                onSaved(needID, .edited, savedCategoryID)
             }
         } catch {
             self.error = error
@@ -896,17 +917,22 @@ struct GroceryEditorView: View {
         Task {
             defer { mode.finish() }
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyCatalogSuggestion(itemID: itemID, itemRevision: itemRevision,
                         expectedNeedID: expectedNeedID, expectedNeedRevision: expectedNeedRevision,
                         listID: listID, householdID: householdID, purchaseFilter: purchaseFilter,
                         categoryID: categoryID, textFilter: textFilter, urgentOnly: urgentOnly,
                         renewCarted: renewLegacyCart, personID: personID)
-                }.value
+                }
                 switch result {
-                case .added(let needID), .renewed(let needID):
+                case .added(let needID):
                     finishCommittedWrite(householdID: householdID, listID: listID) {
-                        onSaved(needID, itemCategoryID)
+                        onSaved(needID, .addedCatalogItem, itemCategoryID)
+                    }
+                case .renewed(let needID):
+                    // Renewing a legacy cart flag only moves the grocery out of the cart.
+                    finishCommittedWrite(householdID: householdID, listID: listID) {
+                        onSaved(needID, .movedOutOfCart, itemCategoryID)
                     }
                 case .focusExisting(let needID):
                     guard presentation?.isActive != false,
@@ -915,7 +941,7 @@ struct GroceryEditorView: View {
                        let entry = personalCart.entries.first(where: { $0.needID == needID }) {
                         try await personalCart.uncart(entry).value
                         finishCommittedWrite(householdID: householdID, listID: listID) {
-                            onSaved(needID, itemCategoryID)
+                            onSaved(needID, .movedOutOfCart, itemCategoryID)
                         }
                     } else {
                         clearDraft()
@@ -934,11 +960,13 @@ struct GroceryEditorView: View {
         Task {
             defer { mode.finish() }
             do {
-                let operationID = try await Task.detached(priority: .userInitiated) {
+                let operationID = try await BlockingWriterWork.run {
                     try service.removeNeed(needID: needID, householdID: householdID,
                         listID: listID, expectedRevision: revision)
-                }.value
+                }
                 finishCommittedWrite(householdID: householdID, listID: listID) {
+                    // The same warning as the row's Remove swipe (SHOPPING-427).
+                    hapticFeedback.play(.warning)
                     onRemoved(operationID, scope)
                 }
             } catch { self.error = error }
@@ -956,7 +984,7 @@ private struct GroceryEditorPreview: View {
                 scope: GroceryAddScope(
                     householdID: selection.householdID, listID: selection.listID, selectedStoreID: nil,
                     selectedStoreName: nil), need: nil),
-            onSaved: { _, _ in }, onFocusNeed: { _ in }, onRemoved: { _, _ in }
+            onSaved: { _, _, _ in }, onFocusNeed: { _ in }, onRemoved: { _, _ in }
         )
     }
 }

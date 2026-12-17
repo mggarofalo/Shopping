@@ -159,6 +159,17 @@ final class StatefulHomeSharingBackend: HomeSharingBackend, @unchecked Sendable 
         }
     }
 
+    /// Adds accepted participants as if they joined elsewhere.
+    func addAccepted(_ added: [HomeBackendParticipant]) {
+        lock.withLock {
+            guard let current = persisted else { return }
+            revision += 1
+            persisted = HomeBackendShare(identity: current.identity, publicPermission: current.publicPermission,
+                currentParticipantID: current.currentParticipantID, participants: current.participants + added,
+                changeTag: String(revision), title: current.title, backing: nil)
+        }
+    }
+
     private func observed(_ share: HomeBackendShare) -> HomeBackendShare {
         HomeBackendShare(identity: share.identity, publicPermission: share.publicPermission,
             currentParticipantID: share.currentParticipantID, participants: share.participants.map { participant in

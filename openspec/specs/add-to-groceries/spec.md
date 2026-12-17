@@ -36,7 +36,7 @@ An item with more than one active grocery SHALL be listed as `Add <name>` with n
 - **THEN** its row reads `Add <name>` with no status
 
 ### Requirement: Choosing an item
-Choosing an item with no active grocery SHALL add one with the item's notes, urgency `Normal` and the chosen person, and close the sheet. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second.
+Choosing an item with no active grocery SHALL add one with empty purchase notes, urgency `Normal` and the chosen person, and close the sheet; the item's own notes stay on the item. Choosing an item that has one SHALL close the sheet and open that grocery in its editor without creating a second.
 
 #### Scenario: Existing grocery focused
 - **WHEN** the user chooses `Milk`, which is already on the list
@@ -44,7 +44,7 @@ Choosing an item with no active grocery SHALL add one with the item's notes, urg
 
 #### Scenario: Item changed meanwhile
 - **WHEN** another device renamed the item before the tap was applied
-- **THEN** the alert says `The household or selected details changed. Review your draft and try again.`
+- **THEN** the alert says `The household or selected details changed. Try again.`
 
 ### Requirement: Choice checked against the row
 If the item's active grocery is not the one the row showed, the choice SHALL open the current grocery without writing and without applying the person. The choice SHALL be refused when the item changed, no longer matches the store, filters, search or category, the home changed, or the grocery the row showed is gone. A refusal SHALL show the alert `Couldn’t add item` and keep the sheet open.

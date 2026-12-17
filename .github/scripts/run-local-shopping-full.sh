@@ -41,7 +41,18 @@ history_root="$git_common_dir/shopping-test-timings/$commit_sha"
 mkdir -p "$history_root"
 reports="$(mktemp -d "$history_root/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")"
 export SHOPPING_TIMING_SHA="$commit_sha"
-simulator_id="15066BE0-662A-4573-AA67-12E84FA0C39C"
+# Resolve the simulator by name: device IDs change whenever a runtime is replaced.
+simulator_name="${SHOPPING_SIMULATOR_NAME:-iPhone 18 Pro}"
+simulator_id="$(xcrun simctl list devices available -j | python3 -I -c '
+import json, sys
+name = sys.argv[1]
+ids = [d["udid"] for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"] == name]
+print(ids[0] if len(ids) == 1 else "")
+' "$simulator_name")"
+if [[ -z "$simulator_id" ]]; then
+    echo "Need exactly one available simulator named '$simulator_name'; set SHOPPING_SIMULATOR_NAME." >&2
+    exit 1
+fi
 artifacts="$(mktemp -d "${TMPDIR:-/tmp}/shopping-full-${commit_sha}.XXXXXX")"
 result_bundle="$artifacts/Results.xcresult"
 snapshot_root="$(mktemp -d "${TMPDIR:-/tmp}/shopping-full-source-${commit_sha}.XXXXXX")"

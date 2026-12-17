@@ -101,13 +101,6 @@ final class WatchPersistenceBootstrap {
         if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
     }
 
-    var accountStatusMessage: String? {
-        let cached: Bool
-        if case .cached = provider.state { cached = true } else { cached = false }
-        return associationStatus.projectedMessage(cloudStatus: cloudSync.status,
-            cachedAccount: cached, otherMessage: accessMessage ?? syncMessage)
-    }
-
     func syncStatus(additionalMessage: String? = nil) -> WatchSyncStatus {
         let note = syncNote.map { [$0] } ?? []
         var messages = [additionalMessage] + note.filter(\.needsAttention).map(\.text)

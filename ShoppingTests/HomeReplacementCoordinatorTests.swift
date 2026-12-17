@@ -156,8 +156,33 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
         _ = try await coordinator.confirm(proposal)
         do { _ = try await coordinator.resume(proposal.id); XCTFail("New choice must win") } catch HomeReplacementError.intentChanged {}
         XCTAssertEqual(try journal.records().first?.stage, .sourceKept)
+        XCTAssertEqual(try journal.records().first?.keptReason, .choiceChanged)
         let events = await effects.events
         XCTAssertEqual(events, ["join", "activate"])
+    }
+
+    /// SHOPPING-419: a starter that changed during the join is kept, and says so.
+    func testChangedStarterIsKeptWithItsReason() async throws {
+        let (proposal, journal, effects) = try fixture()
+        await effects.setStarterChanged(true)
+        let coordinator = HomeReplacementCoordinator(journal: journal, effects: effects)
+        _ = try await coordinator.confirm(proposal)
+        do { _ = try await coordinator.resume(proposal.id); XCTFail("A changed starter must not be removed") }
+        catch HomeDeletionError.scopeChanged {}
+        let record = try XCTUnwrap(journal.records().first)
+        XCTAssertEqual(record.stage, .sourceKept)
+        XCTAssertEqual(record.keptReason, .starterChanged)
+        XCTAssertNil(record.deletion)
+    }
+
+    func testRecordFromAnOlderBuildHasNoKeptReason() throws {
+        let (proposal, _, _) = try fixture()
+        let record = HomeReplacementRecord(proposal: proposal, stage: .sourceKept, keptReason: .chosen)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        json.removeValue(forKey: "keptReason")
+        let decoded = try JSONDecoder().decode(HomeReplacementRecord.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(decoded.stage, .sourceKept)
+        XCTAssertNil(decoded.keptReason)
     }
 
     func testActivationInterruptionRetainsTargetBeforeNativeEffect() async throws {
@@ -214,6 +239,7 @@ final class HomeReplacementCoordinatorTests: XCTestCase {
         _ = try await coordinator.resume(proposal.id)
         let kept = try await coordinator.keepSource(proposal.id)
         XCTAssertEqual(kept.stage, .sourceKept)
+        XCTAssertEqual(kept.keptReason, .chosen)
         XCTAssertNil(kept.deletion)
         let events = await effects.events
         XCTAssertEqual(events, ["join"])
@@ -384,6 +410,7 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
     var failActivation = false
     var targetAvailable = true
     var invalidateOnActivation = false
+    var starterChanged = false
     var valid = true
     var statusHold: (entered: @Sendable () -> Void, release: AsyncStream<Void>)?
     init(proposal: HomeReplacementProposal) {
@@ -398,6 +425,7 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
     func setUnreadable(_ command: HomeDeletionCommand) { unreadable = [command.id] }
     func setTargetAvailable(_ value: Bool) { targetAvailable = value }
     func invalidateAfterActivation() { invalidateOnActivation = true }
+    func setStarterChanged(_ value: Bool) { starterChanged = value }
     func validateIntent(_ proposal: HomeReplacementProposal, target: ActiveHomeScope?) throws {
         guard valid, proposal == self.proposal, target == nil || target == scope else { throw HomeReplacementError.intentChanged }
     }
@@ -408,8 +436,9 @@ private actor ReplacementEffectsFixture: HomeReplacementEffects {
         if failActivation { throw Failure.interrupted }
         if invalidateOnActivation { valid = false }
     }
-    func prepareCleanup(_ proposal: HomeReplacementProposal) -> HomeDeletionCommand {
+    func prepareCleanup(_ proposal: HomeReplacementProposal) throws -> HomeDeletionCommand {
         events.append("prepare")
+        if starterChanged { throw HomeDeletionError.scopeChanged }
         return HomeDeletionCommand(id: UUID(), target: .local(graph: proposal.source.graph, storeURL: proposal.sourceURL), homeName: proposal.source.name, preparedAt: Date(), objectURIs: [proposal.source.graph.rootURI], starterRequirement: proposal.source)
     }
     func removeSource(_ command: HomeDeletionCommand, proposal: HomeReplacementProposal, target: ActiveHomeScope) throws -> HomeDeletionStatus {

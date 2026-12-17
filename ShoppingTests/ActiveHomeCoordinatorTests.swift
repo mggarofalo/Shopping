@@ -131,6 +131,63 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertTrue(snapshot.invitations.first?.acceptanceAttempted == true)
     }
 
+    /// SHOPPING-489: every `Invitation needs attention` has its inbox message or an invitation to open.
+    func testInvitationAttentionAlwaysHasAnInvitationToOpenOrAMessage() throws {
+        let session = try session()
+        func entry(_ state: HomeInvitationInbox.State, dismissing: Bool = false) -> HomeInvitationInbox.Entry {
+            let identity = HomeInvitationIdentity(containerIdentifier: session.containerIdentifier,
+                environment: session.environment,
+                share: HomeShareIdentity(recordName: UUID().uuidString, zoneName: "zone", zoneOwnerName: "owner"))
+            var entry = HomeInvitationInbox.Entry(id: UUID(), identity: identity, metadataArchive: Data(), session: session)
+            entry.state = state
+            entry.acceptanceAttempted = dismissing
+            entry.dismissalRequested = dismissing
+            return entry
+        }
+        func snapshot(_ invitations: [HomeInvitationInbox.Entry], problem: String? = nil,
+                      importProblems: [UUID: String] = [:]) -> HomeEntrySnapshot {
+            HomeEntrySnapshot(store: .account, readiness: .choiceRequired, discovery: .complete, homes: [],
+                currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+                invitations: invitations, hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+                invitationProblem: problem, importProblems: importProblems, isCreatingHome: false,
+                homeDiscoveryFailed: false)
+        }
+        // A failed join the user asked to dismiss stays listed; the notice opens it.
+        let pending = entry(.joining)
+        let failedWhileDismissing = entry(.failed(.interrupted), dismissing: true)
+        let dismissed = snapshot([pending, failedWhileDismissing])
+        XCTAssertEqual(dismissed.sharingInvitation, .attention)
+        XCTAssertEqual(dismissed.invitationToReview?.id, failedWhileDismissing.id)
+        // An import problem for an invitation that is no longer listed raises nothing.
+        let stale = snapshot([], importProblems: [UUID(): "Check your connection and try again."])
+        XCTAssertEqual(stale.sharingInvitation, .none)
+        let loading = entry(.loading)
+        let importing = snapshot([pending, loading], importProblems: [loading.id: "Check your connection and try again."])
+        XCTAssertEqual(importing.sharingInvitation, .attention)
+        XCTAssertEqual(importing.invitationToReview?.id, loading.id)
+        // An inbox problem alone keeps its message as the way forward.
+        let inbox = snapshot([], problem: "Saved invitations could not be opened.")
+        XCTAssertEqual(inbox.sharingInvitation, .attention)
+        XCTAssertNil(inbox.invitationToReview)
+        XCTAssertEqual(snapshot([pending]).sharingInvitation, .joining)
+        XCTAssertEqual(snapshot([pending]).invitationToReview?.id, pending.id)
+    }
+
+    /// SHOPPING-399: Homes are listed by title, case-insensitively, not by object URI.
+    func testHomesAreListedByTitle() throws {
+        let (coordinator, defaults, suite) = fixture()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        coordinator.bind(try session())
+        let homes = [home("cabin"), home("Beach"), home("apartment")]
+        try discover(homes, using: coordinator)
+        let entry = HomeEntrySnapshot(store: .account, readiness: coordinator.readiness,
+            discovery: coordinator.discoveryState, homes: coordinator.homes,
+            currentHomeName: nil, retainedLocalHomeName: nil, isShowingRetainedLocalHome: false,
+            invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
+            invitationProblem: nil, importProblems: [:], isCreatingHome: false, homeDiscoveryFailed: false)
+        XCTAssertEqual(entry.homes.map(\.name), ["apartment", "Beach", "cabin"])
+    }
+
     func testDuplicateHomeNamesKeepStableContextAcrossDiscoveryAndStoreMounts() throws {
         let firstID = UUID(), firstListID = UUID(), secondID = UUID(), secondListID = UUID()
         func candidate(_ householdID: UUID, _ listID: UUID, store: String, uri: String,
@@ -147,8 +204,11 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
                 invitations: [], hasPendingInvitation: false, hasVerifiedInvitationAccount: true,
                 invitationProblem: nil, importProblems: [:], isCreatingHome: false, homeDiscoveryFailed: false)
         }
+        func title(_ snapshot: HomeEntrySnapshot, _ householdID: UUID) -> String? {
+            snapshot.homes.first { $0.id.householdID == householdID }?.presentation.title
+        }
         let initial = try snapshot([first, second], selected: first)
-        let titles = initial.homes.map(\.presentation.title)
+        let titles = [title(initial, firstID), title(initial, secondID)].compactMap { $0 }
         XCTAssertEqual(Set(titles).count, 2)
         XCTAssertTrue(titles.allSatisfy { $0.hasPrefix("Home · ") })
         XCTAssertEqual(initial.currentHomeDisplayName, titles[0])
@@ -157,9 +217,9 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         let remountedSecond = candidate(secondID, secondListID, store: "another-device-share", uri: "new-second")
         let added = home("Other home")
         let rediscovered = try snapshot([added, remountedSecond, remountedFirst], selected: remountedFirst)
-        XCTAssertEqual(rediscovered.homes[2].presentation.title, titles[0])
-        XCTAssertEqual(rediscovered.homes[1].presentation.title, titles[1])
-        XCTAssertEqual(rediscovered.homes[0].presentation.title, "Other home")
+        XCTAssertEqual(title(rediscovered, firstID), titles[0])
+        XCTAssertEqual(title(rediscovered, secondID), titles[1])
+        XCTAssertEqual(title(rediscovered, added.graph.householdID), "Other home")
         XCTAssertEqual(rediscovered.currentHomeDisplayName, titles[0])
     }
 
@@ -177,6 +237,18 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         XCTAssertEqual(resolved[member]?.title, "Home · Member")
         XCTAssertEqual(resolved[local]?.title, "Home · On This iPhone")
         XCTAssertEqual(HomePresentationNames.resolve([sources[0]])[owner]?.title, "Home")
+    }
+
+    /// SHOPPING-416: names that differ only in inner whitespace still get context.
+    func testNamesDifferingOnlyInInnerWhitespaceGetContext() {
+        let owner = PersonalCartScopeSnapshot(householdID: UUID(), listID: UUID())
+        let member = PersonalCartScopeSnapshot(householdID: UUID(), listID: UUID())
+        let resolved = HomePresentationNames.resolve([
+            HomePresentationSource(scope: owner, name: "My Home", role: .owner),
+            HomePresentationSource(scope: member, name: " My \t Home ", role: .member)
+        ])
+        XCTAssertEqual(resolved[owner]?.title, "My Home · Owner")
+        XCTAssertEqual(resolved[member]?.title, " My \t Home  · Member")
     }
 
     func testGeneratedContextsStayUniqueWhenShortWordTagsCollide() {
@@ -262,29 +334,6 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         coordinator.bind(try session("B"))
         XCTAssertFalse(coordinator.forgetSelectedHome(secondScope, generation: secondGeneration))
         XCTAssertNil(coordinator.activeScope)
-    }
-
-    func testNotNowWithoutCurrentHomePreventsAutomaticSelectionAfterRelaunch() throws {
-        let (coordinator, defaults, suite) = fixture()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let invited = home("Invited", store: "shared")
-        coordinator.bind(try session())
-        coordinator.setInvitationPending(true)
-        try discover([invited], using: coordinator)
-        coordinator.deferSelection()
-        coordinator.setInvitationPending(false)
-        try discover([invited], using: coordinator)
-        XCTAssertNil(coordinator.activeScope)
-        let reopened = ActiveHomeCoordinator(defaults: defaults)
-        reopened.bind(try session())
-        try discover([invited], using: reopened)
-        XCTAssertEqual(reopened.readiness, .choiceRequired)
-        try reopened.select(invited.graph)
-        XCTAssertEqual(reopened.activeScope?.graph, invited.graph)
-        let selected = ActiveHomeCoordinator(defaults: defaults)
-        selected.bind(try session())
-        try discover([invited], using: selected)
-        XCTAssertEqual(selected.activeScope?.graph, invited.graph)
     }
 
     func testExplicitMembershipRenewalRetiresCapturedAuthorityForTheSameGraph() throws {
@@ -456,9 +505,6 @@ final class ActiveHomeCoordinatorTests: XCTestCase {
         try coordinator.select(account.graph)
         XCTAssertNotEqual(coordinator.choiceRevision, approvedChoice,
             "Reaffirming the same home is a newer explicit choice")
-        let reaffirmedChoice = coordinator.choiceRevision
-        coordinator.deferSelection()
-        XCTAssertNotEqual(coordinator.choiceRevision, reaffirmedChoice)
     }
 
     func testIncompleteDuplicateRootAndOrphanListPreventAmbiguousSelection() throws {

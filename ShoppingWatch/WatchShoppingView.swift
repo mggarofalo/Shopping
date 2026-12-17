@@ -126,7 +126,7 @@ private struct WatchShoppingNoticePresenter: ViewModifier {
             get: { session.notice != nil && (session.sheet != nil) == inSheet },
             set: { if !$0 { session.dismissNotice() } }
         )) {
-            if session.hasUnconfirmedAdd {
+            if session.hasUnconfirmedEdits {
                 Button("Check cart") { Task { await session.reload() } }
             }
             Button("OK", role: .cancel) { session.acknowledgeNotice() }

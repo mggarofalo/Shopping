@@ -163,6 +163,23 @@ final class ImportedNeedReconciliationTests: XCTestCase {
         XCTAssertEqual(refreshes, 1, "Status-only completions must not refresh healthy groceries")
     }
 
+    /// SHOPPING-396: a store that is not the owner's private iCloud store never
+    /// reconciles, so its duplicates must not keep reconciliation pending.
+    func testDuplicatesInAStoreThatNeverReconcilesDoNotStayPending() async throws {
+        let fixture = try makeFixture()
+        let history = PersistentHistoryConsumer(persistence: fixture.persistence,
+            checkpoints: FileHistoryCheckpointStore(directory: try lifetime.makeDirectory()))
+        _ = try await history.consume()
+        XCTAssertEqual(try count(fixture), 2, "Copies outside the owner's private store are kept")
+        let pending = await history.hasPendingNeedReconciliation
+        XCTAssertFalse(pending)
+        var refreshes = 0
+        let observer = PersistentHistoryObserver(persistence: fixture.persistence, history: history,
+            notifications: NotificationCenter()) { refreshes += 1 }
+        await observer.successfulSyncCompleted()
+        XCTAssertEqual(refreshes, 0, "A successful sync does not refetch a store that can never settle")
+    }
+
     func testSyncBoundaryRejectsOverlappingFailedAndUnfinishedCycles() {
         let changed = Date(timeIntervalSince1970: 100)
         func event(_ operation: CloudSyncStatus.Operation, start: Double, end: Double? = 200,

@@ -23,7 +23,7 @@ struct WatchResultView: View {
 #if DEBUG
 #Preview("Partial checkout") {
     NavigationStack {
-        WatchResultView(result: WatchActionResult(id: UUID(), title: "2 items cleared", message: "1 changed item stayed in your cart. You can recover cleared items in Recently cleared.", skippedNames: ["Oat milk"], snapshot: WatchPreviewService.sample))
+        WatchResultView(result: WatchActionResult(id: UUID(), title: "Checkout saved", message: "2 purchased.", skippedNames: ["Oat milk"], snapshot: WatchPreviewService.sample))
     }
 }
 #endif

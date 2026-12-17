@@ -32,6 +32,14 @@ struct PersonalCartEntrySnapshot: Identifiable, Codable, Equatable, Sendable {
     let token: PersonalCartEntryToken
     let purchaseNotices: [PersonalPurchaseNotice]
     let demandAvailable: Bool
+    /// Read without the household projection, so whether the request still exists is
+    /// unknown (`demandAvailable` is then false). Display only: never stored (SHOPPING-421).
+    var demandUnknown = false
+
+    private enum CodingKeys: String, CodingKey {
+        case title, quantity, notes, categoryID, categoryName, categoryOrder, urgency, anyStore, storeIDs
+        case purchaseRulesResolved, token, purchaseNotices, demandAvailable
+    }
 }
 
 struct PersonalCheckoutCapture: Codable, Equatable, Sendable {
@@ -105,6 +113,8 @@ enum PersonalPublicationState: Equatable, Sendable {
 /// was saved never clears; a rejoin never authorizes it.
 enum HomeEffectNotSentReason: Equatable, Sendable {
     case homeDeleted
+    /// Saved with no membership grant after a loss was recorded; a rejoin never covers it.
+    case savedWithoutAccess
     /// The shopper left the home.
     case leftHome
     /// The owner removed the shopper, or the kind of loss isn't known.
@@ -131,7 +141,9 @@ struct PersonalCartPresenceSnapshot: Equatable, Sendable {
 enum PersonalCartError: Error, Equatable, LocalizedError {
     case accountChanged, unavailable, scopeChanged, staleEntry, invalidQuantity
     case reusedOperationID, corruptRecord, incompleteImport, purchasedNoticeRequired, permissionDenied, quarantined
-    case purchaseRulesNeedReview, notSoldAtStore
+    case purchaseRulesNeedReview, notSoldAtStore, alreadyRestored
+    /// Old cart entry review conflicts (SHOPPING-422).
+    case legacyClaimedByAnotherShopper, legacyAlreadyClaimed, legacyAlreadyDiscarded
 
     var errorDescription: String? {
         switch self {
@@ -148,6 +160,10 @@ enum PersonalCartError: Error, Equatable, LocalizedError {
         case .permissionDenied: return "Household changes are unavailable. Your personal cart is retained."
         case .purchaseRulesNeedReview: return "This item’s purchase rules need review. Your cart entry is kept."
         case .notSoldAtStore: return "This item can’t be bought at the selected store. Your cart entry is kept."
+        case .alreadyRestored: return "This purchase was already restored."
+        case .legacyClaimedByAnotherShopper: return "Another shopper already claimed this entry."
+        case .legacyAlreadyClaimed: return "This entry was already claimed."
+        case .legacyAlreadyDiscarded: return "This entry's old cart status was already discarded."
         }
     }
 }

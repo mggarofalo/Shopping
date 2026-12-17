@@ -33,8 +33,10 @@ final class CategoryManagementUITests: XCTestCase {
         select.tap()
         selectAll.tap()
         app.buttons["shopping.people.batchDelete"].tap()
-        XCTAssertTrue(app.buttons["Confirm"].existsOrAppears(timeout: 3))
-        app.buttons["Confirm"].tap()
+        let confirm = app.buttons.matching(NSPredicate(
+            format: "label == %@ AND identifier != %@", "Delete", "shopping.people.batchDelete")).firstMatch
+        XCTAssertTrue(confirm.existsOrAppears(timeout: 3))
+        confirm.tap()
         XCTAssertTrue(app.alerts["People updated"].existsOrAppears(timeout: 3))
         app.buttons["OK"].tap()
         XCTAssertTrue(app.staticTexts["Michael"].exists)

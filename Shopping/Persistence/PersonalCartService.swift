@@ -128,7 +128,8 @@ final class PersonalCartService: @unchecked Sendable {
         // Blocks only accumulate, so a loss after the checkout also follows its undos:
         // the undo alone is unsent only when the checkout itself was published.
         let undoOnly = published.checkouts.contains(checkoutID)
-        if let reason = reasons.first(where: { $0 == .homeDeleted }) ?? reasons.first(where: { $0 == .lostAccess })
+        if let reason = reasons.first(where: { $0 == .homeDeleted })
+            ?? reasons.first(where: { $0 == .savedWithoutAccess }) ?? reasons.first(where: { $0 == .lostAccess })
             ?? reasons.first { return .notSent(reason, undoOnly: undoOnly) }
         let held = unpublished.contains { kind, id in
             (try? repository.homeEffectPublicationHeld(kind: kind, subjectID: id,
@@ -179,7 +180,7 @@ final class PersonalCartService: @unchecked Sendable {
                                           purchases: purchases, demandEvidence: evidence, superseded: superseded, validateSharedRecovery: includeShared)
         return try reducer.entries(accountBinding: repository.session.accountBinding, householdID: householdID, listID: listID).map { saved in
             guard includeShared, let need = try repository.need(saved.needID, householdID: householdID, listID: listID) else {
-                return self.withMetadata(saved, from: nil)
+                return self.withMetadata(saved, from: nil, demandUnknown: !includeShared)
             }
             let fresh = try PersonalCartSnapshotBuilder.make(need: need, session: repository.session,
                 generation: saved.id, evidence: saved.token.evidence, quantity: saved.quantity)
@@ -187,13 +188,15 @@ final class PersonalCartService: @unchecked Sendable {
         }
     }
 
-    func withMetadata(_ saved: PersonalCartEntrySnapshot, from fresh: PersonalCartEntrySnapshot?) -> PersonalCartEntrySnapshot {
+    func withMetadata(_ saved: PersonalCartEntrySnapshot, from fresh: PersonalCartEntrySnapshot?,
+                      demandUnknown: Bool = false) -> PersonalCartEntrySnapshot {
         let display = fresh ?? saved
         return PersonalCartEntrySnapshot(title: display.title, quantity: saved.quantity, notes: display.notes,
             categoryID: display.categoryID, categoryName: display.categoryName, categoryOrder: display.categoryOrder,
             urgency: display.urgency, anyStore: display.anyStore, storeIDs: display.storeIDs,
             purchaseRulesResolved: display.purchaseRulesResolved, token: saved.token,
-            purchaseNotices: saved.purchaseNotices, demandAvailable: fresh?.demandAvailable ?? false)
+            purchaseNotices: saved.purchaseNotices, demandAvailable: fresh?.demandAvailable ?? false,
+            demandUnknown: demandUnknown)
     }
 
     func evidence(needID: UUID, repository: PersonalCartRepository) throws -> Set<UUID> {

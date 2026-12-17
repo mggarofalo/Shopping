@@ -18,3 +18,18 @@ struct SavedCartHomeDisplay: Equatable, Sendable {
         Self(scope: scope, name: "Saved Home")
     }
 }
+
+/// One `Saved carts` row: the home's label and a summary of up to three entry titles.
+struct SavedCartRow: Identifiable, Equatable, Sendable {
+    let home: SavedCartHomeDisplay
+    let summary: String
+    var id: PersonalCartScopeSnapshot { home.scope }
+
+    /// Label in Finder order, then home and list ID, so rows keep their order between launches.
+    static func displayOrder(_ lhs: Self, _ rhs: Self) -> Bool {
+        let comparison = lhs.home.displayName.localizedStandardCompare(rhs.home.displayName)
+        guard comparison == .orderedSame else { return comparison == .orderedAscending }
+        return (lhs.id.householdID.uuidString, lhs.id.listID.uuidString)
+            < (rhs.id.householdID.uuidString, rhs.id.listID.uuidString)
+    }
+}

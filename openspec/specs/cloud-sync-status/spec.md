@@ -40,7 +40,7 @@ Changes SHALL be published 750 ms after the last event, coalescing a burst into 
 - **THEN** the status is published without waiting
 
 ### Requirement: Failure classes
-A failed event SHALL be classed from its CloudKit error, its underlying errors (up to five levels) and its per-item partial errors as network, service, account, quota, permission, configuration or unknown. Mixed partial errors within one event SHALL resolve in the order configuration, account, permission, quota, network, service.
+A failed event SHALL be classed from its CloudKit error, its underlying errors (up to five levels) and its per-item partial errors as network, service, account, quota, permission, configuration or unknown. Mixed partial errors within one event SHALL resolve in the order account, quota, permission, configuration, network, service, the same ranking `Sharing details` uses across stores.
 
 #### Scenario: Network
 - **WHEN** an event fails with network unavailable or network failure
@@ -74,8 +74,12 @@ A failed event SHALL be classed from its CloudKit error, its underlying errors (
 - **WHEN** an export fails with partial errors for quota exceeded and network failure
 - **THEN** the failure is classed as quota
 
+#### Scenario: Account and configuration partial errors
+- **WHEN** an export fails with partial errors for not authenticated and bad container
+- **THEN** the failure is classed as account
+
 ### Requirement: Most recent failure is shown
-Between failed operations, the most recently started failure SHALL be the one shown. (The `Sharing details` notice ranks failures across stores in its own order; see sharing-status.) The status SHALL show only the class reason, never the raw error.
+Between failed operations, the most recently started failure SHALL be the one shown. The status SHALL show only the class reason, never the raw error.
 
 #### Scenario: Most recent failure is shown
 - **WHEN** an upload failed and a later-started download also failed

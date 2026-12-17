@@ -65,8 +65,7 @@ struct HomeSharingActivity: Equatable {
         case .none, .joining, .loading: break
         }
         let failures = channels.compactMap(\.failure)
-        let priority: [CloudSyncStatus.Failure] = [.account, .quota, .permission, .configuration, .network, .service, .unknown]
-        if let failure = priority.first(where: failures.contains),
+        if let failure = CloudSyncStatus.Failure.precedence.first(where: failures.contains),
            !(input.account == .cached && [.network, .service].contains(failure)),
            !(input.home == .unavailable && failure == .permission) {
             notices.append(Self.cloudNotice(failure))

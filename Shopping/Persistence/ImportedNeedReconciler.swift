@@ -9,9 +9,16 @@ final class ImportedNeedReconciler {
     private let persistence: PersistenceController
     private let recordIdentity: RecordIdentity
     private let syncBoundary: SyncBoundary
+    /// Only the owner's private iCloud store can ever settle; any other store is never
+    /// scanned, so its duplicates never leave reconciliation pending (SHOPPING-396).
+    private let reconciles: (NSPersistentStore) -> Bool
 
     init(persistence: PersistenceController, recordIdentity: RecordIdentity? = nil, syncBoundary: SyncBoundary? = nil) {
         self.persistence = persistence
+        // Injected identity or boundary policies stand in for the owner's iCloud store.
+        self.reconciles = recordIdentity != nil || syncBoundary != nil ? { _ in true } : { store in
+            persistence.role(of: store) == .ownerPrivate && persistence.container is NSPersistentCloudKitContainer
+        }
         self.recordIdentity = recordIdentity ?? { id in
             guard let store = id.persistentStore, persistence.role(of: store) == .ownerPrivate,
                   let cloud = persistence.container as? NSPersistentCloudKitContainer else { return nil }
@@ -46,12 +53,14 @@ final class ImportedNeedReconciler {
         return min(imports.started, exports.started)
     }
 
+    /// Returns whether duplicates remain that a later settled sync may still reconcile.
     @discardableResult
     func reconcile(in store: NSPersistentStore) async throws -> Bool {
         try await persistence.writer.perform {
             let context = self.persistence.writer
             let session = try self.persistence.personalCartSessionProvider?.currentSession()
             try self.validateAuthority(store: store, session: session)
+            guard self.reconciles(store) else { return false }
             context.reset()
             let author = context.transactionAuthor
             context.transactionAuthor = "app.need-reconciliation"

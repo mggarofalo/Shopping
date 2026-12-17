@@ -110,11 +110,11 @@ A cart entry SHALL keep the title, notes, quantity, category, urgency and purcha
 - **THEN** the entry stays in My cart with its saved title and can be removed
 
 ### Requirement: Unreadable household projection
-If the household projection cannot be read, the cart SHALL still show its private entries with their saved details; every entry then reads `The original request is no longer available. Your cart entry is saved.`, shows no notices, and cannot be checked out (`This item is no longer available. Your saved cart is retained.`).
+If the household projection cannot be read, the cart SHALL still show its private entries with their saved details. Because their requests' state is unknown, entries SHALL NOT read `The original request is no longer available. Your cart entry is saved.`; they show no notices and cannot be checked out (`This item is no longer available. Your saved cart is retained.`).
 
 #### Scenario: Unreadable household projection
 - **WHEN** the household records cannot be read
-- **THEN** My cart lists my entries, each reading `The original request is no longer available. Your cart entry is saved.`
+- **THEN** My cart lists my entries, and an entry's `Cart item` sheet shows its title and notes without saying the request is gone
 
 ### Requirement: Entries show current household details
 While the grocery exists in the home, an entry SHALL show the grocery's current title (the catalog item's name for a remembered grocery), notes, category, urgency and stores, but its quantity SHALL always come from the cart. The entry's request SHALL count as available only while the grocery exists, is not cleared or archived, and its purchase rules are resolved.
@@ -172,11 +172,23 @@ My cart SHALL show `Loading cart…` (identifier `shopping.personalCart.loading`
 - **THEN** My cart still lists `Soap`
 
 ### Requirement: My cart rows and grouping
-My cart SHALL group entries by category in Settings order, then archived categories, then categories the home no longer has (named by their saved name), then `Uncategorized`; within a group, entries SHALL sort by title in Finder order. Each row SHALL show the title, `N×` when a quantity is set (spoken `Quantity N`) and notes, SHALL have identifier `shopping.personalCart.item.<grocery UUID>`, and tapping it SHALL open the `Cart item` sheet.
+My cart SHALL group entries by category in Settings order, then archived categories, then categories the home no longer has, then `Uncategorized`; within a group, Urgent entries first, then by name. A row SHALL show what the grocery's Groceries row shows, with the cart's `N×`; a grocery no longer in the home shows its saved details. Rows SHALL have identifier `shopping.personalCart.item.<grocery UUID>` and open the `Cart item` sheet.
 
 #### Scenario: Grouping
 - **WHEN** my cart holds `Milk` (Dairy), `Apples` and `Bananas` (Produce, before Dairy in Settings) and a one-time `Batteries` with no category
 - **THEN** My cart shows Produce with `Apples` then `Bananas`, then Dairy with `Milk`, then `Uncategorized` with `Batteries`
+
+#### Scenario: Urgent first
+- **WHEN** Produce holds `Apples` (Normal) and `Bananas` (Urgent) in my cart
+- **THEN** `Bananas` is listed before `Apples`
+
+#### Scenario: Same content as Groceries
+- **WHEN** Costco is selected in Groceries and my cart holds an urgent `Granola` for Sam, Costco only, requested 4 and carted with quantity 2
+- **THEN** its My cart row reads `Granola (Sam)` with the urgent symbol, the closed padlock, `Costco` and `2×`
+
+#### Scenario: Grocery gone
+- **WHEN** the grocery behind a cart entry was deleted
+- **THEN** the row shows the entry's saved name, urgency and purchase rules, without a person or store symbol
 
 ### Requirement: Remove from My cart
 Each My cart row SHALL offer a trailing swipe and an accessibility action named `Remove from cart`; a full swipe SHALL remove the entry. The row and its swipe action SHALL be disabled while a change to that entry is pending.
@@ -210,3 +222,10 @@ In the `Cart item` sheet, the quantity controls SHALL be disabled while a quanti
 #### Scenario: Quantity saving
 - **WHEN** the user steps the quantity from 2 to 3 and the save has not returned
 - **THEN** the stepper, toggle, `Remove from my cart` and `Done` are disabled until it returns
+
+### Requirement: My cart removal haptic
+Removing an entry from My cart, by swipe, VoiceOver action or the `Cart item` sheet's `Remove from my cart`, SHALL play a light haptic once the removal is saved, as removing from the cart on Groceries does. A failed removal SHALL play none.
+
+#### Scenario: Swipe to remove
+- **WHEN** the user swipes `Granola` out of My cart and the removal saves
+- **THEN** the device plays a light haptic

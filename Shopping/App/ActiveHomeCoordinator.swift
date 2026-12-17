@@ -37,7 +37,6 @@ final class ActiveHomeCoordinator: ObservableObject {
     private var requestSequence: UInt64 = 0
     private var session: ShopperSession?
     private var savedScope: ActiveHomeScope?
-    private var selectionDeferred = false
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -57,7 +56,6 @@ final class ActiveHomeCoordinator: ObservableObject {
         discoveryState = .unknown
         pendingInvitation = false
         savedScope = nil
-        selectionDeferred = session.map { defaults.bool(forKey: key($0) + ".deferred") } ?? false
         readiness = session == nil ? .accountUnavailable : .waitingForImport
         if let session, let data = defaults.data(forKey: key(session)),
            let saved = try? JSONDecoder().decode(ActiveHomeScope.self, from: data),
@@ -93,7 +91,7 @@ final class ActiveHomeCoordinator: ObservableObject {
             readiness = homes.contains { $0.graph == savedScope.graph && $0.access != .unresolved }
                 ? .ready(savedScope) : .selectedHomeUnavailable
         } else if homes.count == 1, !discovery.hasIncompleteRoots,
-                  grouped.count == discovery.homes.count, !pendingInvitation, !selectionDeferred,
+                  grouped.count == discovery.homes.count, !pendingInvitation,
                   let home = homes.first, home.access != .unresolved {
             activate(home.graph, session: request.session)
         } else {
@@ -113,15 +111,6 @@ final class ActiveHomeCoordinator: ObservableObject {
         guard activeScope?.graph != graph || renewingAuthority else { return }
         generation &+= 1
         activate(graph, session: session)
-    }
-
-    /// Not now is durable even when there is no current home to keep selected.
-    /// Later discovery must not interpret the sole accepted home as an implicit choice.
-    func deferSelection() {
-        guard let session else { return }
-        recordExplicitChoice()
-        selectionDeferred = true
-        defaults.set(true, forKey: key(session) + ".deferred")
     }
 
     func recordExplicitChoice() {
@@ -146,8 +135,6 @@ final class ActiveHomeCoordinator: ObservableObject {
         requestSequence &+= 1
         savedScope = nil
         defaults.removeObject(forKey: key(session))
-        defaults.removeObject(forKey: key(session) + ".deferred")
-        selectionDeferred = false
         homes.removeAll { $0.graph == scope.graph }
         if homes.count == 1, discoveryState == .complete, !pendingInvitation,
            let home = homes.first, home.access != .unresolved {
@@ -165,8 +152,6 @@ final class ActiveHomeCoordinator: ObservableObject {
     private func activate(_ graph: HomeGraphIdentity, session: ShopperSession) {
         let scope = ActiveHomeScope(session: session, graph: graph)
         savedScope = scope
-        selectionDeferred = false
-        defaults.removeObject(forKey: key(session) + ".deferred")
         readiness = .ready(scope)
         if let data = try? JSONEncoder().encode(scope) { defaults.set(data, forKey: key(session)) }
     }

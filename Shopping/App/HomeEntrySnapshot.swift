@@ -110,6 +110,34 @@ struct HomeEntrySnapshot: Equatable {
         HomePresentationName(name: name, context: homes.first { $0.id == graph }?.presentation.context).title
     }
 
+    /// Sharing status's one invitation notice, read from the listed invitations so an
+    /// attention notice always has its inbox message or an invitation to open (SHOPPING-489).
+    var sharingInvitation: HomeSharingStatus.Invitation {
+        if invitationProblem != nil || invitations.contains(where: needsAttention) { return .attention }
+        // The most urgent progressed state wins; entries that have not started read as joining.
+        let progressed = Set(invitations.compactMap { invitation -> HomeSharingStatus.Invitation? in
+            switch invitation.state {
+            case .joining: return .joining
+            case .loading: return .loading
+            case .ready: return .ready
+            case .failed, .queued, .dismissed: return nil
+            }
+        })
+        let priority: [HomeSharingStatus.Invitation] = [.joining, .loading, .ready]
+        return priority.first(where: progressed.contains) ?? (invitations.isEmpty ? .none : .joining)
+    }
+
+    /// `Open invitation` opens the first listed invitation that needs attention,
+    /// else the first not being dismissed.
+    var invitationToReview: Invitation? {
+        invitations.first(where: needsAttention) ?? invitations.first { !$0.dismissalRequested }
+    }
+
+    private func needsAttention(_ invitation: Invitation) -> Bool {
+        if case .failed = invitation.state { return true }
+        return importProblems[invitation.id] != nil
+    }
+
     var joinPresentation: JoinPresentation {
         if let invitation = invitations.first(where: \.mayAutoOpen) { return .active(invitation) }
         if let invitation = invitations.first(where: {
@@ -140,10 +168,17 @@ struct HomeEntrySnapshot: Equatable {
                 name: retainedLocalHomeName, role: .local))
         }
         let presentations = HomePresentationNames.resolve(sources)
+        // Listed by the title users read, so every device shows the same order (SHOPPING-399).
         self.homes = homes.map {
             let scope = PersonalCartScopeSnapshot(householdID: $0.graph.householdID, listID: $0.graph.listID)
             return Home(candidate: $0, isSelected: $0.graph == active?.graph,
                 presentation: presentations[scope] ?? HomePresentationName(name: $0.name, context: nil))
+        }.sorted {
+            switch $0.presentation.title.localizedCaseInsensitiveCompare($1.presentation.title) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            case .orderedSame: return $0.candidate.graph.rootURI < $1.candidate.graph.rootURI
+            }
         }
         self.currentHomeName = currentHomeName
         self.retainedLocalHomeName = retainedLocalHomeName

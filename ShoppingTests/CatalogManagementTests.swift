@@ -3,6 +3,58 @@ import XCTest
 @testable import Shopping
 
 final class CatalogManagementTests: XCTestCase {
+    func testSavingWithAnyStoreOffAndNoStoresStoresAnyStoreOnEveryPath() throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let costcoID = try service.createStore(name: "Costco", householdID: home.householdID)
+        let saved = try service.createCatalogItem(
+            values: CatalogItemValues(name: "Eggs", notes: "", categoryID: nil, anyStore: false, storeIDs: [costcoID]),
+            householdID: home.householdID)
+        try service.saveCatalogItem(
+            itemID: saved, householdID: home.householdID,
+            values: CatalogItemValues(name: "Eggs", notes: "", categoryID: nil, anyStore: false, storeIDs: []))
+        let oneTime = try service.addOneTimeNeed(title: "Candles", anyStore: false, listID: home.listID)
+        let remembered = try service.rememberOneTimeGroceryCreatingItem(
+            needID: oneTime, householdID: home.householdID, listID: home.listID,
+            catalog: CatalogItemValues(name: "Candles", notes: "", categoryID: nil, anyStore: false, storeIDs: []),
+            need: RememberedNeedValues())
+
+        let context = persistence.container.newBackgroundContext()
+        try context.performAndWait {
+            let items = try context.fetch(Item.fetchRequest())
+            for id in [saved, remembered] {
+                let item = try XCTUnwrap(items.first { $0.id == id })
+                XCTAssertTrue(item.stores?.isEmpty ?? true)
+                XCTAssertTrue(item.anyStore, "\(item.name) saved Any store off with no stores")
+            }
+        }
+    }
+
+    func testCatalogErrorCopyNamesTheFixForEachRefusal() {
+        let cases: [(NeedServiceError, String)] = [
+            (.invalidName, "Enter an item name."),
+            (.storeNotFound, "Choose an active store or turn on Any store. Check for unavailable stores."),
+            (.categoryNotFound, "Choose an available category or Uncategorized."),
+            (.catalogNameCollision([UUID()]),
+             "An item with this name already exists. Choose it or confirm a distinct item."),
+            (.itemNotFound, "This catalog item is no longer available. Your draft has been kept."),
+            (.invalidCatalogIdentity, "Some shared items have conflicting identities. Your draft has been kept."),
+            (.invalidStoreIdentity, "Some shared items have conflicting identities. Your draft has been kept."),
+        ]
+        for (error, copy) in cases {
+            XCTAssertEqual(CatalogErrorCopy.message(error), copy, "\(error)")
+        }
+        let changed = "The household or selected details changed. Review your draft and try again."
+        for error in [NeedServiceError.scopeChanged, .householdNotFound, .listNotFound] {
+            XCTAssertEqual(CatalogErrorCopy.message(error), changed, "\(error)")
+        }
+        XCTAssertEqual(CatalogErrorCopy.message(NeedServiceError.itemArchived),
+                       NeedServiceError.itemArchived.localizedDescription)
+        let other = NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Disk full"])
+        XCTAssertEqual(CatalogErrorCopy.message(other), "Disk full")
+    }
+
     func testAtomicCatalogSaveChangesMetadataAndRulesWithoutChangingNeedFieldsAfterReload() throws {
         let storeURL = temporaryStoreURL()
         var householdID: UUID!
@@ -486,61 +538,6 @@ final class CatalogManagementTests: XCTestCase {
         XCTAssertEqual(retry.missingCount, 1)
     }
 
-    func testBatchCategoryDeleteSkipsNewerEditAndAppliesUnaffectedEntry() throws {
-        let persistence = try PersistenceController(storeURL: temporaryStoreURL())
-        let service = NeedService(persistence: persistence)
-        let selection = try service.createHousehold()
-        let changed = try service.createCategory(name: "Produce", householdID: selection.householdID)
-        let unchanged = try service.createCategory(name: "Bakery", householdID: selection.householdID)
-        let preview = try service.captureManagementBatch(
-            entity: .category, action: .delete, ids: [changed, unchanged],
-            householdID: selection.householdID, listID: selection.listID
-        )
-
-        try service.renameCategory(
-            name: "Fresh produce", categoryID: changed,
-            householdID: selection.householdID, listID: selection.listID
-        )
-        let result = try service.applyManagementBatch(preview.token)
-        XCTAssertEqual(result.deletedCount, 1)
-        XCTAssertEqual(result.changedCount, 1)
-
-        let context = persistence.simulationContext()
-        let remaining = try context.performAndWait { () -> [(UUID, String)] in
-            try context.fetch(Shopping.Category.fetchRequest()).map { ($0.id, $0.name) }
-        }
-        XCTAssertEqual(remaining.map(\.0), [changed])
-        XCTAssertEqual(remaining.first?.1, "Fresh produce")
-    }
-
-    func testBatchCategoryDeleteSkipsNewerItemAndOneTimeNeedAssignments() throws {
-        let persistence = try PersistenceController(storeURL: temporaryStoreURL())
-        let service = NeedService(persistence: persistence)
-        let selection = try service.createHousehold()
-        let categoryID = try service.createCategory(name: "Produce", householdID: selection.householdID)
-        let itemID = try service.createItem(name: "Apples", householdID: selection.householdID)
-        let preview = try service.captureManagementBatch(
-            entity: .category, action: .delete, ids: [categoryID],
-            householdID: selection.householdID, listID: selection.listID
-        )
-
-        try service.setCategory(itemID: itemID, categoryID: categoryID)
-        let needID = try service.addOneTimeNeed(
-            title: "Bananas", categoryID: categoryID, listID: selection.listID
-        )
-        let result = try service.applyManagementBatch(preview.token)
-
-        XCTAssertEqual(result.deletedCount, 0)
-        XCTAssertEqual(result.changedCount, 1)
-        XCTAssertEqual(try itemSnapshot(itemID, persistence: persistence).categoryID, categoryID)
-        let context = persistence.simulationContext()
-        XCTAssertTrue(try context.performAndWait {
-            let categoryExists = try context.fetch(Category.fetchRequest()).contains { $0.id == categoryID }
-            let needKeptCategory = try context.fetch(Need.fetchRequest()).first { $0.id == needID }?.oneTimeCategory?.id == categoryID
-            return categoryExists && needKeptCategory
-        })
-    }
-
     func testBatchStoreDeleteArchivesReferencedAndDeletesSafeStore() throws {
         let persistence = try PersistenceController(storeURL: temporaryStoreURL())
         let service = NeedService(persistence: persistence)
@@ -613,7 +610,8 @@ final class CatalogManagementTests: XCTestCase {
         let need = try needSnapshot(needID, persistence: reopened)
         XCTAssertEqual(need.itemID, itemID)
         XCTAssertEqual(need.title, "Coffee")
-        XCTAssertEqual(need.notes, "Whole bean")
+        XCTAssertEqual(need.notes, "", "Catalog notes stay on the item (SHOPPING-397)")
+        XCTAssertEqual(try itemSnapshot(itemID, persistence: reopened).notes, "Whole bean")
         XCTAssertEqual(need.urgency, NeedUrgency.normal.rawValue)
         XCTAssertFalse(need.carted)
         let item = try itemSnapshot(itemID, persistence: reopened)
@@ -689,29 +687,6 @@ final class CatalogManagementTests: XCTestCase {
         XCTAssertEqual(result.addedNeedIDs.count, 2)
         XCTAssertEqual(result.ineligibleCount, 2)
         XCTAssertEqual(try needSnapshot(needID, persistence: persistence).urgency, NeedUrgency.urgent.rawValue)
-    }
-
-    func testCatalogAddToCartCreatesOrMovesOneActiveRememberedNeed() throws {
-        let persistence = try PersistenceController(storeURL: temporaryStoreURL())
-        let service = NeedService(persistence: persistence)
-        let selection = try service.createHousehold()
-        let fresh = try service.createItem(name: "Fresh", householdID: selection.householdID)
-        let existing = try service.createItem(name: "Existing", householdID: selection.householdID)
-        let existingNeed = try service.addRememberedNeed(itemID: existing, listID: selection.listID)
-        let preview = try service.captureCatalogAdd(
-            itemIDs: [fresh, existing], householdID: selection.householdID,
-            listID: selection.listID, selectedStoreID: nil
-        )
-
-        let result = try service.applyCatalogAdd(
-            preview.token, renewCarted: false, destination: .cart
-        )
-
-        XCTAssertEqual(result.addedNeedIDs.count, 1)
-        XCTAssertEqual(result.existingNeedIDs, [existingNeed])
-        XCTAssertTrue(try needSnapshot(try XCTUnwrap(result.addedNeedIDs.first), persistence: persistence).carted)
-        XCTAssertTrue(try needSnapshot(existingNeed, persistence: persistence).carted)
-        XCTAssertEqual(try service.activeRememberedNeedID(itemID: fresh, listID: selection.listID), result.addedNeedIDs.first)
     }
 
     func testCatalogAddAndSuggestionPersistTemporaryPersonAtomically() throws {
@@ -846,7 +821,8 @@ final class CatalogManagementTests: XCTestCase {
             return XCTFail("Expected a newly added need")
         }
         let addedNeed = try needSnapshot(addedNeedID, persistence: persistence)
-        XCTAssertEqual(addedNeed.notes, "Saved details")
+        XCTAssertEqual(addedNeed.notes, "", "Catalog notes stay on the item (SHOPPING-397)")
+        XCTAssertEqual(try itemSnapshot(freshID, persistence: persistence).notes, "Saved details")
         XCTAssertEqual(addedNeed.urgency, NeedUrgency.normal.rawValue)
 
         let changedRevision = try itemRevision(changedID, persistence: persistence)

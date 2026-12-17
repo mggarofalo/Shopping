@@ -35,6 +35,7 @@ struct PersistenceRecoveryView: View {
                 }
                 Button("Retry", action: retry)
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .accessibilityIdentifier("shopping.persistence.retry")
                 if presentation.isAccountFailure, let deviceLocalHomeName {
                     Button("Open \(deviceLocalHomeName)", action: openDeviceLocalHome)

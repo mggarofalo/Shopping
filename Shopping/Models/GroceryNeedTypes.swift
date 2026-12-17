@@ -8,6 +8,12 @@ enum NeedUrgency: String, Codable, CaseIterable, Sendable {
 enum NeedKind: String, Codable {
     case remembered
     case oneTime
+
+    /// A stored kind, or for a blank or unknown one (older data) the kind its catalog
+    /// link implies: remembered when it names an item, one-time otherwise.
+    init(stored: String, hasItem: Bool) {
+        self = NeedKind(rawValue: stored) ?? (hasItem ? .remembered : .oneTime)
+    }
 }
 
 extension Need {

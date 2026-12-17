@@ -105,6 +105,21 @@ final class HomeNamedInvitationsModelTests: XCTestCase {
             lastHandoffAt: handoff, isTerminal: terminal)
     }
 
+    /// SHOPPING-476: each invitation-page button shows progress that names what it does.
+    func testInvitationPageProgressMatchesItsButton() throws {
+        let scope = try scope()
+        let draft = record(scope)
+        let bound = record(scope, participants: ["p1"])
+        func label(_ record: HomeInvitationRecord, share: Bool = false, retrying: Bool = false) -> String {
+            HomeNamedInvitationsModel.operation(for: record, share: share, retryingPreparation: retrying).label
+        }
+        XCTAssertEqual(label(draft), "Creating invitation…")
+        XCTAssertEqual(label(bound), "Checking invitation…")
+        XCTAssertEqual(label(bound, retrying: true), "Preparing sharing…")
+        XCTAssertEqual(label(bound, share: true), "Preparing invitation…")
+        XCTAssertEqual(HomeActivity.Operation.preparingCancellation(bound.id).label, "Preparing to cancel…")
+    }
+
     func testFailedCreationRetainsNamedDraftAndRetryUsesSameInvitation() async throws {
         let actions = Actions(scope: try scope())
         actions.createOperation = { _ in throw CKError(.networkUnavailable) }

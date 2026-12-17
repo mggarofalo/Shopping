@@ -21,7 +21,7 @@ The control SHALL open a `Stores` sheet listing active stores in Settings order,
 - **THEN** the sheet closes and Costco is selected
 
 ### Requirement: Store picker counts
-On Groceries, each store SHALL show its `Only buy here` and `Can buy here` counts, which store-eligibility's Store counts defines; the legacy `In cart` picker shows none (legacy-cart). Its accessibility value SHALL be `<N> only buy here, <M> can buy here`, prefixed `Selected. ` for the selected store.
+On Groceries, each store SHALL show its `Only buy here` and `Can buy here` counts, which store-eligibility's Store counts defines, marked with the rows' closed and open padlocks (`lock.fill`, `lock.open.fill`); the legacy `In cart` picker shows none (legacy-cart). Its accessibility value SHALL be `<N> only buy here, <M> can buy here`, prefixed `Selected. ` for the selected store.
 
 #### Scenario: Counts ignore search
 - **WHEN** the user searches `milk` and opens the store picker
@@ -57,7 +57,7 @@ The button SHALL read `Filters N` when N filters are active, counting each inclu
 - **THEN** no store is selected, the search is empty and no filter is active
 
 ### Requirement: Filters persist per home
-The selected store, include and exclude stores, `Urgent only` and category SHALL be saved on the device per home and restored when that home is selected again, including after relaunch. An iCloud home's saved view SHALL be keyed to the account and home, and the device-local home's to its household ID. Stores and categories that are no longer active SHALL be dropped from the saved view.
+The selected store, include and exclude stores, `Urgent only` and category SHALL be saved on the device per home and restored when that home is selected again, including after relaunch. An iCloud home's saved view SHALL be keyed to the account and home, and the device-local home's to its household ID. Once the home's list is resolved, stores and categories that are no longer active SHALL be dropped from the saved view; while it is unresolved the saved view SHALL be kept unchanged.
 
 #### Scenario: Switching homes
 - **WHEN** the user selects Costco in Home A, switches to Home B and back to Home A
@@ -66,6 +66,10 @@ The selected store, include and exclude stores, `Urgent only` and category SHALL
 #### Scenario: Archived store dropped
 - **WHEN** the saved view selects Costco and Costco is archived
 - **THEN** no store is selected
+
+#### Scenario: List briefly unresolved
+- **WHEN** the saved view selects Costco and the home's list is briefly unresolved, then resolves with Costco still active
+- **THEN** Costco is still selected, including after relaunch
 
 ### Requirement: Search
 Groceries SHALL offer a search field with the prompt `Search groceries`, always visible below the title, that narrows rows by name. Search text SHALL NOT be saved across launches. It SHALL be shared between Groceries, `In cart` and My cart and cleared when the home changes.
@@ -91,3 +95,10 @@ The share control SHALL be disabled when there is nothing to share. Its accessib
 #### Scenario: Everything carted
 - **WHEN** every grocery available at the selected store is in my cart
 - **THEN** `Share store list` is disabled
+
+### Requirement: Add stays reachable while searching
+While the Groceries search is active, the navigation bar SHALL keep its title and buttons, including `Add item` (`shopping.addGrocery`), so the user can open Add to Groceries with the search text.
+
+#### Scenario: Add while searching
+- **WHEN** the user types `gran` in `Search groceries`
+- **THEN** `Add item` is still shown and tapping it opens Add to Groceries with `gran` in its search field

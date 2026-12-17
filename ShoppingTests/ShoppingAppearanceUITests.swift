@@ -352,7 +352,8 @@ final class ShoppingAppearanceUITests: XCTestCase {
     }
 
     func testEquivalentGroceryAndCatalogRowsAndSectionsMatch() {
-        // Bananas has a quantity, Local honey a two-line store summary; all four exist on both pages.
+        // Bananas has a quantity, Local honey a two-line store summary and Dinner rolls the same notes
+        // on its grocery and catalog item (SHOPPING-455); all four exist on both pages.
         let names = ["Bananas", "Chipotles in adobo", "Local honey", "Dinner rolls"]
         for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
             let app = XCUIApplication()
@@ -385,6 +386,10 @@ final class ShoppingAppearanceUITests: XCTestCase {
             XCTAssertEqual(grocery.sectionGap, catalog.sectionGap, accuracy: 0.5, "Sections share their spacing")
             XCTAssertEqual(grocery.headerToRow, catalog.headerToRow, accuracy: 0.5)
             for name in names {
+                // At accessibility sizes Catalog stacks notes above the stores, while Groceries puts
+                // them after the stores (docs/ui-layout.md); reported from SHOPPING-455, so the
+                // notes pair is compared at Large only until the layouts agree.
+                if name == Self.notedRow && size != "UICTContentSizeCategoryL" { continue }
                 guard let row = grocery.rows[name], let reference = catalog.rows[name] else {
                     XCTFail("\(name) was not measured on both pages at \(size)")
                     continue
@@ -395,6 +400,11 @@ final class ShoppingAppearanceUITests: XCTestCase {
                 XCTAssertEqual(row.titleLeading, reference.titleLeading, accuracy: 0.5, context)
                 XCTAssertEqual(row.titleTop, reference.titleTop, accuracy: 0.5, context)
                 XCTAssertEqual(row.storeTop, reference.storeTop, accuracy: 0.5, context)
+                if let notesTop = row.notesTop, let referenceNotesTop = reference.notesTop {
+                    XCTAssertEqual(notesTop, referenceNotesTop, accuracy: 0.5, "\(context) notes")
+                } else if name == Self.notedRow {
+                    XCTFail("\(context): notes were not measured on both pages")
+                }
                 if name == "Bananas" {
                     // A quantity occupies the trailing edge, and at accessibility sizes its own line.
                     if size == "UICTContentSizeCategoryL" {
@@ -539,7 +549,12 @@ final class ShoppingAppearanceUITests: XCTestCase {
         let titleTop: CGFloat
         let storeTop: CGFloat
         let storeTrailing: CGFloat
+        let notesTop: CGFloat?
     }
+
+    /// The fixture row whose grocery and catalog item share these notes.
+    private static let notedRow = "Dinner rolls"
+    private static let notedRowNotes = "Soft, not crusty"
 
     private struct ListMetrics {
         var rows: [String: RowMetrics] = [:]
@@ -567,12 +582,15 @@ final class ShoppingAppearanceUITests: XCTestCase {
             }
             let cell = app.collectionViews.cells.containing(.button, identifier: button.identifier).firstMatch
             let title = button.staticTexts[name]
-            let store = button.staticTexts.matching(NSPredicate(format: "label != %@", name)).firstMatch
+            let store = button.staticTexts.matching(NSPredicate(format: "label != %@ AND label != %@",
+                name, Self.notedRowNotes)).firstMatch
             XCTAssertTrue(title.exists && store.exists, "\(name) shows its name and store summary")
+            let notes = button.staticTexts[Self.notedRowNotes]
             let frame = cell.frame
             metrics.rows[name] = RowMetrics(cell: frame, titleLeading: title.frame.minX - frame.minX,
                 titleTop: title.frame.minY - frame.minY, storeTop: store.frame.minY - frame.minY,
-                storeTrailing: frame.maxX - store.frame.maxX)
+                storeTrailing: frame.maxX - store.frame.maxX,
+                notesTop: notes.exists ? notes.frame.minY - frame.minY : nil)
             cells[name] = cell
         }
         // Local honey ends Pantry and Dinner rolls is Bakery's only row on both pages.

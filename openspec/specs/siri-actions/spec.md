@@ -90,11 +90,15 @@ When 2 to 20 items match, the action SHALL ask `Which catalog item do you mean?`
 - **THEN** Siri asks `Which catalog item do you mean?` with `Oat milk, option 1` and `Whole milk, option 2`
 
 ### Requirement: Siri purchase-rules subtitle
-Purchase rules SHALL read `Any Store` for an item that allows any store or has no saved stores, followed by `, ` and its saved store names when it has any; otherwise the saved store names. Names SHALL be sorted in code-point order (so case-sensitively), each archived store followed by ` (archived)`. Unlike list rows, a restricted item with no stores SHALL read `Any Store` here, not `Unresolved purchase rules`, with ` (archived)` after an archived store.
+Purchase rules SHALL read `Any store` for an item that allows any store or has no saved stores, followed by `, ` and its saved store names when it has any; otherwise the saved store names. Names SHALL be sorted as in row summaries (store-eligibility), each archived store followed by ` (archived)`. Unlike list rows, a restricted item with no stores SHALL read `Any store` here, not `Unresolved purchase rules`, with ` (archived)` after an archived store.
 
 #### Scenario: Siri purchase-rules subtitle
-- **WHEN** Siri lists `Paper towels`, restricted to `costco` and `Aldi`
-- **THEN** its subtitle names `Aldi, costco` in that order
+- **WHEN** Siri lists `Paper towels`, restricted to `Costco` and `aldi`
+- **THEN** its subtitle names `aldi, Costco` in that order
+
+#### Scenario: Any store subtitle
+- **WHEN** Siri lists `Milk`, which may be bought at any store
+- **THEN** its subtitle reads `Any store`
 
 ### Requirement: Saved shortcut catalog items
 A saved shortcut's catalog item SHALL follow the item through renames and SHALL resolve only in the home it was made in. It SHALL NOT resolve once the item is archived. A search for catalog items SHALL use the catalog matching rules, and the app SHALL offer no catalog item suggestions. When both a name and a catalog item are given, the name SHALL be one that matches that item under the matching rules.
@@ -112,11 +116,11 @@ A saved shortcut's catalog item SHALL follow the item through renames and SHALL 
 - **THEN** the app returns none
 
 ### Requirement: Add replies
-A successful add SHALL create one grocery with the catalog item's name and notes, `Normal` urgency, no quantity and no person, and SHALL reply `Added <name> to your grocery list.` An item that already has a grocery on the list, including one in a cart, SHALL reply `<name> is already on your grocery list.` and change nothing. The reply SHALL follow the saved result. An item whose earlier grocery has been recorded as purchased for the home SHALL get a new grocery.
+A successful add SHALL create one grocery with the catalog item's name, empty purchase notes, `Normal` urgency, no quantity and no person, and SHALL reply `Added <name> to your grocery list.` An item that already has a grocery on the list, including one in a cart, SHALL reply `<name> is already on your grocery list.` and change nothing. The reply SHALL follow the saved result. An item whose earlier grocery has been recorded as purchased for the home SHALL get a new grocery.
 
 #### Scenario: New grocery
 - **WHEN** the user asks to add `Rice`, which has catalog notes `Brown` and is not on the list
-- **THEN** a grocery `Rice` with notes `Brown` is saved and Siri replies `Added Rice to your grocery list.`
+- **THEN** a grocery `Rice` with empty notes is saved, the item keeps `Brown`, and Siri replies `Added Rice to your grocery list.`
 
 #### Scenario: Item in a cart
 - **WHEN** `Milk` is in the cart with quantity 4 and marked `Urgent`, and the user asks to add `milk`
@@ -152,7 +156,7 @@ The action SHALL record every candidate with its revision before asking anything
 - **THEN** no grocery is created
 
 ### Requirement: Unknown names hand off to the app
-An unknown name SHALL create nothing from Siri. When the app is not in front, the action SHALL ask `No catalog match for <name>. Continue in Milk & Bananas to create it?` and, once the user continues, SHALL queue the app's `New catalog item` editor for that name. If the user declines, nothing SHALL be queued.
+An unknown name SHALL create nothing from Siri. When the app is not in front, the action SHALL ask `No catalog match for <name>. Continue in Milk & Bananas to create it?` and, once the user continues, SHALL queue the app's `New catalog item` editor for that name. If the user declines, nothing SHALL be queued. While another request is pending, the action SHALL fail before asking.
 
 #### Scenario: New item
 - **WHEN** the user asks `Add item` for `Space pears`, which is not in the catalog, and continues
@@ -163,8 +167,8 @@ An unknown name SHALL create nothing from Siri. When the app is not in front, th
 - **THEN** no editor is queued and nothing is saved
 
 #### Scenario: Another request already pending
-- **WHEN** a quick action or another handoff is pending and the user asks `Add item` for `Space pears` with the app not in front
-- **THEN** Siri asks to continue and, once the user continues, fails with `Finish or cancel the pending action in Milk & Bananas first.`; with the app in front, either add fails at once with that message. Nothing is queued
+- **WHEN** a quick action or another handoff is pending and the user asks `Add item` or `Add grocery by voice` for `Space pears`
+- **THEN** the action fails at once with `Finish or cancel the pending action in Milk & Bananas first.`, without asking to continue, whether or not the app is in front. Nothing is queued
 
 ### Requirement: Handoff prompt and reply per action
 Both add actions SHALL ask to continue only when the app is not in front, and otherwise SHALL queue the editor directly. `Add item` SHALL then reply `Review <name> in the app, then save and add it.` `Add grocery by voice` SHALL reply `Review <name> in Milk & Bananas, then save and add it.` and return no reminder.
@@ -200,10 +204,14 @@ On iOS 27 and later, in builds made with Xcode 27, the app SHALL support the sys
 - **THEN** the grocery is saved without opening the app
 
 ### Requirement: Voice add list
-The app SHALL offer Siri one list, `Grocery List`, for the open home. A spoken list name SHALL resolve to it when it is `grocery list`, `shopping list`, `my shopping list`, `the shopping list`, `groceries`, `shopping`, `Milk and Bananas` or `Milk & Bananas`, ignoring case and extra whitespace. Any other name SHALL resolve to no list. A list from another home SHALL fail with `Your Home or account changed. Please start the action again.` and change nothing.
+The app SHALL offer Siri one list, `Grocery List`, for the open home. A spoken list name SHALL resolve to it when it is `grocery list`, `my grocery list`, `the grocery list`, `shopping list`, `my shopping list`, `the shopping list`, `groceries`, `shopping`, `Milk and Bananas` or `Milk & Bananas`, ignoring case and extra whitespace. Any other name SHALL resolve to no list. A list from another home SHALL fail with `Your Home or account changed. Please start the action again.` and change nothing.
 
 #### Scenario: App name as list
 - **WHEN** the user asks to add bread to `Milk and Bananas`
+- **THEN** the open home's grocery list is used
+
+#### Scenario: Grocery list with a possessive
+- **WHEN** the user asks to add bread to `my grocery list`
 - **THEN** the open home's grocery list is used
 
 #### Scenario: Another home's list

@@ -7,7 +7,7 @@ Covers what the app tells iOS about groceries the user adds on its own screens, 
 ## Requirements
 
 ### Requirement: In-app adds are donated
-On iOS 27 and later, in builds made with Xcode 27, the app SHALL donate the voice-add action for each grocery the user adds on its own screens: from `Add to Groceries`, from a new grocery in the editor including its suggestions, from category suggestions, and from the Catalog tab.
+On iOS 27 and later, in builds made with Xcode 27, the app SHALL donate the voice-add action for each catalog item the user adds to groceries on its own screens: from `Add to Groceries`, from a new grocery in the editor including its suggestions, from category suggestions, and from the Catalog tab.
 
 #### Scenario: Add from the Add sheet
 - **WHEN** the user adds `Milk` from `Add to Groceries`
@@ -28,15 +28,8 @@ A Catalog tab add SHALL donate the newly added items it can name from the visibl
 - **WHEN** the user adds `Eggs` and renews `Milk` with `Need again` from the Catalog tab, and the renewal of `Milk` fails
 - **THEN** `Eggs` is donated and `Milk` is not
 
-### Requirement: Need again on a suggestion is donated
-`Need again` on a suggestion in the new grocery editor SHALL donate, even when it only moves that grocery out of the cart.
-
-#### Scenario: Need again from the cart
-- **WHEN** a suggested item is in the cart and the user taps its `Need again` button in the new grocery editor
-- **THEN** one voice-add donation names that item
-
 ### Requirement: What is never donated
-Edits to a grocery, cart moves from Groceries, adds made by Siri or Shortcuts, adds made in an `Add to Groceries` sheet or editor opened by an unknown-name handoff, synced changes and Watch changes SHALL NOT be donated.
+Edits to a grocery, cart moves anywhere in the app (including `Need again` on a suggestion that was in the cart), one-time groceries, adds made by Siri or Shortcuts, adds made in an `Add to Groceries` sheet or editor opened by an unknown-name handoff, synced changes and Watch changes SHALL NOT be donated.
 
 #### Scenario: Siri add
 - **WHEN** the user adds `Milk` through Siri
@@ -44,6 +37,14 @@ Edits to a grocery, cart moves from Groceries, adds made by Siri or Shortcuts, a
 
 #### Scenario: Handoff editor
 - **WHEN** the user saves `Space pears` in the editor Siri opened
+- **THEN** the app makes no donation
+
+#### Scenario: Need again from the cart
+- **WHEN** a suggested item is in the cart and the user taps its `Need again` button in the new grocery editor
+- **THEN** the grocery leaves the cart and the app makes no donation
+
+#### Scenario: One-time grocery
+- **WHEN** the user saves `Birthday candles` as a new one-time grocery in the editor
 - **THEN** the app makes no donation
 
 ### Requirement: Donations are minimal and best-effort

@@ -1182,6 +1182,8 @@ final class HomeDetailsModelTests: XCTestCase {
         await details.invite()
         XCTAssertEqual(details.delivery?.id, actions.delivery.id)
         XCTAssertFalse(details.activity.request(.homeNameEditor), "A sheet cannot open over the share sheet")
+        XCTAssertFalse(details.activity.request(.inviteRequirement),
+            "The iOS 18 invite alert cannot open over the share sheet (SHOPPING-439)")
         let record = HomeInvitationRecord(id: UUID(), name: "Beka", origin: actions.value.scope, share: nil,
             participantIDs: ["named"], lastHandoffAt: nil)
         await invitations.createOrShare(record, share: true)
@@ -1227,6 +1229,19 @@ final class HomeDetailsModelTests: XCTestCase {
         await model.refresh()
         XCTAssertEqual(model.lifecycle, .active)
         XCTAssertTrue(model.canInvite)
+    }
+
+
+    /// SHOPPING-417: each command reports in the section holding its button.
+    func testCommandFeedbackBelongsToTheSectionOfItsButton() {
+        let expected: [HomeActivity.FailureScope: HomeActivity.DetailsSection] = [
+            .invitationLink: .invitations, .namedInvitation: .invitations, .leave: .leave,
+            .deletion: .deletion, .membership: .members, .homeName: .members]
+        for scope in HomeActivity.FailureScope.allCases {
+            XCTAssertEqual(scope.detailsSection, expected[scope], "\(scope)")
+        }
+        XCTAssertEqual(HomeActivity.Operation.resending(participantID: "p").failureScope.detailsSection, .invitations)
+        XCTAssertEqual(HomeActivity.Operation.removing.failureScope.detailsSection, .members)
     }
 
 }

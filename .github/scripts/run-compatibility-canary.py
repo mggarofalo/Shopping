@@ -67,11 +67,17 @@ def cleanup_group(process):
         time.sleep(0.05)
 
 
+class Cancelled(KeyboardInterrupt):
+    """A forwarded SIGINT or SIGTERM. Never an OSError: Python 3.15's
+    Popen.wait(timeout) waits with kqueue and treats any OSError raised
+    inside it, including InterruptedError, as a reason to fall back to polling."""
+
+
 def bounded_call(command, *, env, timeout, popen=subprocess.Popen):
     """Forward cancellation through the existing timing/driver supervisors."""
     process = popen([str(v) for v in command], env=env, start_new_session=True)
     def interrupted(signum, _frame):
-        raise InterruptedError(f'Canary cancelled by signal {signum}')
+        raise Cancelled(f'Canary cancelled by signal {signum}')
     old = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         code = process.wait(timeout=timeout)

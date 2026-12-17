@@ -197,6 +197,24 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
             "Not sent: you left this Home after this purchase. Your purchase is kept on this device.")
     }
 
+    /// SHOPPING-494: a checkout saved with no grant after a loss never publishes, so
+    /// My purchases says so instead of awaiting processing, even after a rejoin.
+    func testCheckoutSavedWithoutAccessIsNotSentEvenAfterRejoin() throws {
+        let f = try fixture()
+        try f.cart.blockHomeEffects(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            reason: .revoked, operationID: UUID())
+        _ = try checkout(f)
+        try verify(f.persistence, f.shares, cart: f.cart, homeID: f.homeID, listID: f.listID)
+        try f.cart.grantHomeEffects(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            observedBlockIDs: f.cart.homeEffectBoundary(householdID: f.homeID, listID: f.listID), operationID: UUID())
+        try f.cart.resumePending()
+        XCTAssertEqual(try purchases(f.cart), 0, "A later rejoin never authorizes the earlier checkout")
+        let publication = try XCTUnwrap(f.cart.history(householdID: f.homeID, listID: f.listID).first).publication
+        XCTAssertEqual(publication, .notSent(.savedWithoutAccess))
+        XCTAssertEqual(PersonalPurchaseHistoryView.publicationStatus(publication),
+            "Not sent: this purchase was saved while you had no access to this Home. Your purchase is kept on this device.")
+    }
+
     func testOnlyTheUndoIsReportedUnsentWhenThePurchaseWasPublished() throws {
         let f = try fixture()
         let purchase = try checkout(f)
@@ -228,6 +246,36 @@ final class ParticipantOwnCheckoutTests: XCTestCase {
         XCTAssertEqual(try purchases(f.cart), 1)
         XCTAssertEqual(try groceries(f), [])
         XCTAssertTrue(try householdFulfilled(f.cart, homeID: f.homeID).contains(f.needID))
+    }
+
+    private func presence(_ f: Fixture) throws -> [HouseholdPresenceEvent] {
+        try f.cart.transact(save: false) { repository in
+            Array(try PersonalCartRepository.sharedValues(HouseholdPresenceEvent.self, kind: "presence",
+                householdID: f.homeID, in: repository.context).values)
+        }
+    }
+
+    /// SHOPPING-457: a removal made while the home is read-only is held, counts as settled and
+    /// leaves the dirty set; only the next resumePending() after access returns publishes it.
+    func testRemovalWhileReadOnlyRepublishesPresenceOnceWritableAgain() throws {
+        let f = try fixture()
+        try verify(f.persistence, f.shares, cart: f.cart, homeID: f.homeID, listID: f.listID)
+        XCTAssertEqual(try presence(f).map(\.removed), [false])
+        try f.cart.recordReadOnlyHome(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            operationID: UUID())
+        let entry = try XCTUnwrap(f.cart.entries(householdID: f.homeID, listID: f.listID).first)
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID],
+            "Held presence counts as settled, so the coalescer drops it")
+        try f.cart.uncart(entry.token, presencePolicy: .deferred)
+        XCTAssertEqual(f.cart.republishPresence(each: [f.needID]), [f.needID])
+        XCTAssertFalse(try presence(f).contains(where: \.removed), "The removal is held while read-only")
+
+        try f.cart.recordWritableHome(householdID: f.homeID, listID: f.listID, share: OfflineParticipantShares.share,
+            observedRestrictionIDs: f.cart.homePermissionBoundary(householdID: f.homeID, listID: f.listID), operationID: UUID())
+        XCTAssertFalse(try presence(f).contains(where: \.removed), "Nothing republishes it until resumePending()")
+        try f.cart.resumePending()
+        XCTAssertTrue(try presence(f).contains { $0.removed && $0.needID == f.needID },
+            "Access returned, so resumePending() publishes the held removal")
     }
 
     func testReAddAfterOfflineCheckoutRenewsTheSameNeedAndNeverDuplicates() throws {

@@ -74,11 +74,15 @@ A suggestion SHALL never be applied automatically. `Use` SHALL select the catego
 - **THEN** the category exists, is not selected, and the editor says `The item name changed. Request another recommendation.`
 
 ### Requirement: Stale suggestions are discarded
-A pending or shown suggestion SHALL be discarded when the item's normalised name changes or the user picks another category, and a late result for an outdated request SHALL be ignored.
+A pending or shown suggestion SHALL be discarded when the item's normalised name changes or the user picks another category, and a late result or failure for an outdated request SHALL be ignored.
 
 #### Scenario: Name changed while pending
 - **WHEN** the user taps `Suggest` for `apples` and changes the name to `apple juice` before the result arrives
 - **THEN** the result for `apples` is not shown
+
+#### Scenario: Late failure after a name change
+- **WHEN** the user taps `Suggest` for `apples`, changes the name to `apple juice`, and the request for `apples` then fails
+- **THEN** the picker does not show `Choose a category manually or try again.`
 
 ### Requirement: Applying can fail
 A suggestion that can no longer be applied SHALL change nothing and show `Recommendation unavailable` with the reason: `That category is no longer available. Request another recommendation.`, `The household changed. Request another recommendation.`, `Matching categories have conflicting identities. Choose one manually.` or `The category could not be created. Your item draft is unchanged.`
@@ -106,14 +110,18 @@ The sheet, titled with the category name, SHALL show `Finding saved items…` an
 - **THEN** the item is offered again
 
 ### Requirement: Category fill empty and failed states
-With no candidates the sheet SHALL show `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.` A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`; after it is dismissed the sheet shows the `No Saved Items to Add` empty state. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.
+After a successful read with no candidates, the sheet SHALL show `No Saved Items to Add`. A load failure SHALL show the alert `Couldn’t Load Suggestions` with `The current category and saved items could not be read.`, then that title and text in the sheet with `Try Again` (`shopping.category.fill.retry`) and `Add` disabled. If Apple Intelligence becomes unavailable while the sheet is open, the sheet SHALL close without a message.
 
 #### Scenario: Nothing to add
 - **WHEN** every saved item in the category is already on the list
-- **THEN** the sheet shows `No Saved Items to Add`
+- **THEN** the sheet shows `No Saved Items to Add` with `Every eligible <category> item is already on the list, or there are no saved items in this category yet.`
+
+#### Scenario: Load failed
+- **WHEN** the category and saved items could not be read and the user dismisses the alert
+- **THEN** the sheet shows `Couldn’t Load Suggestions` with `Try Again`, not `No Saved Items to Add`, and `Try Again` reloads the candidates
 
 ### Requirement: Category fill adding
-Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with its notes and no person, with urgency `Urgent` when Groceries shows `Urgent only` and `Normal` otherwise.
+Each candidate SHALL toggle between `Selected` and `Not selected`; none SHALL be selected at first. The confirm button (`shopping.category.fill.add`) SHALL read `Add` or `Add N`, be disabled with nothing selected, and add each chosen item with empty purchase notes and no person, with urgency `Urgent` when Groceries shows `Urgent only` and `Normal` otherwise.
 
 #### Scenario: Nothing selected
 - **WHEN** no candidate is selected

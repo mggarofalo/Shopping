@@ -233,7 +233,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         let operations = try loaded.history.map { operation in
             try rows.recoveryOperation(id: operation.id, storeName: operation.storeName,
                 purchasedCount: operation.entries.count, restored: operation.restored,
-                pendingPublication: operation.pendingPublication)
+                publication: operation.publication)
         }
         let attention: String? = !writable ? Self.householdChangesUnavailable
             : loaded.importPending ? "Some household items are still arriving. Your cart is saved."
@@ -244,7 +244,6 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             grocerySections: projection.sections(grocery) { try rows.item($0, inCart: false) },
             cartSections: projection.sections(visibleCart) { try rows.item($0, inCart: true) },
             recentCheckouts: operations,
-            statusMessage: attention ?? bootstrap?.accountStatusMessage,
             syncStatus: bootstrap?.syncStatus(additionalMessage: attention)
                 ?? WatchSyncStatus(attentionMessages: [attention].compactMap { $0 }))
         snapshot.canCheckout = snapshot.hasCheckoutRows
@@ -378,7 +377,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         // A checkout that purchased nothing is not recoverable history (SHOPPING-361).
         guard outcome.purchasedCount > 0 else { return patchedResult() }
         let operation = try rows.recoveryOperation(id: outcome.operationID, storeName: storeName,
-            purchasedCount: outcome.purchasedCount, restored: false, pendingPublication: true)
+            purchasedCount: outcome.purchasedCount, restored: false, publication: .pending)
         lastSnapshot.recentCheckouts.removeAll { $0.id == operation.id }
         lastSnapshot.recentCheckouts.insert(operation, at: 0)
         return patchedResult()
@@ -448,8 +447,10 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         let (cart, session) = try await resolve()
         try validate(authority: captured.authorityID, binding: captured.accountBinding, session: session)
         guard var rows, rows.authorityID == captured.authorityID else { throw PersonalCartError.scopeChanged }
-        guard lastSnapshot.recentCheckouts.contains(where: { $0.id == captured.checkoutID && $0.canRestore }) else {
-            throw PersonalCartError.permissionDenied
+        let recovery = lastSnapshot.recentCheckouts.first { $0.id == captured.checkoutID }
+        guard let recovery, recovery.canRestore else {
+            // A writable home lists a checkout without Restore only once it is restored.
+            throw recovery != nil && rows.writable ? PersonalCartError.alreadyRestored : PersonalCartError.permissionDenied
         }
         try await requirePublication(cart, scope: PersonalCartScopeSnapshot(householdID: captured.householdID,
             listID: captured.listID))
@@ -476,7 +477,7 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             lastSnapshot.recentCheckouts[index] = try rows.recoveryOperation(id: operation.id, storeName: operation.storeName,
                 purchasedCount: operation.entries.count,
                 restored: !accepted.isEmpty && accepted.isSubset(of: operation.restoredNeedIDs.union(result.purchasedNeedIDs)),
-                pendingPublication: true)
+                publication: .pending)
         }
         let snapshot = patchedResult()
         return WatchActionResult(id: result.operationID, title: "Restore saved",
@@ -577,12 +578,13 @@ final class PersistentWatchShoppingService: WatchShoppingService {
         }
 
         func recoveryOperation(id: UUID, storeName: String?, purchasedCount: Int, restored: Bool,
-                               pendingPublication: Bool) throws -> WatchRecoveryOperation {
+                               publication: PersonalPublicationState) throws -> WatchRecoveryOperation {
             let token = WatchRestoreToken(authorityID: authorityID, accountBinding: accountBinding,
                 householdID: scope.householdID, listID: scope.listID, checkoutID: id, operationID: UUID())
             return WatchRecoveryOperation(id: id, token: try WatchTokenCoding.encode(token),
                 storeName: storeName ?? "Saved purchase",
-                summary: restored ? "Purchase restored" : "\(purchasedCount) purchased\(pendingPublication ? " · Sync pending" : "")",
+                summary: WatchRecoveryOperation.summary(purchasedCount: purchasedCount, restored: restored,
+                    publication: publication),
                 canRestore: writable && !restored && purchasedCount > 0)
         }
 
@@ -622,8 +624,11 @@ final class PersistentWatchShoppingService: WatchShoppingService {
             row.canChangeQuantity = inCart
             row.canBuyAnyway = token.buyAnywayCapture != nil
             if !writable { row.unavailableReason = "Household changes are unavailable. You can still remove your saved cart items." }
-            else if !entry.anyStore && entry.storeIDs.isDisjoint(with: activeStores) { row.unavailableReason = "No eligible store is available. You can remove this saved entry." }
+            // Unresolved rules carry no Any store flag, so they must win over the store test.
             else if !entry.purchaseRulesResolved { row.unavailableReason = "Purchase rules are unavailable. Remove this saved entry or wait for synchronization." }
+            else if !entry.anyStore && entry.storeIDs.isDisjoint(with: activeStores) { row.unavailableReason = "No eligible store is available. You can remove this saved entry." }
+            // Unknown demand also reads as unavailable; it must not be called gone (SHOPPING-421).
+            else if entry.demandUnknown { row.unavailableReason = "The household list could not be read. Your saved cart entry is retained." }
             else if !entry.demandAvailable && entry.purchaseNotices.isEmpty { row.unavailableReason = "This item is no longer on the household list." }
             return row
         }

@@ -42,7 +42,7 @@ UI methods below are in [GroceryEditingUITests.swift](../ShoppingTests/GroceryEd
 | --- | --- | --- |
 | `testInactiveCatalogSuggestionRequiresSelectionAndKeepsSavedDetails` | Typing `cafe` leaves the typed text and keyboard intact, displays the Café au lait suggestion and context, cancellation creates no need, and selecting the suggestion displays saved notes with normal urgency. | `inactiveCatalogSuggestion` replaces an unrelated trip through the catalog editor. `PreviewFixtureTests/testInactiveSuggestionFixtureHasSavedDetailsWithoutCreatingACurrentNeed` verifies its saved metadata and absence of a current need. `CatalogFilterUnitTests/suggestionNormalization` and `suggestionRankingAndExamples` own matching; `CatalogManagementTests/testCatalogAddCopiesSavedDetailsWithNormalUrgencyAndSurvivesRelaunch` owns saved-data defaults. |
 | `testActiveMatchFocusPreservesUrgencyAndExplicitNeedAgainUncarts` | Fuzzy matching opens the existing need with its notes/urgency; a one-time title supplies no active catalog suggestion; editing a carted match does not uncart it; the explicit Need again action does. | `CatalogFilterUnitTests/suggestionRankingAndExamples` owns fuzzy scoring; `GroceryNavigationUnitTests/requestedNeedFocusIsConsumedByMatchingNeed` owns focus routing; `CatalogManagementTests/testCatalogSuggestionAtomicallyRevalidatesStatusAndItemRevision` owns stale status handling. These do not replace the distinct visible Edit current and Need again actions. |
-| `testStoreDefaultDoesNotOverwriteAnExistingItemsRules` | Urgent-only and selected-store scope affect the visible active-match controls; opening an existing Any Store item preserves its purchase controls; a new item receives the selected store default. | `CatalogFilterUnitTests/independentPurchaseRuleMatrix` and `suggestionEligibility`, `GroceryNavigationStateTests/testUrgencyCompositionCannotWidenSelectedStoreEligibility`, and `CatalogManagementTests/testScopedCatalogAddCannotWidenFiltersAndCreatesUrgentNeed` own rule permutations. Representative UI scope propagation and purchase-control state remain UI-owned. |
+| `testStoreDefaultDoesNotOverwriteAnExistingItemsRules` | Urgent-only and selected-store scope affect the visible active-match controls; opening an existing Any store item preserves its purchase controls; a new item receives the selected store default. | `CatalogFilterUnitTests/independentPurchaseRuleMatrix` and `suggestionEligibility`, `GroceryNavigationStateTests/testUrgencyCompositionCannotWidenSelectedStoreEligibility`, and `CatalogManagementTests/testScopedCatalogAddCannotWidenFiltersAndCreatesUrgentNeed` own rule permutations. Representative UI scope propagation and purchase-control state remain UI-owned. |
 | `testSuggestionContextRemainsReachableAtAccessibilityTextSize` | Suggestion context remains readable/reachable at accessibility XXXL while the draft and keyboard workflow remain correct. | Kept independently. Matcher tests cannot establish layout or accessibility reachability. |
 
 The repeated Add-sheet presentations in the active-match and store-default scenarios are shortened by changing the search query within an already open sheet. Their assertions remain: ordinary editing and explicit renewal still use distinct actions, one-time exclusion still queries the UI, and urgent/store filtering still checks the visible suggestions. The required cancel, editor navigation and draft-default boundaries remain.
@@ -115,7 +115,7 @@ The durable Watch UI scenarios use `WatchPersistentTestFixture` with the product
 
 `PersistentWatchShoppingServiceTests` owns real-adapter SQLite reopening, stale command rejection, retained private cleanup, store restrictions, captured checkout and account invalidation. `PersonalCartPresentationTests` proves malformed shared receipts cannot hide private cart removal/history. `CloudConfigurationTests` runs in both hosted app targets and verifies their packaged container/environment settings, iPhone background mode and Watch independence/sharing configuration. `PersonalCartServiceTests` also verifies detached/account-changed share workers cannot acknowledge pending associations. These are local authority and packaging checks, not live server delivery proof.
 
-Watch tests run in the `ShoppingWatch` scheme separately from iPhone Fast coverage. Existing iPhone acceptance selection and coverage thresholds remain unchanged. Real owner/participant bootstrap, cross-device CloudKit delivery, physical accessibility and phone-powered-off Series 11 behavior remain SHOPPING-30/122 evidence.
+Watch tests run in the `ShoppingWatch` scheme separately from iPhone Fast coverage. Routine Swift CI runs `ShoppingWatchTests` in the non-required `Watch Tests` job (see [continuous integration](continuous-integration.md#watch-tests)); `ShoppingWatchUITests` stay a local run. `testSetupScreenShowsInvitationOutcomeAndCloudFailure` owns Set up Shopping after an invitation, and `testMissingSavedHomeWithNothingRetainedMovesToAnotherHome` with `testMissingSavedHomeWithNothingRetainedAndNoOtherHomeShowsSetup` own a saved home that is gone. The Watch preview fixture reports `Checkout saved` and `Restore saved`, as the product does. Existing iPhone acceptance selection and coverage thresholds remain unchanged. Real owner/participant bootstrap, cross-device CloudKit delivery, physical accessibility and phone-powered-off Series 11 behavior remain SHOPPING-30/122 evidence.
 
 ## Household setup and legacy review regression (SHOPPING-133)
 
@@ -362,8 +362,8 @@ This replaces the previous assumption that identity lookup itself should retire 
 original view. `ActiveHomeBootstrapTests` now explicitly awaits preparation/approval
 before inspecting retirement, rather than assuming synchronous account lookup.
 
-`ActiveHomeCoordinatorTests` owns durable Not now behavior when no home is active,
-plus the existing exact-home/account selection boundaries.
+`ActiveHomeCoordinatorTests` owns the exact-home/account selection boundaries,
+including a pending invitation holding automatic selection.
 `HomeInvitationControllerTests` owns hiding a resolved invitation and reopening a
 fresh pending grant. Simulated import and decision evidence does not establish native
 share receipt or the two-iPhone invitation workflow; SHOPPING-30 retains that gate.
@@ -383,10 +383,9 @@ The controller recovery tests also own resurfacing hidden in-flight invitations
 when import is ready or native acceptance fails. Hiding progress cannot remove the
 only in-app path to an explicit home decision or retry.
 
-The imported-home cases in `HomeAdoptionBootstrapTests` execute the actual Open and
-Not now commands with two distinct SQLite stores. They own exact invitation-entry
-resolution, original-home/private-cart retention and return, no-original deferral
-across refresh and relaunch, blocking an invitation still loading in the general
+The imported-home cases in `HomeAdoptionBootstrapTests` execute the actual Open
+command with two distinct SQLite stores. They own exact invitation-entry
+resolution, original-home/private-cart retention and return, blocking an invitation still loading in the general
 picker, and allowing a different previously joined share in the same store. The
 fixture substitutes participant-store attachment and share-identity lookup only;
 production defaults and native invitation transport remain intact. The offline case
@@ -425,13 +424,16 @@ and physical accessibility remain SHOPPING-30 evidence.
 
 ## Watch commands during refresh (SHOPPING-159)
 
-`WatchShoppingSessionTests` owns a user Add arriving during a deterministically
-held local load: the read does not set command busy, the captured action waits,
-repeated import notifications and the periodic coordinator coalesce, and the
-service executes the exact original command once. Replacement account/home
-rejects that deferred action before service execution. Explicit store selection
-waits for its selected snapshot so the chooser can dismiss after success.
-Same-authority background refresh cannot erase command failure feedback. Existing
+`WatchShoppingSessionTests/testAddDuringHeldRefreshIsRetainedOnceAndImportsCoalesce`
+owns a user Add arriving during a deterministically held local load: the read does
+not set command busy, the Add is dispatched without waiting for the read, the
+service executes the exact original command once, and repeated import
+notifications and the periodic coordinator merge into one follow-up read.
+`testQueuedAddCannotRunUnderReplacementAuthority` owns rejection of a queued Add
+under a replacement account or home before service execution, and
+`testPeriodicRefreshCoalescesWhileLoadHeldAndStoreChoiceNeverWaitsForIt` owns store
+choice never waiting for a held read. (The SHOPPING-159 design, in which the Add
+waited behind the read, was later replaced.) Same-authority background refresh cannot erase command failure feedback. Existing
 service tests continue to own opaque-token validation, private ownership,
 read-only restrictions, and stale persistence mutations.
 
@@ -594,7 +596,7 @@ publication authority. It also owns read-only membership with private cleanup,
 exact graph/account/store validation, pending-leave rejection, and transaction
 rollback if presentation or individual Open authority retires before saving.
 
-`HomeAdoptionBootstrapTests` owns the real bootstrap Open/Not now wiring: only
+`HomeAdoptionBootstrapTests` owns the real bootstrap Open wiring: only
 explicit Open verifies membership and grants; resolved entries cannot grant
 again; a new loss, retired presentation, or replacement invitation rejects a
 held callback. The held journal scenario checks both an existing Open and a new
@@ -1428,9 +1430,9 @@ The paused follow-up first centralizes range and slider queries, then collects b
 
 The bounded complete capture on pinned [36763446056](https://github.com/mggarofalo/Shopping/actions/runs/36763446056), clean `d709999`, retained both Larger Text hierarchies before Settings mutation. Both sharing methods failed; Promotion passed; all three ran once without skips. The range identifier is on StaticText inside a Cell containing one Switch, and the single Slider/Cell has no expected identifier. Routine [CI 36763446164](https://github.com/mggarofalo/Shopping/actions/runs/36763446164) passed both required jobs.
 
-The subsequent [offline Settings contract review](shopping-131-settings-contract.md) maps every lookup, value read, size change and restoration operation to retained evidence and explicitly marks runtime gaps. The local repair first separates control resolution, then supports both evidenced shapes with strict uniqueness and one shared mutation/restoration path. It typechecks and has complete task-local source accounting; it has not run in UI automation. No tests, CI, push or new Full attestation were performed for this repair. Work stops at the reviewable patch and evidence table.
+The subsequent [iOS Settings app contract review](testing/shopping-131-system-settings-contract.md) maps every lookup, value read, size change and restoration operation to retained evidence and explicitly marks runtime gaps. The local repair first separates control resolution, then supports both evidenced shapes with strict uniqueness and one shared mutation/restoration path. It typechecks and has complete task-local source accounting; it has not run in UI automation. No tests, CI, push or new Full attestation were performed for this repair. Work stops at the reviewable patch and evidence table.
 
-The authorized runtime follow-up at clean `927a698` passed both affected methods locally on iOS 26.5 with exact original Settings restoration, then failed pinned [36770676048](https://github.com/mggarofalo/Shopping/actions/runs/36770676048). All repaired locators resolved; Large was established in both retained processes and Status also established XXXL. Subsequent native Slider adjustments stopped at 73% instead of 100% (Home details) and 64% instead of 27% (Status). Home details restoration failed; Status restored the state captured after that failure. Promotion passed; all three methods ran once, no skips. Routine [CI 36770676040](https://github.com/mggarofalo/Shopping/actions/runs/36770676040) passed. The [contract review follow-up](shopping-131-settings-contract.md#authorized-runtime-follow-up) records the action and restoration evidence. These failures block integration; no additional diagnostic run, Full attestation, merge or TestFlight upload followed.
+The authorized runtime follow-up at clean `927a698` passed both affected methods locally on iOS 26.5 with exact original Settings restoration, then failed pinned [36770676048](https://github.com/mggarofalo/Shopping/actions/runs/36770676048). All repaired locators resolved; Large was established in both retained processes and Status also established XXXL. Subsequent native Slider adjustments stopped at 73% instead of 100% (Home details) and 64% instead of 27% (Status). Home details restoration failed; Status restored the state captured after that failure. Promotion passed; all three methods ran once, no skips. Routine [CI 36770676040](https://github.com/mggarofalo/Shopping/actions/runs/36770676040) passed. The [contract review follow-up](testing/shopping-131-system-settings-contract.md#authorized-runtime-follow-up) records the action and restoration evidence. These failures block integration; no additional diagnostic run, Full attestation, merge or TestFlight upload followed.
 
 The user subsequently deferred this iOS 18.5 automation regression to SHOPPING-160 and authorized TestFlight validation build SHOPPING-161 from passing iOS 26.5 / Xcode 27 evidence. The temporary diagnosis workflow is removed. This validation-build exception claims no new Full attestation or iOS 27 runtime proof; assertions, plan inventory, coverage baselines and hosted preflight remain intact. SHOPPING-131 and SHOPPING-30 remain open. See the contract review disposition above.
 
@@ -1860,7 +1862,7 @@ recopy, and deletion of the retained source followed by copying a fresh local
 home. The original graph, home-count, name, and selected-row assertions remain.
 `ActiveHomeCoordinatorTests.testDiscoveryAuthorityDoesNotReplaceExplicitHomeChoice`
 owns the distinction between access/discovery command authority and an explicit
-home choice, including same-home reaffirmation and Not Now. The two held-copy
+home choice, including same-home reaffirmation. The two held-copy
 Bootstrap tests own a same-account access refresh with delayed copied-graph
 discovery and a newer reaffirmed home choice during that delay. The exact copy
 destination must be discovered in the verified account before automatic Open;
@@ -2503,7 +2505,7 @@ recovery behavior. The failed baseline is retained in the validation record.
 
 ## Phase 33 system actions (SHOPPING-217)
 
-`ShoppingActionTests` owns pending-request exclusivity, expiry/cancellation, Home/presentation invalidation, the three quick-action identities and concurrent background startup without a mounted view. Existing `ActiveHomeBootstrapTests` and presentation-retirement tests retain account/store lifecycle proof. `SystemActionUITests/testHomeScreenAddOpensCatalogAddWithoutChangingList` owns actual SpringBoard quick-action delivery into the existing grocery add sheet. Existing catalog save/add tests retain persistence and duplicate-add proof.
+`ShoppingActionTests` owns pending-request exclusivity, expiry/cancellation, Home/presentation invalidation, the two quick-action identities (Add item, Search catalog) and concurrent background startup without a mounted view. Existing `ActiveHomeBootstrapTests` and presentation-retirement tests retain account/store lifecycle proof. `SystemActionUITests/testHomeScreenAddOpensCatalogAddWithoutChangingList` owns actual SpringBoard quick-action delivery into the existing grocery add sheet. `SystemActionUITests/testQuickActionWaitsBehindAnOpenSheet` (SHOPPING-458) owns `ShoppingActionDelivery` waiting behind an open sheet: the waiting banner is present, the sheet stays open, and `Search catalog` opens Catalog only after the sheet closes. Each SpringBoard step can wait 60 seconds for SpringBoard to idle on the iOS 27 simulator (SHOPPING-242), so this scenario stays out of `ShoppingAcceptance`. Existing catalog save/add tests retain persistence and duplicate-add proof.
 
 
 ## Phase 33 · Siri catalog actions (SHOPPING-218)

@@ -40,7 +40,6 @@ struct CatalogView: View {
     @State private var editMode: EditMode = .inactive
     @State private var batchPreview: ManagementBatchPreview?
     @State private var addConfirmation: CatalogAddConfirmation?
-    @State private var presentationSource: CatalogRowSource?
     @State private var pendingRevealID: UUID?
     @State private var highlightedItemID: UUID?
     @State private var highlightTask: Task<Void, Never>?
@@ -113,26 +112,6 @@ struct CatalogView: View {
         Binding(
             get: { addConfirmation?.itemName == nil ? addConfirmation : nil },
             set: { if $0 == nil, addConfirmation?.itemName == nil { addConfirmation = nil } }
-        )
-    }
-
-    private func individualAddConfirmation(for source: CatalogRowSource) -> Binding<CatalogAddConfirmation?> {
-        Binding(
-            get: {
-                guard let confirmation = addConfirmation,
-                      presentationSource == source,
-                      confirmation.itemName != nil,
-                      confirmation.preview.token.entries.contains(where: { $0.itemID == source.itemID })
-                else { return nil }
-                return confirmation
-            },
-            set: { value in
-                if value == nil,
-                   presentationSource == source {
-                    addConfirmation = nil
-                    presentationSource = nil
-                }
-            }
         )
     }
 
@@ -211,7 +190,6 @@ struct CatalogView: View {
                 CatalogEditorView(session: session, onSaved: { result in
                     catalogItemSaved(result.itemID, wasCreated: result.wasCreated)
                 }) { result in
-                    presentationSource = nil
                     switch await prepareIndividualAdd(itemID: result.itemID, itemName: result.itemName) {
                     case .handled: break
                     case .refused(let message), .failed(let message):
@@ -363,7 +341,7 @@ struct CatalogView: View {
                             .tag(item.id)
                             .accessibilityIdentifier("shopping.catalog.item.\(item.id.uuidString)")
                     } else {
-                        catalogRow(item, source: source)
+                        catalogRow(item)
                             .tag(item.id)
                         }
                 }
@@ -455,7 +433,7 @@ struct CatalogView: View {
         return activeStores.first(where: { $0.id == id })?.name ?? "Choose store"
     }
 
-    private func catalogRow(_ item: Item, source: CatalogRowSource) -> some View {
+    private func catalogRow(_ item: Item) -> some View {
         Button { edit(item) } label: {
             CatalogItemRow(model: CatalogRowModel(item: item, validStores: validStores))
                 .equatable()
@@ -479,17 +457,17 @@ struct CatalogView: View {
                     .tint(.orange)
                     .accessibilityIdentifier("shopping.catalog.removeFromList.\(item.id.uuidString)")
                 } else {
-                    Button { prepareIndividualAdd(item, source: source) } label: {
+                    Button { prepareIndividualAdd(item) } label: {
                         Label("Add to list", systemImage: "note.text.badge.plus").labelStyle(.iconOnly)
                     }
-                    .tint(.groceryAccent)
+                    .tint(.groceryAccentFill)
                     .accessibilityIdentifier("shopping.catalog.addToList.\(item.id.uuidString)")
                 }
             }
             Button { prepareArchive(item) } label: {
                 Label(item.isArchived ? "Restore" : "Archive", systemImage: item.isArchived ? "arrow.uturn.backward" : "archivebox").labelStyle(.iconOnly)
             }
-            .tint(item.isArchived ? .groceryAccent : .orange)
+            .tint(item.isArchived ? .groceryAccentFill : .orange)
             .accessibilityLabel(item.isArchived ? "Restore" : "Archive")
             .accessibilityIdentifier("shopping.catalog.swipeArchive.\(item.id.uuidString)")
             Button(role: .destructive) { prepareRemoval(item) } label: {
@@ -513,7 +491,7 @@ struct CatalogView: View {
                     }
                 } else {
                     Button("Add to list", systemImage: "note.text.badge.plus") {
-                        prepareIndividualAdd(item, source: source)
+                        prepareIndividualAdd(item)
                     }
                 }
             }
@@ -533,15 +511,11 @@ struct CatalogView: View {
             title: removalTargets[item.id] == nil ? "Add \(item.name) to list" : "Remove \(item.name) from list"
         ) {
             if let target = removalTargets[item.id] { removeFromList(target) }
-            else { prepareIndividualAdd(item, source: source) }
+            else { prepareIndividualAdd(item) }
         }
         .accessibilityAction(named: Text("Delete \(item.name)")) {
             prepareRemoval(item)
         }
-        .modifier(CatalogAddDialogs(
-            confirmation: individualAddConfirmation(for: source),
-            apply: applyCatalogAdd
-        ))
     }
 
     private func beginSelection(with itemID: UUID) {
@@ -549,12 +523,6 @@ struct CatalogView: View {
               visibleItemIDs.contains(itemID) else { return }
         selectedIDs = [itemID]
         editMode = .active
-    }
-
-    private func alphabetically(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.compare(
-            rhs, options: [.caseInsensitive, .diacriticInsensitive, .numeric], locale: .current
-        ) == .orderedAscending
     }
 
     private func chip(_ title: String, remove: @escaping () -> Void) -> some View {
@@ -612,7 +580,7 @@ struct CatalogView: View {
                 projectedIDs = .failed
                 removalTargets = [:]
                 renderedGroups = []
-                errorMessage = CatalogErrorCopy.message(error)
+                errorMessage = CatalogErrorCopy.actionMessage(error)
             }
         }
     }
@@ -654,7 +622,7 @@ struct CatalogView: View {
             guard isCurrent() else { return }
             clearMembership()
             // Keep catalog editing available even if grocery membership cannot be read safely.
-            errorMessage = CatalogErrorCopy.message(error)
+            errorMessage = CatalogErrorCopy.actionMessage(error)
         }
     }
 
@@ -758,7 +726,7 @@ struct CatalogView: View {
                 }.value
                 guard selection.householdID == target.householdID, selection.listID == target.listID else { return }
                 refresh()
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -775,12 +743,11 @@ struct CatalogView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 removalTarget = CatalogRemovalTarget(itemID: itemID, householdID: householdID,
                     listID: listID, name: itemName, preview: preview)
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
     private func applyRemoval() {
-        defer { presentationSource = nil }
         guard let target = removalTarget, let service,
               selection.householdID == target.householdID,
               selection.listID == target.listID, canonicalList != nil else {
@@ -802,7 +769,7 @@ struct CatalogView: View {
                 if target.preview.action == .delete, appliedAction == .archive {
                     removalNotice = "A grocery began using this item, so it was archived instead of permanently deleted."
                 }
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -818,7 +785,7 @@ struct CatalogView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if action == .delete { batchPreview = preview }
                 else { applyBatch(preview.token) }
-            } catch { errorMessage = CatalogErrorCopy.message(error) }
+            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 
@@ -854,12 +821,12 @@ struct CatalogView: View {
                             if restored == 0 {
                                 errorMessage = "The grocery changed after removal and could not be restored. Review the current list."
                             }
-                        } catch { errorMessage = CatalogErrorCopy.message(error) }
+                        } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
                     }
                     return true
                 })
             } catch {
-                errorMessage = CatalogErrorCopy.message(error)
+                errorMessage = CatalogErrorCopy.actionMessage(error)
                 refresh()
             }
         }
@@ -873,15 +840,13 @@ struct CatalogView: View {
         case failed(String)
     }
 
-    private func prepareIndividualAdd(_ item: Item, source: CatalogRowSource) {
-        presentationSource = source
+    private func prepareIndividualAdd(_ item: Item) {
         let itemID = item.id, itemName = item.name
         Task {
             if case .refused(let reason) = await prepareIndividualAdd(
                 itemID: itemID, itemName: itemName, opensExisting: false) {
                 showCatalogNotice(reason, severity: .notice)
             }
-            if addConfirmation == nil { presentationSource = nil }
         }
     }
 
@@ -910,7 +875,6 @@ struct CatalogView: View {
     }
 
     private func prepareBatchAdd() {
-        presentationSource = nil
         let ids = selectedIDs
         Task {
             guard let preview = await captureCatalogAdd(ids: ids) else { return }
@@ -929,7 +893,7 @@ struct CatalogView: View {
             guard selection.householdID == householdID, selection.listID == listID else { return nil }
             return preview
         } catch {
-            errorMessage = CatalogErrorCopy.message(error)
+            errorMessage = CatalogErrorCopy.actionMessage(error)
             return nil
         }
     }
@@ -938,12 +902,7 @@ struct CatalogView: View {
         Task { _ = await applyCatalogAddResult(token, renewCarted: true) }
     }
 
-    private func applyCatalogAdd(_ token: CatalogAddToken, renewCarted: Bool) {
-        Task { _ = await applyCatalogAddResult(token, renewCarted: renewCarted) }
-    }
-
     private func applyCatalogAddResult(_ token: CatalogAddToken, renewCarted: Bool) async -> CatalogAddResult? {
-        defer { presentationSource = nil }
         guard let service, selection.householdID == token.householdID,
               selection.listID == token.listID else {
             addConfirmation = nil
@@ -977,7 +936,7 @@ struct CatalogView: View {
             return result
         } catch {
             addConfirmation = nil
-            errorMessage = CatalogErrorCopy.message(error)
+            errorMessage = CatalogErrorCopy.actionMessage(error)
             return nil
         }
     }
@@ -1020,7 +979,7 @@ struct CatalogView: View {
                     severity: result.retainedCount > 0 || result.changedCount > 0
                         || result.missingCount > 0 ? .notice : .success)
                 hapticFeedback.play(token.action == .delete ? .warning : .success)
-            } catch { batchPreview = nil; errorMessage = CatalogErrorCopy.message(error) }
+            } catch { batchPreview = nil; errorMessage = CatalogErrorCopy.actionMessage(error) }
         }
     }
 

@@ -128,6 +128,32 @@ final class GroceryNavigationStateTests: XCTestCase {
         XCTAssertEqual(state.searchText, "")
     }
 
+    /// SHOPPING-415: an unresolved list has no known active stores; it must not erase the saved view.
+    func testUnresolvedListKeepsTheSavedView() throws {
+        let suite = "GroceryNavigationStateTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let household = UUID(), costco = UUID(), publix = UUID(), category = UUID()
+        let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        state.configure(householdID: household, activeStoreIDs: [costco, publix], activeCategoryIDs: [category])
+        state.selectStore(costco)
+        state.setIncluded(true, storeID: publix)
+        state.categoryID = category
+
+        state.configure(householdID: household, activeStoreIDs: nil)
+        XCTAssertEqual(state.selectedStoreID, costco)
+        XCTAssertEqual(state.includedStoreIDs, [publix])
+        XCTAssertEqual(state.categoryID, category)
+
+        let relaunched = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        relaunched.configure(householdID: household, activeStoreIDs: nil)
+        XCTAssertEqual(relaunched.selectedStoreID, costco)
+        XCTAssertEqual(relaunched.categoryID, category)
+        relaunched.configure(householdID: household, activeStoreIDs: [publix], activeCategoryIDs: [category])
+        XCTAssertNil(relaunched.selectedStoreID, "a resolved list still drops an inactive store")
+        XCTAssertEqual(relaunched.categoryID, category)
+    }
+
     func testSanitizeRemovesMissingAndArchivedStoreIDs() throws {
         let suite = "GroceryNavigationStateTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -260,12 +286,12 @@ final class GroceryNavigationStateTests: XCTestCase {
                 anyStore: remembered.item!.anyStore,
                 stores: remembered.item!.stores ?? [],
                 activeStores: Array(remembered.item!.stores ?? []).filter { !$0.isArchived }
-            ), "Any Store, Costco")
+            ), "Any store, Costco")
             XCTAssertEqual(GroceryPurchaseRuleLabel.text(
                 anyStore: oneTime.oneTimeAnyStore,
                 stores: oneTime.oneTimeStores ?? [],
                 activeStores: Array(oneTime.oneTimeStores ?? []).filter { !$0.isArchived }
-            ), "Any Store, Costco")
+            ), "Any store, Costco")
             XCTAssertNil(GroceryPurchaseRuleLabel.text(
                 anyStore: archived.item!.anyStore,
                 stores: archived.item!.stores ?? [],
@@ -447,42 +473,13 @@ final class GroceryNavigationStateTests: XCTestCase {
 
         XCTAssertNil(navigation.selectedStoreID)
         XCTAssertEqual(scope.selectedStoreID, storeID, "The presented draft keeps its original store scope")
-        XCTAssertThrowsError(try scope.addOneTime(
-            title: "Milk",
-            usesSelectedStore: true,
-            currentSelection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID),
-            service: service
+        XCTAssertThrowsError(try service.addOneTimeNeed(
+            title: "Milk", storeIDs: [try XCTUnwrap(scope.selectedStoreID)], anyStore: false, listID: selection.listID
         )) { XCTAssertEqual($0 as? NeedServiceError, .storeNotFound) }
         XCTAssertTrue(try service.allActiveNeedIDs(householdID: selection.householdID).isEmpty)
 
-        let anyStoreID = try scope.addOneTime(
-            title: "Milk",
-            usesSelectedStore: false,
-            currentSelection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID),
-            service: service
-        )
+        let anyStoreID = try service.addOneTimeNeed(title: "Milk", storeIDs: [], anyStore: true, listID: selection.listID)
         XCTAssertEqual(try service.allActiveNeedIDs(householdID: selection.householdID), [anyStoreID])
-    }
-
-    func testAddScopeRejectsHouseholdSwitchWithoutWritingEitherList() throws {
-        let persistence = try PersistenceController(inMemory: true)
-        let service = NeedService(persistence: persistence)
-        let first = try service.createHousehold(name: "First")
-        let second = try service.createHousehold(name: "Second")
-        let scope = GroceryAddScope(
-            householdID: first.householdID,
-            listID: first.listID,
-            selectedStoreID: nil,
-            selectedStoreName: nil
-        )
-        XCTAssertThrowsError(try scope.addOneTime(
-            title: "Milk",
-            usesSelectedStore: false,
-            currentSelection: PersistenceSelection(householdID: second.householdID, listID: second.listID),
-            service: service
-        )) { XCTAssertEqual($0 as? GroceryAddError, .selectionChanged) }
-        XCTAssertTrue(try service.allActiveNeedIDs(householdID: first.householdID).isEmpty)
-        XCTAssertTrue(try service.allActiveNeedIDs(householdID: second.householdID).isEmpty)
     }
 
     private func insertSecondaryGraph(

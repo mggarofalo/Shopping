@@ -65,15 +65,19 @@ Preparation SHALL also fail as a whole with `The shopping scope changed. Review 
 - **THEN** the `Check out` sheet opens with both entries
 
 ### Requirement: Check out sheet
-The `Check out` sheet SHALL show, in order: `<count> items`; one row per captured entry with its title and, when set, its quantity; and the footnote `Only these captured items will be checked out. Changed items are kept for review.` It SHALL NOT name a store. `Cancel` SHALL dismiss it without writing anything.
+The `Check out` sheet SHALL show, in order: `<count> items` (`1 item` for one); one row per captured entry, in My cart's displayed order, with its title and, when set, its quantity; and the footnote `Only these captured items will be checked out. Changed items are kept for review.` It SHALL NOT name a store. `Cancel` SHALL dismiss it without writing anything.
 
 #### Scenario: Sheet content
 - **WHEN** the user taps `Check out (2)` with Costco selected in Groceries and `Milk` (quantity 2) and `Bread` (no quantity) visible
-- **THEN** the sheet titled `Check out` shows `2 items`, the rows `Milk 2` and `Bread`, and the footnote
+- **THEN** the sheet titled `Check out` shows `2 items`, the rows `Bread` and `Milk 2`, and the footnote
+
+#### Scenario: Same order as My cart
+- **WHEN** My cart shows Produce with `Apples` and `Bananas`, then Dairy with `Yogurt`, and the user taps `Check out (3)`
+- **THEN** the sheet lists `Apples`, `Bananas`, `Yogurt`
 
 #### Scenario: All stores
 - **WHEN** no store is selected and the user taps `Check out (1)`
-- **THEN** the sheet's first line reads `1 items`
+- **THEN** the sheet's first line reads `1 item`
 
 ### Requirement: Check out sheet while confirming
 While a confirmation is running, `Cancel` and `Confirm` SHALL be disabled and swipe-to-dismiss SHALL be blocked. A second tap on `Confirm` SHALL do nothing.
@@ -98,7 +102,7 @@ On `Confirm`, a capture SHALL be accepted only when its entry still has the same
 
 #### Scenario: Request changed after capture
 - **WHEN** the household changes `Eggs` from quantity 2 to 3 between `Check out (3)` and `Confirm`
-- **THEN** `Eggs` is skipped and stays in the cart, the other two are purchased, and the toast reads `Checked out 2 items. Kept 1 changed items.`
+- **THEN** `Eggs` is skipped and stays in the cart, the other two are purchased, and the toast reads `Checked out 2 items. Kept 1 changed item.`
 
 #### Scenario: Purchase rule changed after capture
 - **WHEN** `Milk`'s catalog item stops allowing Any store between capture and `Confirm`
@@ -127,11 +131,15 @@ When confirmation fails, nothing SHALL be saved and the sheet SHALL stay open wi
 - **THEN** the sheet shows `The shopping scope changed. Review the cart again.`, the entry stays in the cart with its quantity, and no purchase appears in My purchases
 
 ### Requirement: Checkout result toast
-After a successful confirmation the sheet SHALL dismiss and a toast SHALL read `Checked out <purchased> items.`, followed by ` Kept <skipped> changed items.` when any capture was skipped, then ` Household sync pending.` when the household cannot be updated yet. It SHALL use the success style only when nothing was skipped or pending, and the notice style otherwise. If the Groceries screen was retired meanwhile, no toast SHALL be shown.
+After a successful confirmation the sheet SHALL dismiss and a toast SHALL read `Checked out <purchased> items.`, followed by ` Kept <skipped> changed items.` when any capture was skipped, then ` Household sync pending.` when the household cannot be updated yet; a count of one SHALL read `1 item` and `1 changed item`. It SHALL use the success style only when nothing was skipped or pending, and the notice style otherwise. If the Groceries screen was retired meanwhile, no toast SHALL be shown.
 
 #### Scenario: Clean checkout
 - **WHEN** all 3 captures are accepted and the household can be updated
 - **THEN** the success toast reads `Checked out 3 items.`
+
+#### Scenario: One of two skipped
+- **WHEN** one of 2 captures is accepted and the other is skipped
+- **THEN** the notice toast reads `Checked out 1 item. Kept 1 changed item.`
 
 #### Scenario: Household not yet updated
 - **WHEN** the shopper's access to the home is held, for example read-only or awaiting verification, at checkout
@@ -251,7 +259,7 @@ Checkout, undo and presence effects captured under an earlier home membership, o
 
 #### Scenario: Rejoin
 - **WHEN** a shopper checks out offline, leaves the home, then rejoins it
-- **THEN** the earlier checkout stays in My purchases marked `Saved purchase awaiting home processing` and its receipt is never published
+- **THEN** the earlier checkout stays in My purchases marked `Not sent: you left this Home after this purchase. Your purchase is kept on this device.` and its receipt is never published
 
 #### Scenario: Fresh checkout after rejoin
 - **WHEN** that shopper undoes the old checkout and checks the same item out again
@@ -281,4 +289,11 @@ When preparation skipped entries, the `Check out` sheet SHALL show after the cap
 
 #### Scenario: Skipped entries are named
 - **WHEN** the user taps `Check out (2)` and the `Bread` request was removed
-- **THEN** the sheet shows `1 items`, the row `Milk`, and `Not included: Bread. They're no longer available and stay in your cart.`
+- **THEN** the sheet shows `1 item`, the row `Milk`, and `Not included: Bread. They're no longer available and stay in your cart.`
+
+### Requirement: Checkout haptic
+A confirmed checkout that purchased at least one entry SHALL play a success haptic with its result toast. A checkout that purchased nothing SHALL play none.
+
+#### Scenario: Checkout succeeds
+- **WHEN** the user confirms a checkout and all captures are accepted
+- **THEN** the device plays a success haptic

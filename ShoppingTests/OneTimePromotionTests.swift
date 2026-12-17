@@ -327,44 +327,6 @@ final class OneTimePromotionTests: XCTestCase {
         XCTAssertFalse(value.itemAnyStore)
     }
 
-    func testLegacyWrappersRetainNeedValuesAndRejectOverflow() throws {
-        let persistence = try PersistenceController(inMemory: true)
-        let service = NeedService(persistence: persistence)
-        let ids = try service.createHousehold()
-        let itemID = try service.createItem(
-            name: "Tea", notes: "Catalog", householdID: ids.householdID)
-        let linkID = try service.addOneTimeNeed(
-            title: "Tea copy", notes: "Need", quantity: 4, urgency: .urgent, listID: ids.listID
-        )
-        XCTAssertEqual(
-            try service.rememberOneTimeNeed(needID: linkID, existingItemID: itemID), itemID)
-        let linked = try snapshot(linkID, persistence)
-        XCTAssertEqual(linked.quantity, 4)
-        XCTAssertEqual(linked.notes, "Need")
-        XCTAssertEqual(linked.urgency, .urgent)
-
-        let overflowLinkID = try service.addOneTimeNeed(
-            title: "Overflow link", notes: "Keep", listID: ids.listID)
-        let overflowItemID = try service.createItem(name: "Other tea", householdID: ids.householdID)
-        try mutateNeed(overflowLinkID, persistence: persistence) { $0.revision = .max }
-        let overflowLinkBefore = try snapshot(overflowLinkID, persistence)
-        assertError(.scopeChanged) {
-            try service.rememberOneTimeNeed(needID: overflowLinkID, existingItemID: overflowItemID)
-        }
-        XCTAssertEqual(try snapshot(overflowLinkID, persistence), overflowLinkBefore)
-
-        let overflowID = try service.addOneTimeNeed(title: "New", notes: "Keep", listID: ids.listID)
-        try mutateNeed(overflowID, persistence: persistence) { $0.revision = .max }
-        let before = try snapshot(overflowID, persistence)
-        assertError(.scopeChanged) {
-            try service.rememberOneTimeNeedCreatingItem(needID: overflowID, itemNotes: "Catalog")
-        }
-        XCTAssertEqual(try snapshot(overflowID, persistence), before)
-        XCTAssertEqual(
-            Set(try service.allCatalogItemIDs(householdID: ids.householdID)),
-            [itemID, overflowItemID])
-    }
-
     private struct Snapshot: Equatable {
         let id: UUID
         let itemID: UUID?

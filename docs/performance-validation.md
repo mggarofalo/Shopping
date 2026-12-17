@@ -22,6 +22,10 @@ Measurements below are Debug simulator results on Xcode 26.6 (17F113), iOS 26.5,
 
 The post-remediation persistence suite passed 154 tests with no failures. After the native selection update, three clean loaded UI passes completed in 291.413 seconds with no failures. These durations include XCTest queries, taps, typing, waits, app relaunches, and scrolling and are not app-response latency measurements.
 
+## Save and apply latency
+
+This plan sets no millisecond threshold for saves or for applying a catalog add. Those commands run on the Core Data writer, off the main actor, so their duration does not block the screen. Their gate is the [UI responsiveness contract](ui-responsiveness.md): no app-caused main-thread hang of 250 ms or more, and control returned to the main actor within 250 ms on iPhone while the writer is busy. The `Core Data save` and `Catalog add apply` signposts below exist to diagnose a slow save, not to gate it.
+
 ## Trace points
 
 The `com.mggarofalo.shopping` points-of-interest log marks Catalog projection, Grocery projection, Catalog grouping, Management batch preview, Persistence command, Core Data save, Catalog add preview, and Catalog add apply intervals. These intervals support Time Profiler, Animation Hitches, and Processor Trace inspection without adding per-row logging.

@@ -78,12 +78,15 @@ extension PersonalCartRepository {
     }
 
     /// Why an effect's publication can never happen, or nil when it still may: the home
-    /// was deleted, or a loss of access was recorded after the effect was saved. Neither clears.
+    /// was deleted, the effect was saved without access, or a loss of access was recorded
+    /// after the effect was saved. None of these clears.
     func homeEffectNeverSent(kind: HomeEffectKind, subjectID: UUID,
                              householdID: UUID, listID: UUID) throws -> HomeEffectNotSentReason? {
         if try isHomeDeleted(householdID: householdID, listID: listID) { return .homeDeleted }
         let authority = try homeEffectAuthority(kind: kind, subjectID: subjectID, householdID: householdID, listID: listID)
-        switch try homeEffectAccess(householdID: householdID, listID: listID).lossAfter(authority) {
+        let access = try homeEffectAccess(householdID: householdID, listID: listID)
+        if access.savedWithoutAccess(authority) { return .savedWithoutAccess }
+        switch access.lossAfter(authority) {
         case nil: return nil
         case .left: return .leftHome
         case .revoked: return .lostAccess

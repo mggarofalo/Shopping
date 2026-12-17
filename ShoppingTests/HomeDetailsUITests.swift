@@ -124,7 +124,8 @@ final class HomeDetailsUITests: XCTestCase {
         XCTAssertTrue(status.label.contains("Sharing details"))
         status.tap()
         XCTAssertTrue(app.navigationBars["Sharing status"].existsOrAppears(timeout: 3))
-        app.navigationBars["Sharing status"].buttons.element.tap()
+        // The navigation bar can hold more than one button; go back with the first.
+        app.navigationBars["Sharing status"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Preview household"].existsOrAppears(timeout: 3))
         let member = app.staticTexts["Morgan · You"]
         XCTAssertTrue(member.existsOrAppears(timeout: 15), "Membership must still finish loading")

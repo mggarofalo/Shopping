@@ -183,8 +183,8 @@ An invitation's page SHALL show its name as the title and one status (`shopping.
 - **THEN** the page says `This invitation is no longer available.`
 
 #### Scenario: Members refreshing
-- **WHEN** an invitation page is open while members are being read
-- **THEN** it shows `Checking members…`
+- **WHEN** an invitation page is open while members are being read in the background
+- **THEN** it shows no progress row; the page updates when the read finishes
 
 ### Requirement: Terminal invitations leave the list
 An invitation SHALL become terminal, and leave the Invitations list, when every link it bound has been accepted or has a recorded removal, or when its draft is removed. A terminal invitation's page SHALL offer no share, create or cancel action.
@@ -202,11 +202,11 @@ Invitations SHALL be listed by record UUID; a record bound to a different share 
 
 #### Scenario: iOS 17
 - **WHEN** the owner opens an invitation on iOS 17
-- **THEN** the page says `Sharing invitation links requires iOS 18 or later.`
+- **THEN** the page says `Inviting someone requires iOS 18 or later.`
 
 #### Scenario: Older invitation on iOS 17
 - **WHEN** the owner taps `Continue invitation` on an older pending invitation on iOS 17
-- **THEN** an alert says `Inviting requires iOS 18 or later.` with `OK`
+- **THEN** an alert titled `Inviting someone requires iOS 18 or later.` offers `OK`
 
 #### Scenario: Interrupted preparation in Members
 - **WHEN** sharing preparation was interrupted and no named invitation exists, or an older pending attempt is listed
@@ -235,14 +235,14 @@ Membership and invitation commands on Home details SHALL share one lock, so only
 - **THEN** progress reads `Saving invitation…` and then `Creating invitation…`, and other Home commands are disabled until it ends
 
 ### Requirement: Command progress labels
-While a command runs, a progress label SHALL show (identifier `shopping.home.progress` on Home details and `shopping.home.invitation.progress` on invitation pages and the name form): `Saving name…` (home rename), `Creating invitation…` (creating a link, and also `Check invitation` and `Retry sharing preparation`), `Preparing invitation…` (`Share invitation`, `Share again`, `Share invitation again`), and the labels in the next requirement.
+While a command runs, a progress label SHALL show (identifier `shopping.home.progress` on Home details and `shopping.home.invitation.progress` on invitation pages and the name form): `Saving name…` (home rename), `Creating invitation…` (creating a link), `Checking invitation…` (`Check invitation`), `Preparing sharing…` (`Retry sharing preparation`), `Preparing invitation…` (`Share invitation`, `Share again`, `Share invitation again`), and the labels in the next requirement.
 
 #### Scenario: Command progress labels
 - **WHEN** the owner taps `Leave Home` and confirms
 - **THEN** progress reads `Preparing to leave…` and then `Leaving home…`
 
 ### Requirement: More command progress labels
-The other command progress labels SHALL be `Checking membership…` (preparing a removal), `Updating membership…` (removing), `Preparing to leave…`, `Leaving home…`, `Preparing to delete…`, `Deleting home…`, `Checking deletion…`, `Saving invitation…`, `Saving invitation name…`, `Checking invitation…` (preparing a cancellation) or `Removing draft…`.
+The other command progress labels SHALL be `Checking membership…` (preparing a removal), `Updating membership…` (removing), `Preparing to leave…`, `Leaving home…`, `Preparing to delete…`, `Deleting home…`, `Checking deletion…`, `Saving invitation…`, `Saving invitation name…`, `Preparing to cancel…` (preparing a cancellation) or `Removing draft…`.
 
 #### Scenario: More command progress labels
 - **WHEN** the owner confirms removing a member

@@ -43,7 +43,6 @@ struct HomeInvitationDetailView: View {
             } else {
                 Text("This invitation is no longer available.")
             }
-            if details.isRefreshing { ProgressView("Checking members…") }
             if let operation = activity.operation {
                 ProgressView(operation.label).accessibilityIdentifier("shopping.home.invitation.progress")
             }
@@ -105,7 +104,7 @@ struct HomeInvitationDetailView: View {
                         .disabled(busy)
                         .accessibilityIdentifier("shopping.home.invitation.retry.\(record.id)")
                     }
-                } else { Text("Sharing invitation links requires iOS 18 or later.") }
+                } else { Text(HomeMembershipError.inviteRequiresIOS18) }
             } footer: {
                 Text("Anyone with this link can join. One person per link.")
             }

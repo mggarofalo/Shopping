@@ -1,6 +1,18 @@
 import CoreData
 import SwiftUI
 
+/// What the `Add store` sheet allows: a running save blocks new commands but never reads as an unavailable home.
+struct StoreCreationAvailability: Equatable {
+    let scopeAvailable: Bool
+    let isSaving: Bool
+
+    var showsUnavailableNote: Bool { !scopeAvailable }
+    var canChoose: Bool { scopeAvailable && !isSaving }
+
+    /// Save store, from the button or the keyboard's Done, needs a non-blank name.
+    func canSave(name: String) -> Bool { canChoose && !CatalogProjection.normalizedName(name).isEmpty }
+}
+
 struct StoreCreationView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.needService) private var service
@@ -8,6 +20,7 @@ struct StoreCreationView: View {
     @Environment(\.homeEditorParentKey) private var parentDraftKey
     @Environment(\.homeEditorDraftStore) private var draftStore
     @Environment(\.persistencePresentation) private var presentation
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores: FetchedResults<Store>
     @FetchRequest(fetchRequest: PurchaseRulesStoreScope.listsRequest()) private var lists: FetchedResults<GroceryList>
     @FetchRequest(fetchRequest: NavigationFetchRequests.households()) private var households: FetchedResults<Household>
@@ -21,8 +34,10 @@ struct StoreCreationView: View {
     let listID: UUID?
     let onSelected: (UUID) -> Void
 
-    private var scopeAvailable: Bool {
-        !isSaving && service != nil && StoreManagementScope.permits(capturedScope, canonicalList: canonicalList)
+    private var availability: StoreCreationAvailability {
+        StoreCreationAvailability(
+            scopeAvailable: service != nil && StoreManagementScope.permits(capturedScope, canonicalList: canonicalList),
+            isSaving: isSaving)
     }
 
     private var canonicalList: GroceryList? {
@@ -32,10 +47,8 @@ struct StoreCreationView: View {
     }
 
     private var matches: [Store] {
-        let query = CatalogProjection.normalizedName(name)
-        guard !query.isEmpty else { return [] }
-        return GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)
-            .filter { CatalogProjection.normalizedName($0.name).contains(query) }
+        StoreManagementScope.nameMatches(
+            GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList), name: name)
     }
 
     var body: some View {
@@ -52,13 +65,13 @@ struct StoreCreationView: View {
                             Button(store.isArchived ? "Restore and use \(store.name)" : "Use \(store.name)") {
                                 select(store)
                             }
-                            .disabled(!scopeAvailable)
+                            .disabled(!availability.canChoose)
                         }
                     }
                 }
                 Text("Save store adds it to your household. The item is saved separately.")
                     .font(.footnote).foregroundStyle(.secondary)
-                if !scopeAvailable { Text("This household is unavailable. Your store draft is still here.") }
+                if availability.showsUnavailableNote { Text("This household is unavailable. Your store draft is still here.") }
                 if let error { Text(error.localizedDescription).foregroundStyle(.red) }
             }
             .navigationTitle("Add store")
@@ -76,7 +89,7 @@ struct StoreCreationView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save store", systemImage: "checkmark", action: save)
-                        .disabled(!scopeAvailable || CatalogProjection.normalizedName(name).isEmpty)
+                        .disabled(!availability.canSave(name: name))
                         .accessibilityIdentifier("shopping.tags.storeSave")
                 }
             }
@@ -86,7 +99,7 @@ struct StoreCreationView: View {
     }
 
     private func select(_ store: Store) {
-        guard scopeAvailable, matches.contains(store), let service, let capturedScope else { return }
+        guard availability.canChoose, matches.contains(store), let service, let capturedScope else { return }
         let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.draftScope, editor: $0 + ".new-store") }
         isSaving = true
         let storeID = store.id, archived = store.isArchived
@@ -102,6 +115,7 @@ struct StoreCreationView: View {
                 }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                if archived { hapticFeedback.play(.success) }
                 onSelected(storeID)
                 dismiss()
             } catch { self.error = error }
@@ -109,7 +123,7 @@ struct StoreCreationView: View {
     }
 
     private func save() {
-        guard scopeAvailable, let service, let capturedScope else { return }
+        guard availability.canSave(name: name), let service, let capturedScope else { return }
         let draftLease = parentDraftKey.flatMap { draftStore?.currentLease(scope: selection.draftScope, editor: $0 + ".new-store") }
         isSaving = true
         let name = self.name
@@ -122,6 +136,7 @@ struct StoreCreationView: View {
                 }.value
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                hapticFeedback.play(.success)
                 onSelected(id)
                 dismiss()
             } catch { self.error = error }

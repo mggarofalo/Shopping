@@ -264,8 +264,8 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         try Data("not a directory".utf8).write(to: selectionDirectory)
         let success = await session.perform(.add(token: row.commandToken, quantity: 8))
         XCTAssertTrue(success)
-        XCTAssertFalse(session.hasUnconfirmedAdd)
-        XCTAssertFalse(session.snapshot.item(id: row.id)?.isAddUnconfirmed ?? true)
+        XCTAssertFalse(session.hasUnconfirmedEdits)
+        XCTAssertFalse(session.snapshot.item(id: row.id)?.isUnconfirmed ?? true)
         // The saved store choice is best effort; it never fails the read (SHOPPING-462).
         let unsaved = try await service.load(storeID: f.storeID)
         XCTAssertEqual(unsaved.availability, .ready)
@@ -277,7 +277,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         await session.reload()
         XCTAssertTrue(FileManager.default.fileExists(atPath: selectionDirectory.appendingPathComponent("store.json").path),
                       "The next read saves the choice once it can")
-        XCTAssertFalse(session.hasUnconfirmedAdd)
+        XCTAssertFalse(session.hasUnconfirmedEdits)
         XCTAssertEqual(session.snapshot.cartCount, 1)
         XCTAssertEqual(session.snapshot.item(id: row.id)?.quantity, 8)
         XCTAssertNotEqual(session.snapshot.item(id: row.id)?.id, row.id)
@@ -593,6 +593,43 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertTrue(removed.cartSections.isEmpty)
     }
 
+    func testUnresolvedRulesSayWaitForSyncNotNoEligibleStore() async throws {
+        let f = try fixture(), service = adapter(f)
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            // A catalog identity that hasn't arrived: no item, so no Any store flag and no stores.
+            let need = try XCTUnwrap(context.fetch(Need.fetchRequest()).first { $0.id == f.needID })
+            need.item = nil
+            try context.save()
+        }
+        let snapshot = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(snapshot.cartSections.flatMap(\.items).first)
+        XCTAssertEqual(row.unavailableReason,
+            "Purchase rules are unavailable. Remove this saved entry or wait for synchronization.")
+        XCTAssertTrue(row.canRemove)
+        XCTAssertFalse(snapshot.canCheckout)
+    }
+
+    func testUnreadableHouseholdListDoesNotSayTheItemIsGone() async throws {
+        let f = try fixture(), service = adapter(f)
+        try f.cart.cart(needID: f.needID, householdID: f.householdID, listID: f.listID)
+        let context = f.persistence.simulationContext()
+        try context.performAndWait {
+            // An unreadable shared demand record makes the household projection unknown.
+            let household = try XCTUnwrap(context.fetch(Household.fetchRequest()).first { $0.id == f.householdID })
+            let record = HouseholdCartRecord(context: context)
+            record.id = UUID(); record.kind = "demand"; record.payload = Data("not a record".utf8)
+            record.household = household
+            try context.save()
+        }
+        let snapshot = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(snapshot.cartSections.flatMap(\.items).first)
+        XCTAssertEqual(row.unavailableReason, "The household list could not be read. Your saved cart entry is retained.")
+        XCTAssertTrue(row.canRemove)
+        XCTAssertFalse(snapshot.canCheckout)
+    }
+
     func testBuyAnywayRetriesExactCaptureAndAcknowledgesOnlyDisplayedReceipts() async throws {
         enum Injected: Error { case stop }
         let f = try fixture()
@@ -754,6 +791,72 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         }.value
         let moved = try await service.load(storeID: nil)
         XCTAssertEqual(moved.homeName, "Lake House", "Previously this showed Set up Shopping forever")
+    }
+
+    func testMissingSavedHomeWithNothingRetainedAndNoOtherHomeShowsSetup() async throws {
+        let f = try fixture(), service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(initial.availability, .ready)
+        try await Task.detached(priority: .userInitiated) {
+            try f.persistence.writer.performAndWait {
+                let request = Household.fetchRequest()
+                request.predicate = NSPredicate(format: "id == %@", f.householdID as NSUUID)
+                for home in try f.persistence.writer.fetch(request) {
+                    if let list = home.groceryList { f.persistence.writer.delete(list) }
+                    f.persistence.writer.delete(home)
+                }
+                try f.persistence.writer.save()
+            }
+        }.value
+        let gone = try await service.load(storeID: nil)
+        XCTAssertEqual(gone.availability, .setupRequired("Waiting for your household to sync from iCloud. "
+            + "Accept a household invitation or finish setup on your iPhone."),
+            "With no usable home and nothing retained, the Watch shows Set up Shopping, not Saved Home")
+    }
+
+    /// A confirmation opened before another device restored the checkout names the real reason.
+    func testStaleRestoreOfAnAlreadyRestoredCheckoutSaysSoNotHomeAccess() async throws {
+        let f = try fixture()
+        let service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        let row = try XCTUnwrap(initial.grocerySections.first?.items.first)
+        _ = try await service.execute(.add(token: row.commandToken, quantity: 2))
+        let preview = try await service.captureCheckout(storeID: f.storeID)
+        let result = try await service.checkout(token: preview.token)
+        let confirming = try XCTUnwrap(result.snapshot.recentCheckouts.first)
+        XCTAssertTrue(confirming.canRestore)
+        let restored = try await service.restore(token: confirming.token)
+        XCTAssertFalse(try XCTUnwrap(restored.snapshot.recentCheckouts.first).canRestore)
+        do { _ = try await service.restore(token: confirming.token); XCTFail("A second restore must fail") }
+        catch { XCTAssertEqual(error as? PersonalCartError, .alreadyRestored) }
+        XCTAssertEqual(PersonalCartError.alreadyRestored.localizedDescription, "This purchase was already restored.")
+    }
+
+    /// SHOPPING-493: a checkout that will never be sent is not "Sync pending".
+    func testRecentlyClearedSaysNotSentAfterLeavingTheHome() async throws {
+        let f = try fixture()
+        f.persistence.homeNativeShares = OfflineParticipantShares()
+        let service = adapter(f)
+        let initial = try await service.load(storeID: f.storeID)
+        _ = try await service.execute(.add(token: groceryRow(initial, "Milk").commandToken, quantity: 2))
+        let preview = try await service.captureCheckout(storeID: f.storeID)
+        let result = try await service.checkout(token: preview.token)
+        XCTAssertEqual(result.snapshot.recentCheckouts.first?.summary, "1 purchased · Sync pending")
+        try f.cart.blockHomeEffects(householdID: f.householdID, listID: f.listID, share: OfflineParticipantShares.share,
+            reason: .left, operationID: UUID())
+        let snapshot = try await service.load(storeID: f.storeID)
+        XCTAssertEqual(snapshot.recentCheckouts.first?.summary, "1 purchased · Not sent: you left this Home")
+    }
+
+    func testRecentlyClearedSummaries() {
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: false, publication: .published), "2 purchased")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: false, publication: .held),
+            "2 purchased · Sync pending")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: true, publication: .pending), "Purchase restored")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 2, restored: false, publication: .notSent(.homeDeleted)),
+            "2 purchased · Not sent: Home deleted")
+        XCTAssertEqual(WatchRecoveryOperation.summary(purchasedCount: 1, restored: true,
+            publication: .notSent(.lostAccess, undoOnly: true)), "Purchase restored · Undo not sent: access lost")
     }
 
     /// A durable observation that finishes after the snapshot still blocks Restore.
@@ -1417,7 +1520,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         snapshot = try await service.load(storeID: f.storeID)
         XCTAssertEqual(snapshot.cartSections.flatMap(\.items).map(\.name), ["Milk"])
         XCTAssertTrue(snapshot.grocerySections.isEmpty)
-        XCTAssertEqual(snapshot.statusMessage, "Some household items are still arriving. Your cart is saved.")
+        XCTAssertTrue(snapshot.syncStatus.details.contains("Some household items are still arriving. Your cart is saved."))
         let changed = try await service.execute(.setQuantity(token: cartRow(snapshot, "Milk").commandToken, quantity: 4))
         XCTAssertEqual(try cartRow(changed, "Milk").quantity, 4)
         let removed = try await service.execute(.remove(token: cartRow(changed, "Milk").commandToken))
@@ -1564,7 +1667,7 @@ final class PersistentWatchShoppingServiceTests: XCTestCase {
         XCTAssertEqual(restored.snapshot.recentCheckouts.first?.canRestore, false)
         // A restored row removed before any read returns to groceries.
         let restoredRow = try cartRow(restored.snapshot, "Milk")
-        XCTAssertEqual(restoredRow.returnedToList()?.occurrenceID, restoredRow.occurrenceID)
+        XCTAssertEqual(restoredRow.returnedToList(unconfirmed: false)?.occurrenceID, restoredRow.occurrenceID)
         let removal = try await service.commit(.remove(token: restoredRow.commandToken))
         guard case .item(_, let groceryRow, _) = removal else { return XCTFail("Expected removal receipt") }
         XCTAssertTrue(groceryRow.map { !$0.isInOwnCart && $0.canAdd } ?? false, "Milk is back on the list")

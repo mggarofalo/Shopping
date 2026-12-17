@@ -193,18 +193,13 @@ enum ManagementBatchAction: String, Codable, Equatable, Sendable {
 struct ManagementBatchEntry: Codable, Equatable, Hashable, Sendable {
     let id: UUID
     let revision: Int64
-    let references: [ManagementBatchReference]
     /// The reviewed delete archives this record because it was in use. Applying the batch
     /// never escalates that archive to a deletion, even if the references disappear.
     let removalArchives: Bool
 
-    init(
-        id: UUID, revision: Int64,
-        references: [ManagementBatchReference] = [], removalArchives: Bool = false
-    ) {
+    init(id: UUID, revision: Int64, removalArchives: Bool = false) {
         self.id = id
         self.revision = revision
-        self.references = references
         self.removalArchives = removalArchives
     }
 }
@@ -271,7 +266,6 @@ enum CatalogAddDisposition: String, Codable, Equatable, Sendable {
     case outsideFilters
 }
 
-enum CatalogAddDestination: Sendable { case list, cart }
 
 struct CatalogAddScopeConstraint: Equatable, Sendable {
     let purchaseFilter: PurchaseFilter
@@ -373,6 +367,7 @@ final class NeedService: @unchecked Sendable {
         let signpostID = OSSignpostID(log: ShoppingPerformanceTrace.log)
         os_signpost(.begin, log: ShoppingPerformanceTrace.log, name: "Management batch preview", signpostID: signpostID)
         defer { os_signpost(.end, log: ShoppingPerformanceTrace.log, name: "Management batch preview", signpostID: signpostID) }
+        precondition(entity != .category || action != .delete, "Categories are deleted through the category merge commands")
         return try readOnWriter { context in
             let household = try self.validatedCommandHousehold(
                 householdID: householdID, listID: listID, in: context
@@ -437,11 +432,7 @@ final class NeedService: @unchecked Sendable {
                 case .category:
                     guard let category = categoriesByID[id],
                           self.belongs(category, to: household) else { continue }
-                    entries.append(ManagementBatchEntry(
-                        id: id,
-                        revision: category.revision,
-                        references: action == .delete ? self.categoryReferences(category) : []
-                    ))
+                    entries.append(ManagementBatchEntry(id: id, revision: category.revision))
                     countPreview(isArchived: category.isArchived, removalArchives: false)
                 case .catalogItem:
                     guard let item = itemsByID[id] else { continue }
@@ -465,7 +456,8 @@ final class NeedService: @unchecked Sendable {
     }
 
     func applyManagementBatch(_ token: ManagementBatchToken) throws -> ManagementBatchResult {
-        try write { context in
+        precondition(token.entity != .category || token.action != .delete, "Categories are deleted through the category merge commands")
+        return try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: token.householdID, listID: token.listID, in: context
             )
@@ -527,15 +519,7 @@ final class NeedService: @unchecked Sendable {
                           category.revision == entry.revision else {
                         changed += 1; continue
                     }
-                    if token.action == .delete {
-                        guard self.categoryReferences(category) == entry.references else {
-                            changed += 1; continue
-                        }
-                        try self.detachAndDelete(category, in: context)
-                        outcome = .deleted
-                    } else {
-                        outcome = try self.setArchived(archive, category: category, household: household)
-                    }
+                    outcome = try self.setArchived(archive, category: category, household: household)
                 case .catalogItem:
                     guard let item = itemsByID[entry.id] else { missing += 1; continue }
                     do { try self.validate(item: item, belongsTo: household) } catch {
@@ -673,14 +657,12 @@ final class NeedService: @unchecked Sendable {
     func applyCatalogAdd(
         _ token: CatalogAddToken,
         renewCarted: Bool,
-        destination: CatalogAddDestination = .list,
         scopeConstraint: CatalogAddScopeConstraint? = nil,
         personID: UUID? = nil
     ) throws -> CatalogAddResult {
         let signpostID = OSSignpostID(log: ShoppingPerformanceTrace.log)
         os_signpost(.begin, log: ShoppingPerformanceTrace.log, name: "Catalog add apply", signpostID: signpostID)
         defer { os_signpost(.end, log: ShoppingPerformanceTrace.log, name: "Catalog add apply", signpostID: signpostID) }
-        if destination == .cart { try requireLegacyCartMode() }
         return try write { context in
             let household = try self.validatedCommandHousehold(
                 householdID: token.householdID, listID: token.listID, in: context
@@ -750,23 +732,15 @@ final class NeedService: @unchecked Sendable {
                     }
                     let created = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
                     created.item = item
-                    created.notes = item.notes
                     created.urgency = (scopeConstraint?.newNeedUrgency ?? .normal).rawValue
                     created.person = selectedPerson
-                    if destination == .cart { self.setCartedState(true, for: created) }
                     added.append(created.id)
                 case .focusExisting:
                     guard let need, !self.legacyCartFlagIsLive(need) else { changed += 1; continue }
-                    if destination == .cart {
-                        try self.recordEdit(of: need)
-                        self.setCartedState(true, for: need)
-                    }
                     existing.append(need.id)
                 case .needAgain:
                     guard let need, self.legacyCartFlagIsLive(need) else { changed += 1; continue }
-                    if destination == .cart {
-                        existing.append(need.id)
-                    } else if renewCarted {
+                    if renewCarted {
                         try self.recordEdit(of: need)
                         self.renewLegacyCartFlag(for: need)
                         need.urgency = NeedUrgency.normal.rawValue
@@ -1359,57 +1333,6 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
-    func setCategory(itemID: UUID, categoryID: UUID?) throws {
-        try write { context in
-            let itemRequest = Item.fetchRequest()
-            itemRequest.relationshipKeyPathsForPrefetching = ["stores"]
-            let itemsByID = try self.fetchBatch(
-                ids: [itemID], request: itemRequest, id: \.id, in: context,
-                identityError: .invalidCatalogIdentity
-            )
-            guard let item = itemsByID[itemID] else {
-                throw NeedServiceError.itemNotFound
-            }
-            guard let itemHousehold = item.household else {
-                throw NeedServiceError.scopeChanged
-            }
-            guard let categoryID else {
-                item.category = nil
-                try self.advanceRevision(of: item)
-                return
-            }
-            guard let category = try self.category(id: categoryID, in: context) else {
-                throw NeedServiceError.categoryNotFound
-            }
-            guard category.household == itemHousehold,
-                  category.objectID.persistentStore == item.objectID.persistentStore else {
-                throw NeedServiceError.scopeChanged
-            }
-            item.category = category
-            try self.advanceRevision(of: item)
-        }
-    }
-
-    func removeCategory(
-        categoryID: UUID,
-        householdID: UUID,
-        listID: UUID? = nil
-    ) throws {
-        try write { context in
-            let household = try self.validatedCommandHousehold(
-                householdID: householdID, listID: listID, in: context
-            )
-            guard let category = try self.category(id: categoryID, in: context) else {
-                throw NeedServiceError.categoryNotFound
-            }
-            guard category.household == household,
-                  category.objectID.persistentStore == household.objectID.persistentStore else {
-                throw NeedServiceError.scopeChanged
-            }
-            try self.detachAndDelete(category, in: context)
-        }
-    }
-
     func captureCategoryMerge(
         sourceCategoryID: UUID,
         destinationCategoryID: UUID?,
@@ -1717,7 +1640,7 @@ final class NeedService: @unchecked Sendable {
             item.name = validated.name
             item.notes = validated.notes
             item.category = validated.category
-            item.anyStore = values.anyStore
+            item.anyStore = validated.anyStore
             item.stores = validated.stores
             try self.advanceRevision(of: item)
         }
@@ -1964,25 +1887,6 @@ final class NeedService: @unchecked Sendable {
             operation.list = resolved.list
             return operationID
         }
-    }
-
-    func uncartNeed(needID: UUID, householdID: UUID, listID: UUID) throws {
-        try requireLegacyCartMode()
-        try write { context in
-            let resolved = try self.validatedActiveNeed(
-                needID: needID, householdID: householdID, listID: listID, in: context
-            )
-            guard resolved.need.isUnpromotedOneTime,
-                  resolved.need.carted else {
-                throw NeedServiceError.scopeChanged
-            }
-            try self.recordEdit(of: resolved.need)
-            self.setCartedState(false, for: resolved.need)
-        }
-    }
-
-    func setStoreTags(itemID: UUID, storeIDs: Set<UUID>) throws {
-        try setPurchaseRules(itemID: itemID, anyStore: nil, storeIDs: storeIDs)
     }
 
     func setPurchaseRules(itemID: UUID, anyStore: Bool?, storeIDs: Set<UUID>) throws {
@@ -2463,7 +2367,6 @@ final class NeedService: @unchecked Sendable {
             }
             let need = self.makeNeed(title: item.name, kind: .remembered, list: list, context: context)
             need.item = item
-            need.notes = item.notes
             need.urgency = newNeedUrgency.rawValue
             need.person = selectedPerson
             return .added(need.id)
@@ -2516,26 +2419,6 @@ final class NeedService: @unchecked Sendable {
         }
     }
 
-    @discardableResult
-    func copyCatalogItemAsOneTimeNeed(itemID: UUID, listID: UUID) throws -> UUID {
-        try write { context in
-            guard let item = try self.item(id: itemID, in: context) else { throw NeedServiceError.itemNotFound }
-            guard !item.isArchived else { throw NeedServiceError.itemArchived }
-            guard let list = try self.list(id: listID, in: context),
-                  let household = list.household,
-                  item.household == household,
-                  item.objectID.persistentStore == list.objectID.persistentStore else {
-                throw NeedServiceError.scopeChanged
-            }
-            let need = self.makeNeed(title: item.name, kind: .oneTime, list: list, context: context)
-            need.notes = item.notes
-            need.oneTimeAnyStore = item.anyStore
-            need.oneTimeCategory = item.category
-            need.oneTimeStores = item.stores
-            return need.id
-        }
-    }
-
     func setCarted(_ carted: Bool, needID: UUID) throws {
         try requireLegacyCartMode()
         try editNeed(id: needID) { self.setCartedState(carted, for: $0) }
@@ -2570,76 +2453,6 @@ final class NeedService: @unchecked Sendable {
 
     func setUrgency(_ urgency: NeedUrgency, needID: UUID) throws {
         try editNeed(id: needID) { $0.urgency = urgency.rawValue }
-    }
-
-    func setPurchaseNote(_ notes: String, needID: UUID) throws {
-        try editNeed(id: needID) { $0.notes = self.trimmedNotes(notes) }
-    }
-
-    func updateOneTimeNeed(
-        needID: UUID,
-        title: String,
-        notes: String,
-        categoryID: UUID?,
-        storeIDs: Set<UUID>,
-        anyStore: Bool
-    ) throws {
-        let title = try validatedName(title)
-        try write { context in
-            guard let need = try self.need(id: needID, in: context) else { throw NeedServiceError.needNotFound }
-            guard need.lifecycle.isActive, need.isUnpromotedOneTime,
-                  let household = need.list?.household else { throw NeedServiceError.scopeChanged }
-            let stores = try self.validatedStores(
-                ids: storeIDs, household: household, requiringActiveStoreUnless: anyStore,
-                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
-                in: context
-            )
-            let category = try self.validatedCategory(
-                id: categoryID, household: household,
-                allowingArchivedID: need.oneTimeCategory?.id,
-                in: context
-            )
-            try self.recordEdit(of: need)
-            need.title = title
-            need.notes = self.trimmedNotes(notes)
-            need.oneTimeCategory = category
-            need.oneTimeStores = stores
-            need.oneTimeAnyStore = anyStore
-        }
-    }
-
-    func rememberOneTimeNeed(needID: UUID, existingItemID: UUID) throws -> UUID {
-        try write { context in
-            let resolved = try self.validatedOneTimeNeedInferringScope(needID: needID, in: context)
-            guard let item = try self.item(id: existingItemID, in: context) else {
-                throw NeedServiceError.itemNotFound
-            }
-            guard !item.isArchived else { throw NeedServiceError.itemArchived }
-            try self.validate(item: item, belongsTo: resolved.household)
-            let conflicts = try self.activeRememberedNeeds(
-                itemID: existingItemID,
-                listID: resolved.list.id,
-                in: context
-            )
-            if let conflict = conflicts.first {
-                guard conflicts.count == 1 else {
-                    throw NeedServiceError.activeRememberedNeedDuplicates(
-                        try self.duplicateGroup(itemID: existingItemID, needs: conflicts)
-                    )
-                }
-                throw NeedServiceError.activeRememberedNeedConflict(conflict.id)
-            }
-            try self.promote(
-                resolved.need,
-                to: item,
-                values: RememberedNeedValues(
-                    quantity: resolved.need.quantity,
-                    purchaseNotes: resolved.need.notes,
-                    urgency: NeedUrgency(rawValue: resolved.need.urgency) ?? .normal
-                )
-            )
-            return item.id
-        }
     }
 
     func rememberOneTimeGroceryCreatingItem(
@@ -2699,52 +2512,6 @@ final class NeedService: @unchecked Sendable {
                 allowingArchivedID: resolved.need.person?.id, in: context
             )
             try self.promote(resolved.need, to: item, values: values)
-            return item.id
-        }
-    }
-
-    func rememberOneTimeNeedCreatingItem(needID: UUID, itemNotes: String = "") throws -> UUID {
-        try write { context in
-            let resolved = try self.validatedOneTimeNeedInferringScope(needID: needID, in: context)
-            let need = resolved.need
-            let household = resolved.household
-            let name = try self.validatedName(need.title)
-            let normalized = CatalogProjection.normalizedName(name)
-            let itemRequest = Item.fetchRequest()
-            itemRequest.predicate = NSPredicate(format: "household.id == %@", household.id as CVarArg)
-            let collisions = try context.fetch(itemRequest)
-                .filter { CatalogProjection.normalizedName($0.name) == normalized }
-                .map(\.id)
-                .sorted { $0.uuidString < $1.uuidString }
-            guard collisions.isEmpty else { throw NeedServiceError.catalogNameCollision(collisions) }
-            let stores = try self.validatedStores(
-                ids: Set(need.oneTimeStores?.map(\.id) ?? []),
-                household: household,
-                requiringActiveStoreUnless: need.oneTimeAnyStore,
-                keeping: Self.keptStoreIDs(anyStore: need.oneTimeAnyStore, storeIDs: need.oneTimeStores?.map(\.id)),
-                in: context
-            )
-            let category = try self.validatedCategory(id: need.oneTimeCategory?.id, household: household, in: context)
-
-            let item: Item = self.insert("Item", in: context)
-            item.id = UUID()
-            item.name = name
-            item.notes = self.trimmedNotes(itemNotes)
-            item.anyStore = need.oneTimeAnyStore
-            item.isArchived = false
-            self.route(item, with: household, in: context)
-            item.household = household
-            item.category = category
-            item.stores = stores
-            try self.promote(
-                need,
-                to: item,
-                values: RememberedNeedValues(
-                    quantity: need.quantity,
-                    purchaseNotes: need.notes,
-                    urgency: NeedUrgency(rawValue: need.urgency) ?? .normal
-                )
-            )
             return item.id
         }
     }
@@ -2868,7 +2635,7 @@ final class NeedService: @unchecked Sendable {
             }
             let token = ClearCartedToken(
                 id: UUID(), householdID: householdID, listID: listID, revisionsByNeedID: snapshot)
-            let rows = CartedNeedOrdering.ordered(
+            let rows = CategoryGrouping.orderedNeeds(
                 captured,
                 categories: Array(household.categories ?? []),
                 household: household
@@ -2900,7 +2667,8 @@ final class NeedService: @unchecked Sendable {
                 let existingToken = try self.decoder.decode(ClearCartedToken.self, from: snapshot)
                 // The stored token holds only what the first confirmation cleared.
                 guard existingToken.isNarrowing(of: token) else { throw NeedServiceError.scopeChanged }
-                return 0
+                // A retry after a committed clear reports that clear, not a fresh one (SHOPPING-424).
+                return existingToken.revisionsByNeedID.count
             }
 
             var cleared: [UUID: Int64] = [:]
@@ -3325,18 +3093,6 @@ final class NeedService: @unchecked Sendable {
         item.revision = revision
     }
 
-    private func detachAndDelete(_ category: Category, in context: NSManagedObjectContext) throws {
-        for item in category.items ?? [] {
-            item.category = nil
-            try advanceRevision(of: item)
-        }
-        for need in category.oneTimeNeeds ?? [] {
-            // Category bookkeeping is not demand: the need revision stays (SHOPPING-295).
-            need.oneTimeCategory = nil
-        }
-        context.delete(category)
-    }
-
     private func validatedCatalogValues(
         _ values: CatalogItemValues,
         household: Household,
@@ -3575,29 +3331,6 @@ final class NeedService: @unchecked Sendable {
             throw NeedServiceError.scopeChanged
         }
         return (need, list, household)
-    }
-
-    private func validatedOneTimeNeedInferringScope(
-        needID: UUID,
-        in context: NSManagedObjectContext
-    ) throws -> (need: Need, list: GroceryList, household: Household) {
-        guard let need = try self.need(id: needID, in: context) else {
-            throw NeedServiceError.needNotFound
-        }
-        guard need.lifecycle.isActive,
-              need.isUnpromotedOneTime,
-              let listID = need.list?.id,
-              let householdID = need.list?.household?.id else {
-            throw NeedServiceError.scopeChanged
-        }
-        let resolved = try validatedActiveNeed(
-            needID: needID,
-            householdID: householdID,
-            listID: listID,
-            in: context
-        )
-        guard resolved.need === need else { throw NeedServiceError.invalidOccurrenceIdentity }
-        return resolved
     }
 
     private func apply(_ values: RememberedNeedValues, to need: Need) throws {

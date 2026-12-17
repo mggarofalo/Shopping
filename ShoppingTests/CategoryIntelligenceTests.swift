@@ -124,6 +124,45 @@ struct CategoryIntelligenceTests {
         ))
     }
 
+    @Test("Category fill shows a failed read as a failure, not as an empty category")
+    func categoryFillContentAfterLoadFailure() {
+        // SHOPPING-482
+        let candidate = CategoryFillCandidate(itemID: UUID(), itemRevision: 0, name: "Butter")
+        #expect(CategoryFillContent(isLoading: true, loadFailed: true, candidates: []) == .loading)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: true, candidates: []) == .loadFailed)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: true, candidates: [candidate]) == .loadFailed)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: false, candidates: []) == .empty)
+        #expect(CategoryFillContent(isLoading: false, loadFailed: false, candidates: [candidate]) == .candidates)
+    }
+
+    @Test("A late result or error is dropped once a newer request or a dismissal owns the picker")
+    func lateResultNeedsTheSamePendingRequest() {
+        // SHOPPING-409: the error path uses this check too.
+        let request = CategoryIntelligenceRequest(itemName: "Milk", candidates: CategoryIntelligenceFixtures.candidates)
+        let newer = CategoryIntelligenceRequest(itemName: "Oat milk", candidates: CategoryIntelligenceFixtures.candidates)
+        #expect(IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: request, itemName: "milk", requestedSelection: nil, currentSelection: nil))
+        #expect(!IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: nil, itemName: "milk", requestedSelection: nil, currentSelection: nil))
+        #expect(!IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: newer, itemName: "oat milk", requestedSelection: nil, currentSelection: nil))
+        #expect(!IntelligentCategoryPicker.resultIsCurrent(
+            request, pendingRequest: request, itemName: "oat milk", requestedSelection: nil, currentSelection: nil))
+    }
+
+    @Test("A failed classification for an outdated request leaves the picker alone")
+    @MainActor
+    func lateFailureLeavesThePickerAlone() async {
+        // SHOPPING-409: the catch must not replace a newer request's state with a stale error.
+        let request = CategoryIntelligenceRequest(itemName: "Milk", candidates: CategoryIntelligenceFixtures.candidates)
+        let stale = await IntelligentCategoryPicker.recommendationOutcome(
+            for: request, classifier: FailingCategoryClassifier(), isCurrent: { false })
+        #expect(stale == nil)
+        let current = await IntelligentCategoryPicker.recommendationOutcome(
+            for: request, classifier: FailingCategoryClassifier(), isCurrent: { true })
+        #expect(current == .failed("Choose a category manually or try again."))
+    }
+
     @Test("Evaluation propagates model failures without manufacturing a suggestion")
     func generationFailurePropagates() async {
         await #expect(throws: CategoryIntelligenceError.generationFailed) {

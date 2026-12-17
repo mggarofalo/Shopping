@@ -18,8 +18,8 @@ struct CatalogRowModel: Equatable {
         notes = item.notes
         isArchived = item.isArchived
         anyStore = item.anyStore
-        storeLabels = validStores.filter { assigned.contains($0) }
-            .map { $0.isArchived ? "\($0.name) (archived)" : $0.name }.sorted()
+        storeLabels = CatalogSuggestionPurchaseSummary.sortedStoreLabels(validStores.filter { assigned.contains($0) }
+            .map { $0.isArchived ? "\($0.name) (archived)" : $0.name })
         hasSavedStores = !assigned.isEmpty
     }
 

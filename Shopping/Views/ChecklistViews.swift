@@ -148,6 +148,7 @@ struct CartedGroceriesView: View {
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .disabled(isPreparingCheckout || isConfirmingCheckout)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel(checkoutLabel(count: visibleCarted.count))
@@ -330,7 +331,7 @@ struct CartedGroceriesView: View {
         guard presentation?.isActive != false else { return }
         navigation.configure(
             householdID: selection.householdID,
-            activeStoreIDs: Set(validActiveStores.map(\.id)),
+            activeStoreIDs: canonicalList == nil ? nil : Set(validActiveStores.map(\.id)),
             activeCategoryIDs: Set(activeCategories.map(\.id))
         )
         refreshProjection()
@@ -351,9 +352,9 @@ struct CartedGroceriesView: View {
             }
             guard isCurrent() else { return }
             do {
-                let matchingIDs = try await Task.detached(priority: .userInitiated) {
+                let matchingIDs = try await BlockingWriterWork.run {
                     Set(try service.filteredActiveNeedIDs(householdID: householdID, filter: filter))
-                }.value
+                }
                 guard isCurrent() else { return }
                 let loaded = ProjectionLoad.loaded(CartProjection(householdID: householdID, listID: listID,
                     objectIDs: Set(allScopedCartedNeeds.filter { matchingIDs.contains($0.id) }.map(\.objectID))))
@@ -381,10 +382,10 @@ struct CartedGroceriesView: View {
         Task {
             defer { pendingCartNeedIDs.remove(needID) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setNeedCarted(needID: needID, householdID: householdID,
                         listID: listID, carted: carted)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 if !carted { onUncarted?(needID, householdID, listID) }
                 hapticFeedback.play(.lightImpact)
@@ -402,10 +403,10 @@ struct CartedGroceriesView: View {
         Task {
             defer { pendingQuantityNeedIDs.remove(needID) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setNeedQuantity(needID: needID, householdID: householdID,
                         listID: listID, quantity: quantity)
-                }.value
+                }
             } catch { failureMessage = error.localizedDescription }
         }
     }
@@ -420,10 +421,10 @@ struct CartedGroceriesView: View {
         Task {
             defer { isPreparingCheckout = false }
             do {
-                let preview = try await Task.detached(priority: .userInitiated) {
+                let preview = try await BlockingWriterWork.run {
                     try service.prepareClearCarted(householdID: householdID, listID: listID,
                         filter: filter, restrictedToNeedIDs: needIDs)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 checkoutDraft = CheckoutDraft(preview: preview,
                     householdID: householdID, listID: listID)
@@ -451,9 +452,9 @@ struct CartedGroceriesView: View {
         Task {
             defer { isConfirmingCheckout = false }
             do {
-                let cleared = try await Task.detached(priority: .userInitiated) {
+                let cleared = try await BlockingWriterWork.run {
                     try service.clearCarted(using: token)
-                }.value
+                }
 #if DEBUG
                 // Exercise the committed-save / UI-acknowledgement boundary without graceful teardown.
                 if ProcessInfo.processInfo.environment["SHOPPING_UI_TEST_STORE_PATH"] != nil,
@@ -466,9 +467,7 @@ struct CartedGroceriesView: View {
                 let result = CheckoutResult(operationID: token.id,
                     householdID: draft.householdID, listID: draft.listID,
                     cleared: cleared, skipped: rowCount - cleared)
-                let message = result.skipped == 0
-                    ? "Checked out \(result.cleared) items"
-                    : "Checked out \(result.cleared); skipped \(result.skipped) changed items"
+                let message = CountCopy.legacyCheckout(cleared: result.cleared, skipped: result.skipped)
                 // A clear that cleared nothing recorded nothing to undo.
                 toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice,
                     duration: cleared > 0 ? .undo : nil,
@@ -487,39 +486,19 @@ struct CartedGroceriesView: View {
         let operationID = result.operationID, householdID = result.householdID, listID = result.listID
         Task {
             do {
-                let restored = try await Task.detached(priority: .userInitiated) {
+                let restored = try await BlockingWriterWork.run {
                     try service.undoClear(operationID: operationID,
                         expectedHouseholdID: householdID, expectedListID: listID)
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
-                showRestoreNotice(restored: restored, expected: result.cleared)
+                toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
             } catch { failureMessage = error.localizedDescription }
         }
         return true
     }
 
     private func checkoutLabel(count: Int) -> String {
-        count == 1 ? "Checkout 1 item" : "Checkout \(count) items"
-    }
-
-    private func showRestoreNotice(restored: Int, expected: Int) {
-        let skipped = max(0, expected - restored)
-        if restored == 0 {
-            toastCenter?.show(
-                "Nothing restored. These groceries were already restored or have newer changes.",
-                severity: .notice
-            )
-        } else if skipped > 0 {
-            toastCenter?.show(
-                "Restored \(restored); skipped \(skipped) with newer changes.",
-                severity: .notice
-            )
-        } else {
-            toastCenter?.show(
-                restored == 1 ? "Restored 1 item" : "Restored \(restored) items",
-                severity: .success
-            )
-        }
+        "Checkout \(CountCopy.items(count))"
     }
 
     private enum ContentState { case loading, failed, empty, rows }

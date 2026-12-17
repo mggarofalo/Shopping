@@ -100,8 +100,6 @@ struct CatalogFilterUnitTests {
         #expect(!PurchaseFilter(selectedStoreID: b).matches(oneTime, activeStoreIDs: [a, b]))
         let untagged = PurchaseRuleValue(explicitStoreIDs: [], anyStore: false)
         #expect(PurchaseFilter().availability(of: untagged, selectedStoreID: a, activeStoreIDs: [a, b]) == .flexibleHere)
-        #expect(PurchaseFilter(requiresAnyStore: true).matches(untagged, activeStoreIDs: [a, b]))
-        #expect(!PurchaseFilter(requiresAnyStore: false).matches(untagged, activeStoreIDs: [a, b]))
     }
 
     @Test("Store counts classify every active store using purchase rules")
@@ -165,54 +163,28 @@ struct CatalogFilterUnitTests {
         #expect(StorePurchaseCounts.summarize([resolved], activeStoreIDs: []).isEmpty)
     }
 
-    @Test("Filter sanitization drops inactive scope")
-    func groceryFilterSanitizationDropsInactiveScopeAndPreservesOtherCriteria() {
-        let activeStore = UUID()
-        let archivedStore = UUID()
-        let activeCategory = UUID()
-        let removedCategory = UUID()
-        let filter = GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: archivedStore,
-                includedStoreIDs: [activeStore, archivedStore],
-                excludedStoreIDs: [activeStore, archivedStore],
-                requiresAnyStore: false
-            ),
-            text: "berries",
-            categoryID: removedCategory,
-            carted: true,
-            urgency: NeedUrgency.urgent.rawValue
-        )
-
-        let sanitized = filter.sanitized(
-            activeStoreIDs: [activeStore], activeCategoryIDs: [activeCategory])
-
-        #expect(sanitized.purchase.selectedStoreID == nil)
-        #expect(sanitized.purchase.includedStoreIDs == [activeStore])
-        #expect(sanitized.purchase.excludedStoreIDs == [activeStore])
-        #expect(sanitized.purchase.requiresAnyStore == false)
-        #expect(sanitized.text == "berries")
-        #expect(sanitized.categoryID == nil)
-        #expect(sanitized.carted == true)
-        #expect(sanitized.urgency == NeedUrgency.urgent.rawValue)
-    }
-
     @Test("Suggestion normalization folds case, spacing, width, and diacritics")
     func suggestionNormalization() {
         #expect(CatalogProjection.normalizedName("  CAFÉ\t au   lait  ") == "cafe au lait")
         #expect(CatalogProjection.normalizedName("Ｍｉｌｋ") == "milk")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: true, savedStoreLabels: ["Costco"]
-        ) == "Any Store, Costco")
+        ) == "Any store, Costco")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: true, savedStoreLabels: ["Publix"]
-        ) == "Any Store, Publix")
+        ) == "Any store, Publix")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: ["Walmart", "Costco"]
         ) == "Costco, Walmart")
         #expect(CatalogSuggestionPurchaseSummary.text(
+            anyStore: false, savedStoreLabels: ["Costco", "aldi", "Store 10", "Store 9"]
+        ) == "aldi, Costco, Store 9, Store 10")
+        let caseOnly = ["costco", "Costco (archived)", "Costco"]
+        #expect(CatalogSuggestionPurchaseSummary.sortedStoreLabels(caseOnly)
+            == CatalogSuggestionPurchaseSummary.sortedStoreLabels(caseOnly.reversed()))
+        #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: [], hasSavedStores: false
-        ) == "Any Store")
+        ) == "Any store")
         #expect(CatalogSuggestionPurchaseSummary.text(
             anyStore: false, savedStoreLabels: [], hasSavedStores: false, hasResolvedIdentity: false
         ) == "Unresolved purchase rules")
@@ -393,10 +365,6 @@ struct GroceryNavigationUnitTests {
         #expect(
             GroceryAddError.householdUnavailable.errorDescription ==
                 "This household is not available yet. Try again when loading finishes."
-        )
-        #expect(
-            GroceryAddError.selectionChanged.errorDescription ==
-                "The selected household changed. Close this draft and add the grocery again."
         )
     }
 }

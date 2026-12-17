@@ -19,6 +19,8 @@ struct GroceriesView: View {
         var published = 0
         /// A share tapped while a newer read ran; that read presents it when it publishes.
         var shareWhenPublished = false
+        /// Save feedback waiting for the read that includes the save (SHOPPING-414).
+        var saveFeedback = AwaitingRead<PendingSavedNeed>()
     }
 
     private struct VisibleNeedRows: Equatable {
@@ -56,7 +58,6 @@ struct GroceriesView: View {
     @State private var staleProjectionMessage: String?
     @State private var pendingCartActionNeedIDs: Set<UUID> = []
     @State private var pendingNeedQuantityIDs: Set<UUID> = []
-    @State private var pendingNeedAgainIDs: Set<UUID> = []
     @State private var sheets = GrocerySheetQueue()
     @State private var pendingSavedNeed: PendingSavedNeed?
     @State private var failure: GroceryActionFailure?
@@ -279,6 +280,7 @@ struct GroceriesView: View {
         .toolbarBackground(Color(uiColor: .systemBackground), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .shoppingSearchable(text: $navigation.searchText, prompt: "Search groceries")
+        .shoppingSearchKeepsToolbar()
         .onSubmit(of: .search, requestProjection)
         .onChange(of: navigation.searchText) { _, _ in requestProjection() }
         .toolbar {
@@ -471,6 +473,7 @@ struct GroceriesView: View {
             if !hasActiveUncartedNeeds {
                 Button("Add item") { presentAdd() }
                     .buttonStyle(.borderedProminent)
+                    .tint(.groceryAccentFill)
                     .disabled(canonicalList == nil)
             } else {
                 Button("Reset filters", action: resetView)
@@ -548,7 +551,14 @@ struct GroceriesView: View {
     private var emptyDescription: String {
         !hasActiveUncartedNeeds
             ? "Add an item to get started."
-            : "Try All, another store, search, or filters. Your shared grocery list is unchanged."
+            : Self.filteredEmptyHint(storeSelected: navigation.selectedStoreID != nil)
+    }
+
+    /// Names only controls that are on screen: the store's clear button exists only while a store is selected.
+    static func filteredEmptyHint(storeSelected: Bool) -> String {
+        storeSelected
+            ? "Clear the selected store, or try another store, search, or filters. Your shared grocery list is unchanged."
+            : "Try another search or filters. Your shared grocery list is unchanged."
     }
 
     private func presentSystemAdd() {
@@ -633,9 +643,9 @@ struct GroceriesView: View {
         focus(need)
     }
 
-    private func saved(_ id: UUID, categoryID: UUID?) {
+    private func saved(_ id: UUID, save: GroceryEditorSave, categoryID: UUID?) {
         if let editor = sheets.editorTarget {
-            pendingSavedNeed = .editorSave(id, target: editor, savedCategoryID: categoryID,
+            pendingSavedNeed = .editorSave(id, target: editor, save: save, savedCategoryID: categoryID,
                                            expectsUncarted: editor.need.map(isInMyCart) != true)
         }
         sheets.closeEditor()
@@ -657,12 +667,23 @@ struct GroceriesView: View {
         guard !pending.wasEditing || categoryID(for: need) == pending.savedCategoryID else { return }
         pendingSavedNeed = nil
         refreshProjection()
-        let savedWhileFiltered = !isInMyCart(need) && hasViewNarrowing &&
-            visibleNeedObjectIDs?.contains(need.objectID) != true
-        let name = need.item?.name ?? need.title
         if pending.donatesAdd, let householdID = pending.scope.householdID, let listID = pending.scope.listID {
+            let name = need.item?.name ?? need.title
             ShoppingApplicationRuntime.shared.donations.userAdded([name], householdID: householdID, listID: listID)
         }
+        // Whether filters hide the need is decided from the read just requested, which
+        // includes the save, never from the rows of an earlier read (SHOPPING-414).
+        projectionRevision.saveFeedback.hold(pending, untilRead: projectionRevision.requested)
+    }
+
+    /// Shows the save's feedback once the read that includes it has published `visibleObjectIDs`.
+    private func showSaveFeedback(_ pending: PendingSavedNeed, visibleObjectIDs: Set<NSManagedObjectID>) {
+        guard selection.householdID == pending.scope.householdID, selection.listID == pending.scope.listID,
+              let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+                .first(where: { $0.id == pending.id && !$0.archived }) else { return }
+        let savedWhileFiltered = !isInMyCart(need) && hasViewNarrowing &&
+            !visibleObjectIDs.contains(need.objectID)
+        let name = need.item?.name ?? need.title
         if pending.wasEditing, pending.originalCategoryID != pending.savedCategoryID {
             let message = "\(name) moved to \(categoryName(for: need))."
             if savedWhileFiltered {
@@ -678,9 +699,8 @@ struct GroceriesView: View {
                         }
                     )
                 )
-                announce(message)
             } else {
-                showActionFeedback(message)
+                toastCenter?.show(message, severity: .success)
             }
         } else if savedWhileFiltered {
             toastCenter?.show(
@@ -695,46 +715,6 @@ struct GroceriesView: View {
                     }
                 )
             )
-        }
-    }
-
-    private func needAgain(_ need: Need) {
-        guard let service, let canonicalList, let householdID = canonicalList.household?.id,
-              GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).contains(need),
-              !need.archived else { return }
-        let needID = need.id, itemID = need.item?.id, listID = canonicalList.id
-        guard pendingNeedAgainIDs.insert(needID).inserted else { return }
-        let isOneTime = need.kind == NeedKind.oneTime.rawValue
-        let savedCategoryID = categoryID(for: need)
-        let scope = GroceryAddScope(householdID: householdID, listID: listID,
-            selectedStoreID: navigation.selectedStoreID, selectedStoreName: selectedStoreName)
-        let personalCart = self.personalCart
-        Task {
-            defer { pendingNeedAgainIDs.remove(needID) }
-            do {
-                let id: UUID
-                var addedToList = false
-                if let personalCart, let entry = personalCart.entries.first(where: { $0.needID == needID }) {
-                    try await personalCart.uncart(entry).value
-                    id = needID
-                } else if let itemID {
-                    id = try await Task.detached(priority: .userInitiated) {
-                        try service.addRememberedNeed(itemID: itemID, listID: listID, householdID: householdID)
-                    }.value
-                    addedToList = true
-                } else if isOneTime {
-                    try await Task.detached(priority: .userInitiated) {
-                        try service.uncartNeed(needID: needID, householdID: householdID, listID: listID)
-                    }.value
-                    id = needID
-                } else { return }
-                guard presentation?.isActive != false,
-                      selection.householdID == householdID, selection.listID == listID else { return }
-                pendingSavedNeed = .needAgain(id, scope: scope, savedCategoryID: savedCategoryID,
-                                              addedToList: addedToList)
-                refreshProjection()
-                completeSaveFeedback()
-            } catch { failure = GroceryActionFailure(action: .needAgain, error: error) }
         }
     }
 
@@ -765,22 +745,28 @@ struct GroceriesView: View {
     private func undo(_ operationID: UUID, scope: GroceryAddScope) async -> Bool {
         guard let service, let householdID = scope.householdID,
               let listID = scope.listID,
-              selection.householdID == householdID, selection.listID == listID,
-              canonicalList != nil else {
+              selection.householdID == householdID, selection.listID == listID else {
             toastCenter?.show(
                 "Return to the household where you removed the item to undo it.",
                 severity: .failure
             )
             return false
         }
+        guard canonicalList != nil else {
+            toastCenter?.show("The list isn’t ready yet. Try Undo again in a moment.", severity: .notice)
+            return false
+        }
         do {
             // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
-            _ = try await BlockingWriterWork.run {
+            let restored = try await BlockingWriterWork.run {
                 try service.undoClear(operationID: operationID,
                     expectedHouseholdID: householdID, expectedListID: listID)
             }
-            // The restore stands even if the home changed meanwhile; only refresh the list it belongs to.
-            if selection.householdID == householdID, selection.listID == listID { refreshProjection() }
+            // The restore stands even if the home changed meanwhile; only report and refresh in its own list.
+            if selection.householdID == householdID, selection.listID == listID {
+                refreshProjection()
+                toastCenter?.showRestoreNotice(restored: restored, expected: 1)
+            }
             return true
         } catch {
             failure = GroceryActionFailure(action: .undoRemove, error: error)
@@ -792,7 +778,7 @@ struct GroceriesView: View {
         guard presentation?.isActive != false else { return }
         navigation.configure(
             householdID: selection.householdID,
-            activeStoreIDs: Set(activeStores.map(\.id)),
+            activeStoreIDs: canonicalList == nil ? nil : Set(activeStores.map(\.id)),
             activeCategoryIDs: Set(activeCategories.map(\.id)),
             scopeNamespace: selection.homeScope?.preferenceNamespace
         )
@@ -828,7 +814,7 @@ struct GroceriesView: View {
                     currentNeedFilter == filter
             }
             do {
-                let projected = try await Task.detached(priority: .userInitiated) {
+                let projected = try await BlockingWriterWork.run {
                     let projection = try service.groceryNeedProjection(
                         householdID: householdID, listID: listID, filter: filter
                     )
@@ -837,7 +823,7 @@ struct GroceriesView: View {
                         counts: projection.storeCounts(excluding: cartedNeedIDs),
                         shareIDs: projection.shareableNeedIDs(for: filter.purchase.selectedStoreID, excluding: cartedNeedIDs)
                     )
-                }.value
+                }
                 guard isCurrent() else { return }
                 ShoppingPerformanceTrace.launchEvent("Grocery projection published", "matches=\(projected.ids.count)")
                 projectionRevision.published = revision
@@ -860,10 +846,15 @@ struct GroceriesView: View {
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
+                if let pending = projectionRevision.saveFeedback.take(published: revision),
+                   case .loaded(let published) = rows {
+                    showSaveFeedback(pending, visibleObjectIDs: published.objectIDs)
+                }
                 if staleProjectionMessage != nil { staleProjectionMessage = nil }
             } catch {
                 guard isCurrent() else { return }
                 projectionRevision.shareWhenPublished = false
+                projectionRevision.saveFeedback.drop()
                 // Rows this list already showed stay, with the stale notice, rather than blanking it.
                 if visibleNeedObjectIDs != nil {
                     staleProjectionMessage = error.localizedDescription
@@ -937,9 +928,9 @@ struct GroceriesView: View {
                         try await personalCart.uncart(entry).value
                     }
                 } else {
-                    try await Task.detached(priority: .userInitiated) {
+                    try await BlockingWriterWork.run {
                         try service.setNeedCarted(needID: needID, householdID: householdID, listID: listID, carted: carted)
-                    }.value
+                    }
                 }
                 guard presentation?.isActive != false,
                       selection.householdID == householdID, selection.listID == listID else { return }
@@ -969,15 +960,6 @@ struct GroceriesView: View {
         return category.name
     }
 
-    private func showActionFeedback(_ message: String) {
-        toastCenter?.show(message, severity: .success)
-        announce(message)
-    }
-
-    private func announce(_ message: String) {
-        UIAccessibility.post(notification: .announcement, argument: message)
-    }
-
     private func setQuantity(_ need: Need, _ quantity: Int64?) {
         guard let service, let canonicalList, let householdID = canonicalList.household?.id,
               quantity.map({ (1...99).contains($0) }) ?? true,
@@ -988,10 +970,10 @@ struct GroceriesView: View {
         Task {
             defer { pendingNeedQuantityIDs.remove(needID) }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setNeedQuantity(
                         needID: needID, householdID: householdID, listID: listID, quantity: quantity)
-                }.value
+                }
             } catch { failure = GroceryActionFailure(action: .changeQuantity, error: error) }
         }
     }

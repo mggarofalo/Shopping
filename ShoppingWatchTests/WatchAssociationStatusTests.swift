@@ -20,31 +20,6 @@ final class WatchAssociationStatusTests: XCTestCase {
         XCTAssertEqual(changes, 4)
     }
 
-    func testAssociationRecoveryPreservesUnrelatedMessagesAndCloudFailurePriority() async {
-        let status = WatchAssociationStatus()
-        await status.refresh { throw Injected.failure }
-        let history = "Saved data is available. Recent changes could not be refreshed."
-        let invitation = "The household invitation could not be accepted."
-        for message in [history, invitation] {
-            XCTAssertEqual(status.projectedMessage(cloudStatus: .init(), cachedAccount: false, otherMessage: message), message)
-            await status.refresh { 0 }
-            XCTAssertEqual(status.projectedMessage(cloudStatus: .init(), cachedAccount: false, otherMessage: message), message)
-        }
-        var cloud = CloudSyncStatus()
-        cloud.record(.init(store: "private", operation: .upload, started: .distantPast, ended: Date(), failure: .quota))
-        XCTAssertEqual(status.projectedMessage(cloudStatus: cloud, cachedAccount: false, otherMessage: invitation), cloud.message)
-        XCTAssertTrue(status.projectedMessage(cloudStatus: .init(), cachedAccount: true, otherMessage: invitation).contains("Using saved account"))
-    }
-
-    func testPrivateCloudSuccessDoesNotClearGenuineAssociationFailure() async {
-        let status = WatchAssociationStatus()
-        await status.refresh { throw Injected.failure }
-        var cloud = CloudSyncStatus()
-        cloud.record(.init(store: "private", operation: .upload, started: .distantPast, ended: Date(), failure: nil))
-        XCTAssertEqual(status.projectedMessage(cloudStatus: cloud, cachedAccount: false, otherMessage: nil), status.message)
-        XCTAssertEqual(status.state, .failed)
-    }
-
     func testResetRejectsSuspendedOldRuntimeCompletion() async {
         let status = WatchAssociationStatus()
         let gate = Gate()

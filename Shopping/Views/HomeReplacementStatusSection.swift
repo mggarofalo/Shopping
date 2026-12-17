@@ -10,7 +10,12 @@ struct HomeReplacementStatusSection: View {
     private var status: String {
         switch record.stage {
         case .completed: "\(record.proposal.source.name) was replaced."
-        case .sourceKept: "\(record.proposal.source.name) was kept."
+        case .sourceKept:
+            switch record.keptReason {
+            case .starterChanged: "\(record.proposal.source.name) was kept because it changed."
+            case .choiceChanged: "\(record.proposal.source.name) was kept because your Home choice changed."
+            case .chosen, nil: "\(record.proposal.source.name) was kept."
+            }
         default: "Starter Home replacement needs attention."
         }
     }

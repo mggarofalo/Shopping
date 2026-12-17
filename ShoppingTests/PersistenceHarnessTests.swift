@@ -130,7 +130,8 @@ final class PersistenceHarnessTests: XCTestCase {
             $0.revision += 1
         }
         XCTAssertEqual(try service.clearCarted(using: token), 1)
-        XCTAssertEqual(try service.clearCarted(using: token), 0, "Replaying a token is idempotent")
+        XCTAssertEqual(try service.clearCarted(using: token), 1,
+            "Replaying a token clears nothing more and reports what it cleared")
         XCTAssertFalse(try needState(changedID, in: persistence.simulationContext()).archived)
         XCTAssertTrue(try needState(stableID, in: persistence.simulationContext()).archived)
         XCTAssertFalse(try needState(newlyCartedID, in: persistence.simulationContext()).archived)
@@ -206,9 +207,7 @@ final class PersistenceHarnessTests: XCTestCase {
         let first = try service.createHousehold(name: "First")
         let second = try service.createHousehold(name: "Second")
         let itemID = try service.createItem(name: "Milk", householdID: first.householdID)
-        let foreignStoreID = try service.createStore(name: "Foreign", householdID: second.householdID)
         XCTAssertThrowsError(try service.addRememberedNeed(itemID: itemID, listID: second.listID))
-        XCTAssertThrowsError(try service.setStoreTags(itemID: itemID, storeIDs: [foreignStoreID]))
         let needID = try service.addOneTimeNeed(title: "Milk", listID: first.listID)
         XCTAssertThrowsError(try service.setQuantity(0, needID: needID))
     }
@@ -253,12 +252,12 @@ final class PersistenceHarnessTests: XCTestCase {
         let service = NeedService(persistence: persistence)
         let ids = try service.createHousehold()
         let categoryID = try service.createCategory(name: " Produce ", householdID: ids.householdID)
-        let itemID = try service.createItem(name: "Apples", householdID: ids.householdID)
-        try service.setCategory(itemID: itemID, categoryID: categoryID)
+        let itemID = try service.createItem(name: "Apples", categoryID: categoryID, householdID: ids.householdID)
         let needID = try service.addRememberedNeed(itemID: itemID, listID: ids.listID)
         try service.setQuantity(4, needID: needID)
 
-        try service.removeCategory(categoryID: categoryID, householdID: ids.householdID)
+        try service.deleteCategoryMovingItemsToUncategorized(
+            categoryID: categoryID, householdID: ids.householdID, listID: ids.listID)
 
         let context = persistence.simulationContext()
         try context.performAndWait {
@@ -294,10 +293,11 @@ final class PersistenceHarnessTests: XCTestCase {
         let localCategory = try service.createCategory(name: "Local", householdID: first.householdID)
         let foreignCategory = try service.createCategory(name: "Foreign", householdID: second.householdID)
         let itemID = try service.createItem(name: "Milk", householdID: first.householdID)
-        try service.setCategory(itemID: itemID, categoryID: localCategory)
-        XCTAssertThrowsError(try service.setCategory(itemID: itemID, categoryID: foreignCategory))
+        try service.saveCatalogCategory(localCategory, itemID: itemID, householdID: first.householdID, persistence: persistence)
+        XCTAssertThrowsError(try service.saveCatalogCategory(
+            foreignCategory, itemID: itemID, householdID: first.householdID, persistence: persistence))
         XCTAssertEqual(try itemCategoryID(itemID, in: persistence.simulationContext()), localCategory)
-        try service.setCategory(itemID: itemID, categoryID: nil)
+        try service.saveCatalogCategory(nil, itemID: itemID, householdID: first.householdID, persistence: persistence)
         XCTAssertNil(try itemCategoryID(itemID, in: persistence.simulationContext()))
     }
 
@@ -324,8 +324,7 @@ final class PersistenceHarnessTests: XCTestCase {
         let service = NeedService(persistence: persistence)
         let storeID = try service.createStore(name: "Costco", householdID: householdID)
         let categoryID = try service.createCategory(name: "Pantry", householdID: householdID)
-        let itemID = try service.createItem(name: "Rice", householdID: householdID)
-        try service.setCategory(itemID: itemID, categoryID: categoryID)
+        let itemID = try service.createItem(name: "Rice", categoryID: categoryID, householdID: householdID)
         let needID = try service.addRememberedNeed(itemID: itemID, listID: listID)
 
         let verify = persistence.simulationContext()

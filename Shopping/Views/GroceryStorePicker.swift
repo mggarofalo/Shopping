@@ -31,8 +31,8 @@ struct GroceryStorePicker: View {
                             }
                             if let value = counts[store.id] {
                                 HStack(spacing: 12) {
-                                    Label("\(value.mustBuyCount)", systemImage: "lock.fill")
-                                    Label("\(value.canBuyCount)", systemImage: "lock.open")
+                                    Label("\(value.mustBuyCount)", systemImage: GroceryStoreScopeIndicator.onlyBuyHere.symbol)
+                                    Label("\(value.canBuyCount)", systemImage: GroceryStoreScopeIndicator.canBuyHere.symbol)
                                 }
                                 .font(.subheadline)
                                 .monospacedDigit()

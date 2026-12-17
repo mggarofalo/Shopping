@@ -47,6 +47,7 @@ struct CategoryManagementView: View {
     @State private var editorName = ""
     @State private var isSaving = false
     @State private var error: Error?
+    @State private var editorError: Error?
     @State private var selectedIDs: Set<UUID> = []
     @State private var editMode: EditMode = .inactive
     @State private var batchNotice: String?
@@ -131,7 +132,7 @@ struct CategoryManagementView: View {
                     .background(.bar)
             }
         }
-        .sheet(item: $editor) { session in
+        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
             ManagementNameEditor(
                 title: session.category == nil ? "Add category" : "Rename category",
                 name: $editorName,
@@ -147,7 +148,8 @@ struct CategoryManagementView: View {
                 busy: isSaving,
                 onSave: { save(session) },
                 onCancel: { editor = nil },
-                draftIdentity: "category." + (session.category?.id.uuidString ?? "new")
+                draftIdentity: "category." + (session.category?.id.uuidString ?? "new"),
+                errorMessage: editorError?.localizedDescription
             )
         }
         .alert("Couldn’t update categories", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -156,7 +158,6 @@ struct CategoryManagementView: View {
         .alert("Batch update complete", isPresented: Binding(
             get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
-        .onChange(of: selection) { _, _ in clearSelection() }
         .onChange(of: householdCategories.map(\.id)) { _, ids in
             selectedIDs.formIntersection(Set(ids))
         }
@@ -225,7 +226,7 @@ struct CategoryManagementView: View {
             Button { setArchived(category, !category.isArchived) } label: {
                 Label(category.isArchived ? "Restore" : "Archive", systemImage: category.isArchived ? "arrow.uturn.backward" : "archivebox").labelStyle(.iconOnly)
             }
-            .tint(category.isArchived ? .groceryAccent : .orange)
+            .tint(category.isArchived ? .groceryAccentFill : .orange)
             .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.categories.archive.\(category.id.uuidString)")
             if categoryHasReferences(category) {
@@ -360,6 +361,7 @@ struct CategoryManagementView: View {
         let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "category." + (session.category?.id.uuidString ?? "new"))
         isSaving = true
+        editorError = nil
         let name = editorName, categoryID = session.category?.id
         let householdID = session.scope.householdID, listID = session.scope.listID
         Task {
@@ -378,7 +380,7 @@ struct CategoryManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 editor = nil
-            } catch { self.error = error }
+            } catch { editorError = error }
         }
     }
 
@@ -508,7 +510,7 @@ struct CategoryManagementView: View {
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let ids = selectedIDs
         Task {
             do {
@@ -542,7 +544,7 @@ struct CategoryManagementView: View {
     private func clearSelection() { selectedIDs = []; editMode = .inactive }
 
     private func setArchived(_ category: Category, _ archived: Bool) {
-        guard let service, let householdID = selection.householdID, let listID = selection.listID else { return }
+        guard selectionAvailable, householdCategories.contains(category), let service, let householdID = selection.householdID, let listID = selection.listID else { return }
         let categoryID = category.id
         Task {
             do {

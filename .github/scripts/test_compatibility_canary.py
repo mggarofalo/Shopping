@@ -59,6 +59,12 @@ class CanaryContracts(unittest.TestCase):
         self.assertGreaterEqual(canary.CLEANUP_SECONDS,
                                 canary.driver.REQUEST_TIMEOUT_SECONDS + canary.driver.CANCEL_GRACE_SECONDS)
 
+    def test_cancellation_is_not_an_os_error(self):
+        # Popen.wait(timeout) on Python 3.15 swallows OSError raised by a
+        # signal handler, which would turn cancellation into a timeout.
+        self.assertFalse(issubclass(canary.Cancelled, OSError))
+        self.assertTrue(issubclass(canary.Cancelled, KeyboardInterrupt))
+
     def test_timeout_is_failure_even_after_successful_cleanup(self):
         process = Mock()
         process.wait.side_effect = subprocess.TimeoutExpired(['command'], 1)

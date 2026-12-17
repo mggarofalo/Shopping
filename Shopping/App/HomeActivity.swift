@@ -13,7 +13,8 @@ final class HomeActivity: ObservableObject {
         case preparingRemoval, removing, preparingLeave, leaving
         case preparingDeletion, deleting, checkingDeletion
         case savingInvitation, creatingInvitation(UUID), preparingInvitation(UUID)
-        case renamingInvitation(UUID?), checkingInvitation(UUID), removingDraft(UUID)
+        case renamingInvitation(UUID?), checkingInvitation(UUID), retryingPreparation(UUID)
+        case preparingCancellation(UUID), removingDraft(UUID)
 
         var label: String {
             switch self {
@@ -30,6 +31,8 @@ final class HomeActivity: ObservableObject {
             case .savingInvitation: return "Saving invitation…"
             case .renamingInvitation: return "Saving invitation name…"
             case .checkingInvitation: return "Checking invitation…"
+            case .retryingPreparation: return "Preparing sharing…"
+            case .preparingCancellation: return "Preparing to cancel…"
             case .removingDraft: return "Removing draft…"
             }
         }
@@ -37,7 +40,8 @@ final class HomeActivity: ObservableObject {
         /// The named invitation this command is working on, if any.
         var invitationID: UUID? {
             switch self {
-            case .creatingInvitation(let id), .preparingInvitation(let id), .checkingInvitation(let id), .removingDraft(let id):
+            case .creatingInvitation(let id), .preparingInvitation(let id), .checkingInvitation(let id),
+                 .retryingPreparation(let id), .preparingCancellation(let id), .removingDraft(let id):
                 return id
             case .renamingInvitation(let id): return id
             default: return nil
@@ -52,7 +56,8 @@ final class HomeActivity: ObservableObject {
             case .preparingLeave, .leaving: return .leave
             case .preparingDeletion, .deleting, .checkingDeletion: return .deletion
             case .savingInvitation, .creatingInvitation, .preparingInvitation,
-                 .renamingInvitation, .checkingInvitation, .removingDraft: return .namedInvitation
+                 .renamingInvitation, .checkingInvitation, .retryingPreparation, .preparingCancellation,
+                 .removingDraft: return .namedInvitation
             }
         }
     }
@@ -63,7 +68,21 @@ final class HomeActivity: ObservableObject {
 
         /// Everything except the home-name editor, which shows its own failure.
         static let outsideHomeName = Set(allCases).subtracting([.homeName])
+
+        /// The Home details section holding this kind of command's button, where its
+        /// progress and failure show (SHOPPING-417). Renaming happens in a sheet.
+        var detailsSection: DetailsSection {
+            switch self {
+            case .invitationLink, .namedInvitation: return .invitations
+            case .leave: return .leave
+            case .deletion: return .deletion
+            case .membership, .homeName: return .members
+            }
+        }
     }
+
+    /// Home details sections that show command feedback. Members is always shown.
+    enum DetailsSection: Equatable { case members, invitations, leave, deletion }
 
     struct Failure: Equatable {
         let scope: FailureScope
@@ -79,6 +98,8 @@ final class HomeActivity: ObservableObject {
     /// sheet and a confirmation can never be presented together.
     enum Presentation: Equatable {
         case homeNameEditor
+        /// The alert explaining that inviting needs iOS 18 or later.
+        case inviteRequirement
         case invitationName(HomeInvitationRoute?)
         case delivery(HomeInvitationDelivery, DeliverySource)
         case removal(HomeMembershipRemovalConfirmation)
@@ -87,7 +108,7 @@ final class HomeActivity: ObservableObject {
 
         static func == (lhs: Presentation, rhs: Presentation) -> Bool {
             switch (lhs, rhs) {
-            case (.homeNameEditor, .homeNameEditor): return true
+            case (.homeNameEditor, .homeNameEditor), (.inviteRequirement, .inviteRequirement): return true
             case (.invitationName(let a), .invitationName(let b)): return a == b
             case (.delivery(let a, let x), .delivery(let b, let y)): return a.id == b.id && x == y
             case (.removal(let a), .removal(let b)): return a.id == b.id

@@ -107,8 +107,12 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **THEN** the copy has the name, stores, categories, people and all catalog items, and only the unarchived groceries
 
 #### Scenario: Progress
-- **WHEN** the copy is running, or `Use iCloud` or `Open iCloud Homes` is switching the app to the account
-- **THEN** `Home Settings` shows `Copying home…` (identifier `shopping.home.copyingToICloud`), even when `Open iCloud Homes` copies nothing
+- **WHEN** the copy is running, or `Use iCloud` is switching the app to the account
+- **THEN** `Home Settings` shows `Copying home…` (identifier `shopping.home.copyingToICloud`)
+
+#### Scenario: Opening iCloud Homes
+- **WHEN** `Open iCloud Homes` is switching the app to the account, which copies nothing
+- **THEN** the same row reads `Opening iCloud Homes…`
 
 #### Scenario: Copy refused
 - **WHEN** the local home cannot be captured because it changed or its records are inconsistent
@@ -119,11 +123,15 @@ A confirmed local deletion that has not completed SHALL be shown in `Home Settin
 - **THEN** the footer under `Use iCloud` reads `Copies this home to iCloud without In cart status. Your local home stays saved.`
 
 ### Requirement: What the copy contains
-Copied groceries SHALL be in no cart and have no clear history.
+Copied groceries SHALL be in no cart and have no clear history, and each SHALL start as a new active grocery at revision 0. A copied grocery whose stored kind is blank or unknown SHALL be saved as remembered when it names a catalog item and as one-time otherwise.
 
 #### Scenario: What the copy contains
 - **WHEN** the local home has a carted grocery and a clear operation and the user taps `Use iCloud`
 - **THEN** the copied grocery is in no cart and the iCloud home has no clear history
+
+#### Scenario: Grocery from old data with no kind
+- **WHEN** the local home has an `Apples` grocery for the catalog item `Apples` and a `Bread` grocery with no catalog item, both stored with a blank kind, and the user taps `Use iCloud`
+- **THEN** the copied `Apples` is remembered, the copied `Bread` is one-time, and both are at revision 0
 
 ### Requirement: Copy failure after the switch
 If the copy fails after the switch to account mode, it SHALL stay journalled and SHALL resume only when `Use iCloud` is tapped again on the local home. The app SHALL show `The copy to iCloud didn’t finish: <reason> Tap Use iCloud on this home to try again.` in Homes under the `On This iPhone` row (identifier `shopping.home.copyError`) and in the local Home Settings, across store switches, until a copy finishes, `Use iCloud` is tapped again, or that home stops being the kept home.
@@ -209,7 +217,7 @@ When an invitation accepted while the local home was open is about to open, and 
 - **THEN** the sheet shows `Couldn’t finish replacement. Review its status in Homes.`
 
 ### Requirement: Starter replacement never deletes on its own
-If the user's home choice or account changes before deletion is prepared, the starter SHALL be kept. Relaunch SHALL never start a deletion. An interrupted or failed replacement SHALL be reviewable in Homes under `Starter Home replacement`.
+If the user's home choice or account changes before deletion is prepared, the starter SHALL be kept. Relaunch SHALL never start a deletion. An interrupted or failed replacement SHALL be reviewable in Homes under `Starter Home replacement`. A starter kept without the user choosing Keep SHALL say why there: `<name> was kept because it changed.` or `<name> was kept because your Home choice changed.`
 
 #### Scenario: Interrupted replacement
 - **WHEN** the app is killed after the invited home opens but before the starter is deleted
@@ -226,6 +234,14 @@ If the user's home choice or account changes before deletion is prepared, the st
 #### Scenario: Review or keep fails
 - **WHEN** reviewing or keeping fails
 - **THEN** the section shows `Couldn’t finish. Keep your Homes and check again.`
+
+#### Scenario: Starter changed during the join
+- **WHEN** `My Home` gains an item after the user chose to replace it and before it is removed
+- **THEN** the starter stays and Homes reads `My Home was kept because it changed.`
+
+#### Scenario: Home choice changed during the join
+- **WHEN** the user opens another home before the starter's removal is prepared
+- **THEN** the starter stays and Homes reads `My Home was kept because your Home choice changed.`
 
 ### Requirement: Replacement notice
 While no replacement, retry or keep is running, the root screen SHALL show a top bar (identifier `shopping.replacement.notice`) that opens Homes when an unfinished replacement is recorded for the current account, including one found at launch, or when a replacement, retry or recovery check has failed in this run of the app. A finished replacement with no failure in this run SHALL appear only in Homes.

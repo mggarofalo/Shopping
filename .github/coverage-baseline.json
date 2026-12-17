@@ -14,6 +14,11 @@
       "xcodeVersion": "Xcode 26.6",
       "lineCoverage": 0.41706383835671612,
       "functionCoverage": 0.34838709677419355
+    },
+    {
+      "xcodeVersion": "Xcode 27.2",
+      "lineCoverage": 0.57187928411801159,
+      "functionCoverage": 0.5830258302583026
     }
   ],
   "scopes": [

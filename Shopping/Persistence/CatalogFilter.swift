@@ -19,18 +19,15 @@ struct PurchaseFilter: Equatable, Sendable {
     let selectedStoreID: UUID?
     let includedStoreIDs: Set<UUID>
     let excludedStoreIDs: Set<UUID>
-    let requiresAnyStore: Bool?
 
     init(
         selectedStoreID: UUID? = nil,
         includedStoreIDs: Set<UUID> = [],
-        excludedStoreIDs: Set<UUID> = [],
-        requiresAnyStore: Bool? = nil
+        excludedStoreIDs: Set<UUID> = []
     ) {
         self.selectedStoreID = selectedStoreID
         self.includedStoreIDs = includedStoreIDs
         self.excludedStoreIDs = excludedStoreIDs
-        self.requiresAnyStore = requiresAnyStore
     }
 
     func matches(_ value: PurchaseRuleValue, activeStoreIDs: Set<UUID>) -> Bool {
@@ -41,7 +38,6 @@ struct PurchaseFilter: Equatable, Sendable {
         }
         guard includedStoreIDs.isEmpty || !tags.isDisjoint(with: includedStoreIDs),
               tags.isDisjoint(with: excludedStoreIDs) else { return false }
-        if let requiresAnyStore, value.allowsAnyStore != requiresAnyStore { return false }
         return true
     }
 
@@ -95,23 +91,6 @@ struct GroceryNeedFilter: Equatable, Sendable {
         self.categoryID = categoryID
         self.carted = carted
         self.urgency = urgency
-    }
-
-    func sanitized(activeStoreIDs: Set<UUID>, activeCategoryIDs: Set<UUID>) -> GroceryNeedFilter {
-        GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: purchase.selectedStoreID.flatMap {
-                    activeStoreIDs.contains($0) ? $0 : nil
-                },
-                includedStoreIDs: purchase.includedStoreIDs.intersection(activeStoreIDs),
-                excludedStoreIDs: purchase.excludedStoreIDs.intersection(activeStoreIDs),
-                requiresAnyStore: purchase.requiresAnyStore
-            ),
-            text: text,
-            categoryID: categoryID.flatMap { activeCategoryIDs.contains($0) ? $0 : nil },
-            carted: carted,
-            urgency: urgency
-        )
     }
 }
 
@@ -191,6 +170,20 @@ struct CatalogSuggestion: Equatable {
 }
 
 enum CatalogSuggestionPurchaseSummary {
+    /// The one spelling of the Any store rule in summaries and the picker.
+    static let anyStoreLabel = "Any store"
+
+    /// Store names in the order people read them: Finder-style, ignoring case, then code points to break ties.
+    static func sortedStoreLabels(_ labels: [String]) -> [String] {
+        labels.sorted {
+            switch $0.localizedStandardCompare($1) {
+            case .orderedAscending: true
+            case .orderedDescending: false
+            case .orderedSame: $0 < $1
+            }
+        }
+    }
+
     static func text(
         anyStore: Bool,
         savedStoreLabels: [String],
@@ -198,11 +191,11 @@ enum CatalogSuggestionPurchaseSummary {
         hasResolvedIdentity: Bool = true
     ) -> String {
         guard hasResolvedIdentity else { return "Unresolved purchase rules" }
-        let labels = savedStoreLabels.sorted()
+        let labels = sortedStoreLabels(savedStoreLabels)
         if anyStore || !hasSavedStores {
             return labels.isEmpty
-                ? "Any Store"
-                : (["Any Store"] + labels).joined(separator: ", ")
+                ? anyStoreLabel
+                : ([anyStoreLabel] + labels).joined(separator: ", ")
         }
         return labels.isEmpty ? "Unresolved purchase rules" : labels.joined(separator: ", ")
     }

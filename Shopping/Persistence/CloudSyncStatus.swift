@@ -24,6 +24,10 @@ struct CloudSyncStatus: Equatable {
     enum Failure: Equatable, Sendable {
         case network, service, account, quota, permission, configuration, unknown
 
+        /// The one ranking, most important first: problems the user must fix, then ones
+        /// that retry on their own. Used within an event and across stores (SHOPPING-475).
+        static let precedence: [Failure] = [.account, .quota, .permission, .configuration, .network, .service, .unknown]
+
         var message: String {
             switch self {
             case .network: return "iCloud is unreachable. Check this device’s internet connection; saved data remains available."
@@ -57,9 +61,7 @@ struct CloudSyncStatus: Equatable {
             if let partial = value.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Error] {
                 let values = partial.values.map { classify($0, depth: depth + 1) }
                 // Stable precedence, independent of dictionary iteration order.
-                for failure: Failure in [.configuration, .account, .permission, .quota, .network, .service] {
-                    if values.contains(failure) { return failure }
-                }
+                if let failure = precedence.first(where: values.contains) { return failure }
             }
             return .unknown
         }
@@ -192,7 +194,7 @@ struct CloudSyncStatus: Equatable {
         if lhs.started != rhs.started { return lhs.started > rhs.started }
         if lhs.operation != rhs.operation { return lhs.operation.rawValue < rhs.operation.rawValue }
         if lhs.store != rhs.store { return lhs.store < rhs.store }
-        let precedence: [Failure] = [.configuration, .account, .permission, .quota, .network, .service, .unknown]
+        let precedence = Failure.precedence
         let leftFailure = lhs.failure.flatMap { precedence.firstIndex(of: $0) } ?? precedence.count
         let rightFailure = rhs.failure.flatMap { precedence.firstIndex(of: $0) } ?? precedence.count
         if leftFailure != rightFailure { return leftFailure < rightFailure }

@@ -89,6 +89,50 @@ final class HomeSharingApplicationContractTests: XCTestCase {
         XCTAssertEqual(f.backend.share?.title, "Garofalo Home")
     }
 
+    /// SHOPPING-399: Members lists the owner first, then by label, not by participant ID.
+    func testMembersAreListedOwnerFirstThenByLabel() async throws {
+        let f = try await HomeSharingContractFixture.make(self)
+        _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)
+        f.backend.addAccepted([
+            HomeBackendParticipant(id: "a1", role: .privateUser, permission: .readWrite, acceptance: .accepted,
+                name: "zoe", email: nil, hasInvitationURL: false),
+            HomeBackendParticipant(id: "b2", role: .privateUser, permission: .readWrite, acceptance: .accepted,
+                name: "Amy", email: nil, hasInvitationURL: false),
+        ])
+        let snapshot = try await f.membership.refresh(scope: f.scope)
+        XCTAssertEqual(snapshot.members.map(\.id), ["owner", "b2", "a1"])
+    }
+
+    /// SHOPPING-420: a malformed share is refused as unsupported access, not as an invitation error.
+    func testShareWithTwoOwnersIsUnsupportedAccess() async throws {
+        let f = try await HomeSharingContractFixture.make(self)
+        _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)
+        f.backend.addAccepted([HomeBackendParticipant(id: "second-owner", role: .owner, permission: .readWrite,
+            acceptance: .accepted, name: "Other", email: nil, hasInvitationURL: false)])
+        do {
+            _ = try await f.membership.refresh(scope: f.scope)
+            XCTFail("A share with two owners must be refused")
+        } catch { XCTAssertEqual(error as? HomeMembershipError, .unsupportedAccess) }
+    }
+
+    /// SHOPPING-476: the viewer's own row reads their access, not just share permission.
+    func testOwnRowRoleFollowsAccess() {
+        let readWrite = HomeBackendParticipant(id: "me", role: .privateUser, permission: .readWrite,
+            acceptance: .accepted, name: nil, email: nil, hasInvitationURL: false)
+        XCTAssertEqual(ManagedHomeMembershipTransport.memberRole(readWrite, isCurrentUser: true, access: .restricted), .restricted)
+        XCTAssertEqual(ManagedHomeMembershipTransport.memberRole(readWrite, isCurrentUser: false, access: .restricted), .contributor)
+        XCTAssertEqual(ManagedHomeMembershipTransport.memberRole(readWrite, isCurrentUser: true, access: .contributor), .contributor)
+    }
+
+    func testCurrentUserFollowsTheOwnerInMembers() {
+        func member(_ id: String, _ name: String, role: HomeMember.Role = .contributor, current: Bool = false) -> HomeMember {
+            HomeMember(id: id, name: name, role: role, acceptance: .accepted, isCurrentUser: current, canResend: false)
+        }
+        let members = [member("1", "Bea"), member("2", "Zed", current: true), member("3", "Owen", role: .owner),
+                       member("4", "adam")].sorted(by: HomeMember.listedBefore)
+        XCTAssertEqual(members.map(\.id), ["3", "2", "4", "1"])
+    }
+
     func testCachedOwnerCanReadAndEditInvitationHistoryWithoutMembershipAuthority() async throws {
         let f = try await HomeSharingContractFixture.make(self)
         _ = try await f.provisioner.prepare(scope: f.scope, journalURL: f.provisionURL, transport: f.sharing)

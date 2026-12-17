@@ -44,6 +44,53 @@ final class SystemActionUITests: XCTestCase {
         app.buttons["shopping.grocery.catalogCancel"].tap()
         XCTAssertTrue(app.navigationBars["Groceries"].existsOrAppears(timeout: 5))
     }
+    /// SHOPPING-458: a quick action picked while a sheet is open waits behind it with the
+    /// waiting banner in the hierarchy (the sheet covers it), never dismisses the sheet, and
+    /// opens its screen only once the user closes the sheet. Banner Cancel is owned by
+    /// `ShoppingActionTests`, because a sheet covers the banner here.
+    func testQuickActionWaitsBehindAnOpenSheet() throws {
+        continueAfterFailure = false
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let app = XCUIApplication()
+        app.launchEnvironment["SHOPPING_UI_TEST_STORE_PATH"] = directory.appendingPathComponent("Shopping.sqlite").path
+        app.launchEnvironment["SHOPPING_UI_TEST_FIXTURE"] = "populated"
+        addTeardownBlock { app.terminate(); try? FileManager.default.removeItem(at: directory) }
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Groceries"].existsOrAppears(timeout: 10))
+        app.buttons["shopping.addGrocery"].tap()
+        XCTAssertTrue(app.navigationBars["Add to Groceries"].existsOrAppears(timeout: 5))
+
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let icon = springboard.icons["Milk & Bananas"].firstMatch
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        icon.press(forDuration: 1.2)
+        let search = springboard.buttons["Search catalog"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+
+        let waiting = app.staticTexts["Your requested action is waiting."]
+        let sheet = XCTAttachment(screenshot: app.screenshot())
+        sheet.name = "Quick action waiting behind the Add sheet"
+        sheet.lifetime = .keepAlways
+        add(sheet)
+        XCTAssertTrue(waiting.existsOrAppears(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Add to Groceries"].exists, "Delivery must not dismiss the open sheet")
+        XCTAssertFalse(app.navigationBars["Catalog"].exists)
+
+        let closeSearch = app.buttons.matching(NSPredicate(
+            format: "(label == 'Close' OR label == 'Cancel') AND identifier != 'shopping.grocery.catalogCancel'"
+        )).firstMatch
+        if closeSearch.existsOrAppears(timeout: 2) { closeSearch.tap() }
+        XCTAssertTrue(app.buttons["shopping.grocery.catalogCancel"].existsOrAppears(timeout: 3))
+        app.buttons["shopping.grocery.catalogCancel"].tap()
+        XCTAssertTrue(app.navigationBars["Add to Groceries"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Catalog"].existsOrAppears(timeout: 10))
+        XCTAssertTrue(waiting.waitForNonExistence(timeout: 5))
+    }
+
     func testSettingsFindsShortcutsAndSystemAddResolvesAnExistingItem() throws {
         continueAfterFailure = false
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

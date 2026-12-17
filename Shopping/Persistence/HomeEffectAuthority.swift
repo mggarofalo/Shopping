@@ -144,6 +144,12 @@ struct HomeEffectAccess {
         return later.allSatisfy { losses[$0] == .left } ? .left : .revoked
     }
 
+    /// Saved with no grant after a recorded loss. A nil grant permits only an empty
+    /// boundary, blocks never clear and a later grant never covers it, so it is never sent.
+    func savedWithoutAccess(_ authority: HomeEffectAuthority) -> Bool {
+        authority.grantID == nil && !authority.observedBlockIDs.isEmpty
+    }
+
     var requiresExplicitRejoin: Bool { isDeleted || !permitsMembership(capturedAuthority) }
 
     private func permitsMembership(_ authority: HomeEffectAuthority) -> Bool {

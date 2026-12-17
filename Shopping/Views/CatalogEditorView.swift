@@ -91,6 +91,10 @@ struct CatalogEditorView: View {
     private var hasExactMatch: Bool {
         matches.contains { CatalogProjection.normalizedName($0.name) == CatalogProjection.normalizedName(values.name) }
     }
+    /// The edited item was deleted elsewhere, which is why Save is disabled (SHOPPING-407).
+    private var itemUnavailable: Bool {
+        scopeAvailable && !mode.isInFlight && itemID != nil && currentItem == nil
+    }
     private var canSave: Bool {
         !mode.isInFlight && scopeAvailable && !CatalogProjection.normalizedName(values.name).isEmpty &&
             (itemID == nil || currentItem != nil) && (!hasExactMatch || allowingNameCollision)
@@ -164,7 +168,8 @@ struct CatalogEditorView: View {
                             item.isArchived ? "Restore item" : "Archive item",
                             systemImage: item.isArchived ? "arrow.uturn.backward" : "archivebox"
                         ) {
-                            if item.isArchived && values == item.catalogValues { archive(false) }
+                            // Only edits are lost here, so an unchanged form applies at once (SHOPPING-408).
+                            if values == item.catalogValues { archive(!item.isArchived) }
                             else { requestedArchived = !item.isArchived; showingArchiveConfirmation = true }
                         }
                         .accessibilityIdentifier("shopping.catalog.archive")
@@ -175,6 +180,12 @@ struct CatalogEditorView: View {
                 }
                 if !scopeAvailable {
                     Text("This household is unavailable. Your draft is still here.")
+                }
+                if itemUnavailable, errorMessage != CatalogErrorCopy.itemUnavailable {
+                    Text(CatalogErrorCopy.itemUnavailable)
+                        .foregroundStyle(.secondary)
+                        .shoppingMultilineText()
+                        .accessibilityIdentifier("shopping.catalog.itemUnavailable")
                 }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             }
@@ -274,7 +285,7 @@ struct CatalogEditorView: View {
         Task {
             defer { mode.writeFinished() }
             do {
-                let savedItemID = try await Task.detached(priority: .userInitiated) {
+                let savedItemID = try await BlockingWriterWork.run {
                     if let itemID {
                         try service.saveCatalogItem(itemID: itemID, householdID: householdID,
                             listID: listID, values: values, allowingNameCollision: allowingNameCollision)
@@ -282,7 +293,7 @@ struct CatalogEditorView: View {
                     }
                     return try service.createCatalogItem(values: values, householdID: householdID,
                         listID: listID, allowingNameCollision: allowingNameCollision)
-                }.value
+                }
                 // A second Save after a create edits the created item instead of creating another.
                 self.itemID = savedItemID
                 retainDraft()
@@ -382,11 +393,16 @@ struct CatalogEditorView: View {
         Task {
             defer { mode.writeFinished() }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await BlockingWriterWork.run {
                     try service.setCatalogItemArchived(itemID: itemID, householdID: householdID,
                         listID: listID, archived: archived)
-                }.value
-                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                }
+                // The archive stands, so the editor ends even when the home changed meanwhile;
+                // it only skips the refresh that belongs to the old home (SHOPPING-490).
+                guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else {
+                    finishEditing()
+                    return
+                }
                 onSaved(CatalogSaveResult(itemID: itemID, itemName: name, wasCreated: false))
                 finishEditing()
             } catch { errorMessage = CatalogErrorCopy.message(error) }
@@ -402,7 +418,10 @@ extension Item {
 
 }
 
+/// Catalog error text: `message` for the catalog editor, which keeps a draft; `actionMessage` elsewhere.
 enum CatalogErrorCopy {
+    static let itemUnavailable = "This catalog item is no longer available. Your draft has been kept."
+
     static func message(_ error: Error) -> String {
         switch error as? NeedServiceError {
         case .invalidName: return "Enter an item name."
@@ -410,9 +429,21 @@ enum CatalogErrorCopy {
         case .categoryNotFound: return "Choose an available category or Uncategorized."
         case .catalogNameCollision: return "An item with this name already exists. Choose it or confirm a distinct item."
         case .scopeChanged, .householdNotFound, .listNotFound: return "The household or selected details changed. Review your draft and try again."
-        case .itemNotFound: return "This catalog item is no longer available. Your draft has been kept."
+        case .itemNotFound: return itemUnavailable
         case .invalidCatalogIdentity, .invalidStoreIdentity: return "Some shared items have conflicting identities. Your draft has been kept."
         default: return error.localizedDescription
+        }
+    }
+
+    /// For Catalog list actions and Add to Groceries, which have no draft to keep (SHOPPING-406).
+    static func actionMessage(_ error: Error) -> String {
+        switch error as? NeedServiceError {
+        case .scopeChanged, .householdNotFound, .listNotFound:
+            return "The household or selected details changed. Try again."
+        case .itemNotFound: return "This catalog item is no longer available."
+        case .invalidCatalogIdentity, .invalidStoreIdentity:
+            return "Some shared items have conflicting identities."
+        default: return message(error)
         }
     }
 }

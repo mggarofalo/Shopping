@@ -40,6 +40,13 @@ enum StoreManagementScope {
         validStores(stores, canonicalList: canonicalList).filter { !$0.isArchived }
     }
 
+    /// Stores whose name contains the typed name, ignoring case, accents, width and repeated spaces.
+    static func nameMatches(_ stores: [Store], name: String) -> [Store] {
+        let query = CatalogProjection.normalizedName(name)
+        guard !query.isEmpty else { return [] }
+        return stores.filter { CatalogProjection.normalizedName($0.name).contains(query) }
+    }
+
     static func permits(
         _ commandScope: StoreManagementCommandScope?,
         canonicalList: GroceryList?
@@ -65,9 +72,9 @@ struct StoreManagementView: View {
     @State private var removingStore: Store?
     @State private var removalScope: StoreManagementCommandScope?
     @State private var removalAction: StoreRemovalAction?
-    @State private var requestedDeletion = false
     @State private var removalNotice: String?
     @State private var error: Error?
+    @State private var editorError: Error?
     @State private var selectedIDs: Set<UUID> = []
     @State private var editMode: EditMode = .inactive
     @State private var batchPreview: ManagementBatchPreview?
@@ -151,7 +158,9 @@ struct StoreManagementView: View {
                 .background(.bar)
             }
         }
-        .sheet(item: $editor) { session in
+        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
+            let available = StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
+                && (session.store.map(householdStores.contains) ?? true)
             ManagementNameEditor(
                 title: session.store == nil ? "Add store" : "Rename store",
                 name: $editorName,
@@ -162,12 +171,14 @@ struct StoreManagementView: View {
                 unavailableMessage: session.store == nil
                     ? "This household is unavailable. Your draft is still here."
                     : "This store is no longer available. Your draft is still here.",
-                available: StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
-                    && (session.store.map(householdStores.contains) ?? true),
+                available: available,
                 busy: isSaving,
                 onSave: { save(session) },
                 onCancel: { editor = nil },
-                draftIdentity: "store." + (session.store?.id.uuidString ?? "new")
+                draftIdentity: "store." + (session.store?.id.uuidString ?? "new"),
+                suggestionsTitle: "Existing stores",
+                suggestions: session.store == nil && available ? existingStoreSuggestions(session) : [],
+                errorMessage: editorError?.localizedDescription
             )
         }
         .alert("Store archived", isPresented: Binding(
@@ -193,10 +204,8 @@ struct StoreManagementView: View {
         } message: {
             if removalAction == .keepArchived {
                 Text("Saved items or groceries still use this archived store, so it must stay archived to keep their purchase rules recoverable.")
-            } else if requestedDeletion && removalAction == .archive {
-                Text("This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.")
             } else if removalAction == .archive {
-                Text("Archiving hides this store from active choices and preserves saved purchase rules for recovery.")
+                Text("This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.")
             } else {
                 Text("This store has no catalog or one-time grocery references and will be removed.")
             }
@@ -212,7 +221,6 @@ struct StoreManagementView: View {
         .alert("Batch update complete", isPresented: Binding(
             get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
-        .onChange(of: selection) { _, _ in clearSelection() }
         .onChange(of: householdStores.map(\.id)) { _, ids in
             selectedIDs.formIntersection(Set(ids))
         }
@@ -294,7 +302,7 @@ struct StoreManagementView: View {
                 Label(store.isArchived ? "Restore" : "Archive", systemImage: store.isArchived ? "arrow.uturn.backward" : "archivebox")
                     .labelStyle(.iconOnly)
             }
-            .tint(store.isArchived ? .groceryAccent : .orange)
+            .tint(store.isArchived ? .groceryAccentFill : .orange)
             .disabled(!selectionAvailable)
             .accessibilityIdentifier("shopping.stores.archive.\(store.id.uuidString)")
             Button(role: .destructive) { beginDeletion(store) } label: {
@@ -359,6 +367,7 @@ struct StoreManagementView: View {
         let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "store." + (session.store?.id.uuidString ?? "new"))
         isSaving = true
+        editorError = nil
         let name = editorName, storeID = session.store?.id
         let householdID = session.scope.householdID, listID = session.scope.listID
         Task {
@@ -377,7 +386,43 @@ struct StoreManagementView: View {
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 editor = nil
-            } catch { self.error = error }
+            } catch { editorError = error }
+        }
+    }
+
+    private func existingStoreSuggestions(_ session: StoreEditorSession) -> [ManagementNameSuggestion] {
+        StoreManagementScope.nameMatches(householdStores, name: editorName).map { store in
+            ManagementNameSuggestion(
+                id: store.objectID,
+                title: store.isArchived ? "Restore \(store.name)" : "Use \(store.name)"
+            ) { useExisting(store, session: session) }
+        }
+    }
+
+    /// Settles an Add store draft on a store the home already has instead of creating a duplicate.
+    private func useExisting(_ store: Store, session: StoreEditorSession) {
+        guard !isSaving, session.store == nil, householdStores.contains(store),
+              StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
+              let service else { return }
+        let draftLease = draftStore?.currentLease(scope: selection.draftScope, editor: "store.new")
+        let storeID = store.id, archived = store.isArchived
+        let householdID = session.scope.householdID, listID = session.scope.listID
+        isSaving = true
+        editorError = nil
+        Task {
+            defer { isSaving = false }
+            do {
+                if archived {
+                    try await Task.detached(priority: .userInitiated) {
+                        try service.setStoreArchived(false, storeID: storeID,
+                            householdID: householdID, listID: listID)
+                    }.value
+                }
+                if let draftLease { draftStore?.finish(draftLease) }
+                guard selection.householdID == householdID, selection.listID == listID else { return }
+                if archived { hapticFeedback.play(.success) }
+                editor = nil
+            } catch { editorError = error }
         }
     }
 
@@ -398,8 +443,8 @@ struct StoreManagementView: View {
 
     private var removalTitle: String {
         let name = removingStore?.name ?? "store"
-        if removalAction == .keepArchived || (requestedDeletion && removalAction == .archive) { return "Can’t delete \(name)" }
-        return removalAction == .archive ? "Archive \(name)?" : "Delete \(name)?"
+        // Removal starts only from Delete, so an archive outcome means the store is in use.
+        return removalAction == .delete ? "Delete \(name)?" : "Can’t delete \(name)"
     }
 
     private func archive(_ store: Store) {
@@ -409,7 +454,7 @@ struct StoreManagementView: View {
     }
 
     private func restore(_ store: Store) {
-        guard let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard selectionAvailable, householdStores.contains(store), let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
         setArchived(false, storeID: store.id, scope: scope, service: service)
     }
 
@@ -431,7 +476,6 @@ struct StoreManagementView: View {
         guard selectionAvailable, householdStores.contains(store), let service,
               let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
         let storeID = store.id, householdID = scope.householdID, listID = scope.listID
-        requestedDeletion = true
         Task {
             do {
                 let action = try await Task.detached(priority: .userInitiated) {
@@ -471,11 +515,6 @@ struct StoreManagementView: View {
         removingStore = nil
         removalScope = nil
         removalAction = nil
-        requestedDeletion = false
-    }
-    private func toggleAll() {
-        let visible = Set(householdStores.map(\.id))
-        selectedIDs = selectedIDs == visible ? [] : visible
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {

@@ -48,6 +48,17 @@ struct HomeMember: Equatable, Identifiable, Sendable {
         case .restricted: return "Member"
         }
     }
+
+    /// Members list order: the owner, then the current user, then by label (SHOPPING-399).
+    static func listedBefore(_ a: HomeMember, _ b: HomeMember) -> Bool {
+        if (a.role == .owner) != (b.role == .owner) { return a.role == .owner }
+        if a.isCurrentUser != b.isCurrentUser { return a.isCurrentUser }
+        switch a.label.localizedCaseInsensitiveCompare(b.label) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return a.id < b.id
+        }
+    }
 }
 
 struct HomeInviteMaterial: Codable, Equatable, Sendable {
@@ -79,6 +90,9 @@ enum HomeMembershipError: Error, LocalizedError, Equatable {
     case invitationCancelled, noMembersToRemove
     case invitationNameRequired, invitationNameConflict
 
+    /// The one sentence for the invite OS requirement, wherever inviting is unavailable.
+    static let inviteRequiresIOS18 = "Inviting someone requires iOS 18 or later."
+
     var errorDescription: String? {
         switch self {
         case .invitationNameRequired: return "Enter a name for the person you’re inviting."
@@ -86,7 +100,7 @@ enum HomeMembershipError: Error, LocalizedError, Equatable {
         case .ownerRequired: return "Only this home’s owner can manage invitations."
         case .unsupportedAccess: return "This home’s access settings are not supported. Its groceries have been retained."
         case .scopeChanged: return "Your home or iCloud account changed. Return to the original home to continue."
-        case .unsupportedVersion: return "Creating invitation links requires iOS 18 or later."
+        case .unsupportedVersion: return Self.inviteRequiresIOS18
         case .shareUnavailable: return "Sharing is not ready yet. Check again before inviting someone."
         case .membershipChanged: return "The home’s membership changed. Review it before continuing."
         case .invalidParticipant: return "This invitation could not be verified. No replacement invitation was created."

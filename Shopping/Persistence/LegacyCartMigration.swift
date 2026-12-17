@@ -33,7 +33,7 @@ extension PersonalCartService {
                 }
             }
             let request = Need.fetchRequest()
-            request.predicate = NSPredicate(format: "carted == YES AND archived == NO")
+            request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(format: "carted == YES"))
             for need in try repository.context.fetch(request) {
                 guard need.id != PersistenceModel.unsetID, let list = need.list, let household = list.household,
                       let source = need.objectID.persistentStore?.identifier else { continue }
@@ -116,18 +116,21 @@ extension PersonalCartService {
                 throw PersonalCartError.unavailable
             }
             guard matches.allSatisfy({ $0.claimedAccount.isEmpty || $0.claimedAccount == repository.session.accountBinding }) else {
-                throw PersonalCartError.accountChanged
+                throw PersonalCartError.legacyClaimedByAnotherShopper
             }
             let record = matches[0]
             let immutableClaimID = PersonalCartCoding.stableID("claim", id.uuidString)
             if try repository.values(UUID.self, kind: "legacyClaim").values.contains(id)
                 || repository.privateRecords(kind: "cart").contains(where: { $0.id == immutableClaimID }) {
-                guard claim else { throw PersonalCartError.reusedOperationID }
+                guard claim else { throw PersonalCartError.legacyAlreadyClaimed }
                 return nil
             }
             let decision: LegacyReviewDecision = claim ? .claimed : .discarded
             let existing = try self.legacyReview(repository: repository).first { $0.id == id }?.decision
-            guard let existing, existing.canBecome(decision) else { throw PersonalCartError.reusedOperationID }
+            guard let existing else { throw PersonalCartError.reusedOperationID }
+            guard existing.canBecome(decision) else {
+                throw existing == .claimed ? PersonalCartError.legacyAlreadyClaimed : PersonalCartError.legacyAlreadyDiscarded
+            }
             if decision == .claimed && existing == .claimed {
                 // Build 13 could record a successful claim without adding a cart command.
                 // Retrying that decision must not resurrect a membership removed later.
@@ -139,6 +142,9 @@ extension PersonalCartService {
             }
             let review = try PersonalCartCoding.decode(LegacyCartReviewSnapshot.self, record.payload)
             if claim {
+                // A claim adds to the cart, so it needs the access Add to cart needs (SHOPPING-423).
+                let authority = try self.addAuthority(householdID: review.householdID, listID: review.listID,
+                    repository: repository)
                 guard !review.archived,
                       let need = try repository.need(review.needID, householdID: review.householdID, listID: review.listID),
                       need.lifecycle.isActive else { throw PersonalCartError.unavailable }
@@ -148,7 +154,8 @@ extension PersonalCartService {
                     let ancestors = try self.evidence(needID: review.needID, repository: repository)
                     let snapshot = try PersonalCartSnapshotBuilder.make(need: need, session: repository.session,
                         generation: UUID(),
-                        evidence: ancestors.union([operationID]), quantity: review.quantity)
+                        evidence: ancestors.union([operationID]), quantity: review.quantity,
+                        homeEffectAuthority: authority)
                     let edit = PersonalCartEdit(id: operationID, action: .add, snapshot: snapshot, ancestors: ancestors)
                     try repository.insert(id: operationID, kind: "cart", command: PersonalCartCommand.cart(needID: review.needID,
                         householdID: review.householdID, listID: review.listID), value: PersonalCartCommandResult(edit: edit, skipped: false))
