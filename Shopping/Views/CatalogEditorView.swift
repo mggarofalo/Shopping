@@ -64,13 +64,14 @@ struct CatalogEditorView: View {
         _values = State(initialValue: session.values)
     }
 
-    private var household: Household? {
-        CatalogScope.canonicalList(
-            lists: Array(lists), households: Array(households), selection: session.selection
-        )?.household
+    private var canonicalList: GroceryList? {
+        GroceryRowScope.canonicalList(Array(lists), households: Array(households), selection: session.selection)
     }
-    private var scopedItems: [Item] { CatalogScope.items(Array(items), household: household) }
-    private var scopedCategories: [Category] { CatalogScope.categories(Array(categories), household: household) }
+    private var household: Household? { canonicalList?.household }
+    private var scopedItems: [Item] { GroceryRowScope.validItems(Array(items), canonicalList: canonicalList) }
+    private var scopedCategories: [Category] {
+        GroceryRowScope.validCategories(Array(categories), canonicalList: canonicalList)
+    }
     private var currentItem: Item? { scopedItems.first { $0.id == itemID } }
     private var scopeAvailable: Bool { selection == session.selection && household != nil && service != nil }
     private var matches: [Item] {

@@ -296,17 +296,15 @@ final class CategoryManagementTests: XCTestCase {
                 )
             ).isEmpty)
 
-            let canonicalList = CatalogScope.canonicalList(
-                lists: lists, households: households,
+            let canonicalList = GroceryRowScope.canonicalList(
+                lists, households: households,
                 selection: PersistenceSelection(
                     householdID: local.householdID, listID: local.listID
                 )
             )
             XCTAssertNil(canonicalList)
-            XCTAssertTrue(CatalogScope.categories(
-                categories, household: canonicalList?.household
-            ).isEmpty)
-            XCTAssertTrue(CatalogScope.items(items, household: canonicalList?.household).isEmpty)
+            XCTAssertTrue(GroceryRowScope.validCategories(categories, canonicalList: canonicalList).isEmpty)
+            XCTAssertTrue(GroceryRowScope.validItems(items, canonicalList: canonicalList).isEmpty)
         }
     }
 

@@ -44,13 +44,13 @@ struct CatalogView: View {
     @ObservedObject var navigation: GroceryNavigationState
 
     private var canonicalList: GroceryList? {
-        CatalogScope.canonicalList(
-            lists: Array(lists), households: Array(households), selection: selection
-        )
+        GroceryRowScope.canonicalList(Array(lists), households: Array(households), selection: selection)
     }
     private var household: Household? { canonicalList?.household }
-    private var scopedItems: [Item] { CatalogScope.items(Array(items), household: household) }
-    private var scopedCategories: [Category] { CatalogScope.categories(Array(categories), household: household) }
+    private var scopedItems: [Item] { GroceryRowScope.validItems(Array(items), canonicalList: canonicalList) }
+    private var scopedCategories: [Category] {
+        GroceryRowScope.validCategories(Array(categories), canonicalList: canonicalList)
+    }
     private var activeCategories: [Category] { scopedCategories.filter { !$0.isArchived } }
     private var validStores: [Store] {
         GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)

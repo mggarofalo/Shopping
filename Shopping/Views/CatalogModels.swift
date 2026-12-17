@@ -21,34 +21,6 @@ struct CatalogFilterState: Equatable {
     }
 }
 
-enum CatalogScope {
-    static func canonicalList(
-        lists: [GroceryList],
-        households: [Household],
-        selection: PersistenceSelection
-    ) -> GroceryList? {
-        GroceryRowScope.canonicalList(lists, households: households, selection: selection)
-    }
-
-    static func items(_ items: [Item], household: Household?) -> [Item] {
-        guard let household else { return [] }
-        let counts = Dictionary(grouping: items, by: \.id).mapValues(\.count)
-        return items.filter {
-            $0.id != PersistenceModel.unsetID && counts[$0.id] == 1 && $0.household == household &&
-                $0.objectID.persistentStore == household.objectID.persistentStore
-        }
-    }
-
-    static func categories(_ categories: [Category], household: Household?) -> [Category] {
-        guard let household else { return [] }
-        let counts = Dictionary(grouping: categories, by: \.id).mapValues(\.count)
-        return categories.filter {
-            $0.id != PersistenceModel.unsetID && counts[$0.id] == 1 && $0.household == household &&
-                $0.objectID.persistentStore == household.objectID.persistentStore
-        }
-    }
-}
-
 struct CatalogEditSession: Identifiable {
     let id = UUID()
     let selection: PersistenceSelection
