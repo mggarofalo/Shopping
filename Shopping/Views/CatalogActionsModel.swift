@@ -15,6 +15,12 @@ struct CatalogCommandContext {
     /// or show anything more. Previews have no presentation and stay active.
     var isActive: Bool { presentation?.isActive != false }
 
+    /// An add to the shown list, nil when the screen has no service or list.
+    var addCommand: CatalogAddCommand? {
+        guard let service, let householdID, let listID else { return nil }
+        return CatalogAddCommand(service: service, householdID: householdID, listID: listID)
+    }
+
     /// Whether the screen still shows the household and list a command was captured for.
     func shows(householdID: UUID, listID: UUID) -> Bool {
         selection.householdID == householdID && selection.listID == listID && self.listID != nil
@@ -27,11 +33,42 @@ struct CatalogRemovalUndo: Equatable {
     let target: CatalogNeedRemovalTarget
 }
 
+/// Items one add put on a list, which the screen donates by name to Siri.
+struct CatalogAddDonation: Equatable {
+    let itemIDs: Set<UUID>
+    let householdID: UUID
+    let listID: UUID
+}
+
+/// What an individual Catalog add did. The caller shows a refusal or failure where the shopper
+/// started the add: the row as a notice or alert, the open editor inline.
+enum CatalogAddOutcome: Equatable {
+    /// The add ran, or opened the existing grocery.
+    case handled(CatalogActionFeedback)
+    /// The item is in the cart; the shopper must confirm needing it again.
+    case needsConfirmation(CatalogAddConfirmation)
+    /// The add was not attempted.
+    case refused(String, CatalogActionFeedback)
+    /// The screen's household or list changed around the add; the feedback already says so.
+    case interrupted(String, CatalogActionFeedback)
+    /// The add failed with an error.
+    case failed(String)
+}
+
+/// What applying a reviewed add did.
+enum CatalogAddApplication: Equatable {
+    case applied(CatalogAddResult, CatalogActionFeedback)
+    /// The household or list changed; nothing was written.
+    case interrupted(CatalogActionFeedback)
+    case failed(String)
+}
+
 /// What the screen does after a Catalog command. The model decides; the view, which owns the
 /// toast center, haptics, the list read and the selection, carries it out.
 struct CatalogActionFeedback: Equatable {
     struct Toast: Equatable {
         enum Action: Equatable {
+            case viewNeed(UUID)
             case undoRemoval(CatalogRemovalUndo)
         }
 
@@ -45,6 +82,10 @@ struct CatalogActionFeedback: Equatable {
     var refreshes = false
     var toast: Toast?
     var haptic: HapticEvent?
+    /// Catalog items the shopper added, for the screen to donate by name.
+    var donation: CatalogAddDonation?
+    /// A grocery to open in Groceries.
+    var viewsNeedID: UUID?
 
     static let none = CatalogActionFeedback()
 }
@@ -58,6 +99,7 @@ final class CatalogActionsModel {
     var removalTarget: CatalogRemovalTarget?
     var removalNotice: String?
     var batchPreview: ManagementBatchPreview?
+    var addConfirmation: CatalogAddConfirmation?
 
     static let returnToHousehold = "Return to the household where you started this change."
 
@@ -227,6 +269,100 @@ final class CatalogActionsModel {
         } catch {
             errorMessage = CatalogErrorCopy.actionMessage(error)
             return .none
+        }
+    }
+
+    // MARK: Add to list
+
+    /// Adds one item from its row (`opensExisting` false) or from the editor's Save and Add,
+    /// which opens a grocery already on the list.
+    func addItem(itemID: UUID, itemName: String, opensExisting: Bool,
+                 context: CatalogCommandContext) async -> CatalogAddOutcome {
+        let preview: CatalogAddPreview
+        switch await capture(ids: [itemID], context: context) {
+        case .captured(let captured): preview = captured
+        case .unavailable: return .interrupted("The catalog item or household is no longer available.", .none)
+        case .failed(let message): return .failed(message)
+        }
+        switch CatalogIndividualAddStep(entry: preview.token.entries.first, opensExisting: opensExisting) {
+        case .apply:
+            switch await applyAdd(preview.token, renewCarted: false, context: context) {
+            case .applied(_, let feedback): return .handled(feedback)
+            case .interrupted(let feedback): return .interrupted("The catalog item could not be added.", feedback)
+            case .failed(let message): return .failed(message)
+            }
+        case .openExisting:
+            switch await applyAdd(preview.token, renewCarted: false, context: context) {
+            case .applied(let result, var feedback):
+                feedback.viewsNeedID = result.existingNeedIDs.first
+                return .handled(feedback)
+            case .interrupted(let feedback): return .interrupted("The existing grocery could not be opened.", feedback)
+            case .failed(let message): return .failed(message)
+            }
+        case .confirmNeedAgain:
+            return .needsConfirmation(CatalogAddConfirmation(preview: preview, itemName: itemName))
+        case .refuse(let reason):
+            return .refused(reason, CatalogActionFeedback(refreshes: true))
+        }
+    }
+
+    /// Captures the selected items and presents the batch review.
+    func prepareBatchAdd(ids: Set<UUID>, context: CatalogCommandContext) async {
+        switch await capture(ids: ids, context: context) {
+        case .captured(let preview): addConfirmation = CatalogAddConfirmation(preview: preview, itemName: nil)
+        case .unavailable: break
+        case .failed(let message): errorMessage = message
+        }
+    }
+
+    /// Applies a reviewed add. Every outcome ends the review.
+    func applyAdd(_ token: CatalogAddToken, renewCarted: Bool,
+                  context: CatalogCommandContext) async -> CatalogAddApplication {
+        guard context.isActive else { return .interrupted(.none) }
+        guard let command = context.addCommand,
+              context.selection.householdID == token.householdID,
+              context.selection.listID == token.listID else {
+            addConfirmation = nil
+            return .interrupted(CatalogActionFeedback(
+                clearsSelection: true,
+                toast: .init(message: "The household changed. Select the items again.", severity: .notice)))
+        }
+        do {
+            let result = try await command.apply(token, renewCarted: renewCarted)
+            guard context.isActive else { return .interrupted(.none) }
+            addConfirmation = nil
+            let partial = result.archivedCount > 0 || result.ineligibleCount > 0
+                || result.changedCount > 0 || result.missingCount > 0
+            let visibleNeedID = result.addedNeedIDs.first ?? result.renewedNeedIDs.first
+            let feedback = CatalogActionFeedback(
+                clearsSelection: true,
+                toast: .init(message: CatalogAddCopy.result(result), severity: partial ? .notice : .success,
+                             action: visibleNeedID.map { .viewNeed($0) }),
+                haptic: result.addedNeedIDs.isEmpty && result.renewedNeedIDs.isEmpty ? .lightImpact : .success,
+                donation: CatalogAddDonation(itemIDs: Set(result.addedItemIDs(from: token)),
+                    householdID: token.householdID, listID: token.listID))
+            return .applied(result, feedback)
+        } catch {
+            addConfirmation = nil
+            return .failed(CatalogErrorCopy.actionMessage(error))
+        }
+    }
+
+    private enum Capture {
+        case captured(CatalogAddPreview)
+        /// The screen has no list, or changed while the capture ran.
+        case unavailable
+        case failed(String)
+    }
+
+    private func capture(ids: Set<UUID>, context: CatalogCommandContext) async -> Capture {
+        guard context.isActive, let command = context.addCommand else { return .unavailable }
+        do {
+            let preview = try await command.capture(itemIDs: ids)
+            guard context.isActive else { return .unavailable }
+            return .captured(preview)
+        } catch {
+            return .failed(CatalogErrorCopy.actionMessage(error))
         }
     }
 }

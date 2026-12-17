@@ -71,7 +71,7 @@ struct CatalogRemovalTarget {
     let preview: CatalogRemovalPreview
 }
 
-struct CatalogAddConfirmation: Identifiable {
+struct CatalogAddConfirmation: Identifiable, Equatable {
     let id = UUID()
     let preview: CatalogAddPreview
     let itemName: String?

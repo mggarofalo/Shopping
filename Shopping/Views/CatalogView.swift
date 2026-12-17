@@ -36,7 +36,6 @@ struct CatalogView: View {
     @State private var actions = CatalogActionsModel()
     @State private var selectedIDs: Set<UUID> = []
     @State private var editMode: EditMode = .inactive
-    @State private var addConfirmation: CatalogAddConfirmation?
     @State private var pendingRevealID: UUID?
     @State private var highlightedItemID: UUID?
     @State private var highlightTask: Task<Void, Never>?
@@ -107,8 +106,8 @@ struct CatalogView: View {
 
     private var batchAddConfirmation: Binding<CatalogAddConfirmation?> {
         Binding(
-            get: { addConfirmation?.itemName == nil ? addConfirmation : nil },
-            set: { if $0 == nil, addConfirmation?.itemName == nil { addConfirmation = nil } }
+            get: { actions.addConfirmation?.itemName == nil ? actions.addConfirmation : nil },
+            set: { if $0 == nil, actions.addConfirmation?.itemName == nil { actions.addConfirmation = nil } }
         )
     }
 
@@ -187,27 +186,34 @@ struct CatalogView: View {
                 CatalogEditorView(session: session, onSaved: { result in
                     catalogItemSaved(result.itemID, wasCreated: result.wasCreated)
                 }) { result in
-                    switch await prepareIndividualAdd(itemID: result.itemID, itemName: result.itemName) {
-                    case .handled: break
-                    case .refused(let message), .failed(let message):
-                        // The editor shows the reason, so the parent doesn't alert.
-                        actions.errorMessage = nil
+                    // The editor shows a refusal or failure itself, so the parent doesn't alert.
+                    let context = actionContext
+                    switch await actions.addItem(itemID: result.itemID, itemName: result.itemName,
+                                                 opensExisting: true, context: context) {
+                    case .handled(let feedback):
+                        apply(feedback)
+                        return .completed
+                    case .needsConfirmation(let confirmation):
+                        return .confirmation(confirmation)
+                    case .refused(let message, let feedback), .interrupted(let message, let feedback):
+                        apply(feedback)
+                        return .failed(message)
+                    case .failed(let message):
                         return .failed(message)
                     }
-                    guard let confirmation = addConfirmation else { return .completed }
-                    addConfirmation = nil
-                    return .confirmation(confirmation)
                 } onConfirmAdd: { token in
-                    // A nil result without an error means the household or list changed
-                    // around the add; the editor's item no longer belongs to the shown list.
-                    guard await applyCatalogAddResult(token, renewCarted: true) == nil,
-                          let message = actions.errorMessage else {
+                    let context = actionContext
+                    switch await actions.applyAdd(token, renewCarted: true, context: context) {
+                    case .applied(_, let feedback), .interrupted(let feedback):
+                        // An interrupted add means the household or list changed around it;
+                        // the editor's item no longer belongs to the shown list.
+                        apply(feedback)
                         editor = nil
                         return nil
+                    case .failed(let message):
+                        // The editor stays open and shows the failure, so the parent doesn't alert.
+                        return message
                     }
-                    // The editor stays open and shows the failure, so the parent doesn't alert.
-                    actions.errorMessage = nil
-                    return message
                 }
             }
             .alert("Catalog item archived", isPresented: removalNoticePresented) {
@@ -714,10 +720,21 @@ struct CatalogView: View {
                               action: toast.action.map(toastAction))
         }
         if let haptic = feedback.haptic { hapticFeedback.play(haptic) }
+        if let donation = feedback.donation {
+            ShoppingApplicationRuntime.shared.donations.userAdded(
+                scopedItems.filter { donation.itemIDs.contains($0.id) }.map(\.name),
+                householdID: donation.householdID, listID: donation.listID)
+        }
+        if let id = feedback.viewsNeedID { viewNeed(id) }
     }
 
     private func toastAction(_ action: CatalogActionFeedback.Toast.Action) -> ShoppingToastAction {
         switch action {
+        case .viewNeed(let id):
+            ShoppingToastAction(title: "View", accessibilityIdentifier: "shopping.catalog.viewNeed") {
+                viewNeed(id)
+                return true
+            }
         case .undoRemoval(let undo):
             ShoppingToastAction(title: "Undo", accessibilityIdentifier: "shopping.catalog.undoRemove") {
                 guard actions.canUndo(undo, context: actionContext) else { return false }
@@ -759,134 +776,40 @@ struct CatalogView: View {
         Task { apply(await actions.removeFromList(target, context: context)) }
     }
 
-    private enum IndividualAddOutcome {
-        case handled
-        /// The add was not attempted; the reason has not been shown yet.
-        case refused(String)
-        /// The add failed; the reason may already be in `actions.errorMessage`.
-        case failed(String)
-    }
-
     private func prepareIndividualAdd(_ item: Item) {
-        let itemID = item.id, itemName = item.name
+        let itemID = item.id, itemName = item.name, context = actionContext
         Task {
-            if case .refused(let reason) = await prepareIndividualAdd(
-                itemID: itemID, itemName: itemName, opensExisting: false) {
-                showCatalogNotice(reason, severity: .notice)
+            switch await actions.addItem(itemID: itemID, itemName: itemName, opensExisting: false, context: context) {
+            case .handled(let feedback), .interrupted(_, let feedback):
+                apply(feedback)
+            case .needsConfirmation(let confirmation):
+                actions.addConfirmation = confirmation
+            case .refused(let reason, let feedback):
+                apply(feedback)
+                toastCenter?.show(reason, severity: .notice)
+            case .failed(let message):
+                actions.errorMessage = message
             }
         }
-    }
-
-    private func prepareIndividualAdd(itemID: UUID, itemName: String, opensExisting: Bool = true) async -> IndividualAddOutcome {
-        guard let preview = await captureCatalogAdd(ids: [itemID]) else {
-            return .failed(actions.errorMessage ?? "The catalog item or household is no longer available.")
-        }
-        switch CatalogIndividualAddStep(entry: preview.token.entries.first, opensExisting: opensExisting) {
-        case .apply:
-            guard await applyCatalogAddResult(preview.token, renewCarted: false) != nil else {
-                return .failed(actions.errorMessage ?? "The catalog item could not be added.")
-            }
-        case .openExisting:
-            let result = await applyCatalogAddResult(preview.token, renewCarted: false)
-            guard let result else {
-                return .failed(actions.errorMessage ?? "The existing grocery could not be opened.")
-            }
-            if let id = result.existingNeedIDs.first { viewNeed(id) }
-        case .confirmNeedAgain:
-            addConfirmation = CatalogAddConfirmation(preview: preview, itemName: itemName)
-        case .refuse(let reason):
-            refresh()
-            return .refused(reason)
-        }
-        return .handled
     }
 
     private func prepareBatchAdd() {
-        let ids = selectedIDs
-        Task {
-            guard let preview = await captureCatalogAdd(ids: ids) else { return }
-            addConfirmation = CatalogAddConfirmation(preview: preview, itemName: nil)
-        }
-    }
-
-    private func captureCatalogAdd(ids: Set<UUID>) async -> CatalogAddPreview? {
-        guard let service, let list = canonicalList, let householdID = list.household?.id else { return nil }
-        let listID = list.id
-        do {
-            let preview = try await BlockingWriterWork.run {
-                try service.captureCatalogAdd(itemIDs: ids, householdID: householdID,
-                    listID: listID, selectedStoreID: nil)
-            }
-            guard selection.householdID == householdID, selection.listID == listID else { return nil }
-            return preview
-        } catch {
-            actions.errorMessage = CatalogErrorCopy.actionMessage(error)
-            return nil
-        }
+        let ids = selectedIDs, context = actionContext
+        Task { await actions.prepareBatchAdd(ids: ids, context: context) }
     }
 
     private func applyCatalogAdd(_ token: CatalogAddToken) {
-        Task { _ = await applyCatalogAddResult(token, renewCarted: true) }
-    }
-
-    private func applyCatalogAddResult(_ token: CatalogAddToken, renewCarted: Bool) async -> CatalogAddResult? {
-        guard let service, selection.householdID == token.householdID,
-              selection.listID == token.listID else {
-            addConfirmation = nil
-            clearSelection()
-            showCatalogNotice(
-                "The household changed. Select the items again.",
-                severity: .notice
-            )
-            return nil
-        }
-        do {
-            let result = try await BlockingWriterWork.run {
-                try service.applyCatalogAdd(token, renewCarted: renewCarted)
+        let context = actionContext
+        Task {
+            switch await actions.applyAdd(token, renewCarted: true, context: context) {
+            case .applied(_, let feedback), .interrupted(let feedback): apply(feedback)
+            case .failed(let message): actions.errorMessage = message
             }
-            guard selection.householdID == token.householdID, selection.listID == token.listID else { return nil }
-            addConfirmation = nil
-            clearSelection()
-            let addedItemIDs = Set(result.addedItemIDs(from: token))
-            ShoppingApplicationRuntime.shared.donations.userAdded(
-                scopedItems.filter { addedItemIDs.contains($0.id) }.map(\.name),
-                householdID: token.householdID, listID: token.listID)
-            let visibleNeedID = result.addedNeedIDs.first ?? result.renewedNeedIDs.first
-            showCatalogNotice(
-                CatalogAddCopy.result(result),
-                needID: visibleNeedID,
-                severity: result.archivedCount > 0 || result.ineligibleCount > 0
-                    || result.changedCount > 0 || result.missingCount > 0
-                    ? .notice : .success
-            )
-            hapticFeedback.play(result.addedNeedIDs.isEmpty && result.renewedNeedIDs.isEmpty ? .lightImpact : .success)
-            return result
-        } catch {
-            addConfirmation = nil
-            actions.errorMessage = CatalogErrorCopy.actionMessage(error)
-            return nil
         }
     }
 
     private func viewNeed(_ id: UUID) {
         navigation.requestNeedFocus(id)
-    }
-
-    private func showCatalogNotice(
-        _ message: String,
-        needID: UUID? = nil,
-        severity: ShoppingToastSeverity
-    ) {
-        let action = needID.map { id in
-            ShoppingToastAction(
-                title: "View",
-                accessibilityIdentifier: "shopping.catalog.viewNeed"
-            ) {
-                viewNeed(id)
-                return true
-            }
-        }
-        toastCenter?.show(message, severity: severity, action: action)
     }
 
     private func applyBatch(_ token: ManagementBatchToken) {

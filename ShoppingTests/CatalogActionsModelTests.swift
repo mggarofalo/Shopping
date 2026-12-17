@@ -240,4 +240,178 @@ final class CatalogActionsModelTests: XCTestCase {
         XCTAssertEqual(feedback, CatalogActionFeedback(refreshes: true))
         XCTAssertNotNil(model.errorMessage)
     }
+
+    // MARK: Add to list
+
+    func testRowAddAddsTheItemAndOffersView() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: false,
+                                          context: fixture.context)
+
+        guard case .handled(let feedback) = outcome, case .viewNeed(let needID)? = feedback.toast?.action else {
+            return XCTFail("Expected an added grocery, got \(outcome)")
+        }
+        XCTAssertEqual(feedback, CatalogActionFeedback(
+            clearsSelection: true,
+            toast: .init(message: "Added 1.", severity: .success, action: .viewNeed(needID)),
+            haptic: .success,
+            donation: CatalogAddDonation(itemIDs: [itemID], householdID: fixture.householdID,
+                                         listID: fixture.listID)))
+        let membership = try fixture.service.catalogListMembership(
+            itemIDs: [itemID], householdID: fixture.householdID, listID: fixture.listID)
+        guard case .present(let addedID, _) = membership[itemID] else { return XCTFail("Expected Rice on the list") }
+        XCTAssertEqual(addedID, needID)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testRowAddRefusesAnItemAlreadyOnTheList() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        _ = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: false,
+                                          context: fixture.context)
+
+        XCTAssertEqual(outcome, .refused("Already on the grocery list", CatalogActionFeedback(refreshes: true)))
+    }
+
+    func testRowAddRefusesAnArchivedItem() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        _ = try fixture.service.setCatalogItemArchived(itemID: itemID, householdID: fixture.householdID,
+                                                       listID: fixture.listID, archived: true)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: false,
+                                          context: fixture.context)
+
+        XCTAssertEqual(outcome, .refused("Restore this catalog item before adding it.",
+                                         CatalogActionFeedback(refreshes: true)))
+    }
+
+    func testEditorAddOpensTheExistingGrocery() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let needID = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: true,
+                                          context: fixture.context)
+
+        guard case .handled(let feedback) = outcome else { return XCTFail("Expected handled, got \(outcome)") }
+        XCTAssertEqual(feedback.viewsNeedID, needID)
+        XCTAssertEqual(feedback.toast?.message, "Already on list 1.")
+        XCTAssertEqual(feedback.haptic, .lightImpact)
+    }
+
+    func testEditorAddOfACartedItemAsksAndTheConfirmationRenewsIt() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let needID = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
+        try fixture.service.setCarted(true, needID: needID)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: true,
+                                          context: fixture.context)
+
+        guard case .needsConfirmation(let confirmation) = outcome else {
+            return XCTFail("Expected a confirmation, got \(outcome)")
+        }
+        XCTAssertEqual(confirmation.itemName, "Rice")
+        XCTAssertEqual(confirmation.preview.needAgainCount, 1)
+        XCTAssertNil(model.addConfirmation, "The editor presents the confirmation itself")
+
+        let application = await model.applyAdd(confirmation.preview.token, renewCarted: true, context: fixture.context)
+
+        guard case .applied(let result, let feedback) = application else {
+            return XCTFail("Expected the add applied, got \(application)")
+        }
+        XCTAssertEqual(result.renewedNeedIDs, [needID])
+        XCTAssertEqual(feedback.toast?.message, "Needed again 1.")
+        XCTAssertEqual(feedback.toast?.action, .viewNeed(needID))
+        XCTAssertEqual(feedback.haptic, .success)
+    }
+
+    func testAddInterruptedByAHouseholdChangeWritesNothing() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: false,
+                                          context: fixture.movedContext)
+
+        XCTAssertEqual(outcome, .interrupted("The catalog item could not be added.", CatalogActionFeedback(
+            clearsSelection: true,
+            toast: .init(message: "The household changed. Select the items again.", severity: .notice))))
+        let membership = try fixture.service.catalogListMembership(
+            itemIDs: [itemID], householdID: fixture.householdID, listID: fixture.listID)
+        XCTAssertEqual(membership[itemID], .absent)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testAddFailureIsReturnedNotAlerted() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let missingList = UUID()
+        let context = CatalogCommandContext(
+            service: fixture.service, presentation: fixture.presentation,
+            selection: PersistenceSelection(householdID: fixture.householdID, listID: missingList),
+            householdID: fixture.householdID, listID: missingList)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.addItem(itemID: itemID, itemName: "Rice", opensExisting: true, context: context)
+
+        guard case .failed(let message) = outcome else { return XCTFail("Expected a failure, got \(outcome)") }
+        XCTAssertFalse(message.isEmpty)
+        XCTAssertNil(model.errorMessage, "The caller decides where a failure shows")
+    }
+
+    func testBatchAddPresentsTheReviewAndApplyingEndsIt() async throws {
+        let fixture = try makeFixture()
+        let rice = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let beans = try fixture.service.createItem(name: "Beans", householdID: fixture.householdID)
+        let model = CatalogActionsModel()
+
+        await model.prepareBatchAdd(ids: [rice, beans], context: fixture.context)
+
+        let confirmation = try XCTUnwrap(model.addConfirmation)
+        XCTAssertNil(confirmation.itemName)
+        XCTAssertEqual(confirmation.preview.addCount, 2)
+
+        let application = await model.applyAdd(confirmation.preview.token, renewCarted: true, context: fixture.context)
+
+        guard case .applied(_, let feedback) = application else {
+            return XCTFail("Expected the add applied, got \(application)")
+        }
+        XCTAssertNil(model.addConfirmation)
+        XCTAssertEqual(feedback.toast?.message, "Added 2.")
+        XCTAssertEqual(feedback.donation?.itemIDs, [rice, beans])
+        XCTAssertTrue(feedback.clearsSelection)
+    }
+
+    func testAddCommandAppliesTheConstraintItCapturedWith() async throws {
+        let fixture = try makeFixture()
+        let urgentOnly = CatalogAddScopeConstraint(
+            purchaseFilter: PurchaseFilter(),
+            categoryID: nil, urgentOnly: true, newNeedUrgency: .urgent)
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let command = CatalogAddCommand(service: fixture.service, householdID: fixture.householdID,
+                                        listID: fixture.listID, scopeConstraint: urgentOnly)
+
+        let preview = try await command.capture(itemIDs: [itemID])
+        let result = try await command.apply(preview.token, renewCarted: false)
+
+        let needID = try XCTUnwrap(result.addedNeedIDs.first)
+        let context = fixture.persistence.simulationContext()
+        let urgency = try context.performAndWait {
+            let request = Need.fetchRequest()
+            request.predicate = NSPredicate(format: "id == %@", needID as CVarArg)
+            return try XCTUnwrap(context.fetch(request).first).urgency
+        }
+        XCTAssertEqual(NeedUrgency(rawValue: urgency), .urgent)
+    }
 }
