@@ -43,8 +43,7 @@ struct GroceriesView: View {
     @State private var storeCountSnapshot: StoreCountSnapshot?
     /// Why the latest read failed while the last loaded rows stay on screen.
     @State private var staleProjectionMessage: String?
-    @State private var pendingCartActionNeedIDs: Set<UUID> = []
-    @State private var pendingNeedQuantityIDs: Set<UUID> = []
+    @State private var rowCommands = GroceryRowCommands()
     @State private var sheets = GrocerySheetQueue()
     @State private var pendingSavedNeed: PendingSavedNeed?
     @State private var failure: GroceryActionFailure?
@@ -720,33 +719,25 @@ struct GroceriesView: View {
     }
 
     private func undo(_ operationID: UUID, scope: GroceryAddScope) async -> Bool {
-        guard let service, let householdID = scope.householdID,
-              let listID = scope.listID,
-              selection.householdID == householdID, selection.listID == listID else {
-            toastCenter?.show(
-                "Return to the household where you removed the item to undo it.",
-                severity: .failure
-            )
+        switch await rowCommands.undoRemove(
+            operationID, scope: scope, selection: selection, listResolved: canonicalList != nil, service: service,
+            isCurrent: { selection.householdID == scope.householdID && selection.listID == scope.listID }
+        ) {
+        case .wrongScope:
+            toastCenter?.show(GroceryRowCommands.UndoOutcome.wrongScopeMessage, severity: .failure)
             return false
-        }
-        guard canonicalList != nil else {
-            toastCenter?.show("The list isn’t ready yet. Try Undo again in a moment.", severity: .notice)
+        case .listNotReady:
+            toastCenter?.show(GroceryRowCommands.UndoOutcome.listNotReadyMessage, severity: .notice)
             return false
-        }
-        do {
-            // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
-            let restored = try await BlockingWriterWork.run {
-                try service.undoClear(operationID: operationID,
-                    expectedHouseholdID: householdID, expectedListID: listID)
-            }
+        case .restored(let restored, let isCurrent):
             // The restore stands even if the home changed meanwhile; only report and refresh in its own list.
-            if selection.householdID == householdID, selection.listID == listID {
+            if isCurrent {
                 refreshProjection()
                 toastCenter?.showRestoreNotice(restored: restored, expected: 1)
             }
             return true
-        } catch {
-            failure = GroceryActionFailure(action: .undoRemove, error: error)
+        case .failed(let failure):
+            self.failure = failure
             return false
         }
     }
@@ -854,8 +845,8 @@ struct GroceriesView: View {
                 personalCarted: personalCart.map { $0.contains(need.id) },
                 otherCartCount: personalCart?.presence.filter { $0.needID == need.id }.count ?? 0,
                 cartActionAvailable: !(personalCart?.isCartTransitionPending(need.id) ?? false) &&
-                    !pendingCartActionNeedIDs.contains(need.id),
-                quantityActionAvailable: !pendingNeedQuantityIDs.contains(need.id)),
+                    !rowCommands.pendingCartNeedIDs.contains(need.id),
+                quantityActionAvailable: !rowCommands.pendingQuantityNeedIDs.contains(need.id)),
             onEdit: focus,
             onCartedChange: setCarted,
             onQuantityChange: setQuantity,
@@ -877,28 +868,26 @@ struct GroceriesView: View {
         let name = need.item?.name ?? need.title
         let listID = canonicalList.id
         let personalCart = self.personalCart
-        if personalCart?.isCartTransitionPending(needID) == true || pendingCartActionNeedIDs.contains(needID) { return }
-        pendingCartActionNeedIDs.insert(needID)
+        guard let write = rowCommands.setCarted(
+            needID, carted: carted, householdID: householdID, listID: listID,
+            service: service, personalCart: personalCart,
+            isCurrent: {
+                presentation?.isActive != false
+                    && selection.householdID == householdID && selection.listID == listID
+            }
+        ) else { return }
         Task {
-            defer { pendingCartActionNeedIDs.remove(needID) }
-            do {
-                if let personalCart {
-                    if carted { try await personalCart.cart(needID) }
-                    else if let entry = personalCart.entries.first(where: { $0.needID == needID }) {
-                        try await personalCart.uncart(entry).value
-                    }
-                } else {
-                    try await BlockingWriterWork.run {
-                        try service.setNeedCarted(needID: needID, householdID: householdID, listID: listID, carted: carted)
-                    }
-                }
-                guard presentation?.isActive != false,
-                      selection.householdID == householdID, selection.listID == listID else { return }
+            switch await write.value {
+            case .leftScope:
+                break
+            case .completed:
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
                 // The toast host announces each change, including the coalesced count.
                 if carted { toastCenter?.show("\(name) moved to In cart.", severity: .success, coalescing: .movedToInCart) }
-            } catch { failure = GroceryActionFailure(action: carted ? .addToCart : .removeFromCart, error: error) }
+            case .failed(let failure):
+                self.failure = failure
+            }
         }
     }
 
@@ -924,17 +913,11 @@ struct GroceriesView: View {
         guard let service, let canonicalList, let householdID = canonicalList.household?.id,
               quantity.map({ (1...99).contains($0) }) ?? true,
               GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).contains(need) else { return }
-        let needID = need.id
-        guard pendingNeedQuantityIDs.insert(needID).inserted else { return }
-        let listID = canonicalList.id
+        guard let write = rowCommands.setQuantity(
+            need.id, quantity: quantity, householdID: householdID, listID: canonicalList.id, service: service
+        ) else { return }
         Task {
-            defer { pendingNeedQuantityIDs.remove(needID) }
-            do {
-                try await BlockingWriterWork.run {
-                    try service.setNeedQuantity(
-                        needID: needID, householdID: householdID, listID: listID, quantity: quantity)
-                }
-            } catch { failure = GroceryActionFailure(action: .changeQuantity, error: error) }
+            if case .failed(let failure) = await write.value { self.failure = failure }
         }
     }
 }

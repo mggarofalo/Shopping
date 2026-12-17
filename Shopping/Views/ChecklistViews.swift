@@ -26,8 +26,7 @@ struct CartedGroceriesView: View {
     @ObservedObject var navigation: GroceryNavigationState
     @State private var projection: ProjectionLoad<CartProjection> = .loading
     @State private var projectionRefresh = CoalescedRefresh()
-    @State private var pendingCartNeedIDs: Set<UUID> = []
-    @State private var pendingQuantityNeedIDs: Set<UUID> = []
+    @State private var rowCommands = GroceryRowCommands()
     @State private var isPreparingCheckout = false
     @State private var isConfirmingCheckout = false
     @State private var showingFilters = false
@@ -192,8 +191,8 @@ struct CartedGroceriesView: View {
         GroceryNeedRow(
             need: need,
             model: context.model(for: need,
-                cartActionAvailable: !pendingCartNeedIDs.contains(need.id),
-                quantityActionAvailable: !pendingQuantityNeedIDs.contains(need.id)),
+                cartActionAvailable: !rowCommands.pendingCartNeedIDs.contains(need.id),
+                quantityActionAvailable: !rowCommands.pendingQuantityNeedIDs.contains(need.id)),
             onEdit: onEdit,
             onCartedChange: setCarted, onQuantityChange: setQuantity,
             onRemoved: onRemoved
@@ -357,39 +356,35 @@ struct CartedGroceriesView: View {
 
     private func setCarted(_ need: Need, _ carted: Bool) {
         guard let service, let list = canonicalList, let householdID = list.household?.id,
-              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need),
-              !pendingCartNeedIDs.contains(need.id) else { return }
+              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need) else { return }
         let needID = need.id, listID = list.id
-        pendingCartNeedIDs.insert(needID)
+        guard let write = rowCommands.setCarted(
+            needID, carted: carted, householdID: householdID, listID: listID,
+            service: service, personalCart: nil,
+            isCurrent: { selection.householdID == householdID && selection.listID == listID }
+        ) else { return }
         Task {
-            defer { pendingCartNeedIDs.remove(needID) }
-            do {
-                try await BlockingWriterWork.run {
-                    try service.setNeedCarted(needID: needID, householdID: householdID,
-                        listID: listID, carted: carted)
-                }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
+            switch await write.value {
+            case .leftScope:
+                break
+            case .completed:
                 if !carted { onUncarted?(needID, householdID, listID) }
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
-            } catch { failureMessage = error.localizedDescription }
+            case .failed(let failure):
+                failureMessage = failure.message
+            }
         }
     }
 
     private func setQuantity(_ need: Need, _ quantity: Int64?) {
         guard let service, let list = canonicalList, let householdID = list.household?.id,
-              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need),
-              !pendingQuantityNeedIDs.contains(need.id) else { return }
-        let needID = need.id, listID = list.id
-        pendingQuantityNeedIDs.insert(needID)
+              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need) else { return }
+        guard let write = rowCommands.setQuantity(
+            need.id, quantity: quantity, householdID: householdID, listID: list.id, service: service
+        ) else { return }
         Task {
-            defer { pendingQuantityNeedIDs.remove(needID) }
-            do {
-                try await BlockingWriterWork.run {
-                    try service.setNeedQuantity(needID: needID, householdID: householdID,
-                        listID: listID, quantity: quantity)
-                }
-            } catch { failureMessage = error.localizedDescription }
+            if case .failed(let failure) = await write.value { failureMessage = failure.message }
         }
     }
 

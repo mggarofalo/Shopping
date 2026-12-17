@@ -242,6 +242,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		D18000000000000000000002 /* GroceriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18000000000000000000012 /* GroceriesView.swift */; };
 		C43400000000000000000201 /* GrocerySaveFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000202 /* GrocerySaveFeedback.swift */; };
 		C43400000000000000000301 /* GroceryProjectionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000302 /* GroceryProjectionLedger.swift */; };
+		C43400000000000000000401 /* GroceryRowCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000402 /* GroceryRowCommands.swift */; };
 		F68300000000000000000001 /* NavigationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68300000000000000000011 /* NavigationModels.swift */; };
 		B10700000000000000000001 /* CompactGrocerySections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10700000000000000000002 /* CompactGrocerySections.swift */; };
 		F27200000000000000000021 /* GroceryRowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27200000000000000000022 /* GroceryRowModel.swift */; };
@@ -268,6 +269,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		D18000000000000000000003 /* GroceryNavigationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18000000000000000000013 /* GroceryNavigationStateTests.swift */; };
 		C43400000000000000000203 /* GrocerySaveFeedbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000204 /* GrocerySaveFeedbackTests.swift */; };
 		C43400000000000000000303 /* GroceryProjectionLedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000304 /* GroceryProjectionLedgerTests.swift */; };
+		C43400000000000000000403 /* GroceryRowCommandsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000404 /* GroceryRowCommandsTests.swift */; };
 		A0AB4935A6DE419C9608B46D /* ProjectionLoadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA79AF9B07A64394BA0F6A66 /* ProjectionLoadingTests.swift */; };
 		F27200000000000000000001 /* ListScrollingWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27200000000000000000011 /* ListScrollingWorkTests.swift */; };
 		D15000000000000000000001 /* CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15000000000000000000011 /* CatalogView.swift */; };
@@ -783,6 +785,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		D18000000000000000000012 /* GroceriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceriesView.swift; sourceTree = "<group>"; };
 		C43400000000000000000202 /* GrocerySaveFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrocerySaveFeedback.swift; sourceTree = "<group>"; };
 		C43400000000000000000302 /* GroceryProjectionLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryProjectionLedger.swift; sourceTree = "<group>"; };
+		C43400000000000000000402 /* GroceryRowCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryRowCommands.swift; sourceTree = "<group>"; };
 		F68300000000000000000011 /* NavigationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationModels.swift; sourceTree = "<group>"; };
 		B10700000000000000000002 /* CompactGrocerySections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactGrocerySections.swift; sourceTree = "<group>"; };
 		F27200000000000000000022 /* GroceryRowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryRowModel.swift; sourceTree = "<group>"; };
@@ -809,6 +812,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		D18000000000000000000013 /* GroceryNavigationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryNavigationStateTests.swift; sourceTree = "<group>"; };
 		C43400000000000000000204 /* GrocerySaveFeedbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrocerySaveFeedbackTests.swift; sourceTree = "<group>"; };
 		C43400000000000000000304 /* GroceryProjectionLedgerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryProjectionLedgerTests.swift; sourceTree = "<group>"; };
+		C43400000000000000000404 /* GroceryRowCommandsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryRowCommandsTests.swift; sourceTree = "<group>"; };
 		F27200000000000000000011 /* ListScrollingWorkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListScrollingWorkTests.swift; sourceTree = "<group>"; };
 		FA79AF9B07A64394BA0F6A66 /* ProjectionLoadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectionLoadingTests.swift; sourceTree = "<group>"; };
 		D15000000000000000000011 /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
@@ -1243,6 +1247,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				D18000000000000000000012 /* GroceriesView.swift */,
 				C43400000000000000000202 /* GrocerySaveFeedback.swift */,
 				C43400000000000000000302 /* GroceryProjectionLedger.swift */,
+				C43400000000000000000402 /* GroceryRowCommands.swift */,
 				F68100000000000000000013 /* ManagementNameEditor.swift */,
 				F68300000000000000000011 /* NavigationModels.swift */,
 				B00000000000000000000105 /* PersistenceRecoveryView.swift */,
@@ -1515,6 +1520,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				D18000000000000000000013 /* GroceryNavigationStateTests.swift */,
 				C43400000000000000000204 /* GrocerySaveFeedbackTests.swift */,
 				C43400000000000000000304 /* GroceryProjectionLedgerTests.swift */,
+				C43400000000000000000404 /* GroceryRowCommandsTests.swift */,
 				D17000000000000000000012 /* StoreManagementTests.swift */,
 				B4B14F5D7A37B43258B0B305 /* ManagementListModelTests.swift */,
 			); path = ShoppingTests; sourceTree = "<group>"; };
@@ -1878,6 +1884,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				D18000000000000000000002 /* GroceriesView.swift in Sources */,
 				C43400000000000000000201 /* GrocerySaveFeedback.swift in Sources */,
 				C43400000000000000000301 /* GroceryProjectionLedger.swift in Sources */,
+				C43400000000000000000401 /* GroceryRowCommands.swift in Sources */,
 				F68100000000000000000003 /* ManagementNameEditor.swift in Sources */,
 				F68300000000000000000001 /* NavigationModels.swift in Sources */,
 				A00000000000000000000024 /* PersistenceModels.swift in Sources */,
@@ -2051,6 +2058,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				D18000000000000000000003 /* GroceryNavigationStateTests.swift in Sources */,
 				C43400000000000000000203 /* GrocerySaveFeedbackTests.swift in Sources */,
 				C43400000000000000000303 /* GroceryProjectionLedgerTests.swift in Sources */,
+				C43400000000000000000403 /* GroceryRowCommandsTests.swift in Sources */,
 				D17000000000000000000002 /* StoreManagementTests.swift in Sources */,
 				B470F3F45C7393E595BAB67B /* ManagementListModelTests.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
