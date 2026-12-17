@@ -11,26 +11,12 @@ struct GroceriesView: View {
         let shareableNeedIDs: Set<UUID>
     }
 
-    /// Which projection read was requested last and which one last published. It is
-    /// bookkeeping, not view state: a request must not re-render the screen, because every
-    /// CloudKit merge requests one and re-rendering rebuilt every row (SHOPPING-272).
-    private final class ProjectionRevision {
-        var requested = 0
-        var published = 0
-        /// A share tapped while a newer read ran; that read presents it when it publishes.
-        var shareWhenPublished = false
-        /// Save feedback waiting for the read that includes the save (SHOPPING-414).
-        var saveFeedback = AwaitingRead<PendingSavedNeed>()
-    }
-
     private struct VisibleNeedRows: Equatable {
         let householdID: UUID?
         let listID: UUID?
         let presentationID: UUID?
         let objectIDs: Set<NSManagedObjectID>
     }
-
-    private enum ContentState { case loading, failed, empty, rows }
 
     @Environment(\.persistencePresentation) private var presentation
     @Environment(\.needService) private var service
@@ -52,7 +38,8 @@ struct GroceriesView: View {
     @ObservedObject var navigation: GroceryNavigationState
     @State private var visibleRows: ProjectionLoad<VisibleNeedRows> = .loading
     @State private var projectionRefresh = CoalescedRefresh()
-    @State private var projectionRevision = ProjectionRevision()
+    /// Read bookkeeping; never observed, so a request does not re-render the screen (SHOPPING-272).
+    @State private var projectionLedger = GroceryProjectionLedger()
     @State private var storeCountSnapshot: StoreCountSnapshot?
     /// Why the latest read failed while the last loaded rows stay on screen.
     @State private var staleProjectionMessage: String?
@@ -95,15 +82,13 @@ struct GroceriesView: View {
         }
     }
 
-    private var contentState: ContentState {
-        if case .failed = visibleRows { return .failed }
-        if let load = personalCart?.load {
-            if load == .loading { return .loading }
-            // Without a complete household read, outstanding needs are unknown, so rows would read as empty.
-            if !load.hasHouseholdProjection { return .failed }
-        }
-        guard visibleNeedObjectIDs != nil else { return .loading }
-        return visibleNeeds.isEmpty ? .empty : .rows
+    private var contentState: GroceryContentState {
+        let rowsFailed = if case .failed = visibleRows { true } else { false }
+        return GroceryContentState.resolve(
+            rowsFailed: rowsFailed,
+            cartLoad: personalCart?.load,
+            visibleRowsEmpty: visibleNeedObjectIDs == nil ? nil : visibleNeeds.isEmpty
+        )
     }
 
     private var grocerySections: [ItemCollectionSection<GroceryCollectionSectionID, Need>] {
@@ -126,7 +111,7 @@ struct GroceriesView: View {
               snapshot.scope.listID == selection.listID,
               snapshot.presentationID == presentation?.id,
               snapshot.selectedStoreID == navigation.selectedStoreID,
-              !requiringLatestRead || projectionRevision.published == projectionRevision.requested,
+              !requiringLatestRead || projectionLedger.isLatestPublished,
               presentation?.isActive != false else { return "" }
         let outstanding = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).filter {
             snapshot.shareableNeedIDs.contains($0.id) && isOutstanding($0) && !isInMyCart($0)
@@ -172,7 +157,7 @@ struct GroceriesView: View {
             .onChange(of: stores.map { "\($0.id)-\($0.isArchived)" }) { _, _ in configureAndRefresh() }
             .onChange(of: navigation.selectedStoreID) { _, _ in
                 // A share tapped for the previous store must not open for this one.
-                projectionRevision.shareWhenPublished = false
+                projectionLedger.cancelShare()
                 requestProjection()
             }
             .onChange(of: navigation.includedStoreIDs) { _, _ in requestProjection() }
@@ -303,10 +288,7 @@ struct GroceriesView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     let text = storeShareText(requiringLatestRead: false)
                     Button {
-                        guard projectionRevision.published == projectionRevision.requested else {
-                            projectionRevision.shareWhenPublished = true
-                            return
-                        }
+                        guard projectionLedger.requestShare() else { return }
                         let currentText = storeShareText(requiringLatestRead: true)
                         guard !currentText.isEmpty else { return }
                         present(.storeShare(GroceryStoreShare(text: currentText)))
@@ -679,7 +661,7 @@ struct GroceriesView: View {
         }
         // Whether filters hide the need is decided from the read just requested, which
         // includes the save, never from the rows of an earlier read (SHOPPING-414).
-        projectionRevision.saveFeedback.hold(pending, untilRead: projectionRevision.requested)
+        projectionLedger.holdSaveFeedback(pending)
     }
 
     /// Shows the save's feedback once the read that includes it has published `visibleObjectIDs`.
@@ -789,8 +771,7 @@ struct GroceriesView: View {
     /// Rereads the rows only; filter and cart changes do not change the cart snapshot.
     private func requestProjection() {
         guard presentation?.isActive != false else { return }
-        projectionRevision.requested += 1
-        let revision = projectionRevision.requested
+        let revision = projectionLedger.request()
         guard let householdID = selection.householdID, let listID = canonicalList?.id, let service else {
             // Without a selected list there are no groceries. A selected list this context
             // cannot resolve is a failure, not an empty list; resolving it requests a new read.
@@ -820,15 +801,14 @@ struct GroceriesView: View {
                 }
                 guard isCurrent() else { return }
                 ShoppingPerformanceTrace.launchEvent("Grocery projection published", "matches=\(projected.ids.count)")
-                projectionRevision.published = revision
+                let publication = projectionLedger.publish(revision)
                 let counts = StoreCountSnapshot(
                     scope: PersonalCartScopeSnapshot(householdID: householdID, listID: listID),
                     presentationID: presentationID, values: projected.counts,
                     selectedStoreID: filter.purchase.selectedStoreID, shareableNeedIDs: projected.shareIDs
                 )
                 if storeCountSnapshot != counts { storeCountSnapshot = counts }
-                if projectionRevision.shareWhenPublished, revision == projectionRevision.requested {
-                    projectionRevision.shareWhenPublished = false
+                if publication.presentsShare {
                     let text = storeShareText(requiringLatestRead: true)
                     if !text.isEmpty { present(.storeShare(GroceryStoreShare(text: text))) }
                 }
@@ -840,15 +820,14 @@ struct GroceriesView: View {
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
-                if let pending = projectionRevision.saveFeedback.take(published: revision),
+                if let pending = publication.saveFeedback,
                    case .loaded(let published) = rows {
                     showSaveFeedback(pending, visibleObjectIDs: published.objectIDs)
                 }
                 if staleProjectionMessage != nil { staleProjectionMessage = nil }
             } catch {
                 guard isCurrent() else { return }
-                projectionRevision.shareWhenPublished = false
-                projectionRevision.saveFeedback.drop()
+                projectionLedger.fail()
                 // Rows this list already showed stay, with the stale notice, rather than blanking it.
                 if visibleNeedObjectIDs != nil {
                     staleProjectionMessage = error.localizedDescription
