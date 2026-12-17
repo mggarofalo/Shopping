@@ -95,13 +95,7 @@ struct GroceryCatalogAddView: View {
                   scope.categoryID == nil || item.category?.id == scope.categoryID,
                   !scope.urgentOnly || activeNeeds[item.id]?.urgency == NeedUrgency.urgent.rawValue
             else { return false }
-            return purchaseFilter.matches(
-                PurchaseRuleValue(
-                    explicitStoreIDs: Set(item.stores?.map(\.id) ?? []),
-                    anyStore: item.anyStore
-                ),
-                activeStoreIDs: activeStoreIDs
-            )
+            return purchaseFilter.matches(item.purchaseRule, activeStoreIDs: activeStoreIDs)
         }
     }
 

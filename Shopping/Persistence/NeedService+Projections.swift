@@ -133,13 +133,7 @@ extension NeedService {
             }
             return items.filter { item in
                 guard includeArchived || !item.isArchived else { return false }
-                let storeIDs = Set(item.stores?.map(\.id) ?? [])
-                let value = PurchaseRuleValue(
-                    explicitStoreIDs: storeIDs,
-                    anyStore: item.anyStore,
-                    hasResolvedIdentity: true
-                )
-                return filter.purchase.matches(value, activeStoreIDs: activeStores) &&
+                return filter.purchase.matches(item.purchaseRule, activeStoreIDs: activeStores) &&
                     CatalogProjection.textMatches(item.name, query: filter.text) &&
                     (filter.categoryIDs.isEmpty || item.category.map { filter.categoryIDs.contains($0.id) } == true)
             }.map(\.id).sorted { $0.uuidString < $1.uuidString }
@@ -199,12 +193,9 @@ extension NeedService {
                           resolvedItems[candidate.id] === candidate else { return nil }
                     return candidate
                 }
-                let value = PurchaseRuleValue(
-                    explicitStoreIDs: item.map { Set($0.stores?.map(\.id) ?? []) }
-                        ?? (isOneTime ? Set(need.oneTimeStores?.map(\.id) ?? []) : []),
-                    anyStore: item?.anyStore ?? (isOneTime && need.oneTimeAnyStore),
-                    hasResolvedIdentity: resolvedItem != nil || (item == nil && isOneTime)
-                )
+                // The projection also requires the item to be the canonical one in this home.
+                var value = need.purchaseRule
+                value.hasResolvedIdentity = resolvedItem != nil || (item == nil && isOneTime)
                 // Legacy cart flags have no ownership after personal-cart activation.
                 if !self.legacyCartFlagIsLive(need) {
                     let stores = item?.stores ?? (isOneTime ? need.oneTimeStores ?? [] : [])

@@ -139,16 +139,8 @@ enum GroceryCollectionProjection {
         selectedStoreID: UUID,
         activeStoreIDs: Set<UUID>
     ) -> PurchaseAvailability {
-        let item = need.item
-        let oneTime = need.kind == NeedKind.oneTime.rawValue
-        let value = PurchaseRuleValue(
-            explicitStoreIDs: item.map { Set($0.stores?.map(\.id) ?? []) }
-                ?? (oneTime ? Set(need.oneTimeStores?.map(\.id) ?? []) : []),
-            anyStore: item?.anyStore ?? (oneTime && need.oneTimeAnyStore),
-            hasResolvedIdentity: item != nil || oneTime
-        )
-        return PurchaseFilter().availability(
-            of: value,
+        PurchaseFilter().availability(
+            of: need.purchaseRule,
             selectedStoreID: selectedStoreID,
             activeStoreIDs: activeStoreIDs
         )

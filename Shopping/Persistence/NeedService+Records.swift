@@ -199,11 +199,7 @@ extension NeedService {
         matches constraint: CatalogAddScopeConstraint,
         activeStoreIDs: Set<UUID>
     ) -> Bool {
-        let purchaseRules = PurchaseRuleValue(
-            explicitStoreIDs: Set(item.stores?.map(\.id) ?? []),
-            anyStore: item.anyStore
-        )
-        guard constraint.purchaseFilter.matches(purchaseRules, activeStoreIDs: activeStoreIDs),
+        guard constraint.purchaseFilter.matches(item.purchaseRule, activeStoreIDs: activeStoreIDs),
               constraint.categoryID == nil || item.category?.id == constraint.categoryID
         else { return false }
         guard constraint.urgentOnly else { return true }

@@ -125,12 +125,7 @@ extension NeedService {
                         throw NeedServiceError.invalidPersonIdentity
                     }
                 }
-                let value = PurchaseRuleValue(
-                    explicitStoreIDs: item.map { Set($0.stores?.map(\.id) ?? []) }
-                        ?? (oneTime ? Set(need.oneTimeStores?.map(\.id) ?? []) : []),
-                    anyStore: item?.anyStore ?? (oneTime && need.oneTimeAnyStore),
-                    hasResolvedIdentity: item != nil || oneTime)
-                return filter.purchase.matches(value, activeStoreIDs: activeStores)
+                return filter.purchase.matches(need.purchaseRule, activeStoreIDs: activeStores)
                     && CatalogProjection.textMatches(item?.name ?? need.title, query: filter.text)
                     && (filter.categoryID == nil
                         || (item?.category ?? (oneTime ? need.oneTimeCategory : nil))?.id == filter.categoryID)

@@ -319,6 +319,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		D35000000000000000000201 /* ShoppingAppearanceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000211 /* ShoppingAppearanceUITests.swift */; };
 		B46000000000000000000001 /* OptionalQuantityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B46000000000000000000011 /* OptionalQuantityTests.swift */; };
 		E61000000000000000000001 /* CatalogFilterUnitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61000000000000000000011 /* CatalogFilterUnitTests.swift */; };
+		4E3C4D23BA62CCDD405A9C25 /* PurchaseRuleAccessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */; };
 		F04000000000000000000007 /* CatalogRefreshUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04000000000000000000017 /* CatalogRefreshUITests.swift */; };
 		F68500000000000000000001 /* GroceryCatalogAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68500000000000000000011 /* GroceryCatalogAddView.swift */; };
 		G91000000000000000000001 /* CategoryIntelligenceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = G91000000000000000000011 /* CategoryIntelligenceModels.swift */; };
@@ -862,6 +863,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		D35000000000000000000211 /* ShoppingAppearanceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingAppearanceUITests.swift; sourceTree = "<group>"; };
 		B46000000000000000000011 /* OptionalQuantityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionalQuantityTests.swift; sourceTree = "<group>"; };
 		E61000000000000000000011 /* CatalogFilterUnitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogFilterUnitTests.swift; sourceTree = "<group>"; };
+		48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseRuleAccessorTests.swift; sourceTree = "<group>"; };
 		F04000000000000000000017 /* CatalogRefreshUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogRefreshUITests.swift; sourceTree = "<group>"; };
 		F68500000000000000000011 /* GroceryCatalogAddView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryCatalogAddView.swift; sourceTree = "<group>"; };
 		G91000000000000000000011 /* CategoryIntelligenceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryIntelligenceModels.swift; sourceTree = "<group>"; };
@@ -1484,6 +1486,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F75000000000000000000012 /* AppPresentationTests.swift */,
 				F04000000000000000000017 /* CatalogRefreshUITests.swift */,
 				E61000000000000000000011 /* CatalogFilterUnitTests.swift */,
+				48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */,
 				B59000000000000000000012 /* PerformanceFlowUITests.swift */,
 				B59000000000000000000011 /* PerformanceRegressionTests.swift */,
 				B46000000000000000000011 /* OptionalQuantityTests.swift */,
@@ -2032,6 +2035,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				G91000000000000000000009 /* CategoryIntelligenceTests.swift in Sources */,
 				F75000000000000000000002 /* AppPresentationTests.swift in Sources */,
 				E61000000000000000000001 /* CatalogFilterUnitTests.swift in Sources */,
+				4E3C4D23BA62CCDD405A9C25 /* PurchaseRuleAccessorTests.swift in Sources */,
 				B59000000000000000000001 /* PerformanceRegressionTests.swift in Sources */,
 				B46000000000000000000001 /* OptionalQuantityTests.swift in Sources */,
 				D29000000000000000000101 /* ManagementWriterScopeTests.swift in Sources */,

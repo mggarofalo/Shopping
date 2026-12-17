@@ -542,15 +542,9 @@ extension NeedService {
             guard item.id != Self.unsetImportedID,
                   item.revision == itemRevision else { throw NeedServiceError.scopeChanged }
             guard !item.isArchived else { throw NeedServiceError.itemArchived }
-            let storeIDs = Set(item.stores?.map(\.id) ?? [])
             let activeStoreIDs = try self.activeStoreIDs(household: household, in: context)
-            let purchaseRules = PurchaseRuleValue(
-                explicitStoreIDs: storeIDs,
-                anyStore: item.anyStore,
-                hasResolvedIdentity: true
-            )
             guard self.catalogItem(item, isEligibleFor: selectedStore),
-                  purchaseFilter.matches(purchaseRules, activeStoreIDs: activeStoreIDs),
+                  purchaseFilter.matches(item.purchaseRule, activeStoreIDs: activeStoreIDs),
                   CatalogProjection.textMatches(item.name, query: textFilter),
                   categoryID == nil || item.category?.id == categoryID else {
                 throw NeedServiceError.scopeChanged
