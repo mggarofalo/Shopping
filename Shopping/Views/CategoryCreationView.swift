@@ -7,6 +7,7 @@ struct CategoryCreationView: View {
     @Environment(\.homeEditorParentKey) private var parentDraftKey
     @Environment(\.homeEditorDraftStore) private var draftStore
     @Environment(\.persistencePresentation) private var presentation
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @State private var name = ""
     @State private var error: Error?
     @State private var isSaving = false
@@ -64,6 +65,7 @@ struct CategoryCreationView: View {
                 }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                hapticFeedback.play(.success)
                 onSelected(id)
                 dismiss()
             } catch { self.error = error }
