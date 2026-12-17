@@ -258,6 +258,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		F68100000000000000000002 /* StoreManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68100000000000000000012 /* StoreManagementView.swift */; };
 		B4F5391A824C735B7AAEE8B4 /* ManagementCommandScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48B25C557928A3A96DAFF1B /* ManagementCommandScope.swift */; };
 		F68100000000000000000003 /* ManagementNameEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68100000000000000000013 /* ManagementNameEditor.swift */; };
+		B4193AB8139B10491B3A91AD /* ManagementSelectionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B481460512483224BEB35023 /* ManagementSelectionBar.swift */; };
 		D17000000000000000000002 /* StoreManagementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17000000000000000000012 /* StoreManagementTests.swift */; };
 		B470F3F45C7393E595BAB67B /* ManagementListModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B14F5D7A37B43258B0B305 /* ManagementListModelTests.swift */; };
 		D17000000000000000000003 /* PurchaseRulesPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17000000000000000000013 /* PurchaseRulesPicker.swift */; };
@@ -806,6 +807,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		F68100000000000000000012 /* StoreManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManagementView.swift; sourceTree = "<group>"; };
 		B48B25C557928A3A96DAFF1B /* ManagementCommandScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementCommandScope.swift; sourceTree = "<group>"; };
 		F68100000000000000000013 /* ManagementNameEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementNameEditor.swift; sourceTree = "<group>"; };
+		B481460512483224BEB35023 /* ManagementSelectionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementSelectionBar.swift; sourceTree = "<group>"; };
 		D17000000000000000000012 /* StoreManagementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManagementTests.swift; sourceTree = "<group>"; };
 		B4B14F5D7A37B43258B0B305 /* ManagementListModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementListModelTests.swift; sourceTree = "<group>"; };
 		D17000000000000000000013 /* PurchaseRulesPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseRulesPicker.swift; sourceTree = "<group>"; };
@@ -1262,6 +1264,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				C43400000000000000000302 /* GroceryProjectionLedger.swift */,
 				C43400000000000000000402 /* GroceryRowCommands.swift */,
 				F68100000000000000000013 /* ManagementNameEditor.swift */,
+				B481460512483224BEB35023 /* ManagementSelectionBar.swift */,
 				F68300000000000000000011 /* NavigationModels.swift */,
 				B00000000000000000000105 /* PersistenceRecoveryView.swift */,
 				F68200000000000000000011 /* PillFlowLayout.swift */,
@@ -1904,6 +1907,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				C43400000000000000000301 /* GroceryProjectionLedger.swift in Sources */,
 				C43400000000000000000401 /* GroceryRowCommands.swift in Sources */,
 				F68100000000000000000003 /* ManagementNameEditor.swift in Sources */,
+				B4193AB8139B10491B3A91AD /* ManagementSelectionBar.swift in Sources */,
 				F68300000000000000000001 /* NavigationModels.swift in Sources */,
 				A00000000000000000000024 /* PersistenceModels.swift in Sources */,
 				A00000000000000000000025 /* PersistenceModel.swift in Sources */,

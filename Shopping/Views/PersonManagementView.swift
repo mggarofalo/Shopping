@@ -51,49 +51,37 @@ struct PersonManagementView: View {
         .shoppingToastHost()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.editMode.isEditing {
-                VStack(spacing: 0) {
-                    Divider()
-                    HStack(spacing: 4) {
-                        Button("Delete", systemImage: "trash", role: .destructive) { prepareBatch(.delete) }
-                            .tint(.red)
-                            .disabled(model.selectedIDs.isEmpty)
-                            .accessibilityIdentifier("shopping.people.batchDelete")
-                            .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                            .confirmationDialog(
-                                model.batchPreview.map(ManagementBatchCopy.title) ?? "Delete selected people?",
-                                isPresented: Binding(get: { model.batchPreview != nil }, set: { if !$0 { model.batchPreview = nil } }),
-                                titleVisibility: .visible
-                            ) {
-                                if let preview = model.batchPreview {
-                                    Button("Delete", role: .destructive) { applyBatch(preview.token) }
-                                }
-                                Button("Cancel", role: .cancel) { model.batchPreview = nil }
-                            } message: {
-                                if let preview = model.batchPreview { Text(ManagementBatchCopy.message(preview)) }
-                            }
-                        Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
-                            .disabled(!selectedPeople.contains(where: { !$0.isArchived }))
-                            .accessibilityIdentifier("shopping.people.batchArchive")
-                            .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                        Button("Restore", systemImage: "arrow.uturn.backward") { prepareBatch(.restore) }
-                            .disabled(!selectedPeople.contains(where: \.isArchived))
-                            .accessibilityIdentifier("shopping.people.batchRestore")
-                            .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                        Button("Edit", systemImage: "pencil") {
-                            guard let person = selectedPeople.first else { return }
-                            model.clearSelection()
-                            beginRename(person)
-                        }
-                        .disabled(selectedPeople.count != 1)
-                        .accessibilityIdentifier("shopping.people.batchEdit")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
+                ManagementSelectionBar(
+                    identifierPrefix: "shopping.people",
+                    archiveAvailable: selectedPeople.contains(where: { !$0.isArchived }),
+                    restoreAvailable: selectedPeople.contains(where: \.isArchived),
+                    editAvailable: selectedPeople.count == 1,
+                    locked: model.batchPending || !selectionAvailable,
+                    archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
+                    edit: {
+                        guard let person = selectedPeople.first else { return }
+                        model.clearSelection()
+                        beginRename(person)
                     }
-                    .labelStyle(.iconOnly)
-                    .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                    .disabled(model.batchPending || !selectionAvailable)
-                    .padding(.horizontal)
+                ) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { prepareBatch(.delete) }
+                        .tint(.red)
+                        .disabled(model.selectedIDs.isEmpty)
+                        .accessibilityIdentifier("shopping.people.batchDelete")
+                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
+                        .confirmationDialog(
+                            model.batchPreview.map(ManagementBatchCopy.title) ?? "Delete selected people?",
+                            isPresented: Binding(get: { model.batchPreview != nil }, set: { if !$0 { model.batchPreview = nil } }),
+                            titleVisibility: .visible
+                        ) {
+                            if let preview = model.batchPreview {
+                                Button("Delete", role: .destructive) { applyBatch(preview.token) }
+                            }
+                            Button("Cancel", role: .cancel) { model.batchPreview = nil }
+                        } message: {
+                            if let preview = model.batchPreview { Text(ManagementBatchCopy.message(preview)) }
+                        }
                 }
-                .background(.bar)
             }
         }
         .alert("People updated", isPresented: Binding(

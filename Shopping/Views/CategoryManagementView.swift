@@ -59,21 +59,16 @@ struct CategoryManagementView: View {
         .shoppingToastHost()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.editMode.isEditing {
-                Divider()
-                HStack(spacing: 4) {
+                ManagementSelectionBar(
+                    identifierPrefix: "shopping.categories",
+                    archiveAvailable: selectedCategories.contains(where: { !$0.isArchived }),
+                    restoreAvailable: selectedCategories.contains(where: \.isArchived),
+                    editAvailable: selectedCategories.count == 1,
+                    archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
+                    edit: editSelectedCategory
+                ) {
                     selectedCategoryDeleteControl
-                    Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
-                        .disabled(!selectedCategories.contains(where: { !$0.isArchived }))
-                        .accessibilityIdentifier("shopping.categories.batchArchive")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Restore", systemImage: "arrow.uturn.backward") { prepareBatch(.restore) }
-                        .disabled(!selectedCategories.contains(where: \.isArchived))
-                        .accessibilityIdentifier("shopping.categories.batchRestore")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Edit", systemImage: "pencil", action: editSelectedCategory)
-                        .disabled(selectedCategories.count != 1)
-                        .accessibilityIdentifier("shopping.categories.batchEdit")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
+                } extras: {
                     Menu {
                         if let source = selectedCategories.first {
                             mergeDestinationButtons(for: source)
@@ -85,10 +80,6 @@ struct CategoryManagementView: View {
                     .accessibilityIdentifier("shopping.categories.merge")
                     .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
                 }
-                .labelStyle(.iconOnly)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.bar)
             }
         }
         .sheet(item: $model.editor, onDismiss: { model.editorError = nil }) { session in

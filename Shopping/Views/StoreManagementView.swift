@@ -69,8 +69,14 @@ struct StoreManagementView: View {
         .shoppingToastHost()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.editMode.isEditing {
-                Divider()
-                HStack(spacing: 4) {
+                ManagementSelectionBar(
+                    identifierPrefix: "shopping.stores",
+                    archiveAvailable: selectedStores.contains(where: { !$0.isArchived }),
+                    restoreAvailable: selectedStores.contains(where: \.isArchived),
+                    editAvailable: selectedStores.count == 1,
+                    archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
+                    edit: editSelectedStore
+                ) {
                     Button("Delete", systemImage: "trash", role: .destructive) { prepareBatch(.delete) }
                         .tint(.red)
                         .disabled(model.selectedIDs.isEmpty)
@@ -88,23 +94,7 @@ struct StoreManagementView: View {
                         } message: {
                             if let preview = model.batchPreview { Text(ManagementBatchCopy.message(preview)) }
                         }
-                    Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
-                        .disabled(!selectedStores.contains(where: { !$0.isArchived }))
-                        .accessibilityIdentifier("shopping.stores.batchArchive")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Restore", systemImage: "arrow.uturn.backward") { prepareBatch(.restore) }
-                        .disabled(!selectedStores.contains(where: \.isArchived))
-                        .accessibilityIdentifier("shopping.stores.batchRestore")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Edit", systemImage: "pencil", action: editSelectedStore)
-                        .disabled(selectedStores.count != 1)
-                        .accessibilityIdentifier("shopping.stores.batchEdit")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
                 }
-                .labelStyle(.iconOnly)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.bar)
             }
         }
         .sheet(item: $model.editor, onDismiss: { model.editorError = nil }) { session in
