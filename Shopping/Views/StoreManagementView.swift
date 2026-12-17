@@ -1,57 +1,12 @@
 import CoreData
 import SwiftUI
 
-struct StoreManagementCommandScope: Equatable {
-    let householdID: UUID
-    let listID: UUID
-    let householdObjectID: NSManagedObjectID
-    let listObjectID: NSManagedObjectID
-
-    init?(canonicalList: GroceryList?) {
-        guard let canonicalList, let household = canonicalList.household else { return nil }
-        householdID = household.id
-        listID = canonicalList.id
-        householdObjectID = household.objectID
-        listObjectID = canonicalList.objectID
-    }
-
-    func matches(canonicalList: GroceryList?) -> Bool {
-        guard let canonicalList, let household = canonicalList.household else { return false }
-        return canonicalList.id == listID && household.id == householdID
-            && canonicalList.objectID == listObjectID && household.objectID == householdObjectID
-            && canonicalList.objectID.persistentStore == household.objectID.persistentStore
-    }
-}
-
 enum StoreManagementScope {
-    static func canonicalList(
-        lists: [GroceryList],
-        households: [Household],
-        selection: PersistenceSelection
-    ) -> GroceryList? {
-        GroceryRowScope.canonicalList(lists, households: households, selection: selection)
-    }
-
-    static func validStores(_ stores: [Store], canonicalList: GroceryList?) -> [Store] {
-        GroceryRowScope.validStores(stores, canonicalList: canonicalList)
-    }
-
-    static func activeStores(_ stores: [Store], canonicalList: GroceryList?) -> [Store] {
-        validStores(stores, canonicalList: canonicalList).filter { !$0.isArchived }
-    }
-
     /// Stores whose name contains the typed name, ignoring case, accents, width and repeated spaces.
     static func nameMatches(_ stores: [Store], name: String) -> [Store] {
         let query = CatalogProjection.normalizedName(name)
         guard !query.isEmpty else { return [] }
         return stores.filter { CatalogProjection.normalizedName($0.name).contains(query) }
-    }
-
-    static func permits(
-        _ commandScope: StoreManagementCommandScope?,
-        canonicalList: GroceryList?
-    ) -> Bool {
-        commandScope?.matches(canonicalList: canonicalList) == true
     }
 }
 
@@ -70,7 +25,7 @@ struct StoreManagementView: View {
     @State private var editorName = ""
     @State private var isSaving = false
     @State private var removingStore: Store?
-    @State private var removalScope: StoreManagementCommandScope?
+    @State private var removalScope: ManagementCommandScope?
     @State private var removalAction: StoreRemovalAction?
     @State private var removalNotice: String?
     @State private var error: Error?
@@ -81,12 +36,10 @@ struct StoreManagementView: View {
     @State private var batchNotice: String?
 
     private var canonicalList: GroceryList? {
-        StoreManagementScope.canonicalList(
-            lists: Array(lists), households: Array(households), selection: selection
-        )
+        GroceryRowScope.canonicalList(Array(lists), households: Array(households), selection: selection)
     }
 
-    private var householdStores: [Store] { StoreManagementScope.validStores(Array(stores), canonicalList: canonicalList) }
+    private var householdStores: [Store] { GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList) }
     private var activeStores: [Store] { householdStores.filter { !$0.isArchived } }
     private var archivedStores: [Store] { householdStores.filter(\.isArchived) }
 
@@ -159,7 +112,7 @@ struct StoreManagementView: View {
             }
         }
         .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
-            let available = StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
+            let available = session.scope.matches(canonicalList: canonicalList)
                 && (session.store.map(householdStores.contains) ?? true)
             ManagementNameEditor(
                 title: session.store == nil ? "Add store" : "Rename store",
@@ -335,7 +288,7 @@ struct StoreManagementView: View {
     }
 
     private func beginCreate() {
-        guard let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = ""
         editor = StoreEditorSession(store: nil, scope: scope)
     }
@@ -355,14 +308,14 @@ struct StoreManagementView: View {
 
     private func beginRename(_ store: Store) {
         guard selectionAvailable, householdStores.contains(store),
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = store.name
         error = nil
         editor = StoreEditorSession(store: store, scope: scope)
     }
 
     private func save(_ session: StoreEditorSession) {
-        guard !isSaving, StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
+        guard !isSaving, session.scope.matches(canonicalList: canonicalList),
               let service else { return }
         let draftLease = draftStore?.currentLease(scope: selection.draftScope,
             editor: "store." + (session.store?.id.uuidString ?? "new"))
@@ -402,7 +355,7 @@ struct StoreManagementView: View {
     /// Settles an Add store draft on a store the home already has instead of creating a duplicate.
     private func useExisting(_ store: Store, session: StoreEditorSession) {
         guard !isSaving, session.store == nil, householdStores.contains(store),
-              StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
+              session.scope.matches(canonicalList: canonicalList),
               let service else { return }
         let draftLease = draftStore?.currentLease(scope: selection.draftScope, editor: "store.new")
         let storeID = store.id, archived = store.isArchived
@@ -428,7 +381,7 @@ struct StoreManagementView: View {
 
     private func reorder(from offsets: IndexSet, to destination: Int) {
         guard let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         var ids = activeStores.map(\.id)
         ids.move(fromOffsets: offsets, toOffset: destination)
         let householdID = scope.householdID, listID = scope.listID
@@ -449,16 +402,16 @@ struct StoreManagementView: View {
 
     private func archive(_ store: Store) {
         guard selectionAvailable, householdStores.contains(store), let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         setArchived(true, storeID: store.id, scope: scope, service: service)
     }
 
     private func restore(_ store: Store) {
-        guard selectionAvailable, householdStores.contains(store), let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard selectionAvailable, householdStores.contains(store), let service, let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         setArchived(false, storeID: store.id, scope: scope, service: service)
     }
 
-    private func setArchived(_ archived: Bool, storeID: UUID, scope: StoreManagementCommandScope,
+    private func setArchived(_ archived: Bool, storeID: UUID, scope: ManagementCommandScope,
                              service: NeedService) {
         let householdID = scope.householdID, listID = scope.listID
         Task {
@@ -474,7 +427,7 @@ struct StoreManagementView: View {
 
     private func beginDeletion(_ store: Store) {
         guard selectionAvailable, householdStores.contains(store), let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         let storeID = store.id, householdID = scope.householdID, listID = scope.listID
         Task {
             do {
@@ -492,7 +445,7 @@ struct StoreManagementView: View {
 
     private func remove() {
         guard let store = removingStore, let scope = removalScope, let removalAction,
-              StoreManagementScope.permits(scope, canonicalList: canonicalList), let service else { return }
+              scope.matches(canonicalList: canonicalList), let service else { return }
         let storeID = store.id, storeName = store.name
         let householdID = scope.householdID, listID = scope.listID
         Task {
@@ -518,7 +471,7 @@ struct StoreManagementView: View {
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard let service, let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         let ids = selectedIDs, householdID = scope.householdID, listID = scope.listID
         Task {
             do {

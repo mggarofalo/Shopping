@@ -231,7 +231,7 @@ struct PersonManagementView: View {
 
     private func prepareBatch(_ action: ManagementBatchAction) {
         guard !batchPending, selectionAvailable, let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         let ids = selectedIDs, householdID = scope.householdID, listID = scope.listID
         batchPending = true
         Task {
@@ -282,14 +282,14 @@ struct PersonManagementView: View {
     }
 
     private func beginCreate() {
-        guard let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = ""
         editor = PersonEditorSession(person: nil, scope: scope)
     }
 
     private func beginRename(_ person: Person) {
         guard selectionAvailable, householdPeople.contains(person),
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = person.name
         editor = PersonEditorSession(person: person, scope: scope)
     }
@@ -385,7 +385,7 @@ struct PersonManagementView: View {
 private struct PersonEditorSession: Identifiable {
     let id = UUID()
     let person: Person?
-    let scope: StoreManagementCommandScope
+    let scope: ManagementCommandScope
 }
 
 private struct PersonRemovalSession {

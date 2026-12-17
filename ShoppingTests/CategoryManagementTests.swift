@@ -245,18 +245,16 @@ final class CategoryManagementTests: XCTestCase {
         try context.performAndWait {
             let lists = try context.fetch(GroceryList.fetchRequest())
             let households = try context.fetch(Household.fetchRequest())
-            XCTAssertNil(CategoryManagementScope.household(
-                lists: lists,
-                households: households,
-                householdID: duplicateListLocal.householdID,
-                listID: duplicateListLocal.listID
-            ))
-            XCTAssertTrue(CategoryManagementScope.validCategories(
+            XCTAssertNil(GroceryRowScope.canonicalList(
+                lists, households: households,
+                selection: PersistenceSelection(householdID: duplicateListLocal.householdID, listID: duplicateListLocal.listID)
+            )?.household)
+            XCTAssertTrue(GroceryRowScope.validCategories(
                 try context.fetch(Shopping.Category.fetchRequest()),
-                lists: lists,
-                households: households,
-                householdID: duplicateListLocal.householdID,
-                listID: duplicateListLocal.listID
+                canonicalList: GroceryRowScope.canonicalList(
+                    lists, households: households,
+                    selection: PersistenceSelection(householdID: duplicateListLocal.householdID, listID: duplicateListLocal.listID)
+                )
             ).isEmpty)
         }
     }
@@ -286,13 +284,16 @@ final class CategoryManagementTests: XCTestCase {
             let households = try context.fetch(Household.fetchRequest())
             let categories = try context.fetch(Shopping.Category.fetchRequest())
             let items = try context.fetch(Item.fetchRequest())
-            XCTAssertNil(CategoryManagementScope.household(
-                lists: lists, households: households,
-                householdID: local.householdID, listID: local.listID
-            ))
-            XCTAssertTrue(CategoryManagementScope.validCategories(
-                categories, lists: lists, households: households,
-                householdID: local.householdID, listID: local.listID
+            XCTAssertNil(GroceryRowScope.canonicalList(
+                lists, households: households,
+                selection: PersistenceSelection(householdID: local.householdID, listID: local.listID)
+            )?.household)
+            XCTAssertTrue(GroceryRowScope.validCategories(
+                categories,
+                canonicalList: GroceryRowScope.canonicalList(
+                    lists, households: households,
+                    selection: PersistenceSelection(householdID: local.householdID, listID: local.listID)
+                )
             ).isEmpty)
 
             let canonicalList = CatalogScope.canonicalList(
@@ -764,12 +765,13 @@ final class CategoryManagementTests: XCTestCase {
     ) throws -> [UUID] {
         let context = persistence.simulationContext()
         return try context.performAndWait {
-            CategoryManagementScope.validCategories(
+            GroceryRowScope.validCategories(
                 try context.fetch(Shopping.Category.fetchRequest()),
-                lists: try context.fetch(GroceryList.fetchRequest()),
-                households: try context.fetch(Household.fetchRequest()),
-                householdID: householdID,
-                listID: listID
+                canonicalList: GroceryRowScope.canonicalList(
+                    try context.fetch(GroceryList.fetchRequest()),
+                    households: try context.fetch(Household.fetchRequest()),
+                    selection: PersistenceSelection(householdID: householdID, listID: listID)
+                )
             ).map(\.id)
         }
     }

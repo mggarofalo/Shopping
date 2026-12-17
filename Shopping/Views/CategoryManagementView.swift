@@ -1,39 +1,6 @@
 import CoreData
 import SwiftUI
 
-enum CategoryManagementScope {
-    static func household(
-        lists: [GroceryList],
-        households: [Household],
-        householdID: UUID?,
-        listID: UUID?
-    ) -> Household? {
-        GroceryRowScope.canonicalList(
-            lists, households: households,
-            selection: PersistenceSelection(householdID: householdID, listID: listID)
-        )?.household
-    }
-
-    static func validCategories(
-        _ categories: [Category],
-        lists: [GroceryList],
-        households: [Household],
-        householdID: UUID?,
-        listID: UUID?
-    ) -> [Category] {
-        guard let household = Self.household(
-            lists: lists, households: households,
-            householdID: householdID, listID: listID
-        ),
-              let persistentStore = household.objectID.persistentStore else { return [] }
-        let counts = Dictionary(grouping: categories, by: \.id).mapValues(\.count)
-        return categories.filter {
-            $0.id != PersistenceModel.unsetID && counts[$0.id] == 1 &&
-                $0.household == household && $0.objectID.persistentStore == persistentStore
-        }
-    }
-}
-
 struct CategoryManagementView: View {
     @Environment(\.needService) private var service
     @Environment(\.hapticFeedback) private var hapticFeedback
@@ -59,19 +26,13 @@ struct CategoryManagementView: View {
     }
 
     private var householdCategories: [Category] {
-        CategoryManagementScope.validCategories(
-            Array(categories), lists: Array(lists), households: Array(households),
-            householdID: selection.householdID, listID: selection.listID
-        )
+        GroceryRowScope.validCategories(Array(categories), canonicalList: canonicalList)
     }
     private var activeCategories: [Category] { householdCategories.filter { !$0.isArchived } }
     private var archivedCategories: [Category] { householdCategories.filter(\.isArchived) }
 
     private var selectionAvailable: Bool {
-        service != nil && CategoryManagementScope.household(
-            lists: Array(lists), households: Array(households),
-            householdID: selection.householdID, listID: selection.listID
-        ) != nil
+        service != nil && canonicalList != nil
     }
 
     var body: some View {
@@ -297,7 +258,7 @@ struct CategoryManagementView: View {
     }
 
     private func beginCreate() {
-        guard let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = ""
         editor = CategoryEditorSession(category: nil, scope: scope)
     }
@@ -350,7 +311,7 @@ struct CategoryManagementView: View {
 
     private func beginRename(_ category: Category) {
         guard selectionAvailable, householdCategories.contains(category),
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+              let scope = ManagementCommandScope(canonicalList: canonicalList) else { return }
         editorName = category.name
         error = nil
         editor = CategoryEditorSession(category: category, scope: scope)
@@ -562,7 +523,7 @@ struct CategoryManagementView: View {
 private struct CategoryEditorSession: Identifiable {
     let id = UUID()
     let category: Category?
-    let scope: StoreManagementCommandScope
+    let scope: ManagementCommandScope
 }
 
 #Preview("Categories · populated") {

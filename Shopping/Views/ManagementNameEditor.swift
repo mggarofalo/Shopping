@@ -4,7 +4,7 @@ import SwiftUI
 struct StoreEditorSession: Identifiable {
     let id = UUID()
     let store: Store?
-    let scope: StoreManagementCommandScope
+    let scope: ManagementCommandScope
 }
 
 struct ManagementNameSuggestion: Identifiable {
