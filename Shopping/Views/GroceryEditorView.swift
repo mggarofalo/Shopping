@@ -452,12 +452,18 @@ struct GroceryEditorView: View {
         dismiss()
     }
 
+    /// Searches Catalog only while choosing an existing item, and summarises a match only
+    /// when its row is built, so typing in other fields doesn't walk the whole Catalog.
     private var promotionSection: some View {
-        GroceryPromotionSection(
+        let choosingExisting = mode.promotion == .existing
+        let matches = choosingExisting ? promotionCatalogMatches : []
+        let matchesByID = Dictionary(matches.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return GroceryPromotionSection(
             promotion: mode.promotion, choice: promotionChoice, catalogSearch: $form.catalogSearch,
-            matches: promotionCatalogMatches.map(promotionChoiceRow),
+            matches: matches.map { .init(id: $0.id, name: $0.name) },
+            summary: { id in matchesByID[id].map(catalogSummary) ?? "" },
             selectedItemID: form.selectedCatalogItemID,
-            selectedItem: selectedCatalogItem.map(promotionChoiceRow),
+            selectedItem: choosingExisting ? selectedCatalogItem.map(promotionChoiceRow) : nil,
             onSelect: { form.selectedCatalogItemID = $0; error = nil },
             onStart: enterPromotion,
             onKeepOneTime: exitPromotion)

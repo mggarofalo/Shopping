@@ -23,7 +23,7 @@ struct ActiveRememberedNeedIndex {
     }
 
     /// Indexes needs that are already known to be active and remembered.
-    init(activeNeeds: [Need]) {
+    private init(activeNeeds: [Need]) {
         for need in activeNeeds {
             guard let itemID = need.item?.id, !ambiguousItemIDs.contains(itemID) else { continue }
             guard needsByItemID.removeValue(forKey: itemID) == nil else {

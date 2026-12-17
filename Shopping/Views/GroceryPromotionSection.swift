@@ -5,7 +5,13 @@ import SwiftUI
 /// Before promotion starts it offers `Remember this item`; while promoting it offers
 /// creating a new Catalog item or choosing an existing one.
 struct GroceryPromotionSection: View {
-    /// A Catalog item the promotion can use, as the section shows it.
+    /// A Catalog item the search lists. Its summary is asked for only when its row is built.
+    struct CatalogMatch: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+    }
+
+    /// The chosen Catalog item, with the saved details the section shows.
     struct CatalogChoice: Identifiable, Equatable {
         let id: UUID
         let name: String
@@ -16,7 +22,9 @@ struct GroceryPromotionSection: View {
     let promotion: GroceryPromotionChoice?
     @Binding var choice: GroceryPromotionChoice
     @Binding var catalogSearch: String
-    let matches: [CatalogChoice]
+    /// Read only while choosing an existing item; empty otherwise.
+    let matches: [CatalogMatch]
+    let summary: (UUID) -> String
     let selectedItemID: UUID?
     let selectedItem: CatalogChoice?
     let onSelect: (UUID) -> Void
@@ -50,7 +58,7 @@ struct GroceryPromotionSection: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.name)
-                                    Text(item.summary)
+                                    Text(summary(item.id))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -112,7 +120,9 @@ private struct GroceryPromotionSectionPreview: View {
         Form {
             GroceryPromotionSection(
                 promotion: promotion == nil ? nil : choice, choice: $choice, catalogSearch: $search,
-                matches: items, selectedItemID: selectedID,
+                matches: items.map { .init(id: $0.id, name: $0.name) },
+                summary: { id in items.first { $0.id == id }?.summary ?? "" },
+                selectedItemID: selectedID,
                 selectedItem: items.first { $0.id == selectedID },
                 onSelect: { selectedID = $0 }, onStart: {}, onKeepOneTime: {})
         }

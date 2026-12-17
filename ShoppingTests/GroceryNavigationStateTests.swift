@@ -192,10 +192,16 @@ final class GroceryNavigationStateTests: XCTestCase {
     }
 
     /// Groceries and In cart share one navigation state; opening In cart reconfigures it with
-    /// the same selection and must keep the view.
+    /// the same selection and must keep the view. The selection names an active home: a
+    /// configure that dropped its namespace would switch saved views and clear the search.
     func testFiltersAndSearchSurviveOpeningInCart() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        let selection = PersistenceSelection(householdID: UUID(), listID: UUID())
+        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.navigation",
+            environment: "Development", accountRecordName: "alice")
+        let graph = HomeGraphIdentity(storeIdentifier: "one", rootURI: "x-coredata://one/root",
+            householdID: UUID(), listID: UUID())
+        let selection = PersistenceSelection(householdID: graph.householdID, listID: graph.listID,
+            homeScope: ActiveHomeScope(session: session, graph: graph))
         let store = UUID(), category = UUID()
         let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
         state.configure(selection: selection, activeStoreIDs: nil, activeCategoryIDs: [])

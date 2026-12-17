@@ -17,9 +17,10 @@ extension Item {
 }
 
 extension Need {
-    /// The rule this grocery is bought under. A remembered need uses its catalog item's rule and a
-    /// one-time need its own stores. A remembered need without its item has no resolved rule, so it
-    /// never becomes Any store.
+    /// The rule this grocery is bought under. A need with an item uses the item's rule, whatever
+    /// its kind; otherwise a one-time need uses its own stores. A remembered need without its item
+    /// has no resolved rule, so it never becomes Any store. `PersonalCartSnapshotBuilder` still
+    /// builds the rule itself and puts a one-time need's own stores first (SHOPPING-193).
     var purchaseRule: PurchaseRuleValue {
         if let item { return item.purchaseRule }
         let oneTime = kind == NeedKind.oneTime.rawValue

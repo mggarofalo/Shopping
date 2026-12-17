@@ -468,6 +468,12 @@ The CLI version is pinned in `swift-ci.yml`; update it there deliberately, since
 Dependabot only tracks the Actions pins. This step is not part of
 `staged_validation.py gate`, so local helpers do not need Node.
 
+The cheap gate also runs `check-need-service-access.py` (SHOPPING-521). NeedService's
+writer, readers, persistence and the helpers that skip command validation are
+internal only because the service spans several files; the check fails when code
+outside `Shopping/Persistence/NeedService*.swift` calls them. It reads text, not
+types, so it catches the usual receivers rather than proving their absence.
+
 Every Swift CI macOS job depends on cheap Ubuntu contracts, so bypassing the
 local dispatch helper cannot bypass the cheap hosted prerequisite. A local receipt
 cannot be authenticated on GitHub and is not represented as a hosted success.

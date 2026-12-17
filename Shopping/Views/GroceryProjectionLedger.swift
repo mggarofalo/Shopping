@@ -15,7 +15,7 @@ final class GroceryProjectionLedger {
         let saveFeedback: PendingSavedNeed?
     }
 
-    private(set) var requested = 0
+    private var requested = 0
     private(set) var published = 0
     /// A share tapped while a newer read ran; that read presents it when it publishes.
     private var shareWhenPublished = false

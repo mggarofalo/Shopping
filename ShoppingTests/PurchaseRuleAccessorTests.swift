@@ -2,7 +2,8 @@ import CoreData
 import Testing
 @testable import Shopping
 
-/// `Item.purchaseRule` and `Need.purchaseRule` are the one place a saved purchase rule is read.
+/// `Item.purchaseRule` and `Need.purchaseRule` read a saved purchase rule for the grocery list,
+/// Catalog and Clear carted. The personal cart builds its own (`PersonalCartSnapshotBuilder`).
 @Suite("Purchase rule accessors", .tags(.unit))
 struct PurchaseRuleAccessorTests {
     /// Unsaved objects in a private context, so each test reads the rule without any service.
@@ -74,6 +75,18 @@ struct PurchaseRuleAccessorTests {
         }
     }
 
+    /// Only synced, converted or damaged data gives a one-time need an item. The item's rule wins,
+    /// as it did before the accessor existed.
+    @Test("A one-time need that has an item uses the item's rule")
+    func oneTimeNeedWithItemRule() throws {
+        try withGraph { graph in
+            let saved = graph.item(stores: [graph.store()], anyStore: false)
+            let need = graph.need(kind: .oneTime, item: saved, stores: [graph.store()], anyStore: true)
+            #expect(need.purchaseRule == saved.purchaseRule)
+            #expect(need.purchaseRule.hasResolvedIdentity)
+        }
+    }
+
     @Test("A remembered need whose item is missing is unresolved and never becomes Any store")
     func missingItemRule() throws {
         try withGraph { graph in
@@ -83,6 +96,39 @@ struct PurchaseRuleAccessorTests {
             #expect(!rule.allowsAnyStore)
             #expect(!PurchaseFilter(selectedStoreID: a.id).matches(rule, activeStoreIDs: [a.id]))
         }
+    }
+
+    /// The accessor calls any present item resolved; the grocery projection must still refuse an
+    /// item from another home, so it never reaches a store view as Any store.
+    @Test("The grocery projection keeps its stricter identity check for a need's item")
+    func projectionRefusesAForeignItem() throws {
+        let persistence = try PersistenceController(inMemory: true)
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold()
+        let other = try service.createHousehold(name: "Other home")
+        let storeID = try service.createStore(name: "Costco", householdID: home.householdID)
+        let localItemID = try service.createItem(name: "Bread", householdID: home.householdID)
+        let foreignItemID = try service.createItem(name: "Milk", householdID: other.householdID)
+        let localNeedID = try service.addRememberedNeed(itemID: localItemID, listID: home.listID,
+            householdID: home.householdID)
+        let foreignNeedID = try service.addOneTimeNeed(title: "Milk", listID: home.listID)
+        let context = persistence.simulationContext()
+        try context.performAndWait {
+            let needRequest = Need.fetchRequest()
+            needRequest.predicate = NSPredicate(format: "id == %@", foreignNeedID as CVarArg)
+            let itemRequest = Item.fetchRequest()
+            itemRequest.predicate = NSPredicate(format: "id == %@", foreignItemID as CVarArg)
+            let need = try #require(try context.fetch(needRequest).first)
+            need.kind = NeedKind.remembered.rawValue
+            need.item = try #require(try context.fetch(itemRequest).first)
+            #expect(need.purchaseRule.allowsAnyStore, "the accessor alone would call it Any store")
+            try context.save()
+        }
+
+        let projection = try service.groceryNeedProjection(householdID: home.householdID, listID: home.listID,
+            filter: GroceryNeedFilter(purchase: PurchaseFilter(selectedStoreID: storeID)))
+        #expect(projection.matchingNeedIDs.contains(localNeedID))
+        #expect(!projection.matchingNeedIDs.contains(foreignNeedID))
     }
 
     @Test("An item that is present counts as resolved; stricter identity checks stay with the caller")

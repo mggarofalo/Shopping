@@ -31,6 +31,13 @@ struct GroceryEditorSaveRequestTests {
         struct Saved: Equatable {
             var kind: String, title: String, itemName: String?, itemNotes: String?
             var notes: String, quantity: Int64?, urgency: String, categoryID: UUID?
+            var personID: UUID?, storeIDs: Set<UUID>, anyStore: Bool
+        }
+
+        /// A person and a store, so each write can be checked for keeping its assignee and store rule.
+        func personAndStore() throws -> (personID: UUID, storeID: UUID) {
+            (try service.createPerson(name: "Sam", householdID: ids.householdID),
+             try service.createStore(name: "Costco", householdID: ids.householdID))
         }
 
         /// The need as stored, read from a fresh context.
@@ -40,10 +47,13 @@ struct GroceryEditorSaveRequestTests {
                 let request = Need.fetchRequest()
                 request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
                 let need = try #require(try context.fetch(request).first)
+                let stores = need.item.map { $0.stores ?? [] } ?? need.oneTimeStores ?? []
                 return Saved(kind: need.kind, title: need.title, itemName: need.item?.name,
                     itemNotes: need.item?.notes, notes: need.notes, quantity: need.quantity,
                     urgency: need.urgency,
-                    categoryID: need.item?.category?.id ?? need.oneTimeCategory?.id)
+                    categoryID: need.item?.category?.id ?? need.oneTimeCategory?.id,
+                    personID: need.person?.id, storeIDs: Set(stores.map(\.id)),
+                    anyStore: need.item?.anyStore ?? need.oneTimeAnyStore)
             }
         }
 
@@ -101,30 +111,37 @@ struct GroceryEditorSaveRequestTests {
     func editingAndPromotionRequests() throws {
         let fixture = try Fixture()
         let needID = UUID(), itemID = UUID(), itemCategoryID = UUID(), categoryID = UUID()
-        let remembered = fixture.form { $0.name = "Milk"; $0.categoryID = categoryID }
-        let oneTime = fixture.form(remembered: false) { $0.name = "Cups"; $0.categoryID = categoryID }
+        let personID = UUID(), storeID = UUID()
+        func restricted(_ form: inout GroceryEditorForm) {
+            form.categoryID = categoryID; form.personID = personID
+            form.storeIDs = [storeID]; form.anyStore = false
+            form.catalogNotes = "Saved"; form.purchaseNotes = "Now"; form.quantity = 2; form.urgency = .urgent
+        }
+        let remembered = fixture.form { $0.name = "Milk"; restricted(&$0) }
+        let oneTime = fixture.form(remembered: false) { $0.name = "Cups"; restricted(&$0) }
+        let need = RememberedNeedValues(quantity: 2, purchaseNotes: "Now", urgency: .urgent)
+        func catalog(_ name: String) -> CatalogItemValues {
+            CatalogItemValues(name: name, notes: "Saved", categoryID: categoryID, anyStore: false,
+                storeIDs: [storeID])
+        }
         func request(_ form: GroceryEditorForm, _ promotion: GroceryPromotionChoice? = nil,
                      item: (id: UUID, categoryID: UUID?)? = nil) -> GroceryEditorSaveRequest? {
             GroceryEditorSaveRequest(form: form, needID: needID, promotion: promotion, existingItem: item,
                 allowingCatalogNameCollision: false)
         }
 
-        guard case .editRemembered(needID, _, _, _, false)? = request(remembered) else {
-            Issue.record("Expected a remembered edit"); return
-        }
-        guard case .editOneTime(needID, "Cups", categoryID, _, _, _, _)? = request(oneTime) else {
-            Issue.record("Expected a one-time edit"); return
-        }
+        #expect(request(remembered) == .editRemembered(needID: needID, catalog: catalog("Milk"), need: need,
+            personID: personID, allowingCatalogNameCollision: false))
+        #expect(request(oneTime) == .editOneTime(needID: needID, title: "Cups", categoryID: categoryID,
+            storeIDs: [storeID], anyStore: false, need: need, personID: personID))
         let create = try #require(request(oneTime, .create))
-        guard case .rememberCreatingItem(needID, let catalog, _, _, false) = create else {
-            Issue.record("Expected a promotion creating an item"); return
-        }
-        #expect(catalog.name == "Cups")
+        #expect(create == .rememberCreatingItem(needID: needID, catalog: catalog("Cups"), need: need,
+            personID: personID, allowingCatalogNameCollision: false))
         #expect(create.save == .edited && create.savedCategoryID == categoryID && create.isPromotion)
 
         let existing = try #require(request(oneTime, .existing, item: (itemID, itemCategoryID)))
         #expect(existing == .rememberUsingItem(needID: needID, itemID: itemID, itemCategoryID: itemCategoryID,
-            need: RememberedNeedValues(), personID: nil))
+            need: need, personID: personID))
         #expect(existing.save == .edited && existing.savedCategoryID == itemCategoryID && existing.isPromotion)
 
         #expect(request(oneTime, .existing) == nil)
@@ -138,22 +155,26 @@ struct GroceryEditorSaveRequestTests {
     func addWrites() async throws {
         let fixture = try Fixture()
         let categoryID = try fixture.service.createCategory(name: "Dairy", householdID: fixture.ids.householdID)
+        let (personID, storeID) = try fixture.personAndStore()
         let milk = try #require(GroceryEditorSaveRequest(form: fixture.form { form in
             form.name = "Milk"; form.catalogNotes = "Whole"; form.purchaseNotes = "Two"; form.quantity = 2
-            form.categoryID = categoryID
+            form.categoryID = categoryID; form.personID = personID; form.storeIDs = [storeID]; form.anyStore = false
         }, needID: nil, promotion: nil, existingItem: nil, allowingCatalogNameCollision: false))
         let milkID = try await fixture.run(milk)
         #expect(try fixture.saved(milkID) == .init(kind: NeedKind.remembered.rawValue, title: "Milk",
             itemName: "Milk", itemNotes: "Whole", notes: "Two", quantity: 2,
-            urgency: NeedUrgency.normal.rawValue, categoryID: categoryID))
+            urgency: NeedUrgency.normal.rawValue, categoryID: categoryID,
+            personID: personID, storeIDs: [storeID], anyStore: false))
 
         let cups = try #require(GroceryEditorSaveRequest(form: fixture.form(remembered: false) { form in
             form.name = "Cups"; form.purchaseNotes = "Red"; form.urgency = .urgent
+            form.personID = personID; form.storeIDs = [storeID]; form.anyStore = false
         }, needID: nil, promotion: nil, existingItem: nil, allowingCatalogNameCollision: false))
         let cupsID = try await fixture.run(cups)
         #expect(try fixture.saved(cupsID) == .init(kind: NeedKind.oneTime.rawValue, title: "Cups",
             itemName: nil, itemNotes: nil, notes: "Red", quantity: nil,
-            urgency: NeedUrgency.urgent.rawValue, categoryID: nil))
+            urgency: NeedUrgency.urgent.rawValue, categoryID: nil,
+            personID: personID, storeIDs: [storeID], anyStore: false))
     }
 
     @Test("Editing writes the remembered or one-time need it opened")
@@ -164,20 +185,26 @@ struct GroceryEditorSaveRequestTests {
             catalog: CatalogItemValues(name: "Milk", notes: "", categoryID: nil, anyStore: true, storeIDs: []),
             need: RememberedNeedValues())
         let oneTimeID = try s.addOneTimeNeed(title: "Cups", householdID: h, listID: l)
+        let (personID, storeID) = try fixture.personAndStore()
+        func restricted(_ form: inout GroceryEditorForm) {
+            form.personID = personID; form.storeIDs = [storeID]; form.anyStore = false
+        }
 
         let milk = try #require(GroceryEditorSaveRequest(form: fixture.form(try fixture.need(created.needID)) {
-            $0.name = "Oat milk"; $0.quantity = 4
+            $0.name = "Oat milk"; $0.quantity = 4; restricted(&$0)
         }, needID: created.needID, promotion: nil, existingItem: nil, allowingCatalogNameCollision: false))
         #expect(try await fixture.run(milk) == created.needID)
-        #expect(try fixture.saved(created.needID).itemName == "Oat milk")
-        #expect(try fixture.saved(created.needID).quantity == 4)
+        #expect(try fixture.saved(created.needID) == .init(kind: NeedKind.remembered.rawValue, title: "Oat milk",
+            itemName: "Oat milk", itemNotes: "", notes: "", quantity: 4, urgency: NeedUrgency.normal.rawValue,
+            categoryID: nil, personID: personID, storeIDs: [storeID], anyStore: false))
 
         let cups = try #require(GroceryEditorSaveRequest(form: fixture.form(try fixture.need(oneTimeID)) {
-            $0.name = "Paper cups"
+            $0.name = "Paper cups"; restricted(&$0)
         }, needID: oneTimeID, promotion: nil, existingItem: nil, allowingCatalogNameCollision: false))
         #expect(try await fixture.run(cups) == oneTimeID)
-        #expect(try fixture.saved(oneTimeID).title == "Paper cups")
-        #expect(try fixture.saved(oneTimeID).kind == NeedKind.oneTime.rawValue)
+        #expect(try fixture.saved(oneTimeID) == .init(kind: NeedKind.oneTime.rawValue, title: "Paper cups",
+            itemName: nil, itemNotes: nil, notes: "", quantity: nil, urgency: NeedUrgency.normal.rawValue,
+            categoryID: nil, personID: personID, storeIDs: [storeID], anyStore: false))
     }
 
     @Test("Remembering a one-time need creates an item or uses an existing one")
@@ -187,22 +214,27 @@ struct GroceryEditorSaveRequestTests {
         let cupsID = try s.addOneTimeNeed(title: "Cups", householdID: h, listID: l)
         let platesID = try s.addOneTimeNeed(title: "Plates", householdID: h, listID: l)
         let categoryID = try s.createCategory(name: "Party", householdID: h)
-        let paperPlates = try s.createItem(name: "Paper plates", categoryID: categoryID, householdID: h)
+        let (personID, storeID) = try fixture.personAndStore()
+        let paperPlates = try s.createItem(name: "Paper plates", categoryID: categoryID, storeIDs: [storeID],
+            householdID: h, anyStore: false)
 
         let create = try #require(GroceryEditorSaveRequest(form: fixture.form(try fixture.need(cupsID)) {
-            $0.catalogNotes = "Red"
+            $0.catalogNotes = "Red"; $0.personID = personID; $0.storeIDs = [storeID]; $0.anyStore = false
         }, needID: cupsID, promotion: .create, existingItem: nil, allowingCatalogNameCollision: false))
         #expect(try await fixture.run(create) == cupsID)
-        let cups = try fixture.saved(cupsID)
-        #expect(cups.kind == NeedKind.remembered.rawValue && cups.itemName == "Cups" && cups.itemNotes == "Red")
+        #expect(try fixture.saved(cupsID) == .init(kind: NeedKind.remembered.rawValue, title: "Cups",
+            itemName: "Cups", itemNotes: "Red", notes: "", quantity: nil, urgency: NeedUrgency.normal.rawValue,
+            categoryID: nil, personID: personID, storeIDs: [storeID], anyStore: false))
 
-        let existing = try #require(GroceryEditorSaveRequest(form: fixture.form(try fixture.need(platesID)),
-            needID: platesID, promotion: .existing, existingItem: (paperPlates, categoryID),
+        let existing = try #require(GroceryEditorSaveRequest(form: fixture.form(try fixture.need(platesID)) {
+            $0.personID = personID
+        }, needID: platesID, promotion: .existing, existingItem: (paperPlates, categoryID),
             allowingCatalogNameCollision: false))
         #expect(try await fixture.run(existing) == platesID)
-        let plates = try fixture.saved(platesID)
-        #expect(plates.kind == NeedKind.remembered.rawValue && plates.itemName == "Paper plates")
-        #expect(plates.categoryID == categoryID)
+        #expect(try fixture.saved(platesID) == .init(kind: NeedKind.remembered.rawValue, title: "Paper plates",
+            itemName: "Paper plates", itemNotes: "", notes: "", quantity: nil,
+            urgency: NeedUrgency.normal.rawValue, categoryID: categoryID, personID: personID,
+            storeIDs: [storeID], anyStore: false))
     }
 
     @Test("A name collision is refused unless allowed")
@@ -249,7 +281,9 @@ struct GroceryEditorSaveRequestTests {
             == "This category is unavailable. Choose another category or Uncategorized.")
         #expect(message(NeedServiceError.itemArchived)
             == "This item is archived in Catalog. Restore it there before adding it again.")
-        for error in [NeedServiceError.invalidCatalogIdentity, .invalidOccurrenceIdentity] {
+        let duplicates = NeedServiceError.activeRememberedNeedDuplicates(
+            RememberedDuplicateGroup(itemID: UUID(), candidates: []))
+        for error in [duplicates, .invalidCatalogIdentity, .invalidOccurrenceIdentity] {
             #expect(message(error)
                 == "This item has conflicting saved records. Your draft has been kept and nothing was changed.")
         }

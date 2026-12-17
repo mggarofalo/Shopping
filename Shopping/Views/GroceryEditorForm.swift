@@ -12,7 +12,7 @@ struct GroceryEditorForm: Equatable {
     var purchaseNotes: String
     var quantityText: String
     /// The quantity the field last held as a valid value; kept while the field holds invalid text.
-    private(set) var lastValidQuantity: Int?
+    private var lastValidQuantity: Int?
     var urgency: NeedUrgency
     var categoryID: UUID?
     var storeIDs: Set<UUID>

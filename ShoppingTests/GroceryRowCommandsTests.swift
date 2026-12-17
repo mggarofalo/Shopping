@@ -94,6 +94,50 @@ final class GroceryRowCommandsTests: XCTestCase {
         XCTAssertTrue(commands.pendingQuantityNeedIDs.isEmpty)
     }
 
+    func testPersonalCartCommandsUseTheShoppersCartAndRespectItsPendingRow() async throws {
+        let f = try fixture()
+        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.shopping.row-command-tests",
+            environment: "Development", accountRecordName: "alice")
+        let cartService = PersonalCartService(persistence: f.persistence,
+            sessionProvider: ReplicaContractFixture.FixedSession(session: session))
+        let cart = PersonalCartPresentation(service: cartService, householdID: f.householdID, listID: f.listID)
+        try await waitUntil { cart.load == .loaded }
+        let commands = GroceryRowCommands()
+        func setCarted(_ carted: Bool) -> Task<GroceryRowCommands.Outcome, Never>? {
+            commands.setCarted(f.needID, carted: carted, householdID: f.householdID, listID: f.listID,
+                               service: f.service, personalCart: cart, isCurrent: { true })
+        }
+
+        var outcome = try await XCTUnwrap(setCarted(true)).value
+        guard case .completed = outcome else { return XCTFail("expected completed, got \(outcome)") }
+        XCTAssertEqual(cart.entries.map(\.needID), [f.needID], "the grocery is in the shopper's cart")
+        XCTAssertFalse(try f.need().carted, "the shared list's cart flag is untouched")
+
+        let entry = try XCTUnwrap(cart.entries.first)
+        let removal = cart.uncart(entry)
+        XCTAssertNil(setCarted(true), "a row the personal cart is still moving ignores the tap")
+        XCTAssertTrue(commands.pendingCartNeedIDs.isEmpty)
+        try await removal.value
+
+        outcome = try await XCTUnwrap(setCarted(false)).value
+        guard case .completed = outcome else {
+            return XCTFail("removing a grocery that isn't in the cart completes, got \(outcome)")
+        }
+
+        _ = await setCarted(true)?.value
+        outcome = try await XCTUnwrap(setCarted(false)).value
+        guard case .completed = outcome else { return XCTFail("expected completed, got \(outcome)") }
+        XCTAssertTrue(cart.entries.isEmpty, "the removal used the cart's own entry")
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while !condition() {
+            guard ContinuousClock.now < deadline else { return XCTFail("timed out") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     private func failureTitle(_ write: Task<GroceryRowCommands.Outcome, Never>?) async -> String? {
         guard let write, case .failed(let failure) = await write.value else { return nil }
         return failure.title
