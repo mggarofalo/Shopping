@@ -104,4 +104,26 @@ extension ManagementEntity {
         ),
         settings: Settings()
     )
+
+    /// Categories delete through `CategoryMergeModel`, so they have no single-delete removal.
+    static let categories = ManagementEntity(
+        kind: .category,
+        draftPrefix: "category",
+        create: { service, name, householdID, listID in
+            _ = try service.createCategory(name: name, householdID: householdID, listID: listID)
+        },
+        rename: { service, name, target in
+            try service.renameCategory(name: name, categoryID: target.id,
+                householdID: target.householdID, listID: target.listID)
+        },
+        setArchived: { service, archived, target in
+            _ = try service.setCategoryArchived(archived, categoryID: target.id,
+                householdID: target.householdID, listID: target.listID)
+        },
+        reorder: { service, ids, householdID, listID in
+            try service.reorderCategories(ids, householdID: householdID, listID: listID)
+        },
+        removal: nil,
+        settings: Settings()
+    )
 }

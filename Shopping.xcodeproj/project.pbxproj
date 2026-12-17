@@ -284,10 +284,12 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		D43600000000000000000101 /* CatalogActionsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43600000000000000000111 /* CatalogActionsModelTests.swift */; };
 		D43600000000000000000102 /* GroceryCatalogAddRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43600000000000000000112 /* GroceryCatalogAddRulesTests.swift */; };
 		D16000000000000000000001 /* CategoryManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16000000000000000000011 /* CategoryManagementView.swift */; };
+		B4B333CDF411EFD022B7B116 /* CategoryMergeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B469ECCF4AC1C5CD6738E7F3 /* CategoryMergeModel.swift */; };
 		F82000000000000000000001 /* PersonManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F82000000000000000000011 /* PersonManagementView.swift */; };
 		B46EF484E1FBFBF5D0CB5C7D /* ManagementEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44EF367CAED7300CFA49A6F /* ManagementEntity.swift */; };
 		B4402A7FDC518844AED188D9 /* ManagementListModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B49E87090D1EEA12960B3FDE /* ManagementListModel.swift */; };
 		D16000000000000000000002 /* CategoryManagementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16000000000000000000012 /* CategoryManagementTests.swift */; };
+		B4B8DAF9EAAFC85F2CF33D19 /* CategoryMergeModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44E1306C39C5EB846388A47 /* CategoryMergeModelTests.swift */; };
 		E70000000000000000000001 /* CategoryNeedGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000011 /* CategoryNeedGroup.swift */; };
 		E70000000000000000000002 /* PriorityCategoryNeedGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000012 /* PriorityCategoryNeedGroup.swift */; };
 		E70000000000000000000003 /* CategoryGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000013 /* CategoryGrouping.swift */; };
@@ -830,10 +832,12 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		D43600000000000000000111 /* CatalogActionsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogActionsModelTests.swift; sourceTree = "<group>"; };
 		D43600000000000000000112 /* GroceryCatalogAddRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryCatalogAddRulesTests.swift; sourceTree = "<group>"; };
 		D16000000000000000000011 /* CategoryManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryManagementView.swift; sourceTree = "<group>"; };
+		B469ECCF4AC1C5CD6738E7F3 /* CategoryMergeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryMergeModel.swift; sourceTree = "<group>"; };
 		F82000000000000000000011 /* PersonManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonManagementView.swift; sourceTree = "<group>"; };
 		B44EF367CAED7300CFA49A6F /* ManagementEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementEntity.swift; sourceTree = "<group>"; };
 		B49E87090D1EEA12960B3FDE /* ManagementListModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementListModel.swift; sourceTree = "<group>"; };
 		D16000000000000000000012 /* CategoryManagementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryManagementTests.swift; sourceTree = "<group>"; };
+		B44E1306C39C5EB846388A47 /* CategoryMergeModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryMergeModelTests.swift; sourceTree = "<group>"; };
 		E70000000000000000000011 /* CategoryNeedGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryNeedGroup.swift; sourceTree = "<group>"; };
 		E70000000000000000000012 /* PriorityCategoryNeedGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriorityCategoryNeedGroup.swift; sourceTree = "<group>"; };
 		E70000000000000000000013 /* CategoryGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryGrouping.swift; sourceTree = "<group>"; };
@@ -1234,6 +1238,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E70000000000000000000013 /* CategoryGrouping.swift */,
 				E70000000000000000000011 /* CategoryNeedGroup.swift */,
 				D16000000000000000000011 /* CategoryManagementView.swift */,
+				B469ECCF4AC1C5CD6738E7F3 /* CategoryMergeModel.swift */,
 				F68200000000000000000013 /* CategoryPills.swift */,
 				D13000000000000000000111 /* ChecklistViews.swift */,
 				E71000000000000000000012 /* CheckoutDraft.swift */,
@@ -1513,6 +1518,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E43406000000000000000B11 /* ActiveRememberedNeedIndexTests.swift */,
 				D16000000000000000000211 /* CategoryManagementUITests.swift */,
 				D16000000000000000000012 /* CategoryManagementTests.swift */,
+				B44E1306C39C5EB846388A47 /* CategoryMergeModelTests.swift */,
 				D15000000000000000000111 /* CatalogManagementTests.swift */,
 				D43600000000000000000111 /* CatalogActionsModelTests.swift */,
 				D43600000000000000000112 /* GroceryCatalogAddRulesTests.swift */,
@@ -1885,6 +1891,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E43406000000000000000A01 /* ActiveRememberedNeedIndex.swift in Sources */,
 				D31200000000000000000001 /* GroceryEditorMode.swift in Sources */,
 				D16000000000000000000001 /* CategoryManagementView.swift in Sources */,
+				B4B333CDF411EFD022B7B116 /* CategoryMergeModel.swift in Sources */,
 				A00000000000000000000020 /* ShoppingApp.swift in Sources */,
 				C16DBB46A3D2DEBAF1815B2E /* PersistenceRootView.swift in Sources */,
 				A00000000000000000000021 /* ContentView.swift in Sources */,
@@ -2056,6 +2063,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E43408000000000000000B01 /* GroceryEditorSaveRequestTests.swift in Sources */,
 				E43406000000000000000B01 /* ActiveRememberedNeedIndexTests.swift in Sources */,
 				D16000000000000000000002 /* CategoryManagementTests.swift in Sources */,
+				B4B8DAF9EAAFC85F2CF33D19 /* CategoryMergeModelTests.swift in Sources */,
 				D15000000000000000000101 /* CatalogManagementTests.swift in Sources */,
 				D43600000000000000000101 /* CatalogActionsModelTests.swift in Sources */,
 				D43600000000000000000102 /* GroceryCatalogAddRulesTests.swift in Sources */,
