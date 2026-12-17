@@ -73,25 +73,30 @@ final class CategoryMergeModel {
         }
     }
 
-    /// Starts restoring a merged or deleted category. Returns nil when the screen no longer shows its list.
-    @discardableResult
+    /// Restores a merged or deleted category and waits for it, so the toast closes only once the
+    /// restore returns (SHOPPING-436). Returns false, keeping the toast, when the screen no longer
+    /// shows the list or the restore throws, so Undo can be tried again.
     func undo(_ token: CategoryMergeToken, isCurrent: Bool, context: ManagementCommandContext,
-              toasts: ShoppingToastCenter?) -> Task<Void, Never>? {
-        guard isCurrent, context.isActive else { return nil }
+              toasts: ShoppingToastCenter?) async -> Bool {
+        guard isCurrent, context.isActive else { return false }
         let service = context.service
-        return Task {
-            do {
-                let result = try await BlockingWriterWork.run {
-                    try service.undoCategoryMerge(token)
-                }
-                if result.changedCount > 0 || result.missingCount > 0 {
-                    toasts?.show("Category restored. Some newer item changes were kept.", severity: .notice)
-                }
-                context.haptics.play(.success)
-            } catch NeedServiceError.scopeChanged {
-                toasts?.show("Couldn’t undo. A newer category change was kept.", severity: .failure)
-                context.haptics.play(.warning)
-            } catch { list.error = error }
+        do {
+            let result = try await BlockingWriterWork.run {
+                try service.undoCategoryMerge(token)
+            }
+            if result.changedCount > 0 || result.missingCount > 0 {
+                toasts?.show("Category restored. Some newer item changes were kept.", severity: .notice)
+            }
+            context.haptics.play(.success)
+            return true
+        } catch NeedServiceError.scopeChanged {
+            // A newer change was kept; trying again cannot change that.
+            toasts?.show("Couldn’t undo. A newer category change was kept.", severity: .failure)
+            context.haptics.play(.warning)
+            return true
+        } catch {
+            list.error = error
+            return false
         }
     }
 
@@ -111,7 +116,7 @@ final class CategoryMergeModel {
             title: "Undo", accessibilityIdentifier: "shopping.categories.undoDelete"
         ) {
             // Holds the model: Undo still works from the app-wide toast after the screen closes.
-            self.undo(token, isCurrent: canUndo(), context: context, toasts: toasts) != nil
+            await self.undo(token, isCurrent: canUndo(), context: context, toasts: toasts)
         })
     }
 }

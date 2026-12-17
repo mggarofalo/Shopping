@@ -449,29 +449,32 @@ struct CartedGroceriesView: View {
                 toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice,
                     duration: cleared > 0 ? .undo : nil,
                     action: cleared > 0 ? ShoppingToastAction(title: "Undo",
-                        accessibilityIdentifier: "shopping.checkout.undo") { undo(result) } : nil)
+                        accessibilityIdentifier: "shopping.checkout.undo") { await undo(result) } : nil)
                 closeCheckout()
                 if cleared > 0 { hapticFeedback.play(.success) }
             } catch { failureMessage = error.localizedDescription }
         }
     }
 
-    private func undo(_ result: CheckoutResult) -> Bool {
+    /// Restores a checkout and waits for it, so the toast closes only once the restore returns and
+    /// stays when it throws, ready for another try (SHOPPING-436).
+    private func undo(_ result: CheckoutResult) async -> Bool {
         guard let service, selection.householdID == result.householdID,
             selection.listID == result.listID
         else { return false }
         let operationID = result.operationID, householdID = result.householdID, listID = result.listID
-        Task {
-            do {
-                let restored = try await BlockingWriterWork.run {
-                    try service.undoClear(operationID: operationID,
-                        expectedHouseholdID: householdID, expectedListID: listID)
-                }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
-            } catch { failureMessage = error.localizedDescription }
+        do {
+            let restored = try await BlockingWriterWork.run {
+                try service.undoClear(operationID: operationID,
+                    expectedHouseholdID: householdID, expectedListID: listID)
+            }
+            guard selection.householdID == householdID, selection.listID == listID else { return true }
+            toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
+            return true
+        } catch {
+            failureMessage = error.localizedDescription
+            return false
         }
-        return true
     }
 
     private func checkoutLabel(count: Int) -> String {

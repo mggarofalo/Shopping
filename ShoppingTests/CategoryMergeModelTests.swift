@@ -71,8 +71,29 @@ final class CategoryMergeModelTests: XCTestCase {
 
         let closes = await undo.perform()
 
+        // The toast closes only after the restore returned (SHOPPING-436).
         XCTAssertTrue(closes)
-        try await waitForState("the restored category") { (try? categoryNames(home)) == ["Produce"] }
+        XCTAssertEqual(try categoryNames(home), ["Produce"])
+        XCTAssertEqual(haptics, [.warning, .success])
+    }
+
+    func testRefusedUndoClosesItsToastAndSaysSo() async throws {
+        let home = try makeHome(categories: ["Produce"])
+        let toasts = toastCenter()
+        let model = CategoryMergeModel(list: ManagementListModel(entity: .categories))
+        await model.deleteUnused(sourceID: home.categories["Produce"]!, scope: home.scope,
+                                 context: context(home), toasts: toasts, canUndo: { true }).value
+        let undo = try XCTUnwrap(toasts.toasts.last?.action)
+        let restored = await undo.perform()
+        XCTAssertTrue(restored)
+
+        // The category already exists again, so a second Undo is refused: retrying cannot help.
+        let refused = await undo.perform()
+
+        XCTAssertTrue(refused)
+        XCTAssertEqual(toasts.toasts.last?.message, "Couldn’t undo. A newer category change was kept.")
+        XCTAssertEqual(haptics, [.warning, .success, .warning])
+        XCTAssertNil(model.list.error)
     }
 
     func testUndoIsRefusedWhenTheScreenNoLongerShowsTheList() async throws {

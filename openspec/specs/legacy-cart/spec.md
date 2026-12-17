@@ -254,3 +254,10 @@ A `Use iCloud` copy of a device-only home (device-local-home) SHALL carry no old
 #### Scenario: Carted grocery copied to iCloud
 - **WHEN** a device-only home has `Milk` in its In cart and the user taps `Use iCloud`
 - **THEN** the iCloud home lists `Milk` on Groceries, My cart is empty and no `Review old cart entries` link appears
+
+### Requirement: Clear carted Undo waits for the restore
+The checkout toast SHALL stay, ignoring further taps on `Undo`, until the restore returns, and close once it returns. If the restore throws, the alert `Couldn’t update groceries in cart` SHALL show the error and the checkout toast SHALL stay so `Undo` can be tried again.
+
+#### Scenario: Undo failure keeps the toast
+- **WHEN** the user taps `Undo` and the restore throws
+- **THEN** the alert `Couldn’t update groceries in cart` appears and the checkout toast with `Undo` stays

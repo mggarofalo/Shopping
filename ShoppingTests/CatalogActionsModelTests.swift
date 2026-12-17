@@ -185,13 +185,14 @@ final class CatalogActionsModelTests: XCTestCase {
                          action: .undoRemoval(undo)),
             haptic: .warning))
 
-        XCTAssertFalse(model.canUndo(undo, context: fixture.movedContext))
+        let refused = await model.undoRemoval(undo, context: fixture.movedContext)
+        XCTAssertEqual(refused, CatalogUndoOutcome(closesToast: false, feedback: .none))
         XCTAssertEqual(model.errorMessage, "Return to the household where you removed the item to undo it.")
         model.errorMessage = nil
 
-        XCTAssertTrue(model.canUndo(undo, context: fixture.context))
-        let restore = await model.restore(undo, context: fixture.context)
-        XCTAssertEqual(restore, CatalogActionFeedback(refreshes: true))
+        let restore = await model.undoRemoval(undo, context: fixture.context)
+        // The toast closes only now, after the restore returned (SHOPPING-436).
+        XCTAssertEqual(restore, CatalogUndoOutcome(closesToast: true, feedback: CatalogActionFeedback(refreshes: true)))
         XCTAssertNil(model.errorMessage)
         let restored = try fixture.service.catalogListMembership(
             itemIDs: [itemID], householdID: fixture.householdID, listID: fixture.listID)
@@ -220,11 +221,38 @@ final class CatalogActionsModelTests: XCTestCase {
         // A replacement grocery for the item makes the removed one unrestorable.
         _ = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
 
-        let restore = await model.restore(undo, context: fixture.context)
-        XCTAssertEqual(restore, CatalogActionFeedback(refreshes: true))
+        let restore = await model.undoRemoval(undo, context: fixture.context)
+        XCTAssertEqual(restore, CatalogUndoOutcome(closesToast: true, feedback: CatalogActionFeedback(refreshes: true)))
 
         XCTAssertEqual(model.errorMessage,
             "The grocery changed after removal and could not be restored. Review the current list.")
+    }
+
+    func testUndoWhoseRestoreThrowsKeepsTheToastForAnotherTry() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let needID = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
+        let membership = try fixture.service.catalogListMembership(
+            itemIDs: [itemID], householdID: fixture.householdID, listID: fixture.listID)
+        guard case .present(_, let revision) = membership[itemID] else {
+            return XCTFail("Expected the grocery on the list")
+        }
+        let operationID = try fixture.service.removeNeed(needID: needID, householdID: fixture.householdID,
+            listID: fixture.listID, expectedRevision: revision)
+        // An Undo whose recorded list is another home's makes the restore throw.
+        let other = try fixture.service.createHousehold()
+        let undo = CatalogRemovalUndo(operationID: operationID, target: CatalogNeedRemovalTarget(
+            needID: needID, revision: 0, householdID: other.householdID, listID: other.listID))
+        let context = CatalogCommandContext(
+            service: fixture.service, presentation: fixture.presentation,
+            selection: PersistenceSelection(householdID: other.householdID, listID: other.listID),
+            householdID: other.householdID, listID: other.listID)
+        let model = CatalogActionsModel()
+
+        let outcome = await model.undoRemoval(undo, context: context)
+
+        XCTAssertEqual(outcome, CatalogUndoOutcome(closesToast: false, feedback: .none))
+        XCTAssertNotNil(model.errorMessage)
     }
 
     func testStaleRemovalIsRejectedAndRefreshes() async throws {

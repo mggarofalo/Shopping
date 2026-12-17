@@ -737,10 +737,9 @@ struct CatalogView: View {
             }
         case .undoRemoval(let undo):
             ShoppingToastAction(title: "Undo", accessibilityIdentifier: "shopping.catalog.undoRemove") {
-                guard actions.canUndo(undo, context: actionContext) else { return false }
-                let context = actionContext
-                Task { apply(await actions.restore(undo, context: context)) }
-                return true
+                let outcome = await actions.undoRemoval(undo, context: actionContext)
+                apply(outcome.feedback)
+                return outcome.closesToast
             }
         }
     }

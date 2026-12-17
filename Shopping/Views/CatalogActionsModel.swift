@@ -33,6 +33,13 @@ struct CatalogRemovalUndo: Equatable {
     let target: CatalogNeedRemovalTarget
 }
 
+/// What tapping a removal's Undo did.
+struct CatalogUndoOutcome: Equatable {
+    /// True once the restore returned; false when Undo was refused or the restore threw.
+    let closesToast: Bool
+    let feedback: CatalogActionFeedback
+}
+
 /// Items one add put on a list, which the screen donates by name to Siri.
 struct CatalogAddDonation: Equatable {
     let itemIDs: Set<UUID>
@@ -244,31 +251,30 @@ final class CatalogActionsModel {
         }
     }
 
-    /// Whether Undo may run where the screen is now. Explains a refusal and returns false.
-    func canUndo(_ undo: CatalogRemovalUndo, context: CatalogCommandContext) -> Bool {
+    /// Restores a removed grocery and waits for the restore, so its toast closes only once the
+    /// restore returns and stays when it throws, ready for another try (SHOPPING-436).
+    func undoRemoval(_ undo: CatalogRemovalUndo, context: CatalogCommandContext) async -> CatalogUndoOutcome {
         guard context.selection.householdID == undo.target.householdID,
               context.selection.listID == undo.target.listID else {
             errorMessage = "Return to the household where you removed the item to undo it."
-            return false
+            return CatalogUndoOutcome(closesToast: false, feedback: .none)
         }
-        return true
-    }
-
-    func restore(_ undo: CatalogRemovalUndo, context: CatalogCommandContext) async -> CatalogActionFeedback {
-        guard let service = context.service, context.isActive else { return .none }
+        guard let service = context.service, context.isActive else {
+            return CatalogUndoOutcome(closesToast: true, feedback: .none)
+        }
         do {
             let restored = try await BlockingWriterWork.run {
                 try service.undoClear(operationID: undo.operationID,
                     expectedHouseholdID: undo.target.householdID, expectedListID: undo.target.listID)
             }
-            guard context.isActive else { return .none }
+            guard context.isActive else { return CatalogUndoOutcome(closesToast: true, feedback: .none) }
             if restored == 0 {
                 errorMessage = "The grocery changed after removal and could not be restored. Review the current list."
             }
-            return CatalogActionFeedback(refreshes: true)
+            return CatalogUndoOutcome(closesToast: true, feedback: CatalogActionFeedback(refreshes: true))
         } catch {
             errorMessage = CatalogErrorCopy.actionMessage(error)
-            return .none
+            return CatalogUndoOutcome(closesToast: false, feedback: .none)
         }
     }
 
