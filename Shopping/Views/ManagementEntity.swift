@@ -71,4 +71,37 @@ extension ManagementEntity {
         ),
         settings: Settings(locksBatch: true, archivedInsteadUsesBatchNotice: true)
     )
+
+    static let stores = ManagementEntity(
+        kind: .store,
+        draftPrefix: "store",
+        create: { service, name, householdID, listID in
+            _ = try service.createStore(name: name, householdID: householdID, listID: listID)
+        },
+        rename: { service, name, target in
+            try service.renameStore(name: name, storeID: target.id,
+                householdID: target.householdID, listID: target.listID)
+        },
+        setArchived: { service, archived, target in
+            _ = try service.setStoreArchived(archived, storeID: target.id,
+                householdID: target.householdID, listID: target.listID)
+        },
+        reorder: { service, ids, householdID, listID in
+            try service.reorderStores(ids, householdID: householdID, listID: listID)
+        },
+        removal: Removal(
+            action: { service, target in
+                try service.storeRemovalAction(storeID: target.id,
+                    householdID: target.householdID, listID: target.listID)
+            },
+            remove: { service, target, action in
+                try service.removeStore(storeID: target.id, householdID: target.householdID,
+                    listID: target.listID, confirmedAction: action)
+            },
+            archivedInsteadMessage: { name in
+                "A saved item or grocery began using \(name), so it was archived instead of permanently deleted."
+            }
+        ),
+        settings: Settings()
+    )
 }

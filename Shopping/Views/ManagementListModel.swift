@@ -128,6 +128,34 @@ final class ManagementListModel {
         }
     }
 
+    /// Settles an Add draft on a record the home already has instead of creating a duplicate,
+    /// restoring it first if it is archived. `isCurrent` says the session's scope and the record still match.
+    @discardableResult
+    func useExisting(id: UUID, archived: Bool, session: ManagementEditorSession, isCurrent: Bool,
+                     context: ManagementCommandContext) -> Task<Void, Never>? {
+        guard !isSaving, session.isCreating, isCurrent else { return nil }
+        let entity = entity, service = context.service
+        let draftLease = context.drafts?.currentLease(scope: context.draftScope,
+            editor: entity.draftIdentity(nil))
+        let target = (id: id, householdID: session.scope.householdID, listID: session.scope.listID)
+        isSaving = true
+        editorError = nil
+        return Task {
+            defer { isSaving = false }
+            do {
+                if archived {
+                    try await BlockingWriterWork.run {
+                        try entity.setArchived(service, false, target)
+                    }
+                }
+                if let draftLease { context.drafts?.finish(draftLease) }
+                guard context.isActive else { return }
+                if archived { context.haptics.play(.success) }
+                editor = nil
+            } catch { editorError = error }
+        }
+    }
+
     // MARK: Row commands
 
     @discardableResult

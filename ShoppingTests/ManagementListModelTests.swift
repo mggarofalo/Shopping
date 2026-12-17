@@ -157,6 +157,85 @@ final class ManagementListModelTests: XCTestCase {
         XCTAssertEqual(haptics, [.warning])
     }
 
+    // MARK: Stores
+
+    func testAddStoreSettlesOnAnExistingStoreWithoutWriting() async throws {
+        let home = try makeHome(people: [], stores: ["Aldi"])
+        let model = ManagementListModel(entity: .stores)
+        model.beginCreate(scope: home.scope)
+        model.editorName = "ald"
+        let session = try XCTUnwrap(model.editor)
+
+        await model.useExisting(id: home.stores[0].id, archived: false, session: session,
+                                isCurrent: true, context: context(home))?.value
+
+        XCTAssertNil(model.editor)
+        XCTAssertEqual(try storeStates(home), ["Aldi": false])
+        XCTAssertTrue(haptics.isEmpty, "Using an active store changes nothing, so nothing plays")
+    }
+
+    func testAddStoreRestoresAnArchivedMatch() async throws {
+        let home = try makeHome(people: [], stores: ["Aldi"])
+        _ = try home.service.setStoreArchived(true, storeID: home.stores[0].id,
+            householdID: home.scope.householdID, listID: home.scope.listID)
+        let model = ManagementListModel(entity: .stores)
+        model.beginCreate(scope: home.scope)
+        let session = try XCTUnwrap(model.editor)
+
+        await model.useExisting(id: home.stores[0].id, archived: true, session: session,
+                                isCurrent: true, context: context(home))?.value
+
+        XCTAssertNil(model.editor)
+        XCTAssertEqual(try storeStates(home), ["Aldi": false])
+        XCTAssertEqual(haptics, [.success])
+    }
+
+    func testRenameCannotSettleOnAnExistingStore() throws {
+        let home = try makeHome(people: [], stores: ["Aldi", "Lidl"])
+        let model = ManagementListModel(entity: .stores)
+        model.beginRename(id: home.stores[1].id, objectID: home.stores[1].objectID, name: "Lidl", scope: home.scope)
+        let session = try XCTUnwrap(model.editor)
+
+        XCTAssertNil(model.useExisting(id: home.stores[0].id, archived: false, session: session,
+                                       isCurrent: true, context: context(home)))
+    }
+
+    func testStoreBatchesKeepTodaysUnlockedBehaviour() async throws {
+        let home = try makeHome(people: [], stores: ["Aldi", "Lidl"])
+        let model = ManagementListModel(entity: .stores)
+        model.beginSelection(with: home.stores[0].id)
+        let context = context(home)
+
+        let first = model.prepareBatch(.archive, scope: home.scope, context: context)
+        XCTAssertFalse(model.batchPending, "Stores do not lock the bar")
+        model.selectedIDs = [home.stores[1].id]
+        await first?.value
+
+        XCTAssertEqual(try storeStates(home), ["Aldi": true, "Lidl": false],
+                       "A changed selection does not drop a Stores batch")
+        XCTAssertNotNil(model.batchNotice)
+    }
+
+    func testStoreDeleteThatBecameAnArchiveUsesItsOwnNotice() async throws {
+        let home = try makeHome(people: [], stores: ["Aldi"])
+        let model = ManagementListModel(entity: .stores)
+        let store = home.stores[0]
+        await model.beginRemoval(id: store.id, objectID: store.objectID, name: "Aldi",
+                                 scope: home.scope, context: context(home))?.value
+        let removal = try XCTUnwrap(model.removal)
+        XCTAssertEqual(removal.action, .delete)
+        _ = try home.service.createCatalogItem(
+            values: CatalogItemValues(name: "Milk", notes: "", categoryID: nil, anyStore: false, storeIDs: [store.id]),
+            householdID: home.scope.householdID)
+
+        await model.remove(removal, isCurrent: true, context: context(home))?.value
+
+        XCTAssertEqual(try storeStates(home), ["Aldi": true])
+        XCTAssertEqual(model.removalNotice,
+            "A saved item or grocery began using Aldi, so it was archived instead of permanently deleted.")
+        XCTAssertNil(model.batchNotice)
+    }
+
     // MARK: Fixture
 
     private struct Home {
@@ -164,9 +243,10 @@ final class ManagementListModelTests: XCTestCase {
         let service: NeedService
         let scope: ManagementCommandScope
         let people: [(id: UUID, objectID: NSManagedObjectID)]
+        let stores: [(id: UUID, objectID: NSManagedObjectID)]
     }
 
-    private func makeHome(people names: [String]) throws -> Home {
+    private func makeHome(people names: [String], stores storeNames: [String] = []) throws -> Home {
         haptics = []
         let persistence = try PersistenceController(storeURL: FileManager.default.temporaryDirectory
             .appendingPathComponent("ManagementListModelTests-\(UUID().uuidString).sqlite"))
@@ -175,18 +255,24 @@ final class ManagementListModelTests: XCTestCase {
         let ids = try names.map {
             try service.createPerson(name: $0, householdID: selection.householdID, listID: selection.listID)
         }
+        let storeIDs = try storeNames.map {
+            try service.createStore(name: $0, householdID: selection.householdID, listID: selection.listID)
+        }
         let context = persistence.simulationContext()
-        let (scope, objectIDs) = try context.performAndWait {
+        let (scope, objectIDs, storeObjectIDs) = try context.performAndWait {
             let list = GroceryRowScope.canonicalList(
                 try context.fetch(GroceryList.fetchRequest()),
                 households: try context.fetch(Household.fetchRequest()),
                 selection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID))
             let people = try context.fetch(Person.fetchRequest())
             let objectIDs = try ids.map { id in try XCTUnwrap(people.first { $0.id == id }).objectID }
-            return (try XCTUnwrap(ManagementCommandScope(canonicalList: list)), objectIDs)
+            let stores = try context.fetch(Store.fetchRequest())
+            let storeObjectIDs = try storeIDs.map { id in try XCTUnwrap(stores.first { $0.id == id }).objectID }
+            return (try XCTUnwrap(ManagementCommandScope(canonicalList: list)), objectIDs, storeObjectIDs)
         }
         return Home(persistence: persistence, service: service, scope: scope,
-                    people: Array(zip(ids, objectIDs)).map { (id: $0.0, objectID: $0.1) })
+                    people: Array(zip(ids, objectIDs)).map { (id: $0.0, objectID: $0.1) },
+                    stores: Array(zip(storeIDs, storeObjectIDs)).map { (id: $0.0, objectID: $0.1) })
     }
 
     private func context(
@@ -212,6 +298,13 @@ final class ManagementListModelTests: XCTestCase {
         let context = home.persistence.simulationContext()
         return try context.performAndWait {
             try context.fetch(Person.fetchRequest()).filter(\.isArchived).map(\.name).sorted()
+        }
+    }
+
+    private func storeStates(_ home: Home) throws -> [String: Bool] {
+        let context = home.persistence.simulationContext()
+        return try context.performAndWait {
+            Dictionary(uniqueKeysWithValues: try context.fetch(Store.fetchRequest()).map { ($0.name, $0.isArchived) })
         }
     }
 }
