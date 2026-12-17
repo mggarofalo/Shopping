@@ -205,6 +205,10 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		A00000000000000000000025 /* PersistenceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* PersistenceModel.swift */; };
 		A00000000000000000000026 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000019 /* PersistenceController.swift */; };
 		A00000000000000000000027 /* NeedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001A /* NeedService.swift */; };
+		03FEE8942B026636DE386302 /* NeedService+Homes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */; };
+		2BA9187E195255D3106091EF /* NeedService+Metadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB73B04B20F1AA1D24630DE3 /* NeedService+Metadata.swift */; };
+		1147A47716F1D9340B3E6444 /* NeedService+CategoryMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 647AACC5BEBADD7C3286FDDB /* NeedService+CategoryMerge.swift */; };
+		E8F31C6CA78763AD3639A532 /* NeedService+ManagementBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765CC67A606A4119A625B3E3 /* NeedService+ManagementBatch.swift */; };
 		E0CA323B65AC2670D9EE0E85 /* NeedService+Records.swift in Sources */ = {isa = PBXBuildFile; fileRef = 691C15D0643274FF3D4A7653 /* NeedService+Records.swift */; };
 		B753B862CDE78E5DCA43E4F7 /* NeedServiceError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31446D6F8B098AD97FCB0CD /* NeedServiceError.swift */; };
 		7559B0FCA38E2BCDD36195E9 /* ShoppingPerformanceTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2F90B6AA5B50AEFAD57057 /* ShoppingPerformanceTrace.swift */; };
@@ -718,6 +722,10 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		A00000000000000000000018 /* PersistenceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceModel.swift; sourceTree = "<group>"; };
 		A00000000000000000000019 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
 		A0000000000000000000001A /* NeedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedService.swift; sourceTree = "<group>"; };
+		9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Homes.swift"; sourceTree = "<group>"; };
+		BB73B04B20F1AA1D24630DE3 /* NeedService+Metadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Metadata.swift"; sourceTree = "<group>"; };
+		647AACC5BEBADD7C3286FDDB /* NeedService+CategoryMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+CategoryMerge.swift"; sourceTree = "<group>"; };
+		765CC67A606A4119A625B3E3 /* NeedService+ManagementBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+ManagementBatch.swift"; sourceTree = "<group>"; };
 		691C15D0643274FF3D4A7653 /* NeedService+Records.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Records.swift"; sourceTree = "<group>"; };
 		C31446D6F8B098AD97FCB0CD /* NeedServiceError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedServiceError.swift; sourceTree = "<group>"; };
 		DA2F90B6AA5B50AEFAD57057 /* ShoppingPerformanceTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingPerformanceTrace.swift; sourceTree = "<group>"; };
@@ -1300,6 +1308,10 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A00000000000000000000018 /* PersistenceModel.swift */,
 				A00000000000000000000019 /* PersistenceController.swift */,
 				A0000000000000000000001A /* NeedService.swift */,
+				9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */,
+				BB73B04B20F1AA1D24630DE3 /* NeedService+Metadata.swift */,
+				647AACC5BEBADD7C3286FDDB /* NeedService+CategoryMerge.swift */,
+				765CC67A606A4119A625B3E3 /* NeedService+ManagementBatch.swift */,
 				691C15D0643274FF3D4A7653 /* NeedService+Records.swift */,
 				C31446D6F8B098AD97FCB0CD /* NeedServiceError.swift */,
 				DA2F90B6AA5B50AEFAD57057 /* ShoppingPerformanceTrace.swift */,
@@ -1804,6 +1816,10 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A00000000000000000000025 /* PersistenceModel.swift in Sources */,
 				A00000000000000000000026 /* PersistenceController.swift in Sources */,
 				A00000000000000000000027 /* NeedService.swift in Sources */,
+				03FEE8942B026636DE386302 /* NeedService+Homes.swift in Sources */,
+				2BA9187E195255D3106091EF /* NeedService+Metadata.swift in Sources */,
+				1147A47716F1D9340B3E6444 /* NeedService+CategoryMerge.swift in Sources */,
+				E8F31C6CA78763AD3639A532 /* NeedService+ManagementBatch.swift in Sources */,
 				E0CA323B65AC2670D9EE0E85 /* NeedService+Records.swift in Sources */,
 				B753B862CDE78E5DCA43E4F7 /* NeedServiceError.swift in Sources */,
 				7559B0FCA38E2BCDD36195E9 /* ShoppingPerformanceTrace.swift in Sources */,

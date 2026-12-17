@@ -28,6 +28,10 @@
       "files": [
         "CatalogFilter.swift",
         "GroceryNavigationState.swift",
+        "NeedService+CategoryMerge.swift",
+        "NeedService+Homes.swift",
+        "NeedService+ManagementBatch.swift",
+        "NeedService+Metadata.swift",
         "NeedService+Records.swift",
         "NeedService.swift",
         "NeedServiceError.swift",
