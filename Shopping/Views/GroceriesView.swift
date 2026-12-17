@@ -650,17 +650,27 @@ struct GroceriesView: View {
 
     private func completeSaveFeedback() {
         guard let pending = pendingSavedNeed else { return }
-        guard sheets.editorTarget == nil else { return }
-        guard selection.householdID == pending.scope.householdID,
-              selection.listID == pending.scope.listID, canonicalList != nil else {
+        var need: Need?
+        switch GrocerySaveFeedback.readiness(
+            pending,
+            editorOpen: sheets.editorTarget != nil,
+            selection: selection,
+            listResolved: canonicalList != nil,
+            need: {
+                need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+                    .first(where: { $0.id == pending.id && !$0.archived })
+                return need.map { GrocerySaveFeedback.VisibleNeed(isInMyCart: isInMyCart($0), categoryID: categoryID(for: $0)) }
+            }
+        ) {
+        case .wait:
+            return
+        case .drop:
             pendingSavedNeed = nil
-            return }
-        guard let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-            .first(where: { $0.id == pending.id && !$0.archived }) else { return }
-        // A writer save can precede its queued main-context merge. Retain the acknowledgement
-        // until the renewed occurrence is actually visible to this context.
-        guard !pending.expectsUncarted || !isInMyCart(need) else { return }
-        guard !pending.wasEditing || categoryID(for: need) == pending.savedCategoryID else { return }
+            return
+        case .ready:
+            break
+        }
+        guard let need else { return }
         pendingSavedNeed = nil
         refreshProjection()
         if pending.donatesAdd, let householdID = pending.scope.householdID, let listID = pending.scope.listID {
@@ -676,42 +686,31 @@ struct GroceriesView: View {
     private func showSaveFeedback(_ pending: PendingSavedNeed, visibleObjectIDs: Set<NSManagedObjectID>) {
         guard selection.householdID == pending.scope.householdID, selection.listID == pending.scope.listID,
               let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-                .first(where: { $0.id == pending.id && !$0.archived }) else { return }
-        let savedWhileFiltered = !isInMyCart(need) && navigation.isNarrowed &&
-            !visibleObjectIDs.contains(need.objectID)
-        let name = need.item?.name ?? need.title
-        if pending.wasEditing, pending.originalCategoryID != pending.savedCategoryID {
-            let message = "\(name) moved to \(categoryName(for: need))."
-            if savedWhileFiltered {
-                toastCenter?.show(
-                    message + " Current filters hide this item.",
-                    severity: .notice,
-                    action: ShoppingToastAction(
-                        title: "Show all",
-                        accessibilityIdentifier: "shopping.grocery.showAll",
-                        perform: {
-                            resetView()
-                            return true
-                        }
-                    )
-                )
-            } else {
-                toastCenter?.show(message, severity: .success)
-            }
-        } else if savedWhileFiltered {
-            toastCenter?.show(
-                "Saved to groceries. Current filters hide this item.",
-                severity: .notice,
-                action: ShoppingToastAction(
-                    title: "Show all",
-                    accessibilityIdentifier: "shopping.grocery.showAll",
-                    perform: {
-                        resetView()
-                        return true
-                    }
-                )
-            )
+                .first(where: { $0.id == pending.id && !$0.archived }),
+              let message = GrocerySaveFeedback.message(
+                pending,
+                name: need.item?.name ?? need.title,
+                categoryName: categoryName(for: need),
+                isInMyCart: isInMyCart(need),
+                isNarrowed: navigation.isNarrowed,
+                isVisible: visibleObjectIDs.contains(need.objectID)
+              ) else { return }
+        guard message.offersShowAll else {
+            toastCenter?.show(message.text, severity: message.severity)
+            return
         }
+        toastCenter?.show(
+            message.text,
+            severity: message.severity,
+            action: ShoppingToastAction(
+                title: "Show all",
+                accessibilityIdentifier: "shopping.grocery.showAll",
+                perform: {
+                    resetView()
+                    return true
+                }
+            )
+        )
     }
 
     private func uncarted(_ needID: UUID, householdID: UUID, listID: UUID) {
