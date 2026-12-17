@@ -56,7 +56,8 @@ enum CatalogAddOutcome: Equatable {
     case needsConfirmation(CatalogAddConfirmation)
     /// The add was not attempted.
     case refused(String, CatalogActionFeedback)
-    /// The screen's household or list changed around the add; the feedback already says so.
+    /// The screen's household or list changed around the add, or the screen retired after it
+    /// wrote; the feedback says what to show, which is nothing on a retired screen.
     case interrupted(String, CatalogActionFeedback)
     /// The add failed with an error.
     case failed(String)
@@ -65,7 +66,8 @@ enum CatalogAddOutcome: Equatable {
 /// What applying a reviewed add did.
 enum CatalogAddApplication: Equatable {
     case applied(CatalogAddResult, CatalogActionFeedback)
-    /// The household or list changed; nothing was written.
+    /// The household or list changed and nothing was written, or the screen retired, before
+    /// or after the write.
     case interrupted(CatalogActionFeedback)
     case failed(String)
 }
@@ -113,18 +115,16 @@ final class CatalogActionsModel {
     // MARK: Archive
 
     func setArchived(itemID: UUID, archived: Bool, context: CatalogCommandContext) async -> CatalogActionFeedback {
-        guard context.isActive, let householdID = context.householdID, let listID = context.listID,
-              context.service != nil else { return .none }
-        let target = CatalogArchiveTarget(itemID: itemID, householdID: householdID, listID: listID, archived: archived)
-        guard let service = context.service,
-              context.shows(householdID: target.householdID, listID: target.listID) else {
+        guard context.isActive, let service = context.service, let householdID = context.householdID,
+              let listID = context.listID else { return .none }
+        guard context.shows(householdID: householdID, listID: listID) else {
             errorMessage = Self.returnToHousehold
             return .none
         }
         do {
             try await BlockingWriterWork.run {
-                _ = try service.setCatalogItemArchived(itemID: target.itemID,
-                    householdID: target.householdID, listID: target.listID, archived: target.archived)
+                _ = try service.setCatalogItemArchived(itemID: itemID,
+                    householdID: householdID, listID: listID, archived: archived)
             }
             guard context.isActive else { return .none }
             return CatalogActionFeedback(refreshes: true)
@@ -321,7 +321,8 @@ final class CatalogActionsModel {
         }
     }
 
-    /// Applies a reviewed add. Every outcome ends the review.
+    /// Applies a reviewed add. Every outcome on an active screen ends the review; a retired
+    /// screen is left as it is.
     func applyAdd(_ token: CatalogAddToken, renewCarted: Bool,
                   context: CatalogCommandContext) async -> CatalogAddApplication {
         guard context.isActive else { return .interrupted(.none) }

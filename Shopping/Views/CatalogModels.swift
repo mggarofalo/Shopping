@@ -28,13 +28,6 @@ struct CatalogEditSession: Identifiable {
     let values: CatalogItemValues
 }
 
-struct CatalogArchiveTarget {
-    let itemID: UUID
-    let householdID: UUID
-    let listID: UUID
-    let archived: Bool
-}
-
 struct CatalogRemovalTarget {
     let itemID: UUID
     let householdID: UUID

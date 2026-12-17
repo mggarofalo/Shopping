@@ -118,6 +118,68 @@ final class CategoryMergeModelTests: XCTestCase {
         XCTAssertEqual(try categoryNames(home), [])
     }
 
+    func testUndoAfterANewerItemChangeKeepsItAndSaysSo() async throws {
+        let home = try makeHome(categories: ["Produce", "Pantry"])
+        let apples = try addItem("Apples", to: home.categories["Produce"]!, home)
+        let toasts = toastCenter()
+        let model = CategoryMergeModel(list: ManagementListModel(entity: .categories))
+        await model.merge(sourceID: home.categories["Produce"]!, into: home.categories["Pantry"]!,
+                          destinationName: "Pantry", scope: home.scope, context: context(home),
+                          toasts: toasts, canUndo: { true }).value
+        let undo = try XCTUnwrap(toasts.toasts.last?.action)
+        try home.service.saveCatalogItem(itemID: apples, householdID: home.scope.householdID,
+            values: CatalogItemValues(name: "Green apples", notes: "", categoryID: home.categories["Pantry"]!,
+                                      anyStore: true, storeIDs: []))
+
+        let closes = await undo.perform()
+
+        XCTAssertTrue(closes)
+        XCTAssertEqual(try categoryNames(home), ["Pantry", "Produce"])
+        XCTAssertEqual(toasts.toasts.last?.message, "Category restored. Some newer item changes were kept.")
+        XCTAssertEqual(toasts.toasts.last?.severity, .notice)
+        XCTAssertEqual(haptics, [.warning, .success])
+        XCTAssertNil(model.list.error)
+    }
+
+    func testDeleteUnusedOfAChangedCategoryAsksToDeleteAgain() async throws {
+        let home = try makeHome(categories: ["Produce"])
+        let other = try home.service.createHousehold(name: "Other home")
+        let foreign = try home.service.createCategory(name: "Bakery", householdID: other.householdID,
+                                                      listID: other.listID)
+        let toasts = toastCenter()
+        let model = CategoryMergeModel(list: ManagementListModel(entity: .categories))
+
+        // The service refuses a category this home no longer owns as a changed scope.
+        await model.deleteUnused(sourceID: foreign, scope: home.scope, context: context(home),
+                                 toasts: toasts, canUndo: { true }).value
+
+        XCTAssertEqual(toasts.toasts.map(\.message),
+                       ["Category changed. Delete again to choose what happens to its items."])
+        XCTAssertEqual(toasts.toasts.last?.severity, .notice)
+        XCTAssertTrue(haptics.isEmpty)
+        XCTAssertNil(model.list.error)
+        XCTAssertEqual(try categoryNames(home), ["Bakery", "Produce"])
+    }
+
+    func testMergeFailureReachesTheListError() async throws {
+        let home = try makeHome(categories: ["Pantry"])
+        let toasts = toastCenter()
+        let list = ManagementListModel(entity: .categories)
+        list.beginSelection(with: home.categories["Pantry"]!)
+        let model = CategoryMergeModel(list: list)
+
+        await model.merge(sourceID: UUID(), into: home.categories["Pantry"]!, destinationName: "Pantry",
+                          scope: home.scope, context: context(home), toasts: toasts, canUndo: { true }).value
+
+        guard case NeedServiceError.categoryNotFound? = list.error else {
+            return XCTFail("Expected categoryNotFound, got \(String(describing: list.error))")
+        }
+        XCTAssertTrue(toasts.toasts.isEmpty)
+        XCTAssertTrue(haptics.isEmpty)
+        XCTAssertFalse(list.selectedIDs.isEmpty, "a failed merge keeps the selection")
+        XCTAssertEqual(try categoryNames(home), ["Pantry"])
+    }
+
     // MARK: Fixture
 
     private struct Home {
@@ -148,8 +210,9 @@ final class CategoryMergeModelTests: XCTestCase {
         return Home(persistence: persistence, service: service, scope: scope, categories: categories)
     }
 
-    private func addItem(_ name: String, to categoryID: UUID, _ home: Home) throws {
-        _ = try home.service.createCatalogItem(
+    @discardableResult
+    private func addItem(_ name: String, to categoryID: UUID, _ home: Home) throws -> UUID {
+        try home.service.createCatalogItem(
             values: CatalogItemValues(name: name, notes: "", categoryID: categoryID, anyStore: true, storeIDs: []),
             householdID: home.scope.householdID)
     }

@@ -54,21 +54,142 @@ final class CatalogActionsModelTests: XCTestCase {
         }
     }
 
+    private func membership(_ itemID: UUID, in fixture: Fixture) throws -> CatalogListMembership? {
+        try fixture.service.catalogListMembership(
+            itemIDs: [itemID], householdID: fixture.householdID, listID: fixture.listID)[itemID]
+    }
+
+    private func removalTarget(_ itemID: UUID, in fixture: Fixture) throws -> CatalogNeedRemovalTarget {
+        guard case .present(let needID, let revision)? = try membership(itemID, in: fixture) else {
+            throw XCTSkip("Expected the grocery on the list")
+        }
+        return CatalogNeedRemovalTarget(needID: needID, revision: revision,
+            householdID: fixture.householdID, listID: fixture.listID)
+    }
+
+    /// Holds the writer, starts `command`, retires the screen once the command is waiting on its
+    /// write, then lets the write finish. The command has passed its entry checks by then, so
+    /// only its after-write check can keep it from showing anything.
+    private func retiringDuringWrite<T: Sendable>(
+        _ fixture: Fixture, _ command: @escaping @MainActor () async -> T
+    ) async -> T {
+        let release = Self.holdWriter(fixture.persistence.writer)
+        let task = Task { await command() }
+        for _ in 0..<10 { await Task.yield() }
+        fixture.presentation.retire()
+        release.signal()
+        return await task.value
+    }
+
+    /// Blocks `writer` until the returned semaphore is signalled.
+    private nonisolated static func holdWriter(_ writer: NSManagedObjectContext) -> DispatchSemaphore {
+        let held = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        writer.perform { held.signal(); release.wait() }
+        held.wait()
+        return release
+    }
+
     func testRetiredScreenWritesNothing() async throws {
         let fixture = try makeFixture()
         let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let unused = try fixture.service.createItem(name: "Beans", householdID: fixture.householdID)
+        let other = try fixture.service.createItem(name: "Oats", householdID: fixture.householdID)
+        _ = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
         let model = CatalogActionsModel()
+        await model.prepareRemoval(itemID: unused, itemName: "Beans", context: fixture.context)
+        let removal = try XCTUnwrap(model.removalTarget)
+        _ = await model.prepareBatch(.delete, ids: [unused], context: fixture.context)
+        let batch = try XCTUnwrap(model.batchPreview)
+        let needRemoval = try removalTarget(itemID, in: fixture)
+        let addToken = try await XCTUnwrap(fixture.context.addCommand).capture(itemIDs: [other]).token
+        model.removalTarget = nil
         fixture.presentation.retire()
 
         let archive = await model.setArchived(itemID: itemID, archived: true, context: fixture.context)
         XCTAssertEqual(archive, .none)
-        let batch = await model.prepareBatch(.archive, ids: [itemID], context: fixture.context)
-        XCTAssertEqual(batch, .none)
+        let archiveBatch = await model.prepareBatch(.archive, ids: [itemID], context: fixture.context)
+        XCTAssertEqual(archiveBatch, .none)
         await model.prepareRemoval(itemID: itemID, itemName: "Rice", context: fixture.context)
+        XCTAssertNil(model.removalTarget)
+        let applyRemoval = await model.applyRemoval(removal, context: fixture.context)
+        XCTAssertEqual(applyRemoval, .none)
+        let applyBatch = await model.applyBatch(batch.token, context: fixture.context)
+        XCTAssertEqual(applyBatch, .none)
+        XCTAssertNotNil(model.batchPreview, "a retired screen leaves its dialogs alone")
+        let removeFromList = await model.removeFromList(needRemoval, context: fixture.context)
+        XCTAssertEqual(removeFromList, .none)
+        let add = await model.addItem(itemID: other, itemName: "Oats", opensExisting: false,
+                                      context: fixture.context)
+        XCTAssertEqual(add, .interrupted("The catalog item or household is no longer available.", .none))
+        await model.prepareBatchAdd(ids: [other], context: fixture.context)
+        XCTAssertNil(model.addConfirmation)
+        let applyAdd = await model.applyAdd(addToken, renewCarted: false, context: fixture.context)
+        XCTAssertEqual(applyAdd, .interrupted(.none))
 
         XCTAssertFalse(try isArchived(itemID, in: fixture))
-        XCTAssertNil(model.removalTarget)
-        XCTAssertNil(model.batchPreview)
+        XCTAssertTrue(try itemExists(unused, in: fixture))
+        XCTAssertEqual(try membership(itemID, in: fixture),
+                       .present(needID: needRemoval.needID, revision: needRemoval.revision))
+        XCTAssertEqual(try membership(other, in: fixture), .absent)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testScreenRetiredDuringAWriteKeepsTheWriteButShowsNothing() async throws {
+        let fixture = try makeFixture()
+        let model = CatalogActionsModel()
+
+        let archived = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let archive = await retiringDuringWrite(fixture) {
+            await model.setArchived(itemID: archived, archived: true, context: fixture.context)
+        }
+        XCTAssertEqual(archive, .none)
+        XCTAssertTrue(try isArchived(archived, in: fixture))
+
+        // Each check below runs on a fresh fixture whose screen is still active.
+        let removalFixture = try makeFixture()
+        let unused = try removalFixture.service.createItem(name: "Beans", householdID: removalFixture.householdID)
+        await model.prepareRemoval(itemID: unused, itemName: "Beans", context: removalFixture.context)
+        let removal = try XCTUnwrap(model.removalTarget)
+        let removed = await retiringDuringWrite(removalFixture) {
+            await model.applyRemoval(removal, context: removalFixture.context)
+        }
+        XCTAssertEqual(removed, .none)
+        XCTAssertFalse(try itemExists(unused, in: removalFixture))
+        XCTAssertNil(model.removalNotice)
+
+        let batchFixture = try makeFixture()
+        let oats = try batchFixture.service.createItem(name: "Oats", householdID: batchFixture.householdID)
+        _ = await model.prepareBatch(.delete, ids: [oats], context: batchFixture.context)
+        let batch = try XCTUnwrap(model.batchPreview)
+        let batchFeedback = await retiringDuringWrite(batchFixture) {
+            await model.applyBatch(batch.token, context: batchFixture.context)
+        }
+        XCTAssertEqual(batchFeedback, .none)
+        XCTAssertFalse(try itemExists(oats, in: batchFixture))
+        model.batchPreview = nil
+
+        let listFixture = try makeFixture()
+        let milk = try listFixture.service.createItem(name: "Milk", householdID: listFixture.householdID)
+        _ = try listFixture.service.addRememberedNeed(itemID: milk, listID: listFixture.listID)
+        let target = try removalTarget(milk, in: listFixture)
+        let removedFromList = await retiringDuringWrite(listFixture) {
+            await model.removeFromList(target, context: listFixture.context)
+        }
+        XCTAssertEqual(removedFromList, .none)
+        XCTAssertEqual(try membership(milk, in: listFixture), .absent)
+
+        let addFixture = try makeFixture()
+        let bread = try addFixture.service.createItem(name: "Bread", householdID: addFixture.householdID)
+        await model.prepareBatchAdd(ids: [bread], context: addFixture.context)
+        let confirmation = try XCTUnwrap(model.addConfirmation)
+        let added = await retiringDuringWrite(addFixture) {
+            await model.applyAdd(confirmation.preview.token, renewCarted: false, context: addFixture.context)
+        }
+        XCTAssertEqual(added, .interrupted(.none))
+        guard case .present? = try membership(bread, in: addFixture) else {
+            return XCTFail("Expected the add written")
+        }
+        XCTAssertNotNil(model.addConfirmation, "a retired screen leaves its review alone")
         XCTAssertNil(model.errorMessage)
     }
 
@@ -427,19 +548,22 @@ final class CatalogActionsModelTests: XCTestCase {
             purchaseFilter: PurchaseFilter(),
             categoryID: nil, urgentOnly: true, newNeedUrgency: .urgent)
         let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        let personID = try fixture.service.createPerson(name: "Sam", householdID: fixture.householdID)
         let command = CatalogAddCommand(service: fixture.service, householdID: fixture.householdID,
-                                        listID: fixture.listID, scopeConstraint: urgentOnly)
+                                        listID: fixture.listID, scopeConstraint: urgentOnly, personID: personID)
 
         let preview = try await command.capture(itemIDs: [itemID])
         let result = try await command.apply(preview.token, renewCarted: false)
 
         let needID = try XCTUnwrap(result.addedNeedIDs.first)
         let context = fixture.persistence.simulationContext()
-        let urgency = try context.performAndWait {
+        let (urgency, assignee) = try context.performAndWait {
             let request = Need.fetchRequest()
             request.predicate = NSPredicate(format: "id == %@", needID as CVarArg)
-            return try XCTUnwrap(context.fetch(request).first).urgency
+            let need = try XCTUnwrap(context.fetch(request).first)
+            return (need.urgency, need.person?.id)
         }
         XCTAssertEqual(NeedUrgency(rawValue: urgency), .urgent)
+        XCTAssertEqual(assignee, personID, "apply assigns the command's person")
     }
 }

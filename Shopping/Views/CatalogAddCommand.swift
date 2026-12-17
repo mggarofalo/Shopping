@@ -1,8 +1,9 @@
 import Foundation
 
 /// One add of catalog items to a list, as a screen captured it. Capture and apply share the
-/// same store, filter constraint and person, so the constraint a preview was checked against
-/// is the one the write applies (SHOPPING-436). Each screen keeps its own refusal rules and copy.
+/// same store and filter constraint, so the constraint a preview was checked against is the one
+/// the write applies (SHOPPING-436); apply also assigns the person. Each screen keeps its own
+/// refusal rules and copy.
 struct CatalogAddCommand {
     let service: NeedService
     let householdID: UUID

@@ -104,13 +104,6 @@ struct CatalogView: View {
         }
     }
 
-    private var batchAddConfirmation: Binding<CatalogAddConfirmation?> {
-        Binding(
-            get: { actions.addConfirmation?.itemName == nil ? actions.addConfirmation : nil },
-            set: { if $0 == nil, actions.addConfirmation?.itemName == nil { actions.addConfirmation = nil } }
-        )
-    }
-
     var body: some View {
         if presentation?.isActive != false { activeBody }
     }
@@ -168,7 +161,7 @@ struct CatalogView: View {
                                 .accessibilityIdentifier("shopping.catalog.batchAdd")
                                 .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
                                 .modifier(CatalogAddDialogs(
-                                    confirmation: batchAddConfirmation,
+                                    confirmation: $actions.addConfirmation,
                                     apply: applyCatalogAdd
                                 ))
                         }
@@ -781,8 +774,9 @@ struct CatalogView: View {
             switch await actions.addItem(itemID: itemID, itemName: itemName, opensExisting: false, context: context) {
             case .handled(let feedback), .interrupted(_, let feedback):
                 apply(feedback)
-            case .needsConfirmation(let confirmation):
-                actions.addConfirmation = confirmation
+            case .needsConfirmation:
+                // A row refuses any item already on the list before it could ask to need it again.
+                toastCenter?.show("Already on the grocery list", severity: .notice)
             case .refused(let reason, let feedback):
                 apply(feedback)
                 toastCenter?.show(reason, severity: .notice)

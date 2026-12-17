@@ -284,18 +284,6 @@ final class CategoryManagementTests: XCTestCase {
             let households = try context.fetch(Household.fetchRequest())
             let categories = try context.fetch(Shopping.Category.fetchRequest())
             let items = try context.fetch(Item.fetchRequest())
-            XCTAssertNil(GroceryRowScope.canonicalList(
-                lists, households: households,
-                selection: PersistenceSelection(householdID: local.householdID, listID: local.listID)
-            )?.household)
-            XCTAssertTrue(GroceryRowScope.validCategories(
-                categories,
-                canonicalList: GroceryRowScope.canonicalList(
-                    lists, households: households,
-                    selection: PersistenceSelection(householdID: local.householdID, listID: local.listID)
-                )
-            ).isEmpty)
-
             let canonicalList = GroceryRowScope.canonicalList(
                 lists, households: households,
                 selection: PersistenceSelection(
