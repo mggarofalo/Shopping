@@ -82,15 +82,10 @@ struct GroceryCatalogAddView: View {
         )
     }
 
-    private var activeNeedsByItemID: [UUID: Need] {
-        let active = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-            .filter { need in
-                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs)
-                    && need.kind == NeedKind.remembered.rawValue && need.item != nil
-            }
-            .sorted { $0.id.uuidString < $1.id.uuidString }
-        return Dictionary(grouping: active, by: { $0.item?.id ?? PersistenceModel.unsetID })
-            .compactMapValues { $0.count == 1 ? $0[0] : nil }
+    /// Ambiguous items stay listed here, with no expected need.
+    private var activeNeeds: ActiveRememberedNeedIndex {
+        ActiveRememberedNeedIndex(needs: Array(needs), canonicalList: canonicalList,
+            outstandingNeedIDs: personalCart?.outstandingNeedIDs)
     }
 
     private var eligibleItems: [Item] {
@@ -98,7 +93,7 @@ struct GroceryCatalogAddView: View {
         return scopedItems.filter { item in
             guard !item.isArchived,
                   scope.categoryID == nil || item.category?.id == scope.categoryID,
-                  !scope.urgentOnly || activeNeedsByItemID[item.id]?.urgency == NeedUrgency.urgent.rawValue
+                  !scope.urgentOnly || activeNeeds[item.id]?.urgency == NeedUrgency.urgent.rawValue
             else { return false }
             return purchaseFilter.matches(
                 PurchaseRuleValue(
@@ -137,7 +132,7 @@ struct GroceryCatalogAddView: View {
     private var normalizedSearch: String { CatalogProjection.normalizedName(searchText) }
 
     var body: some View {
-        let activeNeedIndex = activeNeedsByItemID
+        let activeNeedIndex = activeNeeds
         let rowStores = validStores
         NavigationStack {
             List {
@@ -303,7 +298,7 @@ struct GroceryCatalogAddView: View {
         guard !isSelecting, let service, let householdID = scope.householdID,
               let listID = scope.listID else { return }
         isSelecting = true
-        let expectedNeed = activeNeedsByItemID[item.id]
+        let expectedNeed = activeNeeds[item.id]
         let itemID = item.id, itemRevision = item.revision
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = purchaseFilter, categoryID = scope.categoryID

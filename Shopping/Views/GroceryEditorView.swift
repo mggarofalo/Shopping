@@ -188,37 +188,19 @@ struct GroceryEditorView: View {
         Set(GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)
             .filter { !$0.isArchived }.map(\.id))
     }
-    private var activeRememberedNeedState: (byItemID: [UUID: Need], ambiguousItemIDs: Set<UUID>) {
+    private var activeRememberedNeeds: ActiveRememberedNeedIndex {
         let validItems = Set(scopedItems.map(\.objectID))
-        let activeNeeds = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-            .filter { need in
-                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs) && need.kind == NeedKind.remembered.rawValue &&
-                    need.item.map { validItems.contains($0.objectID) } == true
-            }
-            .sorted { $0.id.uuidString < $1.id.uuidString }
-        var needsByItemID: [UUID: Need] = [:]
-        var ambiguousItemIDs: Set<UUID> = []
-        for need in activeNeeds {
-            guard let itemID = need.item?.id, !ambiguousItemIDs.contains(itemID) else { continue }
-            guard needsByItemID.removeValue(forKey: itemID) == nil else {
-                ambiguousItemIDs.insert(itemID)
-                continue
-            }
-            needsByItemID[itemID] = need
-        }
-        return (needsByItemID, ambiguousItemIDs)
-    }
-    private var activeRememberedNeedsByItemID: [UUID: Need] {
-        activeRememberedNeedState.byItemID
+        return ActiveRememberedNeedIndex(needs: Array(needs), canonicalList: canonicalList,
+            outstandingNeedIDs: personalCart?.outstandingNeedIDs) { validItems.contains($0.objectID) }
     }
     private var suggestedItems: [Item] {
         guard scopeValid, !isEditing, remembered else { return [] }
-        let activeNeedState = activeRememberedNeedState
+        let activeNeeds = activeRememberedNeeds
         let eligibleItems = scopedItems.filter { item in
-            !activeNeedState.ambiguousItemIDs.contains(item.id) &&
+            !activeNeeds.isAmbiguous(item.id) &&
             CatalogProjection.textMatches(item.name, query: target.scope.textFilter) &&
                 (!target.scope.urgentOnly ||
-                    activeNeedState.byItemID[item.id]?.urgency == NeedUrgency.urgent.rawValue)
+                    activeNeeds[item.id]?.urgency == NeedUrgency.urgent.rawValue)
         }
         let itemsByID = Dictionary(uniqueKeysWithValues: eligibleItems.map { ($0.id, $0) })
         let suggestions = CatalogSuggestionMatcher.suggestions(
@@ -661,11 +643,11 @@ struct GroceryEditorView: View {
     }
 
     private func needStatus(_ item: Item) -> CatalogNeedStatus {
-        CatalogNeedStatus(activeNeed: activeRememberedNeedsByItemID[item.id], personalCart: personalCart)
+        CatalogNeedStatus(activeNeed: activeRememberedNeeds[item.id], personalCart: personalCart)
     }
 
     private func suggestionIdentifier(_ item: Item) -> String {
-        if let need = activeRememberedNeedsByItemID[item.id] {
+        if let need = activeRememberedNeeds[item.id] {
             return "shopping.grocery.activeMatch.\(need.id.uuidString)"
         }
         return "shopping.grocery.suggestion.\(item.id.uuidString)"
@@ -906,7 +888,7 @@ struct GroceryEditorView: View {
         guard scopeValid, suggestedItems.contains(item), let service,
               let householdID = target.scope.householdID, let listID = target.scope.listID,
               mode.begin(.applyingSuggestion) else { return }
-        let expectedNeed = activeRememberedNeedsByItemID[item.id]
+        let expectedNeed = activeRememberedNeeds[item.id]
         let itemID = item.id, itemRevision = item.revision, itemCategoryID = item.category?.id
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = PurchaseFilter(selectedStoreID: target.scope.selectedStoreID,
