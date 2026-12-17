@@ -160,6 +160,28 @@ final class CategoryManagementUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Produce merged into Pantry"].existsOrAppears(timeout: 3))
     }
 
+    /// A store a catalog item still uses is archived, not deleted; the alert says so plainly.
+    func testDeletingAnInUseStoreAsksToArchiveIt() {
+        let app = launchPopulated()
+        openSettings(in: app)
+        app.buttons["Stores"].tap()
+        XCTAssertTrue(app.navigationBars["Stores"].existsOrAppears(timeout: 3))
+        let costco = app.buttons["Costco"]
+        XCTAssertTrue(costco.existsOrAppears(timeout: 3))
+        costco.swipeLeft()
+        let delete = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "shopping.stores.delete.")).firstMatch
+        XCTAssertTrue(delete.existsOrAppears(timeout: 2))
+        delete.tap()
+
+        let alert = app.alerts["Archive Costco?"]
+        XCTAssertTrue(alert.existsOrAppears(timeout: 3))
+        XCTAssertTrue(alert.buttons["Archive store"].exists)
+        XCTAssertFalse(alert.buttons["Delete store"].exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(costco.exists)
+    }
+
     func testStoreAndCatalogBatchActionsReflectSelectedState() {
         let app = launchPopulated()
         openSettings(in: app)

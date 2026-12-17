@@ -141,6 +141,35 @@ final class CategoryMergeModelTests: XCTestCase {
         XCTAssertNil(model.list.error)
     }
 
+    func testUndoWhoseRestoreThrowsKeepsTheToastAndShowsTheError() async throws {
+        let home = try makeHome(categories: ["Produce", "Pantry"])
+        let apples = try addItem("Apples", to: home.categories["Produce"]!, home)
+        let toasts = toastCenter()
+        let model = CategoryMergeModel(list: ManagementListModel(entity: .categories))
+        await model.merge(sourceID: home.categories["Produce"]!, into: home.categories["Pantry"]!,
+                          destinationName: "Pantry", scope: home.scope, context: context(home),
+                          toasts: toasts, canUndo: { true }).value
+        let undo = try XCTUnwrap(toasts.toasts.last?.action)
+        // A second record with a moved item's UUID makes the restore fail on conflicting identity.
+        let incoming = home.persistence.simulationContext()
+        try incoming.performAndWait {
+            let duplicate = Item(context: incoming)
+            duplicate.id = apples
+            duplicate.name = "Apples"
+            try incoming.save()
+        }
+
+        let closes = await undo.perform()
+
+        XCTAssertFalse(closes, "the toast stays so Undo can be tried again")
+        guard case NeedServiceError.invalidCatalogIdentity? = model.list.error else {
+            return XCTFail("Expected invalidCatalogIdentity, got \(String(describing: model.list.error))")
+        }
+        XCTAssertEqual(try categoryNames(home), ["Pantry"])
+        XCTAssertEqual(haptics, [.warning], "a failed undo plays no haptic")
+        XCTAssertEqual(toasts.toasts.map(\.message), ["Produce merged into Pantry"])
+    }
+
     func testDeleteUnusedOfAChangedCategoryAsksToDeleteAgain() async throws {
         let home = try makeHome(categories: ["Produce"])
         let other = try home.service.createHousehold(name: "Other home")

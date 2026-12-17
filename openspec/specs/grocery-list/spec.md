@@ -192,6 +192,10 @@ Tapping a row's `N×` (`shopping.checklist.quantity.edit.<need id>`, labelled `E
 - **WHEN** another shopper removes `Eggs` while its quantity sheet is open
 - **THEN** the sheet stays open, the footer reads `This item changed. Reopen quantity to use the latest value.` and `Done` is disabled
 
+#### Scenario: In cart filter changes while its quantity sheet is open
+- **WHEN** a quantity sheet is open in In cart and the grocery stops matching In cart's filters, or In cart's list read fails
+- **THEN** the footer does not say the item changed and `Done` stays enabled
+
 ### Requirement: Quick quantity waits for its write
 `Done` SHALL be disabled while a quantity write for that grocery is pending. A row without a quantity SHALL have no quantity control.
 

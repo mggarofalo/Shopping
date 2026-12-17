@@ -259,8 +259,9 @@ final class CatalogActionsModel {
             errorMessage = "Return to the household where you removed the item to undo it."
             return CatalogUndoOutcome(closesToast: false, feedback: .none)
         }
+        // A screen that can no longer run the restore keeps the toast, as Categories does.
         guard let service = context.service, context.isActive else {
-            return CatalogUndoOutcome(closesToast: true, feedback: .none)
+            return CatalogUndoOutcome(closesToast: false, feedback: .none)
         }
         do {
             let restored = try await BlockingWriterWork.run {

@@ -115,6 +115,10 @@ final class ShoppingToastCenter: ObservableObject {
     /// Announces once per new or changed message; hosts may re-render a toast as screens change.
     private func present(_ toast: ShoppingToast) {
         announce(toast.message)
+        scheduleDismissal(toast)
+    }
+
+    private func scheduleDismissal(_ toast: ShoppingToast) {
         dismissalTasks[toast.id]?.cancel()
         // Actionable feedback needs time to read and act, including while an
         // editor is dismissing. Use the same bounded window as Undo.
@@ -137,11 +141,18 @@ final class ShoppingToastCenter: ObservableObject {
         toasts.removeAll { $0.id == id }
     }
 
-    /// Ignores taps on an action that is still running, so one change is undone once.
+    /// Ignores taps on an action that is still running, so one change is undone once. The toast
+    /// stays while its action runs; if the action keeps it, a fresh window starts so it can be
+    /// tried again and still ends (SHOPPING-521).
     func performAction(for toast: ShoppingToast) async {
         guard let action = toast.action, performingToastIDs.insert(toast.id).inserted else { return }
         defer { performingToastIDs.remove(toast.id) }
-        guard await action.perform() else { return }
+        dismissalTasks[toast.id]?.cancel()
+        dismissalTasks[toast.id] = nil
+        guard await action.perform() else {
+            if let shown = toasts.first(where: { $0.id == toast.id }) { scheduleDismissal(shown) }
+            return
+        }
         dismiss(toast.id)
     }
 

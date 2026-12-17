@@ -143,13 +143,14 @@ struct CartedGroceriesView: View {
             GroceryStorePicker(navigation: navigation, stores: validActiveStores, counts: [:])
         }
         .sheet(item: $quantityRequest) { request in
-            let need = visibleCartedNeeds.first { $0.id == request.needID }
+            // All carted groceries, not just the filtered rows: a filter or a failed read is not a change.
+            let need = allScopedCartedNeeds.first { $0.id == request.needID }
             GroceryQuantitySheet(
                 request: request,
                 currentRevision: need?.revision,
                 writePending: pendingQuantityNeedIDs.contains(request.needID)
             ) { quantity in
-                guard let need = visibleCartedNeeds.first(where: { $0.id == request.needID }),
+                guard let need = allScopedCartedNeeds.first(where: { $0.id == request.needID }),
                       request.canSave(currentRevision: need.revision,
                                       writePending: rowCommands.pendingQuantityNeedIDs.contains(need.id)) else { return }
                 setQuantity(need, quantity)

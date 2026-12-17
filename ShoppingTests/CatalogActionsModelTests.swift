@@ -134,6 +134,28 @@ final class CatalogActionsModelTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testUndoFromARetiredScreenKeepsTheToast() async throws {
+        let fixture = try makeFixture()
+        let itemID = try fixture.service.createItem(name: "Rice", householdID: fixture.householdID)
+        _ = try fixture.service.addRememberedNeed(itemID: itemID, listID: fixture.listID)
+        let model = CatalogActionsModel()
+        let feedback = await model.removeFromList(try removalTarget(itemID, in: fixture), context: fixture.context)
+        guard case .undoRemoval(let undo) = feedback.toast?.action else {
+            return XCTFail("Expected an Undo action")
+        }
+        fixture.presentation.retire()
+
+        let retired = await model.undoRemoval(undo, context: fixture.context)
+        let noService = await model.undoRemoval(undo, context: CatalogCommandContext(
+            service: nil, presentation: nil, selection: fixture.context.selection,
+            householdID: fixture.householdID, listID: fixture.listID))
+
+        XCTAssertEqual(retired, CatalogUndoOutcome(closesToast: false, feedback: .none))
+        XCTAssertEqual(noService, CatalogUndoOutcome(closesToast: false, feedback: .none))
+        XCTAssertEqual(try membership(itemID, in: fixture), .absent, "nothing was restored")
+        XCTAssertNil(model.errorMessage)
+    }
+
     func testScreenRetiredDuringAWriteKeepsTheWriteButShowsNothing() async throws {
         let fixture = try makeFixture()
         let model = CatalogActionsModel()
