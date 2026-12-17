@@ -205,6 +205,8 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		A00000000000000000000025 /* PersistenceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* PersistenceModel.swift */; };
 		A00000000000000000000026 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000019 /* PersistenceController.swift */; };
 		A00000000000000000000027 /* NeedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001A /* NeedService.swift */; };
+		B753B862CDE78E5DCA43E4F7 /* NeedServiceError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31446D6F8B098AD97FCB0CD /* NeedServiceError.swift */; };
+		7559B0FCA38E2BCDD36195E9 /* ShoppingPerformanceTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2F90B6AA5B50AEFAD57057 /* ShoppingPerformanceTrace.swift */; };
 		5301A0000000000000000002 /* NeedLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5301A0000000000000000001 /* NeedLifecycle.swift */; };
 		5301A0000000000000000004 /* NeedLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5301A0000000000000000003 /* NeedLifecycleTests.swift */; };
 		A00000000000000000000028 /* PersistenceHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001B /* PersistenceHarnessTests.swift */; };
@@ -713,6 +715,8 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		A00000000000000000000018 /* PersistenceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceModel.swift; sourceTree = "<group>"; };
 		A00000000000000000000019 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
 		A0000000000000000000001A /* NeedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedService.swift; sourceTree = "<group>"; };
+		C31446D6F8B098AD97FCB0CD /* NeedServiceError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedServiceError.swift; sourceTree = "<group>"; };
+		DA2F90B6AA5B50AEFAD57057 /* ShoppingPerformanceTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingPerformanceTrace.swift; sourceTree = "<group>"; };
 		5301A0000000000000000001 /* NeedLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedLifecycle.swift; sourceTree = "<group>"; };
 		5301A0000000000000000003 /* NeedLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedLifecycleTests.swift; sourceTree = "<group>"; };
 		A0000000000000000000001B /* PersistenceHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceHarnessTests.swift; sourceTree = "<group>"; };
@@ -1289,6 +1293,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A00000000000000000000018 /* PersistenceModel.swift */,
 				A00000000000000000000019 /* PersistenceController.swift */,
 				A0000000000000000000001A /* NeedService.swift */,
+				C31446D6F8B098AD97FCB0CD /* NeedServiceError.swift */,
+				DA2F90B6AA5B50AEFAD57057 /* ShoppingPerformanceTrace.swift */,
 				5301A0000000000000000001 /* NeedLifecycle.swift */,
 				A0000000000000000000001C /* CatalogFilter.swift */,
 				B00000000000000000000100 /* PersistenceConfiguration.swift */,
@@ -1788,6 +1794,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A00000000000000000000025 /* PersistenceModel.swift in Sources */,
 				A00000000000000000000026 /* PersistenceController.swift in Sources */,
 				A00000000000000000000027 /* NeedService.swift in Sources */,
+				B753B862CDE78E5DCA43E4F7 /* NeedServiceError.swift in Sources */,
+				7559B0FCA38E2BCDD36195E9 /* ShoppingPerformanceTrace.swift in Sources */,
 				5301A0000000000000000002 /* NeedLifecycle.swift in Sources */,
 				A0000000000000000000002A /* CatalogFilter.swift in Sources */,
 				B00000000000000000000200 /* PersistenceConfiguration.swift in Sources */,

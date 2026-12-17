@@ -29,8 +29,10 @@
         "CatalogFilter.swift",
         "GroceryNavigationState.swift",
         "NeedService.swift",
+        "NeedServiceError.swift",
         "PersistenceConfiguration.swift",
-        "PersistenceModels.swift"
+        "PersistenceModels.swift",
+        "ShoppingPerformanceTrace.swift"
       ]
     }
   ]
