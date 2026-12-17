@@ -452,72 +452,19 @@ struct GroceryEditorView: View {
         dismiss()
     }
 
-    @ViewBuilder
     private var promotionSection: some View {
-        if let promotion = mode.promotion {
-            Section("Remember this item") {
-                Picker("Save to Catalog", selection: promotionChoice) {
-                    Text("Create new").tag(GroceryPromotionChoice.create)
-                        .accessibilityIdentifier("shopping.grocery.promotion.choice.create")
-                    Text("Use existing").tag(GroceryPromotionChoice.existing)
-                        .accessibilityIdentifier("shopping.grocery.promotion.choice.existing")
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("shopping.grocery.promotion.choice")
+        GroceryPromotionSection(
+            promotion: mode.promotion, choice: promotionChoice, catalogSearch: $form.catalogSearch,
+            matches: promotionCatalogMatches.map(promotionChoiceRow),
+            selectedItemID: form.selectedCatalogItemID,
+            selectedItem: selectedCatalogItem.map(promotionChoiceRow),
+            onSelect: { form.selectedCatalogItemID = $0; error = nil },
+            onStart: enterPromotion,
+            onKeepOneTime: exitPromotion)
+    }
 
-                if promotion == .create {
-                    Text("The item name, category, and purchase rules in this editor will become a new Catalog item. Notes, quantity, and urgency stay with this item.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    TextField("Search Catalog", text: $form.catalogSearch)
-                        .accessibilityIdentifier("shopping.grocery.promotion.search")
-                    if promotionCatalogMatches.isEmpty {
-                        Text("No active Catalog items match your search.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    ForEach(promotionCatalogMatches, id: \.objectID) { item in
-                        Button { form.selectedCatalogItemID = item.id; error = nil } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.name)
-                                    Text(catalogSummary(item))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if form.selectedCatalogItemID == item.id {
-                                    Image(systemName: "checkmark.circle.fill")
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                        .accessibilityIdentifier("shopping.grocery.promotion.item.\(item.id.uuidString)")
-                    }
-                    if let item = selectedCatalogItem {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Saved Catalog details").font(.headline)
-                            Text(catalogSummary(item))
-                            if !item.notes.isEmpty { Text(item.notes).foregroundStyle(.secondary) }
-                            Text("These saved details won’t be changed.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .accessibilityIdentifier("shopping.grocery.promotion.selectedMetadata")
-                    }
-                }
-                Button("Keep as one-time") { exitPromotion() }
-                    .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                    .accessibilityIdentifier("shopping.grocery.promotion.keepOneTime")
-            }
-        } else {
-            Section {
-                Button("Remember this item") { enterPromotion() }
-                    .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                    .accessibilityIdentifier("shopping.grocery.promotion.start")
-            } footer: {
-                Text("Review Catalog details before saving. Nothing changes until you tap Remember.")
-            }
-        }
+    private func promotionChoiceRow(_ item: Item) -> GroceryPromotionSection.CatalogChoice {
+        .init(id: item.id, name: item.name, summary: catalogSummary(item), notes: item.notes)
     }
 
     @ViewBuilder
@@ -536,67 +483,21 @@ struct GroceryEditorView: View {
         }
     }
 
-    @ViewBuilder
     private var matches: some View {
-        if !suggestedItems.isEmpty {
-            Section {
-                ForEach(suggestedItems, id: \.objectID) { item in
-                    let status = needStatus(item)
-                    let details = catalogSummary(item)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button { selectSuggestion(item.id) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ShoppingStatusRowLabel(name: item.name, status: status.label)
-                                Text(details)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                        .accessibilityLabel(
-                            status == .notNeeded
-                                ? "Need again \(item.name)"
-                                : "Edit current \(item.name)"
-                        )
-                        .accessibilityValue(status.accessibilityValue(details: details))
-                        .accessibilityIdentifier(suggestionIdentifier(item))
-                        if status == .inCart {
-                            needAgainButton(item)
-                        }
-                    }
-                }
-            } header: {
-                Text("Suggestions")
-            } footer: {
-                if let selectedStoreName = target.scope.selectedStoreName {
-                    Text("Showing saved items available for \(selectedStoreName). Clear the store on Groceries to reuse other Catalog items.")
-                } else {
-                    Text("Choosing a suggestion is explicit. Typing does not change your Catalog or grocery list.")
-                }
-            }
-        }
-    }
-
-    private func needAgainButton(_ item: Item) -> some View {
-        Button("Need again \(item.name)") { needAgain(item) }
-            .buttonStyle(.borderless)
-            .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-            .disabled(!scopeValid)
-            .accessibilityIdentifier("shopping.grocery.needAgain.\(item.id.uuidString)")
-    }
-
-    private func needStatus(_ item: Item) -> CatalogNeedStatus {
-        CatalogNeedStatus(activeNeed: activeRememberedNeeds[item.id], personalCart: personalCart)
-    }
-
-    private func suggestionIdentifier(_ item: Item) -> String {
-        if let need = activeRememberedNeeds[item.id] {
-            return "shopping.grocery.activeMatch.\(need.id.uuidString)"
-        }
-        return "shopping.grocery.suggestion.\(item.id.uuidString)"
+        let activeNeeds = activeRememberedNeeds
+        return GrocerySuggestionSection(
+            suggestions: suggestedItems.map { item in
+                let need = activeNeeds[item.id]
+                return .init(id: item.id, name: item.name,
+                    status: CatalogNeedStatus(activeNeed: need, personalCart: personalCart),
+                    details: catalogSummary(item),
+                    accessibilityIdentifier: need.map { "shopping.grocery.activeMatch.\($0.id.uuidString)" }
+                        ?? "shopping.grocery.suggestion.\(item.id.uuidString)")
+            },
+            selectedStoreName: target.scope.selectedStoreName,
+            canNeedAgain: scopeValid,
+            onSelect: selectSuggestion,
+            onNeedAgain: needAgain)
     }
 
     /// Mirrors what the form shows: `collisionChoices` below the message while promoting, Suggestions above it otherwise.
@@ -709,8 +610,8 @@ struct GroceryEditorView: View {
         applySuggestion(item, renewCarted: false)
     }
 
-    private func needAgain(_ item: Item) {
-        guard scopeValid, suggestedItems.contains(item) else { return }
+    private func needAgain(_ itemID: UUID) {
+        guard scopeValid, let item = suggestedItems.first(where: { $0.id == itemID }) else { return }
         applySuggestion(item, renewCarted: true)
     }
 

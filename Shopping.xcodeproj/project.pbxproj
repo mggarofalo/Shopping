@@ -296,6 +296,8 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		E71000000000000000000004 /* CheckoutPreviewRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E71000000000000000000014 /* CheckoutPreviewRow.swift */; };
 		D16000000000000000000201 /* CategoryManagementUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16000000000000000000211 /* CategoryManagementUITests.swift */; };
 		D14000000000000000000001 /* GroceryEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14000000000000000000011 /* GroceryEditorView.swift */; };
+		E43409000000000000000B01 /* GrocerySuggestionSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43409000000000000000B11 /* GrocerySuggestionSection.swift */; };
+		E43409000000000000000A01 /* GroceryPromotionSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43409000000000000000A11 /* GroceryPromotionSection.swift */; };
 		E43407000000000000000A01 /* GroceryEditorForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43407000000000000000A11 /* GroceryEditorForm.swift */; };
 		E43408000000000000000A01 /* GroceryEditorSaveRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43408000000000000000A11 /* GroceryEditorSaveRequest.swift */; };
 		E43406000000000000000A01 /* ActiveRememberedNeedIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43406000000000000000A11 /* ActiveRememberedNeedIndex.swift */; };
@@ -840,6 +842,8 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		E71000000000000000000014 /* CheckoutPreviewRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckoutPreviewRow.swift; sourceTree = "<group>"; };
 		D16000000000000000000211 /* CategoryManagementUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryManagementUITests.swift; sourceTree = "<group>"; };
 		D14000000000000000000011 /* GroceryEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryEditorView.swift; sourceTree = "<group>"; };
+		E43409000000000000000B11 /* GrocerySuggestionSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrocerySuggestionSection.swift; sourceTree = "<group>"; };
+		E43409000000000000000A11 /* GroceryPromotionSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryPromotionSection.swift; sourceTree = "<group>"; };
 		E43407000000000000000A11 /* GroceryEditorForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryEditorForm.swift; sourceTree = "<group>"; };
 		E43408000000000000000A11 /* GroceryEditorSaveRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryEditorSaveRequest.swift; sourceTree = "<group>"; };
 		E43406000000000000000A11 /* ActiveRememberedNeedIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveRememberedNeedIndex.swift; sourceTree = "<group>"; };
@@ -1236,6 +1240,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E71000000000000000000014 /* CheckoutPreviewRow.swift */,
 				E71000000000000000000013 /* CheckoutResult.swift */,
 				D14000000000000000000011 /* GroceryEditorView.swift */,
+				E43409000000000000000B11 /* GrocerySuggestionSection.swift */,
+				E43409000000000000000A11 /* GroceryPromotionSection.swift */,
 				E43407000000000000000A11 /* GroceryEditorForm.swift */,
 				E43408000000000000000A11 /* GroceryEditorSaveRequest.swift */,
 				E43406000000000000000A11 /* ActiveRememberedNeedIndex.swift */,
@@ -1872,6 +1878,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E71000000000000000000004 /* CheckoutPreviewRow.swift in Sources */,
 				E71000000000000000000003 /* CheckoutResult.swift in Sources */,
 				D14000000000000000000001 /* GroceryEditorView.swift in Sources */,
+				E43409000000000000000B01 /* GrocerySuggestionSection.swift in Sources */,
+				E43409000000000000000A01 /* GroceryPromotionSection.swift in Sources */,
 				E43407000000000000000A01 /* GroceryEditorForm.swift in Sources */,
 				E43408000000000000000A01 /* GroceryEditorSaveRequest.swift in Sources */,
 				E43406000000000000000A01 /* ActiveRememberedNeedIndex.swift in Sources */,
