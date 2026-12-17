@@ -14,18 +14,12 @@ struct GroceryNeedRow: View, Equatable {
     let model: GroceryRowModel
     var onEdit: ((Need) -> Void)? = nil
     var onCartedChange: ((Need, Bool) -> Void)? = nil
-    var onQuantityChange: ((Need, Int64?) -> Void)? = nil
+    /// Asks the screen to show the quantity sheet; the screen presents it, so it can wait
+    /// for another sheet and outlive the row.
+    var onQuantityEdit: ((GroceryQuantityRequest) -> Void)? = nil
     var onRemoved: ((UUID, UUID, UUID) -> Void)? = nil
     @State private var removalError: String?
     @State private var removalPending = false
-    @State private var quantityPresentation: QuantityPresentation?
-
-    private struct QuantityPresentation: Identifiable {
-        let id = UUID()
-        let quantity: Int64?
-        let revision: Int64
-    }
-
 
 #if DEBUG
     /// Records each body evaluation, so tests can prove unchanged rows are skipped.
@@ -136,11 +130,12 @@ struct GroceryNeedRow: View, Equatable {
     @ViewBuilder
     private var quantityControl: some View {
         if let quantity = model.quantity {
-            if let onQuantityChange {
+            if let onQuantityEdit {
                 // The 44-point hit region reaches into the row padding instead of growing the row.
                 ShoppingRowAccessoryLayout {
                     Button {
-                        quantityPresentation = QuantityPresentation(quantity: model.quantity, revision: model.revision)
+                        onQuantityEdit(GroceryQuantityRequest(needID: model.needID, itemName: model.title,
+                                                              quantity: model.quantity, revision: model.revision))
                     } label: {
                         Text("\(quantity)×")
                             .font(.subheadline.weight(.medium))
@@ -154,14 +149,6 @@ struct GroceryNeedRow: View, Equatable {
                     .accessibilityLabel("Edit quantity for \(model.title)")
                     .accessibilityValue("\(quantity)")
                     .accessibilityIdentifier("shopping.checklist.quantity.edit.\(model.needID.uuidString)")
-                }
-                .sheet(item: $quantityPresentation) { presentation in
-                    ShoppingQuantityEditor(itemName: model.title, quantity: presentation.quantity,
-                                           actionAvailable: model.quantityActionAvailable,
-                                           itemChanged: model.revision != presentation.revision) {
-                        guard model.quantityActionAvailable, need.revision == presentation.revision else { return }
-                        onQuantityChange(need, $0)
-                    }
                 }
             } else {
                 Text("\(quantity)×").foregroundStyle(Color.grocerySecondary)

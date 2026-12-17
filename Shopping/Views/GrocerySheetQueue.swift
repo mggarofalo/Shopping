@@ -12,6 +12,8 @@ enum GrocerySheet: Identifiable {
     case categoryFill
     case editor(GroceryEditorTarget)
     case catalogAdd(GroceryCatalogAddRequest)
+    case storePicker
+    case quantity(GroceryQuantityRequest)
 
     var id: String {
         switch self {
@@ -20,6 +22,8 @@ enum GrocerySheet: Identifiable {
         case .categoryFill: "categoryFill"
         case .editor(let target): "editor-\(target.id.uuidString)"
         case .catalogAdd(let request): "catalogAdd-\(request.scope.id.uuidString)"
+        case .storePicker: "storePicker"
+        case .quantity(let request): "quantity-\(request.id.uuidString)"
         }
     }
 
@@ -30,10 +34,12 @@ enum GrocerySheet: Identifiable {
         case .categoryFill: .categoryFill
         case .editor: .editor
         case .catalogAdd: .catalogAdd
+        case .storePicker: .storePicker
+        case .quantity: .quantity
         }
     }
 
-    fileprivate enum Kind { case storeShare, filters, categoryFill, editor, catalogAdd }
+    fileprivate enum Kind { case storeShare, filters, categoryFill, editor, catalogAdd, storePicker, quantity }
 }
 
 /// Sheet routing for Groceries: the sheet on screen, the one waiting for it to close, and what
@@ -106,6 +112,12 @@ struct GrocerySheetQueue {
         current = nil
     }
 
+    /// The selected store changed: a share waiting behind another sheet was made for the
+    /// previous store and must not open.
+    mutating func dropWaitingStoreShare() {
+        if case .storeShare = next { next = nil }
+    }
+
     mutating func closeEditor() {
         if editorTarget != nil { current = nil }
     }
@@ -139,7 +151,7 @@ struct GrocerySheetQueue {
             }
         case .editor:
             result = .editor
-        case .storeShare, .filters, .categoryFill:
+        case .storeShare, .filters, .categoryFill, .storePicker, .quantity:
             result = .other
         }
         if let next {

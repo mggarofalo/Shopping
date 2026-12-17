@@ -14,6 +14,7 @@
 		D31400000000000000000001 /* HomeRootSheetQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000011 /* HomeRootSheetQueue.swift */; };
 		C414000000000000000000A1 /* AwaitingRead.swift in Sources */ = {isa = PBXBuildFile; fileRef = C414000000000000000000A2 /* AwaitingRead.swift */; };
 		D31400000000000000000002 /* GrocerySheetQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000012 /* GrocerySheetQueue.swift */; };
+		C43400000000000000000501 /* GroceryQuantitySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43400000000000000000502 /* GroceryQuantitySheet.swift */; };
 		D31400000000000000000003 /* GroceryActionFailure.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000013 /* GroceryActionFailure.swift */; };
 		D31400000000000000000004 /* HomeRootSheetQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000014 /* HomeRootSheetQueueTests.swift */; };
 		D31400000000000000000005 /* GrocerySheetQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000015 /* GrocerySheetQueueTests.swift */; };
@@ -579,6 +580,7 @@ F24400000000000000000008 /* PersistentHistoryObserver.swift in Sources */ = {isa
 		D31400000000000000000011 /* HomeRootSheetQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRootSheetQueue.swift; sourceTree = "<group>"; };
 		C414000000000000000000A2 /* AwaitingRead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AwaitingRead.swift; sourceTree = "<group>"; };
 		D31400000000000000000012 /* GrocerySheetQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrocerySheetQueue.swift; sourceTree = "<group>"; };
+		C43400000000000000000502 /* GroceryQuantitySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryQuantitySheet.swift; sourceTree = "<group>"; };
 		D31400000000000000000013 /* GroceryActionFailure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryActionFailure.swift; sourceTree = "<group>"; };
 		D31400000000000000000014 /* HomeRootSheetQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRootSheetQueueTests.swift; sourceTree = "<group>"; };
 		D31400000000000000000015 /* GrocerySheetQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrocerySheetQueueTests.swift; sourceTree = "<group>"; };
@@ -1178,6 +1180,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 		A00000000000000000000054 /* Views */ = {isa = PBXGroup; children = (
 				D31400000000000000000013 /* GroceryActionFailure.swift */,
 				D31400000000000000000012 /* GrocerySheetQueue.swift */,
+				C43400000000000000000502 /* GroceryQuantitySheet.swift */,
 				C414000000000000000000A2 /* AwaitingRead.swift */,
 				E5C97A9803BE411896D5F002 /* StagedHomeOperationText.swift */,
 				FC765E6E60BA4B74B3CD861D /* CoalescedRefresh.swift */,
@@ -1653,6 +1656,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				7A7229D5FF6B4ECF8ED2A04A /* PersistenceRecoveryPresentation.swift in Sources */,
 				D31400000000000000000003 /* GroceryActionFailure.swift in Sources */,
 				D31400000000000000000002 /* GrocerySheetQueue.swift in Sources */,
+				C43400000000000000000501 /* GroceryQuantitySheet.swift in Sources */,
 				C414000000000000000000A1 /* AwaitingRead.swift in Sources */,
 				D31400000000000000000001 /* HomeRootSheetQueue.swift in Sources */,
 				0B6AD1991A1B468FB91BAFAC /* LocalHomeSettingsModel.swift in Sources */,

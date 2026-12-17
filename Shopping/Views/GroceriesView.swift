@@ -140,7 +140,10 @@ struct GroceriesView: View {
     private var activeBody: some View {
         NavigationStack(path: $navigation.groceryPath) {
             navigationContent
-            .sheet(item: presentedSheet, onDismiss: sheetDismissed, content: sheetContent)
+            .sheet(item: presentedSheet, onDismiss: sheetDismissed) { sheet in
+                // Read here, where Observation tracks it, so the quantity sheet's Done follows the write.
+                sheetContent(sheet, pendingQuantityNeedIDs: rowCommands.pendingQuantityNeedIDs)
+            }
             .alert(failureTitle, isPresented: showingFailure) {
                 Button("OK", role: .cancel) {}
             } message: { Text(failureMessage) }
@@ -157,6 +160,7 @@ struct GroceriesView: View {
             .onChange(of: navigation.selectedStoreID) { _, _ in
                 // A share tapped for the previous store must not open for this one.
                 projectionLedger.cancelShare()
+                sheets.dropWaitingStoreShare()
                 requestProjection()
             }
             .onChange(of: navigation.includedStoreIDs) { _, _ in requestProjection() }
@@ -195,8 +199,21 @@ struct GroceriesView: View {
     }
 
     @ViewBuilder
-    private func sheetContent(_ sheet: GrocerySheet) -> some View {
+    private func sheetContent(_ sheet: GrocerySheet, pendingQuantityNeedIDs: Set<UUID>) -> some View {
         switch sheet {
+        case .storePicker:
+            GroceryStorePicker(navigation: navigation, stores: activeStores, counts: storeCounts)
+        case .quantity(let request):
+            GroceryQuantitySheet(
+                request: request,
+                currentRevision: listedNeed(request.needID)?.revision,
+                writePending: pendingQuantityNeedIDs.contains(request.needID)
+            ) { quantity in
+                guard let need = listedNeed(request.needID),
+                      request.canSave(currentRevision: need.revision,
+                                      writePending: rowCommands.pendingQuantityNeedIDs.contains(need.id)) else { return }
+                setQuantity(need, quantity)
+            }
         case .storeShare(let share):
             GroceryStoreActivityView(share: share)
         case .filters:
@@ -466,7 +483,7 @@ struct GroceriesView: View {
             navigation: navigation,
             stores: activeStores,
             categories: activeCategories,
-            storeCounts: storeCounts,
+            showStores: { present(.storePicker) },
             showFilters: { present(.filters) }
         )
     }
@@ -849,7 +866,7 @@ struct GroceriesView: View {
                 quantityActionAvailable: !rowCommands.pendingQuantityNeedIDs.contains(need.id)),
             onEdit: focus,
             onCartedChange: setCarted,
-            onQuantityChange: setQuantity,
+            onQuantityEdit: { present(.quantity($0)) },
             onRemoved: { operationID, householdID, listID in
                 removed(operationID, scope: GroceryAddScope(
                     householdID: householdID, listID: listID,
@@ -889,6 +906,12 @@ struct GroceriesView: View {
                 self.failure = failure
             }
         }
+    }
+
+    /// The grocery while it is still a row on this list; nil once it has left.
+    private func listedNeed(_ id: UUID) -> Need? {
+        GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+            .first { $0.id == id && isOutstanding($0) && !isInMyCart($0) }
     }
 
     private func isInMyCart(_ need: Need) -> Bool {

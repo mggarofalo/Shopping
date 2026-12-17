@@ -30,6 +30,9 @@ struct CartedGroceriesView: View {
     @State private var isPreparingCheckout = false
     @State private var isConfirmingCheckout = false
     @State private var showingFilters = false
+    /// In cart has no sheet queue; it presents its store picker and quantity sheet itself.
+    @State private var showingStores = false
+    @State private var quantityRequest: GroceryQuantityRequest?
     @State private var checkoutDraft: CheckoutDraft?
     /// The one error channel: shown inside the checkout sheet while a draft is open, as an alert otherwise.
     @State private var failureMessage: String?
@@ -59,6 +62,8 @@ struct CartedGroceriesView: View {
         let activeStores = validActiveStores
         // SwiftUI re-renders for state that body reads, so rows read the item revision.
         let _ = itemRevision
+        // Read here, where Observation tracks it, so the quantity sheet's Done follows the write.
+        let pendingQuantityNeedIDs = rowCommands.pendingQuantityNeedIDs
         let rowContext = GroceryRowContext(commandScope: presentation?.id, people: Array(people),
             selectedStoreID: navigation.selectedStoreID, activeStores: activeStores)
         List {
@@ -70,7 +75,7 @@ struct CartedGroceriesView: View {
                     navigation: navigation,
                     stores: activeStores,
                     categories: activeCategories,
-                    storeCounts: [:],
+                    showStores: { showingStores = true },
                     showFilters: { showingFilters = true }
                 )
                 .buttonStyle(.borderless)
@@ -134,6 +139,22 @@ struct CartedGroceriesView: View {
                 onReset: resetView
             )
         }
+        .sheet(isPresented: $showingStores) {
+            GroceryStorePicker(navigation: navigation, stores: validActiveStores, counts: [:])
+        }
+        .sheet(item: $quantityRequest) { request in
+            let need = visibleCartedNeeds.first { $0.id == request.needID }
+            GroceryQuantitySheet(
+                request: request,
+                currentRevision: need?.revision,
+                writePending: pendingQuantityNeedIDs.contains(request.needID)
+            ) { quantity in
+                guard let need = visibleCartedNeeds.first(where: { $0.id == request.needID }),
+                      request.canSave(currentRevision: need.revision,
+                                      writePending: rowCommands.pendingQuantityNeedIDs.contains(need.id)) else { return }
+                setQuantity(need, quantity)
+            }
+        }
         .sheet(item: Binding(get: { checkoutDraft }, set: { if $0 == nil { closeCheckout() } }),
             content: checkoutSheet)
         .shoppingToastHost()
@@ -194,7 +215,7 @@ struct CartedGroceriesView: View {
                 cartActionAvailable: !rowCommands.pendingCartNeedIDs.contains(need.id),
                 quantityActionAvailable: !rowCommands.pendingQuantityNeedIDs.contains(need.id)),
             onEdit: onEdit,
-            onCartedChange: setCarted, onQuantityChange: setQuantity,
+            onCartedChange: setCarted, onQuantityEdit: { quantityRequest = $0 },
             onRemoved: onRemoved
         )
         .equatable()
