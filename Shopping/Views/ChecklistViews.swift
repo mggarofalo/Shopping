@@ -26,11 +26,13 @@ struct CartedGroceriesView: View {
     @ObservedObject var navigation: GroceryNavigationState
     @State private var projection: ProjectionLoad<CartProjection> = .loading
     @State private var projectionRefresh = CoalescedRefresh()
-    @State private var pendingCartNeedIDs: Set<UUID> = []
-    @State private var pendingQuantityNeedIDs: Set<UUID> = []
+    @State private var rowCommands = GroceryRowCommands()
     @State private var isPreparingCheckout = false
     @State private var isConfirmingCheckout = false
     @State private var showingFilters = false
+    /// In cart has no sheet queue; it presents its store picker and quantity sheet itself.
+    @State private var showingStores = false
+    @State private var quantityRequest: GroceryQuantityRequest?
     @State private var checkoutDraft: CheckoutDraft?
     /// The one error channel: shown inside the checkout sheet while a draft is open, as an alert otherwise.
     @State private var failureMessage: String?
@@ -60,6 +62,8 @@ struct CartedGroceriesView: View {
         let activeStores = validActiveStores
         // SwiftUI re-renders for state that body reads, so rows read the item revision.
         let _ = itemRevision
+        // Read here, where Observation tracks it, so the quantity sheet's Done follows the write.
+        let pendingQuantityNeedIDs = rowCommands.pendingQuantityNeedIDs
         let rowContext = GroceryRowContext(commandScope: presentation?.id, people: Array(people),
             selectedStoreID: navigation.selectedStoreID, activeStores: activeStores)
         List {
@@ -71,7 +75,7 @@ struct CartedGroceriesView: View {
                     navigation: navigation,
                     stores: activeStores,
                     categories: activeCategories,
-                    storeCounts: [:],
+                    showStores: { showingStores = true },
                     showFilters: { showingFilters = true }
                 )
                 .buttonStyle(.borderless)
@@ -101,13 +105,13 @@ struct CartedGroceriesView: View {
             case .empty:
                 Section {
                     ContentUnavailableView {
-                        Label(hasViewNarrowing ? "No matching cart items" : "Nothing in cart", systemImage: "cart")
+                        Label(navigation.isNarrowed ? "No matching cart items" : "Nothing in cart", systemImage: "cart")
                     } description: {
-                        if hasViewNarrowing {
+                        if navigation.isNarrowed {
                             Text("Your filters may hide items already in the cart.")
                         }
                     } actions: {
-                        if hasViewNarrowing {
+                        if navigation.isNarrowed {
                             Button("Reset filters", action: resetView)
                         }
                     }
@@ -134,6 +138,23 @@ struct CartedGroceriesView: View {
                 categories: activeCategories,
                 onReset: resetView
             )
+        }
+        .sheet(isPresented: $showingStores) {
+            GroceryStorePicker(navigation: navigation, stores: validActiveStores, counts: [:])
+        }
+        .sheet(item: $quantityRequest) { request in
+            // All carted groceries, not just the filtered rows: a filter or a failed read is not a change.
+            let need = allScopedCartedNeeds.first { $0.id == request.needID }
+            GroceryQuantitySheet(
+                request: request,
+                currentRevision: need?.revision,
+                writePending: pendingQuantityNeedIDs.contains(request.needID)
+            ) { quantity in
+                guard let need = allScopedCartedNeeds.first(where: { $0.id == request.needID }),
+                      request.canSave(currentRevision: need.revision,
+                                      writePending: rowCommands.pendingQuantityNeedIDs.contains(need.id)) else { return }
+                setQuantity(need, quantity)
+            }
         }
         .sheet(item: Binding(get: { checkoutDraft }, set: { if $0 == nil { closeCheckout() } }),
             content: checkoutSheet)
@@ -192,10 +213,10 @@ struct CartedGroceriesView: View {
         GroceryNeedRow(
             need: need,
             model: context.model(for: need,
-                cartActionAvailable: !pendingCartNeedIDs.contains(need.id),
-                quantityActionAvailable: !pendingQuantityNeedIDs.contains(need.id)),
+                cartActionAvailable: !rowCommands.pendingCartNeedIDs.contains(need.id),
+                quantityActionAvailable: !rowCommands.pendingQuantityNeedIDs.contains(need.id)),
             onEdit: onEdit,
-            onCartedChange: setCarted, onQuantityChange: setQuantity,
+            onCartedChange: setCarted, onQuantityEdit: { quantityRequest = $0 },
             onRemoved: onRemoved
         )
         .equatable()
@@ -309,28 +330,12 @@ struct CartedGroceriesView: View {
         )
     }
 
-    private var hasViewNarrowing: Bool {
-        navigation.selectedStoreID != nil || navigation.activeFilterCount > 0 || !navigation.searchText.isEmpty
-    }
-
-    private var currentNeedFilter: GroceryNeedFilter {
-        GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: navigation.selectedStoreID,
-                includedStoreIDs: navigation.includedStoreIDs,
-                excludedStoreIDs: navigation.excludedStoreIDs
-            ),
-            text: navigation.searchText,
-            categoryID: navigation.categoryID,
-            carted: true,
-            urgency: navigation.urgentOnly ? NeedUrgency.urgent.rawValue : nil
-        )
-    }
+    private var currentNeedFilter: GroceryNeedFilter { navigation.needFilter(carted: true) }
 
     private func configureAndRefresh() {
         guard presentation?.isActive != false else { return }
         navigation.configure(
-            householdID: selection.householdID,
+            selection: selection,
             activeStoreIDs: canonicalList == nil ? nil : Set(validActiveStores.map(\.id)),
             activeCategoryIDs: Set(activeCategories.map(\.id))
         )
@@ -367,47 +372,41 @@ struct CartedGroceriesView: View {
     }
 
     private func resetView() {
-        navigation.searchText = ""
-        navigation.selectAll()
-        navigation.resetFilters()
+        navigation.resetView()
         refreshProjection()
     }
 
     private func setCarted(_ need: Need, _ carted: Bool) {
         guard let service, let list = canonicalList, let householdID = list.household?.id,
-              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need),
-              !pendingCartNeedIDs.contains(need.id) else { return }
+              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need) else { return }
         let needID = need.id, listID = list.id
-        pendingCartNeedIDs.insert(needID)
+        guard let write = rowCommands.setCarted(
+            needID, carted: carted, householdID: householdID, listID: listID,
+            service: service, personalCart: nil,
+            isCurrent: { selection.householdID == householdID && selection.listID == listID }
+        ) else { return }
         Task {
-            defer { pendingCartNeedIDs.remove(needID) }
-            do {
-                try await BlockingWriterWork.run {
-                    try service.setNeedCarted(needID: needID, householdID: householdID,
-                        listID: listID, carted: carted)
-                }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
+            switch await write.value {
+            case .leftScope:
+                break
+            case .completed:
                 if !carted { onUncarted?(needID, householdID, listID) }
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
-            } catch { failureMessage = error.localizedDescription }
+            case .failed(let failure):
+                failureMessage = failure.message
+            }
         }
     }
 
     private func setQuantity(_ need: Need, _ quantity: Int64?) {
         guard let service, let list = canonicalList, let householdID = list.household?.id,
-              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need),
-              !pendingQuantityNeedIDs.contains(need.id) else { return }
-        let needID = need.id, listID = list.id
-        pendingQuantityNeedIDs.insert(needID)
+              GroceryRowScope.validNeeds(Array(needs), canonicalList: list).contains(need) else { return }
+        guard let write = rowCommands.setQuantity(
+            need.id, quantity: quantity, householdID: householdID, listID: list.id, service: service
+        ) else { return }
         Task {
-            defer { pendingQuantityNeedIDs.remove(needID) }
-            do {
-                try await BlockingWriterWork.run {
-                    try service.setNeedQuantity(needID: needID, householdID: householdID,
-                        listID: listID, quantity: quantity)
-                }
-            } catch { failureMessage = error.localizedDescription }
+            if case .failed(let failure) = await write.value { failureMessage = failure.message }
         }
     }
 
@@ -472,29 +471,32 @@ struct CartedGroceriesView: View {
                 toastCenter?.show(message, severity: result.skipped == 0 ? .success : .notice,
                     duration: cleared > 0 ? .undo : nil,
                     action: cleared > 0 ? ShoppingToastAction(title: "Undo",
-                        accessibilityIdentifier: "shopping.checkout.undo") { undo(result) } : nil)
+                        accessibilityIdentifier: "shopping.checkout.undo") { await undo(result) } : nil)
                 closeCheckout()
                 if cleared > 0 { hapticFeedback.play(.success) }
             } catch { failureMessage = error.localizedDescription }
         }
     }
 
-    private func undo(_ result: CheckoutResult) -> Bool {
+    /// Restores a checkout and waits for it, so the toast closes only once the restore returns and
+    /// stays when it throws, ready for another try (SHOPPING-436).
+    private func undo(_ result: CheckoutResult) async -> Bool {
         guard let service, selection.householdID == result.householdID,
             selection.listID == result.listID
         else { return false }
         let operationID = result.operationID, householdID = result.householdID, listID = result.listID
-        Task {
-            do {
-                let restored = try await BlockingWriterWork.run {
-                    try service.undoClear(operationID: operationID,
-                        expectedHouseholdID: householdID, expectedListID: listID)
-                }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
-            } catch { failureMessage = error.localizedDescription }
+        do {
+            let restored = try await BlockingWriterWork.run {
+                try service.undoClear(operationID: operationID,
+                    expectedHouseholdID: householdID, expectedListID: listID)
+            }
+            guard selection.householdID == householdID, selection.listID == listID else { return true }
+            toastCenter?.showRestoreNotice(restored: restored, expected: result.cleared)
+            return true
+        } catch {
+            failureMessage = error.localizedDescription
+            return false
         }
-        return true
     }
 
     private func checkoutLabel(count: Int) -> String {

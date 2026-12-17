@@ -897,11 +897,11 @@ private final class GroceryCreationThrowingJournal: ShareAssociationJournal {
     /// SHOPPING-405: copy names only controls that are shown; there is no `All` control.
     func testGroceriesCopyNamesOnlyShownControls() {
         let lead = "A remembered item already has this name."
-        XCTAssertEqual(GroceryEditorView.collisionMessage(shownMatches: .above),
+        XCTAssertEqual(GroceryEditorErrorCopy.collisionMessage(shownMatches: .above),
                        "\(lead) Choose an existing match above or explicitly create a distinct item.")
-        XCTAssertEqual(GroceryEditorView.collisionMessage(shownMatches: .below),
+        XCTAssertEqual(GroceryEditorErrorCopy.collisionMessage(shownMatches: .below),
                        "\(lead) Use an existing item below or explicitly create a distinct item.")
-        XCTAssertEqual(GroceryEditorView.collisionMessage(shownMatches: .none),
+        XCTAssertEqual(GroceryEditorErrorCopy.collisionMessage(shownMatches: .none),
                        "\(lead) Change the name or explicitly create a distinct item.")
         XCTAssertEqual(GroceriesView.filteredEmptyHint(storeSelected: true),
             "Clear the selected store, or try another store, search, or filters. Your shared grocery list is unchanged.")

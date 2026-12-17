@@ -27,10 +27,10 @@ final class ManagementWriterScopeTests: XCTestCase {
             let lists = try staleUIContext.fetch(PurchaseRulesStoreScope.listsRequest())
             let households = try staleUIContext.fetch(NavigationFetchRequests.households())
             XCTAssertNotNil(
-                CategoryManagementScope.household(
-                    lists: lists, households: households,
-                    householdID: selection.householdID, listID: selection.listID
-                ))
+                GroceryRowScope.canonicalList(
+                    lists, households: households,
+                    selection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID)
+                )?.household)
             return (
                 listIDs: lists.map(\.objectID),
                 householdIDs: households.map(\.objectID)
@@ -51,11 +51,10 @@ final class ManagementWriterScopeTests: XCTestCase {
                 try XCTUnwrap(staleUIContext.existingObject(with: $0) as? Household)
             }
             XCTAssertNotNil(
-                CategoryManagementScope.household(
-                    lists: staleLists, households: staleHouseholds,
-                    householdID: selection.householdID,
-                    listID: selection.listID
-                ),
+                GroceryRowScope.canonicalList(
+                    staleLists, households: staleHouseholds,
+                    selection: PersistenceSelection(householdID: selection.householdID, listID: selection.listID)
+                )?.household,
                 "The retained UI result deliberately remains stale after the import"
             )
         }

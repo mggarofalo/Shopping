@@ -59,23 +59,11 @@ struct GroceryEditorView: View {
         FetchedResults<GroceryList>
     @FetchRequest(fetchRequest: NavigationFetchRequests.households()) private var households:
         FetchedResults<Household>
-    @State private var remembered: Bool
-    @State private var name: String
-    @State private var catalogNotes: String
-    @State private var purchaseNotes: String
-    @State private var quantityText: String
-    @State private var lastValidQuantity: Int?
+    @State private var form: GroceryEditorForm
     @FocusState private var quantityFocused: Bool
-    @State private var urgency: NeedUrgency
-    @State private var categoryID: UUID?
-    @State private var storeIDs: Set<UUID>
-    @State private var anyStore: Bool
-    @State private var personID: UUID?
     @State private var error: Error?
     @State private var allowDuplicate = false
     @State private var mode = GroceryEditorMode.initial
-    @State private var catalogSearch = ""
-    @State private var selectedCatalogItemID: UUID?
     @State private var conflictingNeedID: UUID?
     @State private var showingCategoryCreation = false
     @State private var showingStoreCreation = false
@@ -94,32 +82,7 @@ struct GroceryEditorView: View {
         self.onSaved = onSaved
         self.onFocusNeed = onFocusNeed
         self.onRemoved = onRemoved
-        let need = target.need
-        let item = need?.item
-        _remembered = State(initialValue: need.map { $0.kind != NeedKind.oneTime.rawValue }
-            ?? target.initiallyRemembered)
-        _name = State(initialValue: item?.name ?? need?.title ?? target.prefilledName)
-        _catalogNotes = State(initialValue: item?.notes ?? "")
-        _purchaseNotes = State(initialValue: need?.notes ?? "")
-        _quantityText = State(initialValue: need?.quantity.map(String.init) ?? "")
-        _lastValidQuantity = State(initialValue: need?.quantity.map(Int.init))
-        _urgency = State(initialValue: NeedUrgency(rawValue: need?.urgency ?? "") ?? .normal)
-        _personID = State(initialValue: need?.person?.id ?? target.prefilledPersonID)
-        if let need {
-            if let item {
-                _categoryID = State(initialValue: item.category?.id)
-                _storeIDs = State(initialValue: Set(item.stores?.map(\.id) ?? []))
-                _anyStore = State(initialValue: item.anyStore)
-            } else {
-                _categoryID = State(initialValue: need.oneTimeCategory?.id)
-                _storeIDs = State(initialValue: Set(need.oneTimeStores?.map(\.id) ?? []))
-                _anyStore = State(initialValue: need.oneTimeAnyStore)
-            }
-        } else {
-            _categoryID = State(initialValue: nil)
-            _storeIDs = State(initialValue: Set(target.scope.selectedStoreID.map { [$0] } ?? []))
-            _anyStore = State(initialValue: target.scope.selectedStoreID == nil)
-        }
+        _form = State(initialValue: GroceryEditorForm(target: target))
     }
 
     private var isEditing: Bool { target.needID != nil }
@@ -146,32 +109,24 @@ struct GroceryEditorView: View {
         else { return false }
         guard isEditing else { return true }
         guard let need = canonicalNeed else { return false }
-        if remembered {
+        if form.remembered {
             return need.kind == NeedKind.remembered.rawValue && scopedItems.contains { $0 == need.item }
         }
         return need.isUnpromotedOneTime
     }
-    private var quantity: Int? {
-        get { validQuantity ? Int(quantityText) : lastValidQuantity }
-        nonmutating set {
-            lastValidQuantity = newValue
-            quantityText = newValue.map(String.init) ?? ""
-        }
-    }
-    private var validQuantity: Bool { ShoppingQuantityField.isValid(quantityText) }
     private var personSelectionValid: Bool {
-        guard let personID else { return true }
+        guard let personID = form.personID else { return true }
         if scopedPeople.contains(where: { $0.id == personID && !$0.isArchived }) { return true }
         return canonicalNeed?.person?.id == personID &&
             scopedPeople.contains(where: { $0.id == personID && $0.isArchived })
     }
     /// Whether the form's values can be written, ignoring whether a write is running.
     private var formValid: Bool {
-        guard scopeValid, validQuantity, personSelectionValid else { return false }
+        guard scopeValid, form.isQuantityValid, personSelectionValid else { return false }
         if mode.promotion == .existing {
             return selectedCatalogItem != nil
         }
-        return !CatalogProjection.normalizedName(name).isEmpty
+        return !CatalogProjection.normalizedName(form.name).isEmpty
     }
     private var canSave: Bool { mode.acceptsEdits && formValid }
     /// The check `enterPromotion` applies, also applied to a restored draft's promotion.
@@ -188,41 +143,23 @@ struct GroceryEditorView: View {
         Set(GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList)
             .filter { !$0.isArchived }.map(\.id))
     }
-    private var activeRememberedNeedState: (byItemID: [UUID: Need], ambiguousItemIDs: Set<UUID>) {
+    private var activeRememberedNeeds: ActiveRememberedNeedIndex {
         let validItems = Set(scopedItems.map(\.objectID))
-        let activeNeeds = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-            .filter { need in
-                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs) && need.kind == NeedKind.remembered.rawValue &&
-                    need.item.map { validItems.contains($0.objectID) } == true
-            }
-            .sorted { $0.id.uuidString < $1.id.uuidString }
-        var needsByItemID: [UUID: Need] = [:]
-        var ambiguousItemIDs: Set<UUID> = []
-        for need in activeNeeds {
-            guard let itemID = need.item?.id, !ambiguousItemIDs.contains(itemID) else { continue }
-            guard needsByItemID.removeValue(forKey: itemID) == nil else {
-                ambiguousItemIDs.insert(itemID)
-                continue
-            }
-            needsByItemID[itemID] = need
-        }
-        return (needsByItemID, ambiguousItemIDs)
-    }
-    private var activeRememberedNeedsByItemID: [UUID: Need] {
-        activeRememberedNeedState.byItemID
+        return ActiveRememberedNeedIndex(needs: Array(needs), canonicalList: canonicalList,
+            outstandingNeedIDs: personalCart?.outstandingNeedIDs) { validItems.contains($0.objectID) }
     }
     private var suggestedItems: [Item] {
-        guard scopeValid, !isEditing, remembered else { return [] }
-        let activeNeedState = activeRememberedNeedState
+        guard scopeValid, !isEditing, form.remembered else { return [] }
+        let activeNeeds = activeRememberedNeeds
         let eligibleItems = scopedItems.filter { item in
-            !activeNeedState.ambiguousItemIDs.contains(item.id) &&
+            !activeNeeds.isAmbiguous(item.id) &&
             CatalogProjection.textMatches(item.name, query: target.scope.textFilter) &&
                 (!target.scope.urgentOnly ||
-                    activeNeedState.byItemID[item.id]?.urgency == NeedUrgency.urgent.rawValue)
+                    activeNeeds[item.id]?.urgency == NeedUrgency.urgent.rawValue)
         }
         let itemsByID = Dictionary(uniqueKeysWithValues: eligibleItems.map { ($0.id, $0) })
         let suggestions = CatalogSuggestionMatcher.suggestions(
-            for: name,
+            for: form.name,
             candidates: eligibleItems.map {
                 CatalogSuggestionCandidate(
                     id: $0.id,
@@ -244,13 +181,13 @@ struct GroceryEditorView: View {
         return suggestions.compactMap { itemsByID[$0.candidate.id] }
     }
     private var promotionCatalogMatches: [Item] {
-        let query = CatalogProjection.normalizedName(catalogSearch)
+        let query = CatalogProjection.normalizedName(form.catalogSearch)
         return scopedItems.filter { item in
             !item.isArchived && (query.isEmpty || CatalogProjection.normalizedName(item.name).contains(query))
         }
     }
     private var selectedCatalogItem: Item? {
-        guard let selectedCatalogItemID else { return nil }
+        guard let selectedCatalogItemID = form.selectedCatalogItemID else { return nil }
         return promotionCatalogMatches.first { $0.id == selectedCatalogItemID }
             ?? scopedItems.first { $0.id == selectedCatalogItemID && !$0.isArchived }
     }
@@ -269,40 +206,40 @@ struct GroceryEditorView: View {
                         }
                         .accessibilityIdentifier("shopping.grocery.promotion.selectedName")
                     } else {
-                        TextField("Item name", text: $name)
+                        TextField("Item name", text: $form.name)
                             .accessibilityIdentifier("shopping.grocery.name")
                             .focused($focusedField, equals: .name)
                             .submitLabel(.done)
                             .onSubmit { focusedField = nil }
                     }
-                    ShoppingQuantityField(text: $quantityText, focus: $quantityFocused,
+                    ShoppingQuantityField(text: $form.quantityText, focus: $quantityFocused,
                                           identifier: "shopping.grocery.quantity")
                 } footer: {
-                    if !validQuantity {
+                    if !form.isQuantityValid {
                         Text("Use a number from 1 to 99, or leave blank.")
                     }
                 }
                 Section {
                     if isEditing {
                         Label(
-                            remembered ? "Remembered item" : "One-time item",
-                            systemImage: remembered ? "bookmark" : "1.circle"
+                            form.remembered ? "Remembered item" : "One-time item",
+                            systemImage: form.remembered ? "bookmark" : "1.circle"
                         ).accessibilityIdentifier(
-                            remembered ? "shopping.grocery.remembered" : "shopping.grocery.oneTime")
+                            form.remembered ? "shopping.grocery.remembered" : "shopping.grocery.oneTime")
                     } else if target.need?.kind == NeedKind.oneTime.rawValue {
                         Label("One-time item", systemImage: "1.circle").accessibilityIdentifier(
                             "shopping.grocery.oneTime")
                     } else {
-                        Toggle("Remember this item", isOn: $remembered).accessibilityIdentifier(
+                        Toggle("Remember this item", isOn: $form.remembered).accessibilityIdentifier(
                             "shopping.grocery.remembered")
                     }
-                    if !remembered && !mode.isPromoting {
+                    if !form.remembered && !mode.isPromoting {
                         Text("This item won’t be remembered in Catalog.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .shoppingMultilineText()
                     }
-                    if remembered || mode.promotion == .create {
+                    if form.remembered || mode.promotion == .create {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Item notes")
                                 .font(.subheadline).fontWeight(.semibold)
@@ -310,7 +247,7 @@ struct GroceryEditorView: View {
                                 .accessibilityIdentifier("shopping.grocery.catalogNotesHeading")
                             TextField(
                                 "Saved for future needs",
-                                text: $catalogNotes,
+                                text: $form.catalogNotes,
                                 axis: .vertical
                             )
                             .lineLimit(2...4)
@@ -319,13 +256,13 @@ struct GroceryEditorView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(remembered ? "Temporary notes" : "Notes")
+                        Text(form.remembered ? "Temporary notes" : "Notes")
                             .font(.subheadline).fontWeight(.semibold)
                             .shoppingMultilineText()
                             .accessibilityIdentifier("shopping.grocery.purchaseNotesHeading")
                         TextField(
-                            remembered ? "Only for this need" : "Notes for this one-time need",
-                            text: $purchaseNotes,
+                            form.remembered ? "Only for this need" : "Notes for this one-time need",
+                            text: $form.purchaseNotes,
                             axis: .vertical
                         )
                         .lineLimit(2...4)
@@ -334,21 +271,21 @@ struct GroceryEditorView: View {
                     }
                 }
                 if !isEditing { matches }
-                if isEditing, !remembered {
+                if isEditing, !form.remembered {
                     promotionSection
                 }
                 Section {
                     Toggle("Urgent", isOn: Binding(
-                        get: { urgency == .urgent },
-                        set: { urgency = $0 ? .urgent : .normal }
+                        get: { form.urgency == .urgent },
+                        set: { form.urgency = $0 ? .urgent : .normal }
                     ))
                     .accessibilityIdentifier("shopping.grocery.urgency")
-                    Picker("Person", selection: $personID) {
+                    Picker("Person", selection: $form.personID) {
                         Text("No person").tag(UUID?.none)
                         ForEach(scopedPeople.filter { !$0.isArchived }, id: \.objectID) { person in
                             Text(person.name).tag(Optional(person.id))
                         }
-                        if let personID,
+                        if let personID = form.personID,
                            !scopedPeople.contains(where: { $0.id == personID && !$0.isArchived }) {
                             if let person = scopedPeople.first(where: { $0.id == personID }) {
                                 Text("\(person.name) (archived)").tag(Optional(personID))
@@ -367,15 +304,15 @@ struct GroceryEditorView: View {
                 }
                 if mode.promotion != .existing {
                     IntelligentCategoryPicker(
-                        selection: $categoryID,
-                        itemName: name,
+                        selection: $form.categoryID,
+                        itemName: form.name,
                         categories: scopedCategories,
                         householdID: target.scope.householdID,
                         listID: target.scope.listID,
                         onAddCategory: { showingCategoryCreation = true }
                     )
                     PurchaseRulesPicker(
-                        storeIDs: $storeIDs, anyStore: $anyStore, householdID: target.scope.householdID,
+                        storeIDs: $form.storeIDs, anyStore: $form.anyStore, householdID: target.scope.householdID,
                         listID: target.scope.listID, onAddStore: { showingStoreCreation = true })
                 }
                 if !scopeValid {
@@ -443,15 +380,15 @@ struct GroceryEditorView: View {
                 CategoryCreationView(
                     householdID: target.scope.householdID,
                     listID: target.scope.listID
-                ) { categoryID = $0 }
+                ) { form.categoryID = $0 }
             }
             .sheet(isPresented: $showingStoreCreation) {
                 StoreCreationView(
                     householdID: target.scope.householdID,
                     listID: target.scope.listID
                 ) { id in
-                    if storeIDs.isEmpty { anyStore = false }
-                    storeIDs.insert(id)
+                    if form.storeIDs.isEmpty { form.anyStore = false }
+                    form.storeIDs.insert(id)
                 }
             }
             .onAppear {
@@ -460,10 +397,10 @@ struct GroceryEditorView: View {
                 didRequestInitialFocus = true
                 DispatchQueue.main.async { focusedField = .name }
             }
-            .onChange(of: name) { _, _ in allowDuplicate = false; error = nil }
+            .onChange(of: form.name) { _, _ in allowDuplicate = false; error = nil }
             .onChange(of: draftValues) { _, _ in retainDraft() }
-            .onChange(of: quantityText) { _, text in
-                if ShoppingQuantityField.isValid(text) { lastValidQuantity = Int(text) }
+            .onChange(of: form.quantityText) { _, _ in
+                form.quantityTextChanged()
                 retainDraft()
             }
             // Drafts are crash and home-switch recovery only: any dismissal in the open home ends it.
@@ -480,12 +417,7 @@ struct GroceryEditorView: View {
 
     private var draftKey: String { "grocery." + (target.needID?.uuidString ?? "new") }
 
-    private var draftValues: GroceryEditorDraft {
-        GroceryEditorDraft(remembered: remembered, name: name, catalogNotes: catalogNotes,
-            purchaseNotes: purchaseNotes, quantity: quantity, urgency: urgency.rawValue, categoryID: categoryID,
-            storeIDs: storeIDs, anyStore: anyStore, personID: personID, isPromotingOneTime: mode.isPromoting,
-            promotionChoice: (mode.promotion ?? .create).rawValue, catalogSearch: catalogSearch, selectedCatalogItemID: selectedCatalogItemID)
-    }
+    private var draftValues: GroceryEditorDraft { form.draft(mode: mode) }
 
     private func restoreDraft() {
         guard !draftLoaded else { return }
@@ -497,11 +429,7 @@ struct GroceryEditorView: View {
         draftBase = base
         do {
             guard let value = try draftStore.restore(GroceryEditorDraft.self, base: base, lease: lease) else { return }
-            remembered = value.remembered; name = value.name; catalogNotes = value.catalogNotes
-            purchaseNotes = value.purchaseNotes; quantity = value.quantity
-            urgency = NeedUrgency(rawValue: value.urgency) ?? .normal
-            categoryID = value.categoryID; storeIDs = value.storeIDs; anyStore = value.anyStore; personID = value.personID
-            catalogSearch = value.catalogSearch; selectedCatalogItemID = value.selectedCatalogItemID
+            form.restore(value)
             // A draft can outlive the one-time need it was promoting.
             mode.restorePromotion(isPromoting: value.isPromotingOneTime, choice: value.promotionChoice,
                 eligible: promotionEligible)
@@ -524,72 +452,25 @@ struct GroceryEditorView: View {
         dismiss()
     }
 
-    @ViewBuilder
+    /// Searches Catalog only while choosing an existing item, and summarises a match only
+    /// when its row is built, so typing in other fields doesn't walk the whole Catalog.
     private var promotionSection: some View {
-        if let promotion = mode.promotion {
-            Section("Remember this item") {
-                Picker("Save to Catalog", selection: promotionChoice) {
-                    Text("Create new").tag(GroceryPromotionChoice.create)
-                        .accessibilityIdentifier("shopping.grocery.promotion.choice.create")
-                    Text("Use existing").tag(GroceryPromotionChoice.existing)
-                        .accessibilityIdentifier("shopping.grocery.promotion.choice.existing")
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("shopping.grocery.promotion.choice")
+        let choosingExisting = mode.promotion == .existing
+        let matches = choosingExisting ? promotionCatalogMatches : []
+        let matchesByID = Dictionary(matches.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return GroceryPromotionSection(
+            promotion: mode.promotion, choice: promotionChoice, catalogSearch: $form.catalogSearch,
+            matches: matches.map { .init(id: $0.id, name: $0.name) },
+            summary: { id in matchesByID[id].map(catalogSummary) ?? "" },
+            selectedItemID: form.selectedCatalogItemID,
+            selectedItem: choosingExisting ? selectedCatalogItem.map(promotionChoiceRow) : nil,
+            onSelect: { form.selectedCatalogItemID = $0; error = nil },
+            onStart: enterPromotion,
+            onKeepOneTime: exitPromotion)
+    }
 
-                if promotion == .create {
-                    Text("The item name, category, and purchase rules in this editor will become a new Catalog item. Notes, quantity, and urgency stay with this item.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    TextField("Search Catalog", text: $catalogSearch)
-                        .accessibilityIdentifier("shopping.grocery.promotion.search")
-                    if promotionCatalogMatches.isEmpty {
-                        Text("No active Catalog items match your search.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    ForEach(promotionCatalogMatches, id: \.objectID) { item in
-                        Button { selectedCatalogItemID = item.id; error = nil } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.name)
-                                    Text(catalogSummary(item))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if selectedCatalogItemID == item.id {
-                                    Image(systemName: "checkmark.circle.fill")
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                        .accessibilityIdentifier("shopping.grocery.promotion.item.\(item.id.uuidString)")
-                    }
-                    if let item = selectedCatalogItem {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Saved Catalog details").font(.headline)
-                            Text(catalogSummary(item))
-                            if !item.notes.isEmpty { Text(item.notes).foregroundStyle(.secondary) }
-                            Text("These saved details won’t be changed.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .accessibilityIdentifier("shopping.grocery.promotion.selectedMetadata")
-                    }
-                }
-                Button("Keep as one-time") { exitPromotion() }
-                    .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                    .accessibilityIdentifier("shopping.grocery.promotion.keepOneTime")
-            }
-        } else {
-            Section {
-                Button("Remember this item") { enterPromotion() }
-                    .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                    .accessibilityIdentifier("shopping.grocery.promotion.start")
-            } footer: {
-                Text("Review Catalog details before saving. Nothing changes until you tap Remember.")
-            }
-        }
+    private func promotionChoiceRow(_ item: Item) -> GroceryPromotionSection.CatalogChoice {
+        .init(id: item.id, name: item.name, summary: catalogSummary(item), notes: item.notes)
     }
 
     @ViewBuilder
@@ -599,7 +480,7 @@ struct GroceryEditorView: View {
             ForEach(scopedItems.filter { ids.contains($0.id) && !$0.isArchived }, id: \.objectID) { item in
                 Button("Use existing \(item.name)") {
                     mode.choosePromotion(.existing)
-                    selectedCatalogItemID = item.id
+                    form.selectedCatalogItemID = item.id
                     error = nil
                 }
                 .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
@@ -608,83 +489,25 @@ struct GroceryEditorView: View {
         }
     }
 
-    @ViewBuilder
     private var matches: some View {
-        if !suggestedItems.isEmpty {
-            Section {
-                ForEach(suggestedItems, id: \.objectID) { item in
-                    let status = needStatus(item)
-                    let details = catalogSummary(item)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button { selectSuggestion(item.id) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ShoppingStatusRowLabel(name: item.name, status: status.label)
-                                Text(details)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-                        .accessibilityLabel(
-                            status == .notNeeded
-                                ? "Need again \(item.name)"
-                                : "Edit current \(item.name)"
-                        )
-                        .accessibilityValue(status.accessibilityValue(details: details))
-                        .accessibilityIdentifier(suggestionIdentifier(item))
-                        if status == .inCart {
-                            needAgainButton(item)
-                        }
-                    }
-                }
-            } header: {
-                Text("Suggestions")
-            } footer: {
-                if let selectedStoreName = target.scope.selectedStoreName {
-                    Text("Showing saved items available for \(selectedStoreName). Clear the store on Groceries to reuse other Catalog items.")
-                } else {
-                    Text("Choosing a suggestion is explicit. Typing does not change your Catalog or grocery list.")
-                }
-            }
-        }
-    }
-
-    private func needAgainButton(_ item: Item) -> some View {
-        Button("Need again \(item.name)") { needAgain(item) }
-            .buttonStyle(.borderless)
-            .frame(minHeight: ShoppingListMetrics.minimumRowHeight)
-            .disabled(!scopeValid)
-            .accessibilityIdentifier("shopping.grocery.needAgain.\(item.id.uuidString)")
-    }
-
-    private func needStatus(_ item: Item) -> CatalogNeedStatus {
-        CatalogNeedStatus(activeNeed: activeRememberedNeedsByItemID[item.id], personalCart: personalCart)
-    }
-
-    private func suggestionIdentifier(_ item: Item) -> String {
-        if let need = activeRememberedNeedsByItemID[item.id] {
-            return "shopping.grocery.activeMatch.\(need.id.uuidString)"
-        }
-        return "shopping.grocery.suggestion.\(item.id.uuidString)"
-    }
-
-    /// Where the editor shows the items a name collides with, if anywhere.
-    enum CollisionMatches { case above, below, none }
-
-    static func collisionMessage(shownMatches: CollisionMatches) -> String {
-        let lead = "A remembered item already has this name."
-        switch shownMatches {
-        case .above: return "\(lead) Choose an existing match above or explicitly create a distinct item."
-        case .below: return "\(lead) Use an existing item below or explicitly create a distinct item."
-        case .none: return "\(lead) Change the name or explicitly create a distinct item."
-        }
+        let activeNeeds = activeRememberedNeeds
+        return GrocerySuggestionSection(
+            suggestions: suggestedItems.map { item in
+                let need = activeNeeds[item.id]
+                return .init(id: item.id, name: item.name,
+                    status: CatalogNeedStatus(activeNeed: need, personalCart: personalCart),
+                    details: catalogSummary(item),
+                    accessibilityIdentifier: need.map { "shopping.grocery.activeMatch.\($0.id.uuidString)" }
+                        ?? "shopping.grocery.suggestion.\(item.id.uuidString)")
+            },
+            selectedStoreName: target.scope.selectedStoreName,
+            canNeedAgain: scopeValid,
+            onSelect: selectSuggestion,
+            onNeedAgain: needAgain)
     }
 
     /// Mirrors what the form shows: `collisionChoices` below the message while promoting, Suggestions above it otherwise.
-    private func shownCollisionMatches(_ ids: [UUID]) -> CollisionMatches {
+    private func shownCollisionMatches(_ ids: [UUID]) -> GroceryEditorErrorCopy.CollisionMatches {
         if mode.isPromoting {
             return scopedItems.contains { ids.contains($0.id) && !$0.isArchived } ? .below : .none
         }
@@ -692,36 +515,7 @@ struct GroceryEditorView: View {
     }
 
     private func message(for error: Error) -> String {
-        guard let serviceError = error as? NeedServiceError else { return error.localizedDescription }
-        switch serviceError {
-        case .catalogNameCollision(let ids):
-            return Self.collisionMessage(shownMatches: shownCollisionMatches(ids))
-        case .activeRememberedNeedConflict:
-            return
-                "That Catalog item is already on the current list. Both items were kept; you can view the existing item or choose another Catalog item."
-        case .invalidQuantity:
-            return "Enter a quantity from 1 to 99, or clear it."
-        case .invalidName:
-            return "Enter an item name."
-        case .storeNotFound, .invalidStoreIdentity:
-            return "A selected store is unavailable. Choose an active store or Any store and try again."
-        case .categoryNotFound:
-            return "This category is unavailable. Choose another category or Uncategorized."
-        case .itemArchived:
-            return "This item is archived in Catalog. Restore it there before adding it again."
-        case .activeRememberedNeedDuplicates, .invalidCatalogIdentity, .invalidOccurrenceIdentity:
-            return
-                "This item has conflicting saved records. Your draft has been kept and nothing was changed."
-        case .scopeChanged, .householdNotFound, .listNotFound, .itemNotFound, .needNotFound:
-            return
-                "The item or household changed. Your draft has been kept; close it and reopen the current item."
-        default:
-            return "The item could not be saved. Your draft has been kept; try again."
-        }
-    }
-
-    private func values() -> RememberedNeedValues {
-        RememberedNeedValues(quantity: quantity.map(Int64.init), purchaseNotes: purchaseNotes, urgency: urgency)
+        GroceryEditorErrorCopy.message(for: error, shownCollisionMatches: shownCollisionMatches)
     }
 
     private func save() {
@@ -738,55 +532,25 @@ struct GroceryEditorView: View {
         guard formValid, let service, let householdID = target.scope.householdID,
             let listID = target.scope.listID
         else { return }
-        if mode.isPromoting {
-            await promoteOneTime()
-            return
-        }
+        let existingItem = selectedCatalogItem.map { (id: $0.id, categoryID: $0.category?.id) }
+        guard let request = GroceryEditorSaveRequest(form: form, needID: target.needID, promotion: mode.promotion,
+            existingItem: existingItem, allowingCatalogNameCollision: allowDuplicate)
+        else { return }
         do {
-            let savedID: UUID
-            let save: GroceryEditorSave = target.needID != nil ? .edited
-                : remembered ? .addedCatalogItem : .addedOneTime
-            let catalog = CatalogItemValues(
-                name: name, notes: catalogNotes, categoryID: categoryID,
-                anyStore: anyStore, storeIDs: storeIDs)
-            let needValues = values()
-            let personID = self.personID, allowDuplicate = self.allowDuplicate
-            let savedCategoryID = self.categoryID
-            if let needID = target.needID {
-                if remembered {
-                    try await service.saveRememberedGrocery(
-                        needID: needID, householdID: householdID,
-                        listID: listID, catalog: catalog, need: needValues,
-                        personID: personID,
-                        allowingCatalogNameCollision: allowDuplicate)
-                } else {
-                    try await service.saveOneTimeGrocery(
-                        needID: needID, householdID: householdID,
-                        listID: listID, title: name, categoryID: categoryID, storeIDs: storeIDs,
-                        anyStore: anyStore, need: needValues, personID: personID)
-                }
-                savedID = needID
-            } else if remembered {
-                savedID = try await BlockingWriterWork.run {
-                    try service.createRememberedGrocery(householdID: householdID, listID: listID,
-                        catalog: catalog, need: needValues, personID: personID,
-                        allowingCatalogNameCollision: allowDuplicate).needID
-                }
-            } else {
-                let title = name, notes = purchaseNotes, categoryID = self.categoryID
-                let storeIDs = self.storeIDs, anyStore = self.anyStore
-                let quantity = self.quantity.map(Int64.init), urgency = self.urgency
-                savedID = try await BlockingWriterWork.run {
-                    try service.addOneTimeNeed(title: title, notes: notes, categoryID: categoryID,
-                        storeIDs: storeIDs, anyStore: anyStore, quantity: quantity, urgency: urgency,
-                        personID: personID, householdID: householdID, listID: listID)
-                }
-            }
+            let savedID = try await request.run(on: service, householdID: householdID, listID: listID)
             finishCommittedWrite(householdID: householdID, listID: listID) {
                 hapticFeedback.play(.success)
-                onSaved(savedID, save, savedCategoryID)
+                onSaved(savedID, request.save, request.savedCategoryID)
             }
-        } catch { self.error = error }
+        } catch {
+            self.error = error
+            guard request.isPromotion else { return }
+            if case NeedServiceError.activeRememberedNeedConflict(let needID) = error {
+                conflictingNeedID = needID
+            } else {
+                conflictingNeedID = nil
+            }
+        }
     }
 
     /// Ends editing after a committed write. The callback runs only while the editor's
@@ -805,8 +569,8 @@ struct GroceryEditorView: View {
         guard promotionEligible else { return }
         mode.enterPromotion(eligible: true)
         guard mode.promotion == .create else { return }
-        catalogSearch = ""
-        selectedCatalogItemID = nil
+        form.catalogSearch = ""
+        form.selectedCatalogItemID = nil
         conflictingNeedID = nil
         allowDuplicate = false
         error = nil
@@ -815,55 +579,10 @@ struct GroceryEditorView: View {
     private func exitPromotion() {
         guard mode.acceptsEdits else { return }
         mode.exitPromotion()
-        selectedCatalogItemID = nil
+        form.selectedCatalogItemID = nil
         conflictingNeedID = nil
         allowDuplicate = false
         error = nil
-    }
-
-    private func promoteOneTime() async {
-        defer { allowDuplicate = false }
-        guard let promotion = mode.promotion, formValid, let service, let needID = target.needID,
-              let householdID = target.scope.householdID, let listID = target.scope.listID else { return }
-        do {
-            let savedCategoryID: UUID?
-            let needValues = values(), personID = self.personID, allowDuplicate = self.allowDuplicate
-            switch promotion {
-            case .create:
-                let selectedCategoryID = categoryID
-                let catalog = CatalogItemValues(
-                    name: name, notes: catalogNotes, categoryID: selectedCategoryID,
-                    anyStore: anyStore, storeIDs: storeIDs
-                )
-                _ = try await BlockingWriterWork.run {
-                    try service.rememberOneTimeGroceryCreatingItem(
-                        needID: needID, householdID: householdID, listID: listID,
-                        catalog: catalog, need: needValues, personID: personID,
-                        allowingCatalogNameCollision: allowDuplicate)
-                }
-                savedCategoryID = selectedCategoryID
-            case .existing:
-                guard let item = selectedCatalogItem else { return }
-                let itemID = item.id, itemCategoryID = item.category?.id
-                _ = try await BlockingWriterWork.run {
-                    try service.rememberOneTimeGrocery(
-                        needID: needID, householdID: householdID, listID: listID,
-                        existingItemID: itemID, need: needValues, personID: personID)
-                }
-                savedCategoryID = itemCategoryID
-            }
-            finishCommittedWrite(householdID: householdID, listID: listID) {
-                hapticFeedback.play(.success)
-                onSaved(needID, .edited, savedCategoryID)
-            }
-        } catch {
-            self.error = error
-            if case NeedServiceError.activeRememberedNeedConflict(let needID) = error {
-                conflictingNeedID = needID
-            } else {
-                conflictingNeedID = nil
-            }
-        }
     }
 
     private func activeRememberedNeed(id: UUID) -> Need? {
@@ -897,8 +616,8 @@ struct GroceryEditorView: View {
         applySuggestion(item, renewCarted: false)
     }
 
-    private func needAgain(_ item: Item) {
-        guard scopeValid, suggestedItems.contains(item) else { return }
+    private func needAgain(_ itemID: UUID) {
+        guard scopeValid, let item = suggestedItems.first(where: { $0.id == itemID }) else { return }
         applySuggestion(item, renewCarted: true)
     }
 
@@ -906,14 +625,14 @@ struct GroceryEditorView: View {
         guard scopeValid, suggestedItems.contains(item), let service,
               let householdID = target.scope.householdID, let listID = target.scope.listID,
               mode.begin(.applyingSuggestion) else { return }
-        let expectedNeed = activeRememberedNeedsByItemID[item.id]
+        let expectedNeed = activeRememberedNeeds[item.id]
         let itemID = item.id, itemRevision = item.revision, itemCategoryID = item.category?.id
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = PurchaseFilter(selectedStoreID: target.scope.selectedStoreID,
             includedStoreIDs: target.scope.includedStoreIDs, excludedStoreIDs: target.scope.excludedStoreIDs)
         let categoryID = target.scope.categoryID, textFilter = target.scope.textFilter
         let urgentOnly = target.scope.urgentOnly, renewLegacyCart = personalCart == nil && renewCarted
-        let personID = self.personID
+        let personID = form.personID
         Task {
             defer { mode.finish() }
             do {

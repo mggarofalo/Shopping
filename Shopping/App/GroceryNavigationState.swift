@@ -77,6 +77,48 @@ final class GroceryNavigationState: ObservableObject {
         includedStoreIDs.count + excludedStoreIDs.count + (urgentOnly ? 1 : 0) + (categoryID == nil ? 0 : 1)
     }
 
+    /// Whether search, a selected store or any advanced filter narrows the list.
+    var isNarrowed: Bool {
+        selectedStoreID != nil || activeFilterCount > 0 || !searchText.isEmpty
+    }
+
+    /// The filter both grocery screens read with: Groceries passes nil, In cart passes true.
+    func needFilter(carted: Bool?) -> GroceryNeedFilter {
+        GroceryNeedFilter(
+            purchase: PurchaseFilter(
+                selectedStoreID: selectedStoreID,
+                includedStoreIDs: includedStoreIDs,
+                excludedStoreIDs: excludedStoreIDs
+            ),
+            text: searchText,
+            categoryID: categoryID,
+            carted: carted,
+            urgency: urgentOnly ? NeedUrgency.urgent.rawValue : nil
+        )
+    }
+
+    /// Clears search, the selected store and every advanced filter.
+    func resetView() {
+        searchText = ""
+        selectAll()
+        resetFilters()
+    }
+
+    /// Configures for the screen's selection. The saved view is keyed by the active home's
+    /// namespace when there is one, so every grocery screen of one home shares it.
+    func configure(
+        selection: PersistenceSelection,
+        activeStoreIDs: Set<UUID>?,
+        activeCategoryIDs: Set<UUID>
+    ) {
+        configure(
+            householdID: selection.householdID,
+            activeStoreIDs: activeStoreIDs,
+            activeCategoryIDs: activeCategoryIDs,
+            scopeNamespace: selection.homeScope?.preferenceNamespace
+        )
+    }
+
     /// Pass nil `activeStoreIDs` while the home's list is unresolved: its active stores and
     /// categories are unknown then, so the saved view is restored but not sanitized (SHOPPING-415).
     func configure(

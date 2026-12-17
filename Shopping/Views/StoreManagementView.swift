@@ -1,57 +1,12 @@
 import CoreData
 import SwiftUI
 
-struct StoreManagementCommandScope: Equatable {
-    let householdID: UUID
-    let listID: UUID
-    let householdObjectID: NSManagedObjectID
-    let listObjectID: NSManagedObjectID
-
-    init?(canonicalList: GroceryList?) {
-        guard let canonicalList, let household = canonicalList.household else { return nil }
-        householdID = household.id
-        listID = canonicalList.id
-        householdObjectID = household.objectID
-        listObjectID = canonicalList.objectID
-    }
-
-    func matches(canonicalList: GroceryList?) -> Bool {
-        guard let canonicalList, let household = canonicalList.household else { return false }
-        return canonicalList.id == listID && household.id == householdID
-            && canonicalList.objectID == listObjectID && household.objectID == householdObjectID
-            && canonicalList.objectID.persistentStore == household.objectID.persistentStore
-    }
-}
-
 enum StoreManagementScope {
-    static func canonicalList(
-        lists: [GroceryList],
-        households: [Household],
-        selection: PersistenceSelection
-    ) -> GroceryList? {
-        GroceryRowScope.canonicalList(lists, households: households, selection: selection)
-    }
-
-    static func validStores(_ stores: [Store], canonicalList: GroceryList?) -> [Store] {
-        GroceryRowScope.validStores(stores, canonicalList: canonicalList)
-    }
-
-    static func activeStores(_ stores: [Store], canonicalList: GroceryList?) -> [Store] {
-        validStores(stores, canonicalList: canonicalList).filter { !$0.isArchived }
-    }
-
     /// Stores whose name contains the typed name, ignoring case, accents, width and repeated spaces.
     static func nameMatches(_ stores: [Store], name: String) -> [Store] {
         let query = CatalogProjection.normalizedName(name)
         guard !query.isEmpty else { return [] }
         return stores.filter { CatalogProjection.normalizedName($0.name).contains(query) }
-    }
-
-    static func permits(
-        _ commandScope: StoreManagementCommandScope?,
-        canonicalList: GroceryList?
-    ) -> Bool {
-        commandScope?.matches(canonicalList: canonicalList) == true
     }
 }
 
@@ -59,6 +14,7 @@ struct StoreManagementView: View {
     @Environment(\.needService) private var service
     @Environment(\.hapticFeedback) private var hapticFeedback
     @Environment(\.persistenceSelection) private var selection
+    @Environment(\.persistencePresentation) private var presentation
     @Environment(\.homeEditorDraftStore) private var draftStore
     @FetchRequest(fetchRequest: NavigationFetchRequests.stores()) private var stores:
         FetchedResults<Store>
@@ -66,27 +22,13 @@ struct StoreManagementView: View {
         FetchedResults<GroceryList>
     @FetchRequest(fetchRequest: NavigationFetchRequests.households()) private var households:
         FetchedResults<Household>
-    @State private var editor: StoreEditorSession?
-    @State private var editorName = ""
-    @State private var isSaving = false
-    @State private var removingStore: Store?
-    @State private var removalScope: StoreManagementCommandScope?
-    @State private var removalAction: StoreRemovalAction?
-    @State private var removalNotice: String?
-    @State private var error: Error?
-    @State private var editorError: Error?
-    @State private var selectedIDs: Set<UUID> = []
-    @State private var editMode: EditMode = .inactive
-    @State private var batchPreview: ManagementBatchPreview?
-    @State private var batchNotice: String?
+    @State private var model = ManagementListModel(entity: .stores)
 
     private var canonicalList: GroceryList? {
-        StoreManagementScope.canonicalList(
-            lists: Array(lists), households: Array(households), selection: selection
-        )
+        GroceryRowScope.canonicalList(Array(lists), households: Array(households), selection: selection)
     }
 
-    private var householdStores: [Store] { StoreManagementScope.validStores(Array(stores), canonicalList: canonicalList) }
+    private var householdStores: [Store] { GroceryRowScope.validStores(Array(stores), canonicalList: canonicalList) }
     private var activeStores: [Store] { householdStores.filter { !$0.isArchived } }
     private var archivedStores: [Store] { householdStores.filter(\.isArchived) }
 
@@ -94,117 +36,116 @@ struct StoreManagementView: View {
         service != nil && canonicalList != nil
     }
 
+    private var commandScope: ManagementCommandScope? { ManagementCommandScope(canonicalList: canonicalList) }
+
+    private var commandContext: ManagementCommandContext? {
+        service.map {
+            ManagementCommandContext(service: $0, presentation: presentation, haptics: hapticFeedback,
+                drafts: draftStore, draftScope: selection.draftScope)
+        }
+    }
+
     var body: some View {
+        @Bindable var model = model
         Group {
-            if editMode.isEditing {
+            if model.editMode.isEditing {
                 selectableList
             } else {
                 standardList
             }
         }
         .listStyle(.insetGrouped)
-        .environment(\.editMode, $editMode)
-        .navigationTitle(editMode.isEditing ? "\(selectedIDs.count) Selected" : "Stores")
+        .environment(\.editMode, $model.editMode)
+        .navigationTitle(model.editMode.isEditing ? "\(model.selectedIDs.count) Selected" : "Stores")
         .toolbar {
             ShoppingCollectionToolbar(
-                isSelecting: editMode.isEditing, allSelected: selectedIDs == Set(householdStores.map(\.id)),
+                isSelecting: model.editMode.isEditing, allSelected: model.selectedIDs == Set(householdStores.map(\.id)),
                 selectAvailable: selectionAvailable && !householdStores.isEmpty, addAvailable: selectionAvailable,
                 addTitle: "Add store", identifierPrefix: "shopping.stores",
-                select: { editMode = .active }, add: beginCreate, done: clearSelection,
-                toggleAll: {
-                    let visible = Set(householdStores.map(\.id))
-                    selectedIDs = selectedIDs == visible ? [] : visible
-                }
+                select: { model.editMode = .active }, add: beginCreate, done: model.clearSelection,
+                toggleAll: { model.toggleAll(visible: Set(householdStores.map(\.id))) }
             )
         }
         .shoppingToastHost()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if editMode.isEditing {
-                Divider()
-                HStack(spacing: 4) {
+            if model.editMode.isEditing {
+                ManagementSelectionBar(
+                    identifierPrefix: "shopping.stores",
+                    archiveAvailable: selectedStores.contains(where: { !$0.isArchived }),
+                    restoreAvailable: selectedStores.contains(where: \.isArchived),
+                    editAvailable: selectedStores.count == 1,
+                    locked: model.batchPending || !selectionAvailable,
+                    archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
+                    edit: editSelectedStore
+                ) {
                     Button("Delete", systemImage: "trash", role: .destructive) { prepareBatch(.delete) }
                         .tint(.red)
-                        .disabled(selectedIDs.isEmpty)
+                        .disabled(model.selectedIDs.isEmpty)
                         .accessibilityIdentifier("shopping.stores.batchDelete")
                         .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
                         .confirmationDialog(
-                            batchPreview.map(ManagementBatchCopy.title) ?? "Delete selected stores?",
-                            isPresented: Binding(get: { batchPreview != nil }, set: { if !$0 { batchPreview = nil } }),
+                            model.batchPreview.map(ManagementBatchCopy.title) ?? "Delete selected stores?",
+                            isPresented: Binding(get: { model.batchPreview != nil }, set: { if !$0 { model.batchPreview = nil } }),
                             titleVisibility: .visible
                         ) {
-                            if let preview = batchPreview {
+                            if let preview = model.batchPreview {
                                 Button("Delete", role: .destructive) { applyBatch(preview.token) }
                             }
-                            Button("Cancel", role: .cancel) { batchPreview = nil }
+                            Button("Cancel", role: .cancel) { model.batchPreview = nil }
                         } message: {
-                            if let preview = batchPreview { Text(ManagementBatchCopy.message(preview)) }
+                            if let preview = model.batchPreview { Text(ManagementBatchCopy.message(preview)) }
                         }
-                    Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
-                        .disabled(!selectedStores.contains(where: { !$0.isArchived }))
-                        .accessibilityIdentifier("shopping.stores.batchArchive")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Restore", systemImage: "arrow.uturn.backward") { prepareBatch(.restore) }
-                        .disabled(!selectedStores.contains(where: \.isArchived))
-                        .accessibilityIdentifier("shopping.stores.batchRestore")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Edit", systemImage: "pencil", action: editSelectedStore)
-                        .disabled(selectedStores.count != 1)
-                        .accessibilityIdentifier("shopping.stores.batchEdit")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
                 }
-                .labelStyle(.iconOnly)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.bar)
             }
         }
-        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
-            let available = StoreManagementScope.permits(session.scope, canonicalList: canonicalList)
-                && (session.store.map(householdStores.contains) ?? true)
+        .sheet(item: $model.editor, onDismiss: { model.editorError = nil }) { session in
+            let available = isCurrent(session)
             ManagementNameEditor(
-                title: session.store == nil ? "Add store" : "Rename store",
-                name: $editorName,
+                title: session.isCreating ? "Add store" : "Rename store",
+                name: $model.editorName,
                 fieldTitle: "Store name",
                 fieldIdentifier: "shopping.stores.name",
                 saveLabel: "Save store",
-                initiallyFocused: session.store == nil,
-                unavailableMessage: session.store == nil
+                initiallyFocused: session.isCreating,
+                unavailableMessage: session.isCreating
                     ? "This household is unavailable. Your draft is still here."
                     : "This store is no longer available. Your draft is still here.",
                 available: available,
-                busy: isSaving,
+                busy: model.isSaving,
                 onSave: { save(session) },
-                onCancel: { editor = nil },
-                draftIdentity: "store." + (session.store?.id.uuidString ?? "new"),
+                onCancel: { model.editor = nil },
+                draftIdentity: model.entity.draftIdentity(session.targetID),
                 suggestionsTitle: "Existing stores",
-                suggestions: session.store == nil && available ? existingStoreSuggestions(session) : [],
-                errorMessage: editorError?.localizedDescription
+                suggestions: session.isCreating && available ? existingStoreSuggestions(session) : [],
+                errorMessage: model.editorError?.localizedDescription
             )
         }
         .alert("Store archived", isPresented: Binding(
-            get: { removalNotice != nil }, set: { if !$0 { removalNotice = nil } }
+            get: { model.removalNotice != nil }, set: { if !$0 { model.removalNotice = nil } }
         )) {
-            Button("OK", role: .cancel) { removalNotice = nil }
+            Button("OK", role: .cancel) { model.removalNotice = nil }
         } message: {
-            Text(removalNotice ?? "")
+            Text(model.removalNotice ?? "")
         }
         .alert(
             removalTitle,
             isPresented: Binding(
-                get: { removingStore != nil },
-                set: { if !$0 { clearRemoval() } }
+                get: { model.removal != nil },
+                set: { if !$0 { model.removal = nil } }
             )
         ) {
-            switch removalAction {
-            case .archive: Button("Archive store", action: remove)
-            case .delete: Button("Delete store", role: .destructive, action: remove)
-            case .keepArchived, nil: EmptyView()
+            if let removal = model.removal {
+                switch removal.action {
+                case .archive: Button("Archive store") { remove(removal) }
+                case .delete: Button("Delete store", role: .destructive) { remove(removal) }
+                case .keepArchived: EmptyView()
+                }
             }
-            Button(removalAction == .keepArchived ? "OK" : "Cancel", role: .cancel, action: clearRemoval)
+            Button(model.removal?.action == .keepArchived ? "OK" : "Cancel", role: .cancel) { model.removal = nil }
         } message: {
-            if removalAction == .keepArchived {
+            if model.removal?.action == .keepArchived {
                 Text("Saved items or groceries still use this archived store, so it must stay archived to keep their purchase rules recoverable.")
-            } else if removalAction == .archive {
+            } else if model.removal?.action == .archive {
                 Text("This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.")
             } else {
                 Text("This store has no catalog or one-time grocery references and will be removed.")
@@ -212,19 +153,19 @@ struct StoreManagementView: View {
         }
         .alert(
             "Couldn’t update stores",
-            isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+            isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
         ) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(error?.localizedDescription ?? "Unknown error")
+            Text(model.error?.localizedDescription ?? "Unknown error")
         }
         .alert("Batch update complete", isPresented: Binding(
-            get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
-        )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
+            get: { model.batchNotice != nil }, set: { if !$0 { model.batchNotice = nil } }
+        )) { Button("OK", role: .cancel) {} } message: { Text(model.batchNotice ?? "") }
         .onChange(of: householdStores.map(\.id)) { _, ids in
-            selectedIDs.formIntersection(Set(ids))
+            model.keepSelection(in: ids)
         }
-        .onDisappear(perform: clearSelection)
+        .onDisappear(perform: model.clearSelection)
     }
 
     private var standardList: some View {
@@ -235,13 +176,14 @@ struct StoreManagementView: View {
     }
 
     private var selectableList: some View {
-        List(selection: $selectedIDs) {
+        @Bindable var model = model
+        return List(selection: $model.selectedIDs) {
             storeSection(nil, stores: activeStores, canReorder: true)
             if !archivedStores.isEmpty { storeSection("Archived", stores: archivedStores) }
         }
     }
 
-    private var selectedStores: [Store] { householdStores.filter { selectedIDs.contains($0.id) } }
+    private var selectedStores: [Store] { householdStores.filter { model.selectedIDs.contains($0.id) } }
 
     @ViewBuilder
     private func storeSection(
@@ -265,7 +207,7 @@ struct StoreManagementView: View {
 
     @ViewBuilder
     private func storeListRow(_ store: Store) -> some View {
-        if editMode.isEditing {
+        if model.editMode.isEditing {
             storeRow(store)
                 .shoppingListRowInsets()
                 .tag(store.id)
@@ -277,7 +219,7 @@ struct StoreManagementView: View {
 
     @ViewBuilder
     private func storeRow(_ store: Store) -> some View {
-        if editMode.isEditing {
+        if model.editMode.isEditing {
             storeRowActions(storeRowLabel(store), store: store)
         } else {
             storeRowActions(
@@ -313,7 +255,7 @@ struct StoreManagementView: View {
             .accessibilityIdentifier("shopping.stores.delete.\(store.id.uuidString)")
         }
         .contextMenu {
-            if !editMode.isEditing {
+            if !model.editMode.isEditing {
                 Button("Select", systemImage: "checkmark.circle") { beginSelection(with: store.id) }
                     .accessibilityIdentifier("shopping.stores.contextSelect.\(store.id.uuidString)")
                 Button(store.isArchived ? "Restore" : "Archive",
@@ -334,64 +276,41 @@ struct StoreManagementView: View {
         ShoppingStatusRowLabel(name: store.name, status: store.isArchived ? "Archived" : nil)
     }
 
+    /// The editor's scope still matches the screen, and a renamed store is still listed.
+    private func isCurrent(_ session: ManagementEditorSession) -> Bool {
+        session.scope.matches(canonicalList: canonicalList)
+            && (session.targetObjectID.map { id in householdStores.contains { $0.objectID == id } } ?? true)
+    }
+
     private func beginCreate() {
-        guard let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        editorName = ""
-        editor = StoreEditorSession(store: nil, scope: scope)
+        guard let scope = commandScope else { return }
+        model.beginCreate(scope: scope)
     }
 
     private func beginSelection(with storeID: UUID) {
-        guard !editMode.isEditing, selectionAvailable,
+        guard !model.editMode.isEditing, selectionAvailable,
               householdStores.contains(where: { $0.id == storeID }) else { return }
-        selectedIDs = [storeID]
-        editMode = .active
+        model.beginSelection(with: storeID)
     }
 
     private func editSelectedStore() {
         guard selectedStores.count == 1, let store = selectedStores.first else { return }
-        clearSelection()
+        model.clearSelection()
         beginRename(store)
     }
 
     private func beginRename(_ store: Store) {
-        guard selectionAvailable, householdStores.contains(store),
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        editorName = store.name
-        error = nil
-        editor = StoreEditorSession(store: store, scope: scope)
+        guard selectionAvailable, householdStores.contains(store), let scope = commandScope else { return }
+        model.beginRename(id: store.id, objectID: store.objectID, name: store.name, scope: scope)
     }
 
-    private func save(_ session: StoreEditorSession) {
-        guard !isSaving, StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
-              let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.draftScope,
-            editor: "store." + (session.store?.id.uuidString ?? "new"))
-        isSaving = true
-        editorError = nil
-        let name = editorName, storeID = session.store?.id
-        let householdID = session.scope.householdID, listID = session.scope.listID
-        Task {
-            defer { isSaving = false }
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    if let storeID {
-                        try service.renameStore(name: name, storeID: storeID,
-                            householdID: householdID, listID: listID)
-                    } else {
-                        _ = try service.createStore(name: name,
-                            householdID: householdID, listID: listID)
-                    }
-                }.value
-                if let draftLease { draftStore?.finish(draftLease) }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                hapticFeedback.play(.success)
-                editor = nil
-            } catch { editorError = error }
-        }
+    private func save(_ session: ManagementEditorSession) {
+        guard let context = commandContext else { return }
+        model.save(session, isCurrent: session.scope.matches(canonicalList: canonicalList), context: context)
     }
 
-    private func existingStoreSuggestions(_ session: StoreEditorSession) -> [ManagementNameSuggestion] {
-        StoreManagementScope.nameMatches(householdStores, name: editorName).map { store in
+    private func existingStoreSuggestions(_ session: ManagementEditorSession) -> [ManagementNameSuggestion] {
+        StoreManagementScope.nameMatches(householdStores, name: model.editorName).map { store in
             ManagementNameSuggestion(
                 id: store.objectID,
                 title: store.isArchived ? "Restore \(store.name)" : "Use \(store.name)"
@@ -400,157 +319,65 @@ struct StoreManagementView: View {
     }
 
     /// Settles an Add store draft on a store the home already has instead of creating a duplicate.
-    private func useExisting(_ store: Store, session: StoreEditorSession) {
-        guard !isSaving, session.store == nil, householdStores.contains(store),
-              StoreManagementScope.permits(session.scope, canonicalList: canonicalList),
-              let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.draftScope, editor: "store.new")
-        let storeID = store.id, archived = store.isArchived
-        let householdID = session.scope.householdID, listID = session.scope.listID
-        isSaving = true
-        editorError = nil
-        Task {
-            defer { isSaving = false }
-            do {
-                if archived {
-                    try await Task.detached(priority: .userInitiated) {
-                        try service.setStoreArchived(false, storeID: storeID,
-                            householdID: householdID, listID: listID)
-                    }.value
-                }
-                if let draftLease { draftStore?.finish(draftLease) }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                if archived { hapticFeedback.play(.success) }
-                editor = nil
-            } catch { editorError = error }
-        }
+    private func useExisting(_ store: Store, session: ManagementEditorSession) {
+        guard let context = commandContext else { return }
+        model.useExisting(id: store.id, archived: store.isArchived, session: session,
+            isCurrent: householdStores.contains(store) && session.scope.matches(canonicalList: canonicalList),
+            context: context)
     }
 
     private func reorder(from offsets: IndexSet, to destination: Int) {
-        guard let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
+        guard let context = commandContext, let scope = commandScope else { return }
         var ids = activeStores.map(\.id)
         ids.move(fromOffsets: offsets, toOffset: destination)
-        let householdID = scope.householdID, listID = scope.listID
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try service.reorderStores(ids, householdID: householdID, listID: listID)
-                }.value
-            } catch { self.error = error }
-        }
+        model.reorder(ids, scope: scope, context: context)
     }
 
     private var removalTitle: String {
-        let name = removingStore?.name ?? "store"
-        // Removal starts only from Delete, so an archive outcome means the store is in use.
-        return removalAction == .delete ? "Delete \(name)?" : "Can’t delete \(name)"
+        let name = model.removal?.name ?? "store"
+        switch model.removal?.action {
+        case .delete: return "Delete \(name)?"
+        case .archive: return "Archive \(name)?"
+        case .keepArchived, nil: return "Can’t delete \(name)"
+        }
     }
 
     private func archive(_ store: Store) {
-        guard selectionAvailable, householdStores.contains(store), let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        setArchived(true, storeID: store.id, scope: scope, service: service)
+        setArchived(true, store)
     }
 
     private func restore(_ store: Store) {
-        guard selectionAvailable, householdStores.contains(store), let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        setArchived(false, storeID: store.id, scope: scope, service: service)
+        setArchived(false, store)
     }
 
-    private func setArchived(_ archived: Bool, storeID: UUID, scope: StoreManagementCommandScope,
-                             service: NeedService) {
-        let householdID = scope.householdID, listID = scope.listID
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try service.setStoreArchived(archived, storeID: storeID,
-                        householdID: householdID, listID: listID)
-                }.value
-                hapticFeedback.play(.success)
-            } catch { self.error = error }
-        }
+    private func setArchived(_ archived: Bool, _ store: Store) {
+        guard selectionAvailable, householdStores.contains(store),
+              let context = commandContext, let scope = commandScope else { return }
+        model.setArchived(archived, id: store.id, scope: scope, context: context)
     }
 
     private func beginDeletion(_ store: Store) {
-        guard selectionAvailable, householdStores.contains(store), let service,
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        let storeID = store.id, householdID = scope.householdID, listID = scope.listID
-        Task {
-            do {
-                let action = try await Task.detached(priority: .userInitiated) {
-                    try service.storeRemovalAction(storeID: storeID,
-                        householdID: householdID, listID: listID)
-                }.value
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                removalAction = action
-                removalScope = scope
-                removingStore = store
-            } catch { self.error = error }
-        }
+        guard selectionAvailable, householdStores.contains(store),
+              let context = commandContext, let scope = commandScope else { return }
+        model.beginRemoval(id: store.id, objectID: store.objectID, name: store.name, scope: scope, context: context)
     }
 
-    private func remove() {
-        guard let store = removingStore, let scope = removalScope, let removalAction,
-              StoreManagementScope.permits(scope, canonicalList: canonicalList), let service else { return }
-        let storeID = store.id, storeName = store.name
-        let householdID = scope.householdID, listID = scope.listID
-        Task {
-            do {
-                let appliedAction = try await Task.detached(priority: .userInitiated) {
-                    try service.removeStore(storeID: storeID, householdID: householdID,
-                        listID: listID, confirmedAction: removalAction)
-                }.value
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                hapticFeedback.play(.warning)
-                clearRemoval()
-                if removalAction == .delete, appliedAction == .archive {
-                    removalNotice = "A saved item or grocery began using \(storeName), so it was archived instead of permanently deleted."
-                }
-            } catch { self.error = error }
-        }
-    }
-
-    private func clearRemoval() {
-        removingStore = nil
-        removalScope = nil
-        removalAction = nil
+    private func remove(_ removal: ManagementRemoval) {
+        guard let context = commandContext else { return }
+        model.remove(removal, isCurrent: removal.scope.matches(canonicalList: canonicalList), context: context)
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard let service, let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        let ids = selectedIDs, householdID = scope.householdID, listID = scope.listID
-        Task {
-            do {
-                let preview = try await Task.detached(priority: .userInitiated) {
-                    try service.captureManagementBatch(entity: .store, action: action,
-                        ids: ids, householdID: householdID, listID: listID)
-                }.value
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                if action == .delete { batchPreview = preview }
-                else { applyBatch(preview.token) }
-            } catch { self.error = error }
-        }
+        guard let context = commandContext else { return }
+        model.prepareBatch(action, scope: commandScope, context: context)
     }
 
     private func applyBatch(_ token: ManagementBatchToken) {
-        guard let service, selection.householdID == token.householdID, selection.listID == token.listID else {
-            batchPreview = nil; clearSelection(); return
-        }
-        Task {
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try service.applyManagementBatch(token)
-                }.value
-                guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
-                batchPreview = nil
-                clearSelection()
-                batchNotice = ManagementBatchCopy.result(result)
-                hapticFeedback.play(token.action == .delete ? .warning : .success)
-            } catch { batchPreview = nil; self.error = error }
-        }
+        guard let context = commandContext else { return }
+        model.applyBatch(token, context: context)
     }
+}
 
-    private func clearSelection() { selectedIDs = []; editMode = .inactive }
-
+#Preview("Stores") {
+    ShoppingPreviewHost(.populated) { NavigationStack { StoreManagementView() } }
 }

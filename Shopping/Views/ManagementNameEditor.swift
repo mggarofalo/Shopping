@@ -1,12 +1,6 @@
 import CoreData
 import SwiftUI
 
-struct StoreEditorSession: Identifiable {
-    let id = UUID()
-    let store: Store?
-    let scope: StoreManagementCommandScope
-}
-
 struct ManagementNameSuggestion: Identifiable {
     let id: NSManagedObjectID
     let title: String

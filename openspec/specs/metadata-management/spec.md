@@ -90,7 +90,7 @@ Leaving the screen SHALL clear the selection. A home change SHALL rebuild the sc
 - **THEN** the sheet closes and selection mode ends
 
 ### Requirement: Selection bar
-A bottom bar SHALL offer Delete (enabled with a selection), Archive (enabled when a selected record is active), Restore (enabled when one is archived) and Edit (enabled when exactly one is selected, opening its rename sheet). On People the whole bar SHALL be disabled while a batch is pending or the home is unreadable. Identifiers SHALL be `shopping.<stores|categories|people>.select`, `.add`, `.done`, `.selectAll`, `.batchDelete`, `.batchArchive`, `.batchRestore` and `.batchEdit`.
+A bottom bar SHALL offer Delete (enabled with a selection), Archive (enabled when a selected record is active), Restore (enabled when one is archived) and Edit (enabled when exactly one is selected, opening its rename sheet). On every screen the whole bar SHALL be disabled while a batch is pending or the home is unreadable. Identifiers SHALL be `shopping.<stores|categories|people>.select`, `.add`, `.done`, `.selectAll`, `.batchDelete`, `.batchArchive`, `.batchRestore` and `.batchEdit`.
 
 #### Scenario: Categories delete one at a time
 - **WHEN** two categories are selected
@@ -100,12 +100,20 @@ A bottom bar SHALL offer Delete (enabled with a selection), Archive (enabled whe
 - **WHEN** exactly one category is selected in a home with two or more categories
 - **THEN** Delete behaves as the row's Delete, and `Merge Into` (identifier `shopping.categories.merge`) is enabled
 
+#### Scenario: Double tap on Archive
+- **WHEN** the user selects a store and taps Archive twice quickly
+- **THEN** one batch runs, and the bar stays disabled until it finishes
+
 ### Requirement: Batch actions
-A batch SHALL capture each selected record's revision, then apply only to records unchanged since, counting records that changed or disappeared after the capture as skipped. A selected record already missing or in another home at capture SHALL be left out silently, in no count. Batch Archive and Restore SHALL apply at once. After a batch the app SHALL leave selection mode and show an alert titled `Batch update complete` (stores, categories) or `People updated` (people).
+A batch SHALL capture each selected record's revision, then apply only to records unchanged since, counting records that changed or disappeared after the capture as skipped. A selected record already missing or in another home at capture SHALL be left out silently, in no count. Batch Archive and Restore SHALL apply at once. After a batch the app SHALL leave selection mode and show an alert titled `Batch update complete`.
 
 #### Scenario: Record changed after review
 - **WHEN** one of two selected people is renamed on another device after the delete dialog appeared, and the user confirms
 - **THEN** the unchanged person is processed and the result includes `Skipped 1 changed`
+
+#### Scenario: People batch result
+- **WHEN** the user archives two selected people
+- **THEN** selection mode ends and an alert titled `Batch update complete` reports the result
 
 ### Requirement: Batch delete review
 Batch Delete of stores or people SHALL first show a dialog titled `Delete selected stores?` or `Delete selected people?` that counts what will happen and ends `Changes made after this review will be skipped.` Retained records SHALL read `1 will be retained because it is` or `<n> will be retained because they are`. The confirm button SHALL read `Delete`. Categories SHALL have no multi-record delete.
@@ -142,7 +150,7 @@ The batch result SHALL join the parts that apply, in this order, with full stops
 - **THEN** the result reads `Restored 1. Retained 1.`
 
 ### Requirement: Management haptics
-A successful save, archive, restore, category undo or batch archive or restore SHALL play a success haptic. A completed delete, delete-or-archive confirmation, category merge or delete-by-moving, or a refused category undo SHALL play a warning haptic. An editor's `Add store` sheet SHALL play a success haptic when it creates or restores a store. The `Add category` sheet, choosing an active store and reorders SHALL play none.
+A successful save, archive, restore, category undo or batch archive or restore SHALL play a success haptic. A completed delete, delete-or-archive confirmation, category merge or delete-by-moving, or a refused category undo SHALL play a warning haptic. An editor's `Add store` sheet SHALL play a success haptic when it creates or restores a store, and its `Add category` sheet when it creates a category. Choosing an active store and reorders SHALL play none.
 
 #### Scenario: Delete feedback
 - **WHEN** the user confirms `Delete store`
@@ -151,6 +159,10 @@ A successful save, archive, restore, category undo or batch archive or restore S
 #### Scenario: Store created from an editor
 - **WHEN** the user saves `Costco` in the item editor's `Add store` sheet
 - **THEN** the device plays a success haptic and `Costco` is selected
+
+#### Scenario: Category created from an editor
+- **WHEN** the user saves `Bakery` in the item editor's `Add category` sheet
+- **THEN** the device plays a success haptic and `Bakery` is selected
 
 ### Requirement: Add a store or category from an editor
 Catalog item and grocery editors SHALL offer `Add store` and `Add category` sheets that create the record, select it in the editor and close. Saving SHALL always create a new record, even when the name matches an existing one (unlike a category suggestion's `Create`, see household-metadata).
@@ -205,3 +217,10 @@ The Settings `Add store` sheet SHALL list under `Existing stores` the home's sto
 #### Scenario: Existing active store
 - **WHEN** Costco is active and the user types `costco` in Settings `Add store`
 - **THEN** the sheet offers `Use Costco`, and choosing it closes the sheet without creating a store
+
+### Requirement: Batch dropped when the selection changes
+On every screen, a batch whose selection changed while its records were being read SHALL be dropped without a change and without a result alert.
+
+#### Scenario: Selection changed during a batch
+- **WHEN** the user taps Archive with one store selected and selects another store before the batch applies
+- **THEN** neither store is archived and no result alert appears

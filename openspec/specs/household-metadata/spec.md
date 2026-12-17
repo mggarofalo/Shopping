@@ -104,7 +104,7 @@ Delete SHALL permanently remove a store only when no catalog item and no one-tim
 
 #### Scenario: Store in use
 - **WHEN** the user deletes a store that a catalog item is restricted to
-- **THEN** an alert titled `Can’t delete <name>` says `This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.` and offers `Archive store` and `Cancel`
+- **THEN** an alert titled `Archive <name>?` says `This store is still used by saved items or groceries, so it cannot be permanently deleted. You can archive it instead and keep those purchase rules recoverable.` and offers `Archive store`, which is not styled as destructive, and `Cancel`
 
 #### Scenario: Reference appears before a store delete is confirmed
 - **WHEN** a grocery starts using the store after the alert appeared and the user taps `Delete store`
@@ -116,11 +116,11 @@ Delete SHALL permanently remove a store only when no catalog item and no one-tim
 
 #### Scenario: Person with assignments
 - **WHEN** the user deletes a person assigned to groceries
-- **THEN** a dialog titled `Archive <name>?` says `This person is assigned to groceries, so archiving keeps those assignments visible and recoverable.` and offers `Archive person` and `Cancel`
+- **THEN** a dialog titled `Archive <name>?` says `This person is assigned to groceries, so archiving keeps those assignments visible and recoverable.` and offers `Archive person`, which is not styled as destructive, and `Cancel`
 
 #### Scenario: Assignment appears before a person delete is confirmed
 - **WHEN** a grocery is assigned to the person after the dialog appeared and the user taps `Delete person`
-- **THEN** the person is archived and an alert titled `People updated` says `A grocery was assigned to <name>, so they were archived instead of permanently deleted.`
+- **THEN** the person is archived and an alert titled `Person archived` says `A grocery was assigned to <name>, so they were archived instead of permanently deleted.`
 
 #### Scenario: Delete an archived person who is still assigned
 - **WHEN** the user deletes an archived person who is assigned to groceries
@@ -195,3 +195,14 @@ If another category of the same archived state now holds that position, it and e
 #### Scenario: Undo restores the position
 - **WHEN** another category now holds the restored category's position
 - **THEN** it and every later category move down by one
+
+### Requirement: Category Undo waits for the restore
+The delete or merge toast SHALL stay, ignoring further taps on `Undo`, until the restore returns. It SHALL close once the restore returns, including when the undo is refused because a newer change was kept. If the restore throws, the toast SHALL stay so `Undo` can be tried again, and while Categories is open the error SHALL show.
+
+#### Scenario: Undo failure keeps the toast
+- **WHEN** the user taps `Undo` while Categories is open and the restore throws
+- **THEN** the error shows and the delete or merge toast with `Undo` stays
+
+#### Scenario: Refused undo closes the toast
+- **WHEN** a category with the same UUID already exists and the user taps `Undo`
+- **THEN** the `Undo` toast closes and a failure toast reads `Couldn’t undo. A newer category change was kept.`

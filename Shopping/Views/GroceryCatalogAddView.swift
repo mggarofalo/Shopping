@@ -1,7 +1,7 @@
 import CoreData
 import SwiftUI
 
-enum GroceryCatalogAddCompletion {
+enum GroceryCatalogAddCompletion: Equatable {
     case added(UUID)
     case focusExisting(UUID)
 }
@@ -82,15 +82,10 @@ struct GroceryCatalogAddView: View {
         )
     }
 
-    private var activeNeedsByItemID: [UUID: Need] {
-        let active = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-            .filter { need in
-                GroceryRowScope.isOutstanding(need, outstandingNeedIDs: personalCart?.outstandingNeedIDs)
-                    && need.kind == NeedKind.remembered.rawValue && need.item != nil
-            }
-            .sorted { $0.id.uuidString < $1.id.uuidString }
-        return Dictionary(grouping: active, by: { $0.item?.id ?? PersistenceModel.unsetID })
-            .compactMapValues { $0.count == 1 ? $0[0] : nil }
+    /// Ambiguous items stay listed here, with no expected need.
+    private var activeNeeds: ActiveRememberedNeedIndex {
+        ActiveRememberedNeedIndex(needs: Array(needs), canonicalList: canonicalList,
+            outstandingNeedIDs: personalCart?.outstandingNeedIDs)
     }
 
     private var eligibleItems: [Item] {
@@ -98,15 +93,9 @@ struct GroceryCatalogAddView: View {
         return scopedItems.filter { item in
             guard !item.isArchived,
                   scope.categoryID == nil || item.category?.id == scope.categoryID,
-                  !scope.urgentOnly || activeNeedsByItemID[item.id]?.urgency == NeedUrgency.urgent.rawValue
+                  !scope.urgentOnly || activeNeeds[item.id]?.urgency == NeedUrgency.urgent.rawValue
             else { return false }
-            return purchaseFilter.matches(
-                PurchaseRuleValue(
-                    explicitStoreIDs: Set(item.stores?.map(\.id) ?? []),
-                    anyStore: item.anyStore
-                ),
-                activeStoreIDs: activeStoreIDs
-            )
+            return purchaseFilter.matches(item.purchaseRule, activeStoreIDs: activeStoreIDs)
         }
     }
 
@@ -137,7 +126,7 @@ struct GroceryCatalogAddView: View {
     private var normalizedSearch: String { CatalogProjection.normalizedName(searchText) }
 
     var body: some View {
-        let activeNeedIndex = activeNeedsByItemID
+        let activeNeedIndex = activeNeeds
         let rowStores = validStores
         NavigationStack {
             List {
@@ -303,7 +292,7 @@ struct GroceryCatalogAddView: View {
         guard !isSelecting, let service, let householdID = scope.householdID,
               let listID = scope.listID else { return }
         isSelecting = true
-        let expectedNeed = activeNeedsByItemID[item.id]
+        let expectedNeed = activeNeeds[item.id]
         let itemID = item.id, itemRevision = item.revision
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
         let purchaseFilter = purchaseFilter, categoryID = scope.categoryID
@@ -315,7 +304,7 @@ struct GroceryCatalogAddView: View {
         Task {
             defer { isSelecting = false }
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await BlockingWriterWork.run {
                     try service.applyCatalogSuggestion(
                         itemID: itemID, itemRevision: itemRevision,
                         expectedNeedID: expectedNeedID, expectedNeedRevision: expectedNeedRevision,
@@ -325,7 +314,7 @@ struct GroceryCatalogAddView: View {
                         renewCarted: false, personID: personID,
                         applyPersonToFocusedNeed: applyPersonToFocusedNeed
                     )
-                }.value
+                }
                 guard selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)
                 complete(with: completion(for: result))
@@ -360,42 +349,51 @@ struct GroceryCatalogAddView: View {
         )
     }
 
+    /// The add this sheet's Save and Add runs: its store, filter constraint and person.
+    private var addCommand: CatalogAddCommand? {
+        guard let service, let householdID = scope.householdID, let listID = scope.listID else { return nil }
+        return CatalogAddCommand(service: service, householdID: householdID, listID: listID,
+            selectedStoreID: scope.selectedStoreID, scopeConstraint: addScopeConstraint, personID: personID)
+    }
+
     private func addSavedCatalogItem(_ result: CatalogSaveResult) async -> String? {
-        guard let service, let householdID = scope.householdID, let listID = scope.listID else {
+        guard let command = addCommand else {
             return "The household is no longer available."
         }
-        let selectedStoreID = scope.selectedStoreID, scopeConstraint = addScopeConstraint
-        let personID = personID
         do {
-            let preview = try await Task.detached(priority: .userInitiated) {
-                try service.captureCatalogAdd(itemIDs: [result.itemID], householdID: householdID,
-                    listID: listID, selectedStoreID: selectedStoreID, scopeConstraint: scopeConstraint)
-            }.value
-            guard preview.needAgainCount == 0 else {
-                return "This item is already in the cart. Choose it from the search results to view it."
-            }
-            guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
-                return "It doesn’t match the filters Groceries is showing."
-            }
-            let applied = try await Task.detached(priority: .userInitiated) {
-                try service.applyCatalogAdd(preview.token, renewCarted: false,
-                    scopeConstraint: scopeConstraint, personID: personID)
-            }.value
-            guard selection.householdID == householdID, selection.listID == listID else {
+            let preview = try await command.capture(itemIDs: [result.itemID])
+            if let refusal = Self.savedItemRefusal(preview) { return refusal }
+            let applied = try await command.apply(preview.token, renewCarted: false)
+            guard selection.householdID == command.householdID, selection.listID == command.listID else {
                 return "The household changed. Select the item again."
             }
-            if let id = applied.addedNeedIDs.first {
-                pendingCompletion = .added(id)
-                return nil
+            guard let completion = Self.savedItemCompletion(applied) else {
+                return CatalogAddCopy.result(applied)
             }
-            if let id = applied.existingNeedIDs.first {
-                pendingCompletion = .focusExisting(id)
-                return nil
-            }
-            return CatalogAddCopy.result(applied)
+            pendingCompletion = completion
+            return nil
         } catch {
             return CatalogErrorCopy.actionMessage(error)
         }
+    }
+
+    /// Why a newly saved item is not added from here, or nil to add it. Unlike Catalog,
+    /// Add to Groceries never renews a carted grocery or adds one its filters would hide.
+    static func savedItemRefusal(_ preview: CatalogAddPreview) -> String? {
+        guard preview.needAgainCount == 0 else {
+            return "This item is already in the cart. Choose it from the search results to view it."
+        }
+        guard !preview.token.entries.contains(where: { $0.disposition == .outsideFilters }) else {
+            return "It doesn’t match the filters Groceries is showing."
+        }
+        return nil
+    }
+
+    /// The grocery the applied add leads to; nil when it added none, so the sheet shows the result.
+    static func savedItemCompletion(_ result: CatalogAddResult) -> GroceryCatalogAddCompletion? {
+        if let id = result.addedNeedIDs.first { return .added(id) }
+        if let id = result.existingNeedIDs.first { return .focusExisting(id) }
+        return nil
     }
 
     private func finishPendingCompletion() {

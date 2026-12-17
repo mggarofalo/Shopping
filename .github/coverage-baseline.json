@@ -28,9 +28,20 @@
       "files": [
         "CatalogFilter.swift",
         "GroceryNavigationState.swift",
+        "NeedService+Catalog.swift",
+        "NeedService+CategoryMerge.swift",
+        "NeedService+Homes.swift",
+        "NeedService+LegacyCart.swift",
+        "NeedService+ManagementBatch.swift",
+        "NeedService+Metadata.swift",
+        "NeedService+Needs.swift",
+        "NeedService+Projections.swift",
+        "NeedService+Records.swift",
         "NeedService.swift",
+        "NeedServiceError.swift",
         "PersistenceConfiguration.swift",
-        "PersistenceModels.swift"
+        "PersistenceModels.swift",
+        "ShoppingPerformanceTrace.swift"
       ]
     }
   ]

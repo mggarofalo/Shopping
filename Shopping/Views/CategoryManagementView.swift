@@ -1,39 +1,6 @@
 import CoreData
 import SwiftUI
 
-enum CategoryManagementScope {
-    static func household(
-        lists: [GroceryList],
-        households: [Household],
-        householdID: UUID?,
-        listID: UUID?
-    ) -> Household? {
-        GroceryRowScope.canonicalList(
-            lists, households: households,
-            selection: PersistenceSelection(householdID: householdID, listID: listID)
-        )?.household
-    }
-
-    static func validCategories(
-        _ categories: [Category],
-        lists: [GroceryList],
-        households: [Household],
-        householdID: UUID?,
-        listID: UUID?
-    ) -> [Category] {
-        guard let household = Self.household(
-            lists: lists, households: households,
-            householdID: householdID, listID: listID
-        ),
-              let persistentStore = household.objectID.persistentStore else { return [] }
-        let counts = Dictionary(grouping: categories, by: \.id).mapValues(\.count)
-        return categories.filter {
-            $0.id != PersistenceModel.unsetID && counts[$0.id] == 1 &&
-                $0.household == household && $0.objectID.persistentStore == persistentStore
-        }
-    }
-}
-
 struct CategoryManagementView: View {
     @Environment(\.needService) private var service
     @Environment(\.hapticFeedback) private var hapticFeedback
@@ -43,14 +10,15 @@ struct CategoryManagementView: View {
     @FetchRequest(fetchRequest: NavigationFetchRequests.categories()) private var categories: FetchedResults<Category>
     @FetchRequest(fetchRequest: PurchaseRulesStoreScope.listsRequest()) private var lists: FetchedResults<GroceryList>
     @FetchRequest(fetchRequest: NavigationFetchRequests.households()) private var households: FetchedResults<Household>
-    @State private var editor: CategoryEditorSession?
-    @State private var editorName = ""
-    @State private var isSaving = false
-    @State private var error: Error?
-    @State private var editorError: Error?
-    @State private var selectedIDs: Set<UUID> = []
-    @State private var editMode: EditMode = .inactive
-    @State private var batchNotice: String?
+    @Environment(\.persistencePresentation) private var presentation
+    @State private var model: ManagementListModel
+    @State private var mergeModel: CategoryMergeModel
+
+    init() {
+        let model = ManagementListModel(entity: .categories)
+        _model = State(initialValue: model)
+        _mergeModel = State(initialValue: CategoryMergeModel(list: model))
+    }
 
     private var canonicalList: GroceryList? {
         GroceryRowScope.canonicalList(
@@ -59,62 +27,49 @@ struct CategoryManagementView: View {
     }
 
     private var householdCategories: [Category] {
-        CategoryManagementScope.validCategories(
-            Array(categories), lists: Array(lists), households: Array(households),
-            householdID: selection.householdID, listID: selection.listID
-        )
+        GroceryRowScope.validCategories(Array(categories), canonicalList: canonicalList)
     }
     private var activeCategories: [Category] { householdCategories.filter { !$0.isArchived } }
     private var archivedCategories: [Category] { householdCategories.filter(\.isArchived) }
 
     private var selectionAvailable: Bool {
-        service != nil && CategoryManagementScope.household(
-            lists: Array(lists), households: Array(households),
-            householdID: selection.householdID, listID: selection.listID
-        ) != nil
+        service != nil && canonicalList != nil
     }
 
     var body: some View {
         Group {
-            if editMode.isEditing {
+            if model.editMode.isEditing {
                 selectableList
             } else {
                 standardList
             }
         }
         .listStyle(.insetGrouped)
-        .environment(\.editMode, $editMode)
-        .navigationTitle(editMode.isEditing ? "\(selectedIDs.count) Selected" : "Categories")
+        .environment(\.editMode, $model.editMode)
+        .navigationTitle(model.editMode.isEditing ? "\(model.selectedIDs.count) Selected" : "Categories")
         .toolbar {
             ShoppingCollectionToolbar(
-                isSelecting: editMode.isEditing, allSelected: selectedIDs == Set(householdCategories.map(\.id)),
+                isSelecting: model.editMode.isEditing, allSelected: model.selectedIDs == Set(householdCategories.map(\.id)),
                 selectAvailable: selectionAvailable && !householdCategories.isEmpty, addAvailable: selectionAvailable,
                 addTitle: "Add category", identifierPrefix: "shopping.categories",
-                select: { editMode = .active }, add: beginCreate, done: clearSelection,
-                toggleAll: {
-                    let visible = Set(householdCategories.map(\.id))
-                    selectedIDs = selectedIDs == visible ? [] : visible
-                }
+                select: { model.editMode = .active }, add: beginCreate, done: model.clearSelection,
+                toggleAll: { model.toggleAll(visible: Set(householdCategories.map(\.id))) }
             )
         }
         .shoppingToastHost()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if editMode.isEditing {
-                Divider()
-                HStack(spacing: 4) {
+            if model.editMode.isEditing {
+                ManagementSelectionBar(
+                    identifierPrefix: "shopping.categories",
+                    archiveAvailable: selectedCategories.contains(where: { !$0.isArchived }),
+                    restoreAvailable: selectedCategories.contains(where: \.isArchived),
+                    editAvailable: selectedCategories.count == 1,
+                    locked: model.batchPending || !selectionAvailable,
+                    archive: { prepareBatch(.archive) }, restore: { prepareBatch(.restore) },
+                    edit: editSelectedCategory
+                ) {
                     selectedCategoryDeleteControl
-                    Button("Archive", systemImage: "archivebox") { prepareBatch(.archive) }
-                        .disabled(!selectedCategories.contains(where: { !$0.isArchived }))
-                        .accessibilityIdentifier("shopping.categories.batchArchive")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Restore", systemImage: "arrow.uturn.backward") { prepareBatch(.restore) }
-                        .disabled(!selectedCategories.contains(where: \.isArchived))
-                        .accessibilityIdentifier("shopping.categories.batchRestore")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
-                    Button("Edit", systemImage: "pencil", action: editSelectedCategory)
-                        .disabled(selectedCategories.count != 1)
-                        .accessibilityIdentifier("shopping.categories.batchEdit")
-                        .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
+                } extras: {
                     Menu {
                         if let source = selectedCategories.first {
                             mergeDestinationButtons(for: source)
@@ -126,42 +81,37 @@ struct CategoryManagementView: View {
                     .accessibilityIdentifier("shopping.categories.merge")
                     .frame(maxWidth: .infinity, minHeight: ShoppingListMetrics.minimumRowHeight)
                 }
-                .labelStyle(.iconOnly)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.bar)
             }
         }
-        .sheet(item: $editor, onDismiss: { editorError = nil }) { session in
+        .sheet(item: $model.editor, onDismiss: { model.editorError = nil }) { session in
             ManagementNameEditor(
-                title: session.category == nil ? "Add category" : "Rename category",
-                name: $editorName,
+                title: session.isCreating ? "Add category" : "Rename category",
+                name: $model.editorName,
                 fieldTitle: "Category name",
                 fieldIdentifier: "shopping.categories.name",
                 saveLabel: "Save category",
-                initiallyFocused: session.category == nil,
-                unavailableMessage: session.category == nil
+                initiallyFocused: session.isCreating,
+                unavailableMessage: session.isCreating
                     ? "This household is unavailable. Your draft is still here."
                     : "This category is no longer available. Your draft is still here.",
-                available: session.scope.matches(canonicalList: canonicalList)
-                    && (session.category.map(householdCategories.contains) ?? true),
-                busy: isSaving,
+                available: isCurrent(session),
+                busy: model.isSaving,
                 onSave: { save(session) },
-                onCancel: { editor = nil },
-                draftIdentity: "category." + (session.category?.id.uuidString ?? "new"),
-                errorMessage: editorError?.localizedDescription
+                onCancel: { model.editor = nil },
+                draftIdentity: model.entity.draftIdentity(session.targetID),
+                errorMessage: model.editorError?.localizedDescription
             )
         }
-        .alert("Couldn’t update categories", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .alert("Couldn’t update categories", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK", role: .cancel) {}
-        } message: { Text(error?.localizedDescription ?? "Unknown error") }
+        } message: { Text(model.error?.localizedDescription ?? "Unknown error") }
         .alert("Batch update complete", isPresented: Binding(
-            get: { batchNotice != nil }, set: { if !$0 { batchNotice = nil } }
-        )) { Button("OK", role: .cancel) {} } message: { Text(batchNotice ?? "") }
+            get: { model.batchNotice != nil }, set: { if !$0 { model.batchNotice = nil } }
+        )) { Button("OK", role: .cancel) {} } message: { Text(model.batchNotice ?? "") }
         .onChange(of: householdCategories.map(\.id)) { _, ids in
-            selectedIDs.formIntersection(Set(ids))
+            model.keepSelection(in: ids)
         }
-        .onDisappear(perform: clearSelection)
+        .onDisappear(perform: model.clearSelection)
     }
 
     private var standardList: some View {
@@ -183,7 +133,7 @@ struct CategoryManagementView: View {
     }
 
     private var selectableList: some View {
-        List(selection: $selectedIDs) {
+        List(selection: $model.selectedIDs) {
             Section {
                 ForEach(activeCategories, id: \.objectID) { category in
                     categoryRow(category).shoppingListRowInsets().tag(category.id)
@@ -202,7 +152,7 @@ struct CategoryManagementView: View {
 
     @ViewBuilder
     private func categoryRow(_ category: Category) -> some View {
-        if editMode.isEditing {
+        if model.editMode.isEditing {
             categoryRowActions(categoryRowLabel(category), category: category)
         } else {
             categoryRowActions(
@@ -248,7 +198,7 @@ struct CategoryManagementView: View {
             }
         }
         .contextMenu {
-            if !editMode.isEditing {
+            if !model.editMode.isEditing {
                 Button("Select", systemImage: "checkmark.circle") { beginSelection(with: category.id) }
                     .accessibilityIdentifier("shopping.categories.contextSelect.\(category.id.uuidString)")
                 Button(category.isArchived ? "Restore" : "Archive", systemImage: category.isArchived ? "arrow.uturn.backward" : "archivebox") {
@@ -296,14 +246,28 @@ struct CategoryManagementView: View {
         ShoppingStatusRowLabel(name: category.name, status: category.isArchived ? "Archived" : nil)
     }
 
+    /// The editor's scope still matches the screen, and a renamed category is still listed.
+    private func isCurrent(_ session: ManagementEditorSession) -> Bool {
+        session.scope.matches(canonicalList: canonicalList)
+            && (session.targetObjectID.map { id in householdCategories.contains { $0.objectID == id } } ?? true)
+    }
+
+    private var commandScope: ManagementCommandScope? { ManagementCommandScope(canonicalList: canonicalList) }
+
+    private var commandContext: ManagementCommandContext? {
+        service.map {
+            ManagementCommandContext(service: $0, presentation: presentation, haptics: hapticFeedback,
+                drafts: draftStore, draftScope: selection.draftScope)
+        }
+    }
+
     private func beginCreate() {
-        guard let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        editorName = ""
-        editor = CategoryEditorSession(category: nil, scope: scope)
+        guard let scope = commandScope else { return }
+        model.beginCreate(scope: scope)
     }
 
     private var selectedCategories: [Category] {
-        householdCategories.filter { selectedIDs.contains($0.id) }
+        householdCategories.filter { model.selectedIDs.contains($0.id) }
     }
 
     @ViewBuilder
@@ -336,52 +300,25 @@ struct CategoryManagementView: View {
     }
 
     private func beginSelection(with categoryID: UUID) {
-        guard !editMode.isEditing, selectionAvailable,
+        guard !model.editMode.isEditing, selectionAvailable,
               householdCategories.contains(where: { $0.id == categoryID }) else { return }
-        selectedIDs = [categoryID]
-        editMode = .active
+        model.beginSelection(with: categoryID)
     }
 
     private func editSelectedCategory() {
         guard selectedCategories.count == 1, let category = selectedCategories.first else { return }
-        clearSelection()
+        model.clearSelection()
         beginRename(category)
     }
 
     private func beginRename(_ category: Category) {
-        guard selectionAvailable, householdCategories.contains(category),
-              let scope = StoreManagementCommandScope(canonicalList: canonicalList) else { return }
-        editorName = category.name
-        error = nil
-        editor = CategoryEditorSession(category: category, scope: scope)
+        guard selectionAvailable, householdCategories.contains(category), let scope = commandScope else { return }
+        model.beginRename(id: category.id, objectID: category.objectID, name: category.name, scope: scope)
     }
 
-    private func save(_ session: CategoryEditorSession) {
-        guard !isSaving, session.scope.matches(canonicalList: canonicalList), let service else { return }
-        let draftLease = draftStore?.currentLease(scope: selection.draftScope,
-            editor: "category." + (session.category?.id.uuidString ?? "new"))
-        isSaving = true
-        editorError = nil
-        let name = editorName, categoryID = session.category?.id
-        let householdID = session.scope.householdID, listID = session.scope.listID
-        Task {
-            defer { isSaving = false }
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    if let categoryID {
-                        try service.renameCategory(name: name, categoryID: categoryID,
-                            householdID: householdID, listID: listID)
-                    } else {
-                        _ = try service.createCategory(name: name,
-                            householdID: householdID, listID: listID)
-                    }
-                }.value
-                if let draftLease { draftStore?.finish(draftLease) }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                hapticFeedback.play(.success)
-                editor = nil
-            } catch { editorError = error }
-        }
+    private func save(_ session: ManagementEditorSession) {
+        guard let context = commandContext else { return }
+        model.save(session, isCurrent: session.scope.matches(canonicalList: canonicalList), context: context)
     }
 
     private func categoryHasReferences(_ category: Category) -> Bool {
@@ -407,162 +344,34 @@ struct CategoryManagementView: View {
     }
 
     private func merge(_ source: Category, into destination: Category?) {
-        guard selectionAvailable, let service, let householdID = selection.householdID,
-              let listID = selection.listID else { return }
-        let sourceID = source.id, destinationID = destination?.id, destinationName = destination?.name
-        Task {
-            do {
-                let preview = try await Task.detached(priority: .userInitiated) {
-                    try service.captureCategoryMerge(sourceCategoryID: sourceID,
-                        destinationCategoryID: destinationID, householdID: householdID, listID: listID)
-                }.value
-                _ = try await Task.detached(priority: .userInitiated) {
-                    try service.applyCategoryMerge(preview.token)
-                }.value
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                let message: String
-                if preview.referenceCount == 0 {
-                    message = "\(preview.token.sourceName) deleted"
-                } else if let destinationName {
-                    message = "\(preview.token.sourceName) merged into \(destinationName)"
-                } else {
-                    message = "\(preview.token.sourceName) deleted; items moved to Uncategorized"
-                }
-                clearSelection()
-                hapticFeedback.play(.warning)
-                toastCenter?.show(message, severity: .success, duration: .undo, action: ShoppingToastAction(
-                    title: "Undo", accessibilityIdentifier: "shopping.categories.undoDelete"
-                ) { undoMerge(preview.token) })
-            } catch { self.error = error }
-        }
+        guard selectionAvailable, let context = commandContext, let scope = commandScope else { return }
+        mergeModel.merge(sourceID: source.id, into: destination?.id, destinationName: destination?.name,
+            scope: scope, context: context, toasts: toastCenter, canUndo: { canonicalList != nil })
     }
 
     private func deleteUnused(_ source: Category) {
-        guard selectionAvailable, let service, let householdID = selection.householdID,
-              let listID = selection.listID else { return }
-        let sourceID = source.id
-        Task {
-            do {
-                let preview = try await Task.detached(priority: .userInitiated) {
-                    try service.captureCategoryMerge(sourceCategoryID: sourceID,
-                        destinationCategoryID: nil, householdID: householdID, listID: listID)
-                }.value
-                guard preview.referenceCount == 0 else {
-                    toastCenter?.show(
-                        "\(preview.token.sourceName) now has items. Delete again to choose where to move them.",
-                        severity: .notice
-                    )
-                    return
-                }
-                _ = try await Task.detached(priority: .userInitiated) {
-                    try service.applyCategoryMerge(preview.token)
-                }.value
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                clearSelection()
-                hapticFeedback.play(.warning)
-                toastCenter?.show("\(preview.token.sourceName) deleted", severity: .success, duration: .undo,
-                    action: ShoppingToastAction(title: "Undo",
-                        accessibilityIdentifier: "shopping.categories.undoDelete"
-                    ) { undoMerge(preview.token) })
-            } catch NeedServiceError.scopeChanged {
-                toastCenter?.show(
-                    "Category changed. Delete again to choose what happens to its items.",
-                    severity: .notice
-                )
-            } catch { self.error = error }
-        }
-    }
-
-    private func undoMerge(_ token: CategoryMergeToken) -> Bool {
-        guard let service,
-              selection.householdID == token.householdID,
-              selection.listID == token.listID,
-              canonicalList != nil else { return false }
-        Task {
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try service.undoCategoryMerge(token)
-                }.value
-                if result.changedCount > 0 || result.missingCount > 0 {
-                    toastCenter?.show("Category restored. Some newer item changes were kept.", severity: .notice)
-                }
-                hapticFeedback.play(.success)
-            } catch NeedServiceError.scopeChanged {
-                toastCenter?.show("Couldn’t undo. A newer category change was kept.", severity: .failure)
-                hapticFeedback.play(.warning)
-            } catch { self.error = error }
-        }
-        return true
+        guard selectionAvailable, let context = commandContext, let scope = commandScope else { return }
+        mergeModel.deleteUnused(sourceID: source.id, scope: scope, context: context,
+            toasts: toastCenter, canUndo: { canonicalList != nil })
     }
 
     private func reorder(from offsets: IndexSet, to destination: Int) {
-        guard selectionAvailable, let service, let householdID = selection.householdID,
-              let listID = selection.listID else { return }
+        guard selectionAvailable, let context = commandContext, let scope = commandScope else { return }
         var ids = activeCategories.map(\.id)
         ids.move(fromOffsets: offsets, toOffset: destination)
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try service.reorderCategories(ids, householdID: householdID, listID: listID)
-                }.value
-            } catch { self.error = error }
-        }
+        model.reorder(ids, scope: scope, context: context)
     }
 
     private func prepareBatch(_ action: ManagementBatchAction) {
-        guard selectionAvailable, let service, let householdID = selection.householdID, let listID = selection.listID else { return }
-        let ids = selectedIDs
-        Task {
-            do {
-                let preview = try await Task.detached(priority: .userInitiated) {
-                    try service.captureManagementBatch(entity: .category, action: action,
-                        ids: ids, householdID: householdID, listID: listID)
-                }.value
-                guard selection.householdID == householdID, selection.listID == listID else { return }
-                applyBatch(preview.token)
-            } catch { self.error = error }
-        }
+        guard selectionAvailable, let context = commandContext else { return }
+        model.prepareBatch(action, scope: commandScope, context: context)
     }
-
-    private func applyBatch(_ token: ManagementBatchToken) {
-        guard let service, selection.householdID == token.householdID, selection.listID == token.listID else {
-            clearSelection(); return
-        }
-        Task {
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try service.applyManagementBatch(token)
-                }.value
-                guard selection.householdID == token.householdID, selection.listID == token.listID else { return }
-                clearSelection()
-                batchNotice = ManagementBatchCopy.result(result)
-                hapticFeedback.play(.success)
-            } catch { self.error = error }
-        }
-    }
-
-    private func clearSelection() { selectedIDs = []; editMode = .inactive }
 
     private func setArchived(_ category: Category, _ archived: Bool) {
-        guard selectionAvailable, householdCategories.contains(category), let service, let householdID = selection.householdID, let listID = selection.listID else { return }
-        let categoryID = category.id
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try service.setCategoryArchived(archived, categoryID: categoryID,
-                        householdID: householdID, listID: listID)
-                }.value
-                hapticFeedback.play(.success)
-            } catch { self.error = error }
-        }
+        guard selectionAvailable, householdCategories.contains(category),
+              let context = commandContext, let scope = commandScope else { return }
+        model.setArchived(archived, id: category.id, scope: scope, context: context)
     }
-
-}
-
-private struct CategoryEditorSession: Identifiable {
-    let id = UUID()
-    let category: Category?
-    let scope: StoreManagementCommandScope
 }
 
 #Preview("Categories · populated") {

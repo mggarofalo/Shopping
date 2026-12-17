@@ -11,26 +11,12 @@ struct GroceriesView: View {
         let shareableNeedIDs: Set<UUID>
     }
 
-    /// Which projection read was requested last and which one last published. It is
-    /// bookkeeping, not view state: a request must not re-render the screen, because every
-    /// CloudKit merge requests one and re-rendering rebuilt every row (SHOPPING-272).
-    private final class ProjectionRevision {
-        var requested = 0
-        var published = 0
-        /// A share tapped while a newer read ran; that read presents it when it publishes.
-        var shareWhenPublished = false
-        /// Save feedback waiting for the read that includes the save (SHOPPING-414).
-        var saveFeedback = AwaitingRead<PendingSavedNeed>()
-    }
-
     private struct VisibleNeedRows: Equatable {
         let householdID: UUID?
         let listID: UUID?
         let presentationID: UUID?
         let objectIDs: Set<NSManagedObjectID>
     }
-
-    private enum ContentState { case loading, failed, empty, rows }
 
     @Environment(\.persistencePresentation) private var presentation
     @Environment(\.needService) private var service
@@ -52,12 +38,12 @@ struct GroceriesView: View {
     @ObservedObject var navigation: GroceryNavigationState
     @State private var visibleRows: ProjectionLoad<VisibleNeedRows> = .loading
     @State private var projectionRefresh = CoalescedRefresh()
-    @State private var projectionRevision = ProjectionRevision()
+    /// Read bookkeeping; never observed, so a request does not re-render the screen (SHOPPING-272).
+    @State private var projectionLedger = GroceryProjectionLedger()
     @State private var storeCountSnapshot: StoreCountSnapshot?
     /// Why the latest read failed while the last loaded rows stay on screen.
     @State private var staleProjectionMessage: String?
-    @State private var pendingCartActionNeedIDs: Set<UUID> = []
-    @State private var pendingNeedQuantityIDs: Set<UUID> = []
+    @State private var rowCommands = GroceryRowCommands()
     @State private var sheets = GrocerySheetQueue()
     @State private var pendingSavedNeed: PendingSavedNeed?
     @State private var failure: GroceryActionFailure?
@@ -95,15 +81,13 @@ struct GroceriesView: View {
         }
     }
 
-    private var contentState: ContentState {
-        if case .failed = visibleRows { return .failed }
-        if let load = personalCart?.load {
-            if load == .loading { return .loading }
-            // Without a complete household read, outstanding needs are unknown, so rows would read as empty.
-            if !load.hasHouseholdProjection { return .failed }
-        }
-        guard visibleNeedObjectIDs != nil else { return .loading }
-        return visibleNeeds.isEmpty ? .empty : .rows
+    private var contentState: GroceryContentState {
+        let rowsFailed = if case .failed = visibleRows { true } else { false }
+        return GroceryContentState.resolve(
+            rowsFailed: rowsFailed,
+            cartLoad: personalCart?.load,
+            visibleRowsEmpty: visibleNeedObjectIDs == nil ? nil : visibleNeeds.isEmpty
+        )
     }
 
     private var grocerySections: [ItemCollectionSection<GroceryCollectionSectionID, Need>] {
@@ -126,7 +110,7 @@ struct GroceriesView: View {
               snapshot.scope.listID == selection.listID,
               snapshot.presentationID == presentation?.id,
               snapshot.selectedStoreID == navigation.selectedStoreID,
-              !requiringLatestRead || projectionRevision.published == projectionRevision.requested,
+              !requiringLatestRead || projectionLedger.isLatestPublished,
               presentation?.isActive != false else { return "" }
         let outstanding = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).filter {
             snapshot.shareableNeedIDs.contains($0.id) && isOutstanding($0) && !isInMyCart($0)
@@ -147,10 +131,6 @@ struct GroceriesView: View {
         }
     }
 
-    private var hasViewNarrowing: Bool {
-        navigation.selectedStoreID != nil || navigation.activeFilterCount > 0 || !navigation.searchText.isEmpty
-    }
-
     var body: some View {
         Group {
             if presentation?.isActive != false { activeBody }
@@ -160,7 +140,10 @@ struct GroceriesView: View {
     private var activeBody: some View {
         NavigationStack(path: $navigation.groceryPath) {
             navigationContent
-            .sheet(item: presentedSheet, onDismiss: sheetDismissed, content: sheetContent)
+            .sheet(item: presentedSheet, onDismiss: sheetDismissed) { sheet in
+                // Read here, where Observation tracks it, so the quantity sheet's Done follows the write.
+                sheetContent(sheet, pendingQuantityNeedIDs: rowCommands.pendingQuantityNeedIDs)
+            }
             .alert(failureTitle, isPresented: showingFailure) {
                 Button("OK", role: .cancel) {}
             } message: { Text(failureMessage) }
@@ -176,7 +159,8 @@ struct GroceriesView: View {
             .onChange(of: stores.map { "\($0.id)-\($0.isArchived)" }) { _, _ in configureAndRefresh() }
             .onChange(of: navigation.selectedStoreID) { _, _ in
                 // A share tapped for the previous store must not open for this one.
-                projectionRevision.shareWhenPublished = false
+                projectionLedger.cancelShare()
+                sheets.dropWaitingStoreShare()
                 requestProjection()
             }
             .onChange(of: navigation.includedStoreIDs) { _, _ in requestProjection() }
@@ -215,8 +199,21 @@ struct GroceriesView: View {
     }
 
     @ViewBuilder
-    private func sheetContent(_ sheet: GrocerySheet) -> some View {
+    private func sheetContent(_ sheet: GrocerySheet, pendingQuantityNeedIDs: Set<UUID>) -> some View {
         switch sheet {
+        case .storePicker:
+            GroceryStorePicker(navigation: navigation, stores: activeStores, counts: storeCounts)
+        case .quantity(let request):
+            GroceryQuantitySheet(
+                request: request,
+                currentRevision: listedNeed(request.needID)?.revision,
+                writePending: pendingQuantityNeedIDs.contains(request.needID)
+            ) { quantity in
+                guard let need = listedNeed(request.needID),
+                      request.canSave(currentRevision: need.revision,
+                                      writePending: rowCommands.pendingQuantityNeedIDs.contains(need.id)) else { return }
+                setQuantity(need, quantity)
+            }
         case .storeShare(let share):
             GroceryStoreActivityView(share: share)
         case .filters:
@@ -307,10 +304,7 @@ struct GroceriesView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     let text = storeShareText(requiringLatestRead: false)
                     Button {
-                        guard projectionRevision.published == projectionRevision.requested else {
-                            projectionRevision.shareWhenPublished = true
-                            return
-                        }
+                        guard projectionLedger.requestShare() else { return }
                         let currentText = storeShareText(requiringLatestRead: true)
                         guard !currentText.isEmpty else { return }
                         present(.storeShare(GroceryStoreShare(text: currentText)))
@@ -489,7 +483,7 @@ struct GroceriesView: View {
             navigation: navigation,
             stores: activeStores,
             categories: activeCategories,
-            storeCounts: storeCounts,
+            showStores: { present(.storePicker) },
             showFilters: { present(.filters) }
         )
     }
@@ -654,17 +648,27 @@ struct GroceriesView: View {
 
     private func completeSaveFeedback() {
         guard let pending = pendingSavedNeed else { return }
-        guard sheets.editorTarget == nil else { return }
-        guard selection.householdID == pending.scope.householdID,
-              selection.listID == pending.scope.listID, canonicalList != nil else {
+        var need: Need?
+        switch GrocerySaveFeedback.readiness(
+            pending,
+            editorOpen: sheets.editorTarget != nil,
+            selection: selection,
+            listResolved: canonicalList != nil,
+            need: {
+                need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+                    .first(where: { $0.id == pending.id && !$0.archived })
+                return need.map { GrocerySaveFeedback.VisibleNeed(isInMyCart: isInMyCart($0), categoryID: categoryID(for: $0)) }
+            }
+        ) {
+        case .wait:
+            return
+        case .drop:
             pendingSavedNeed = nil
-            return }
-        guard let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-            .first(where: { $0.id == pending.id && !$0.archived }) else { return }
-        // A writer save can precede its queued main-context merge. Retain the acknowledgement
-        // until the renewed occurrence is actually visible to this context.
-        guard !pending.expectsUncarted || !isInMyCart(need) else { return }
-        guard !pending.wasEditing || categoryID(for: need) == pending.savedCategoryID else { return }
+            return
+        case .ready:
+            break
+        }
+        guard let need else { return }
         pendingSavedNeed = nil
         refreshProjection()
         if pending.donatesAdd, let householdID = pending.scope.householdID, let listID = pending.scope.listID {
@@ -673,49 +677,38 @@ struct GroceriesView: View {
         }
         // Whether filters hide the need is decided from the read just requested, which
         // includes the save, never from the rows of an earlier read (SHOPPING-414).
-        projectionRevision.saveFeedback.hold(pending, untilRead: projectionRevision.requested)
+        projectionLedger.holdSaveFeedback(pending)
     }
 
     /// Shows the save's feedback once the read that includes it has published `visibleObjectIDs`.
     private func showSaveFeedback(_ pending: PendingSavedNeed, visibleObjectIDs: Set<NSManagedObjectID>) {
         guard selection.householdID == pending.scope.householdID, selection.listID == pending.scope.listID,
               let need = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-                .first(where: { $0.id == pending.id && !$0.archived }) else { return }
-        let savedWhileFiltered = !isInMyCart(need) && hasViewNarrowing &&
-            !visibleObjectIDs.contains(need.objectID)
-        let name = need.item?.name ?? need.title
-        if pending.wasEditing, pending.originalCategoryID != pending.savedCategoryID {
-            let message = "\(name) moved to \(categoryName(for: need))."
-            if savedWhileFiltered {
-                toastCenter?.show(
-                    message + " Current filters hide this item.",
-                    severity: .notice,
-                    action: ShoppingToastAction(
-                        title: "Show all",
-                        accessibilityIdentifier: "shopping.grocery.showAll",
-                        perform: {
-                            resetView()
-                            return true
-                        }
-                    )
-                )
-            } else {
-                toastCenter?.show(message, severity: .success)
-            }
-        } else if savedWhileFiltered {
-            toastCenter?.show(
-                "Saved to groceries. Current filters hide this item.",
-                severity: .notice,
-                action: ShoppingToastAction(
-                    title: "Show all",
-                    accessibilityIdentifier: "shopping.grocery.showAll",
-                    perform: {
-                        resetView()
-                        return true
-                    }
-                )
-            )
+                .first(where: { $0.id == pending.id && !$0.archived }),
+              let message = GrocerySaveFeedback.message(
+                pending,
+                name: need.item?.name ?? need.title,
+                categoryName: categoryName(for: need),
+                isInMyCart: isInMyCart(need),
+                isNarrowed: navigation.isNarrowed,
+                isVisible: visibleObjectIDs.contains(need.objectID)
+              ) else { return }
+        guard message.offersShowAll else {
+            toastCenter?.show(message.text, severity: message.severity)
+            return
         }
+        toastCenter?.show(
+            message.text,
+            severity: message.severity,
+            action: ShoppingToastAction(
+                title: "Show all",
+                accessibilityIdentifier: "shopping.grocery.showAll",
+                perform: {
+                    resetView()
+                    return true
+                }
+            )
+        )
     }
 
     private func uncarted(_ needID: UUID, householdID: UUID, listID: UUID) {
@@ -743,33 +736,25 @@ struct GroceriesView: View {
     }
 
     private func undo(_ operationID: UUID, scope: GroceryAddScope) async -> Bool {
-        guard let service, let householdID = scope.householdID,
-              let listID = scope.listID,
-              selection.householdID == householdID, selection.listID == listID else {
-            toastCenter?.show(
-                "Return to the household where you removed the item to undo it.",
-                severity: .failure
-            )
+        switch await rowCommands.undoRemove(
+            operationID, scope: scope, selection: selection, listResolved: canonicalList != nil, service: service,
+            isCurrent: { selection.householdID == scope.householdID && selection.listID == scope.listID }
+        ) {
+        case .wrongScope:
+            toastCenter?.show(GroceryRowCommands.UndoOutcome.wrongScopeMessage, severity: .failure)
             return false
-        }
-        guard canonicalList != nil else {
-            toastCenter?.show("The list isn’t ready yet. Try Undo again in a moment.", severity: .notice)
+        case .listNotReady:
+            toastCenter?.show(GroceryRowCommands.UndoOutcome.listNotReadyMessage, severity: .notice)
             return false
-        }
-        do {
-            // The writer can be held by sync; keep it off the main actor (docs/ui-responsiveness.md).
-            let restored = try await BlockingWriterWork.run {
-                try service.undoClear(operationID: operationID,
-                    expectedHouseholdID: householdID, expectedListID: listID)
-            }
+        case .restored(let restored, let isCurrent):
             // The restore stands even if the home changed meanwhile; only report and refresh in its own list.
-            if selection.householdID == householdID, selection.listID == listID {
+            if isCurrent {
                 refreshProjection()
                 toastCenter?.showRestoreNotice(restored: restored, expected: 1)
             }
             return true
-        } catch {
-            failure = GroceryActionFailure(action: .undoRemove, error: error)
+        case .failed(let failure):
+            self.failure = failure
             return false
         }
     }
@@ -777,10 +762,9 @@ struct GroceriesView: View {
     private func configureAndRefresh() {
         guard presentation?.isActive != false else { return }
         navigation.configure(
-            householdID: selection.householdID,
+            selection: selection,
             activeStoreIDs: canonicalList == nil ? nil : Set(activeStores.map(\.id)),
-            activeCategoryIDs: Set(activeCategories.map(\.id)),
-            scopeNamespace: selection.homeScope?.preferenceNamespace
+            activeCategoryIDs: Set(activeCategories.map(\.id))
         )
         refreshProjection()
     }
@@ -795,8 +779,7 @@ struct GroceriesView: View {
     /// Rereads the rows only; filter and cart changes do not change the cart snapshot.
     private func requestProjection() {
         guard presentation?.isActive != false else { return }
-        projectionRevision.requested += 1
-        let revision = projectionRevision.requested
+        let revision = projectionLedger.request()
         guard let householdID = selection.householdID, let listID = canonicalList?.id, let service else {
             // Without a selected list there are no groceries. A selected list this context
             // cannot resolve is a failure, not an empty list; resolving it requests a new read.
@@ -826,15 +809,14 @@ struct GroceriesView: View {
                 }
                 guard isCurrent() else { return }
                 ShoppingPerformanceTrace.launchEvent("Grocery projection published", "matches=\(projected.ids.count)")
-                projectionRevision.published = revision
+                let publication = projectionLedger.publish(revision)
                 let counts = StoreCountSnapshot(
                     scope: PersonalCartScopeSnapshot(householdID: householdID, listID: listID),
                     presentationID: presentationID, values: projected.counts,
                     selectedStoreID: filter.purchase.selectedStoreID, shareableNeedIDs: projected.shareIDs
                 )
                 if storeCountSnapshot != counts { storeCountSnapshot = counts }
-                if projectionRevision.shareWhenPublished, revision == projectionRevision.requested {
-                    projectionRevision.shareWhenPublished = false
+                if publication.presentsShare {
                     let text = storeShareText(requiringLatestRead: true)
                     if !text.isEmpty { present(.storeShare(GroceryStoreShare(text: text))) }
                 }
@@ -846,15 +828,14 @@ struct GroceriesView: View {
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
-                if let pending = projectionRevision.saveFeedback.take(published: revision),
+                if let pending = publication.saveFeedback,
                    case .loaded(let published) = rows {
                     showSaveFeedback(pending, visibleObjectIDs: published.objectIDs)
                 }
                 if staleProjectionMessage != nil { staleProjectionMessage = nil }
             } catch {
                 guard isCurrent() else { return }
-                projectionRevision.shareWhenPublished = false
-                projectionRevision.saveFeedback.drop()
+                projectionLedger.fail()
                 // Rows this list already showed stay, with the stale notice, rather than blanking it.
                 if visibleNeedObjectIDs != nil {
                     staleProjectionMessage = error.localizedDescription
@@ -867,23 +848,10 @@ struct GroceriesView: View {
         }
     }
 
-    private var currentNeedFilter: GroceryNeedFilter {
-        GroceryNeedFilter(
-            purchase: PurchaseFilter(
-                selectedStoreID: navigation.selectedStoreID,
-                includedStoreIDs: navigation.includedStoreIDs,
-                excludedStoreIDs: navigation.excludedStoreIDs
-            ),
-            text: navigation.searchText,
-            categoryID: navigation.categoryID,
-            urgency: navigation.urgentOnly ? NeedUrgency.urgent.rawValue : nil
-        )
-    }
+    private var currentNeedFilter: GroceryNeedFilter { navigation.needFilter(carted: nil) }
 
     private func resetView() {
-        navigation.searchText = ""
-        navigation.selectAll()
-        navigation.resetFilters()
+        navigation.resetView()
         refreshProjection()
     }
 
@@ -894,11 +862,11 @@ struct GroceriesView: View {
                 personalCarted: personalCart.map { $0.contains(need.id) },
                 otherCartCount: personalCart?.presence.filter { $0.needID == need.id }.count ?? 0,
                 cartActionAvailable: !(personalCart?.isCartTransitionPending(need.id) ?? false) &&
-                    !pendingCartActionNeedIDs.contains(need.id),
-                quantityActionAvailable: !pendingNeedQuantityIDs.contains(need.id)),
+                    !rowCommands.pendingCartNeedIDs.contains(need.id),
+                quantityActionAvailable: !rowCommands.pendingQuantityNeedIDs.contains(need.id)),
             onEdit: focus,
             onCartedChange: setCarted,
-            onQuantityChange: setQuantity,
+            onQuantityEdit: { present(.quantity($0)) },
             onRemoved: { operationID, householdID, listID in
                 removed(operationID, scope: GroceryAddScope(
                     householdID: householdID, listID: listID,
@@ -917,29 +885,33 @@ struct GroceriesView: View {
         let name = need.item?.name ?? need.title
         let listID = canonicalList.id
         let personalCart = self.personalCart
-        if personalCart?.isCartTransitionPending(needID) == true || pendingCartActionNeedIDs.contains(needID) { return }
-        pendingCartActionNeedIDs.insert(needID)
+        guard let write = rowCommands.setCarted(
+            needID, carted: carted, householdID: householdID, listID: listID,
+            service: service, personalCart: personalCart,
+            isCurrent: {
+                presentation?.isActive != false
+                    && selection.householdID == householdID && selection.listID == listID
+            }
+        ) else { return }
         Task {
-            defer { pendingCartActionNeedIDs.remove(needID) }
-            do {
-                if let personalCart {
-                    if carted { try await personalCart.cart(needID) }
-                    else if let entry = personalCart.entries.first(where: { $0.needID == needID }) {
-                        try await personalCart.uncart(entry).value
-                    }
-                } else {
-                    try await BlockingWriterWork.run {
-                        try service.setNeedCarted(needID: needID, householdID: householdID, listID: listID, carted: carted)
-                    }
-                }
-                guard presentation?.isActive != false,
-                      selection.householdID == householdID, selection.listID == listID else { return }
+            switch await write.value {
+            case .leftScope:
+                break
+            case .completed:
                 hapticFeedback.play(.lightImpact)
                 refreshProjection()
                 // The toast host announces each change, including the coalesced count.
                 if carted { toastCenter?.show("\(name) moved to In cart.", severity: .success, coalescing: .movedToInCart) }
-            } catch { failure = GroceryActionFailure(action: carted ? .addToCart : .removeFromCart, error: error) }
+            case .failed(let failure):
+                self.failure = failure
+            }
         }
+    }
+
+    /// The grocery while it is still a row on this list; nil once it has left.
+    private func listedNeed(_ id: UUID) -> Need? {
+        GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+            .first { $0.id == id && isOutstanding($0) && !isInMyCart($0) }
     }
 
     private func isInMyCart(_ need: Need) -> Bool {
@@ -964,17 +936,11 @@ struct GroceriesView: View {
         guard let service, let canonicalList, let householdID = canonicalList.household?.id,
               quantity.map({ (1...99).contains($0) }) ?? true,
               GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList).contains(need) else { return }
-        let needID = need.id
-        guard pendingNeedQuantityIDs.insert(needID).inserted else { return }
-        let listID = canonicalList.id
+        guard let write = rowCommands.setQuantity(
+            need.id, quantity: quantity, householdID: householdID, listID: canonicalList.id, service: service
+        ) else { return }
         Task {
-            defer { pendingNeedQuantityIDs.remove(needID) }
-            do {
-                try await BlockingWriterWork.run {
-                    try service.setNeedQuantity(
-                        needID: needID, householdID: householdID, listID: listID, quantity: quantity)
-                }
-            } catch { failure = GroceryActionFailure(action: .changeQuantity, error: error) }
+            if case .failed(let failure) = await write.value { self.failure = failure }
         }
     }
 }

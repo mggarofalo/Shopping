@@ -7,6 +7,7 @@ struct CategoryCreationView: View {
     @Environment(\.homeEditorParentKey) private var parentDraftKey
     @Environment(\.homeEditorDraftStore) private var draftStore
     @Environment(\.persistencePresentation) private var presentation
+    @Environment(\.hapticFeedback) private var hapticFeedback
     @State private var name = ""
     @State private var error: Error?
     @State private var isSaving = false
@@ -59,11 +60,12 @@ struct CategoryCreationView: View {
         Task {
             defer { isSaving = false }
             do {
-                let id = try await Task.detached(priority: .userInitiated) {
+                let id = try await BlockingWriterWork.run {
                     try service.createCategory(name: name, householdID: householdID, listID: listID)
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
+                hapticFeedback.play(.success)
                 onSelected(id)
                 dismiss()
             } catch { self.error = error }

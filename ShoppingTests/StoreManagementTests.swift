@@ -183,8 +183,8 @@ final class StoreManagementTests: XCTestCase {
         func visiblePeople() throws -> [UUID] {
             let context = persistence.simulationContext()
             return try context.performAndWait {
-                let canonicalList = StoreManagementScope.canonicalList(
-                    lists: try context.fetch(PurchaseRulesStoreScope.listsRequest()),
+                let canonicalList = GroceryRowScope.canonicalList(
+                    try context.fetch(PurchaseRulesStoreScope.listsRequest()),
                     households: try context.fetch(NavigationFetchRequests.households()),
                     selection: PersistenceSelection(householdID: local.householdID, listID: local.listID))
                 return GroceryRowScope.validPeople(
@@ -228,20 +228,20 @@ final class StoreManagementTests: XCTestCase {
         try context.performAndWait {
             let lists = try context.fetch(PurchaseRulesStoreScope.listsRequest())
             let households = try context.fetch(NavigationFetchRequests.households())
-            let original = StoreManagementScope.canonicalList(
-                lists: lists, households: households,
+            let original = GroceryRowScope.canonicalList(
+                lists, households: households,
                 selection: PersistenceSelection(
                     householdID: first.householdID, listID: first.listID)
             )
-            let staged = try XCTUnwrap(StoreManagementCommandScope(canonicalList: original))
-            XCTAssertTrue(StoreManagementScope.permits(staged, canonicalList: original))
+            let staged = try XCTUnwrap(ManagementCommandScope(canonicalList: original))
+            XCTAssertTrue(staged.matches(canonicalList: original))
 
-            let retargeted = StoreManagementScope.canonicalList(
-                lists: lists, households: households,
+            let retargeted = GroceryRowScope.canonicalList(
+                lists, households: households,
                 selection: PersistenceSelection(
                     householdID: second.householdID, listID: second.listID)
             )
-            XCTAssertFalse(StoreManagementScope.permits(staged, canonicalList: retargeted))
+            XCTAssertFalse(staged.matches(canonicalList: retargeted))
             XCTAssertEqual(staged.householdID, first.householdID)
             XCTAssertEqual(staged.listID, first.listID)
         }
@@ -262,14 +262,14 @@ final class StoreManagementTests: XCTestCase {
         let staleSnapshot = try staleUIContext.performAndWait {
             let lists = try staleUIContext.fetch(PurchaseRulesStoreScope.listsRequest())
             let households = try staleUIContext.fetch(NavigationFetchRequests.households())
-            let canonicalList = StoreManagementScope.canonicalList(
-                lists: lists, households: households,
+            let canonicalList = GroceryRowScope.canonicalList(
+                lists, households: households,
                 selection: PersistenceSelection(
                     householdID: selection.householdID, listID: selection.listID
                 )
             )
             return (
-                scope: try XCTUnwrap(StoreManagementCommandScope(canonicalList: canonicalList)),
+                scope: try XCTUnwrap(ManagementCommandScope(canonicalList: canonicalList)),
                 list: try XCTUnwrap(canonicalList)
             )
         }
@@ -280,9 +280,7 @@ final class StoreManagementTests: XCTestCase {
         )
         XCTAssertTrue(
             staleUIContext.performAndWait {
-                return StoreManagementScope.permits(
-                    staleSnapshot.scope, canonicalList: staleSnapshot.list
-                )
+                return staleSnapshot.scope.matches(canonicalList: staleSnapshot.list)
             },
             "The retained UI snapshot deliberately remains stale after the import"
         )
@@ -753,12 +751,12 @@ final class StoreManagementTests: XCTestCase {
             let lists = try context.fetch(PurchaseRulesStoreScope.listsRequest())
             let households = try context.fetch(NavigationFetchRequests.households())
             let stores = try context.fetch(NavigationFetchRequests.stores())
-            let list = try XCTUnwrap(StoreManagementScope.canonicalList(
-                lists: lists, households: households,
+            let list = try XCTUnwrap(GroceryRowScope.canonicalList(
+                lists, households: households,
                 selection: PersistenceSelection(
                     householdID: selection.householdID, listID: selection.listID)
             ))
-            XCTAssertTrue(StoreManagementScope.activeStores(stores, canonicalList: list).isEmpty)
+            XCTAssertTrue(GroceryRowScope.validStores(stores, canonicalList: list).filter { !$0.isArchived }.isEmpty)
         }
     }
 
@@ -1135,15 +1133,15 @@ final class StoreManagementTests: XCTestCase {
             let stores = try context.fetch(NavigationFetchRequests.stores())
             let lists = try context.fetch(PurchaseRulesStoreScope.listsRequest())
             let households = try context.fetch(NavigationFetchRequests.households())
-            let canonicalList = StoreManagementScope.canonicalList(
-                lists: lists, households: households,
+            let canonicalList = GroceryRowScope.canonicalList(
+                lists, households: households,
                 selection: PersistenceSelection(
                     householdID: selection.householdID, listID: selection.listID
                 )
             )
             return SettingsScopeState(
                 householdAvailable: canonicalList != nil,
-                storeIDs: StoreManagementScope.validStores(stores, canonicalList: canonicalList)
+                storeIDs: GroceryRowScope.validStores(stores, canonicalList: canonicalList)
                     .map(\.id)
             )
         }

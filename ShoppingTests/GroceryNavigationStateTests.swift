@@ -113,6 +113,110 @@ final class GroceryNavigationStateTests: XCTestCase {
         XCTAssertEqual(state.categoryID, category)
     }
 
+    func testNeedFilterCarriesTheViewForGroceriesAndInCart() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let household = UUID(), costco = UUID(), publix = UUID(), aldi = UUID(), category = UUID()
+        let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        state.configure(householdID: household, activeStoreIDs: [costco, publix, aldi], activeCategoryIDs: [category])
+        XCTAssertEqual(state.needFilter(carted: nil), GroceryNeedFilter())
+        XCTAssertEqual(state.needFilter(carted: true), GroceryNeedFilter(carted: true))
+
+        state.selectStore(costco)
+        state.setIncluded(true, storeID: publix)
+        state.setExcluded(true, storeID: aldi)
+        state.searchText = "milk"
+        state.categoryID = category
+        state.urgentOnly = true
+        let purchase = PurchaseFilter(selectedStoreID: costco, includedStoreIDs: [publix], excludedStoreIDs: [aldi])
+        XCTAssertEqual(state.needFilter(carted: nil), GroceryNeedFilter(purchase: purchase, text: "milk",
+            categoryID: category, urgency: NeedUrgency.urgent.rawValue))
+        XCTAssertEqual(state.needFilter(carted: true), GroceryNeedFilter(purchase: purchase, text: "milk",
+            categoryID: category, carted: true, urgency: NeedUrgency.urgent.rawValue))
+    }
+
+    func testIsNarrowedByEachPartOfTheViewAndResetViewClearsThemAll() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let household = UUID(), costco = UUID(), category = UUID()
+        let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        state.configure(householdID: household, activeStoreIDs: [costco], activeCategoryIDs: [category])
+        XCTAssertFalse(state.isNarrowed)
+
+        let narrowings: [(String, (GroceryNavigationState) -> Void)] = [
+            ("search", { $0.searchText = "milk" }),
+            ("selected store", { $0.selectStore(costco) }),
+            ("included store", { $0.setIncluded(true, storeID: costco) }),
+            ("excluded store", { $0.setExcluded(true, storeID: costco) }),
+            ("urgent", { $0.urgentOnly = true }),
+            ("category", { $0.categoryID = category }),
+        ]
+        for (name, narrow) in narrowings {
+            narrow(state)
+            XCTAssertTrue(state.isNarrowed, name)
+            state.resetView()
+            XCTAssertFalse(state.isNarrowed, name)
+        }
+
+        narrowings.forEach { $0.1(state) }
+        state.resetView()
+        XCTAssertEqual(state.searchText, "")
+        XCTAssertNil(state.selectedStoreID)
+        XCTAssertEqual(state.needFilter(carted: nil), GroceryNeedFilter())
+        let relaunched = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        relaunched.configure(householdID: household, activeStoreIDs: [costco], activeCategoryIDs: [category])
+        XCTAssertFalse(relaunched.isNarrowed, "the reset view is saved")
+    }
+
+    func testSelectionConfigureAlwaysDerivesTheHomeNamespace() throws {
+        let suite = "GroceryNavigationStateTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let graph = HomeGraphIdentity(storeIdentifier: "private", rootURI: "x-coredata://" + UUID().uuidString,
+                                      householdID: UUID(), listID: UUID())
+        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.shopping",
+            environment: "Development", accountRecordName: "A")
+        let scope = ActiveHomeScope(session: session, graph: graph)
+        let scoped = PersistenceSelection(householdID: graph.householdID, listID: graph.listID, homeScope: scope)
+        let unscoped = PersistenceSelection(householdID: graph.householdID, listID: graph.listID)
+        let store = UUID()
+
+        let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        state.configure(selection: scoped, activeStoreIDs: [store], activeCategoryIDs: [])
+        state.selectStore(store)
+        XCTAssertNotNil(defaults.data(forKey: "test.filter.scope.\(scope.preferenceNamespace)"))
+        XCTAssertNil(defaults.data(forKey: "test.filter.\(graph.householdID.uuidString.lowercased())"))
+
+        state.configure(selection: unscoped, activeStoreIDs: [store], activeCategoryIDs: [])
+        XCTAssertNil(state.selectedStoreID, "a selection without a home scope uses the household key")
+        state.configure(selection: scoped, activeStoreIDs: [store], activeCategoryIDs: [])
+        XCTAssertEqual(state.selectedStoreID, store)
+    }
+
+    /// Groceries and In cart share one navigation state; opening In cart reconfigures it with
+    /// the same selection and must keep the view. The selection names an active home: a
+    /// configure that dropped its namespace would switch saved views and clear the search.
+    func testFiltersAndSearchSurviveOpeningInCart() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.navigation",
+            environment: "Development", accountRecordName: "alice")
+        let graph = HomeGraphIdentity(storeIdentifier: "one", rootURI: "x-coredata://one/root",
+            householdID: UUID(), listID: UUID())
+        let selection = PersistenceSelection(householdID: graph.householdID, listID: graph.listID,
+            homeScope: ActiveHomeScope(session: session, graph: graph))
+        let store = UUID(), category = UUID()
+        let state = GroceryNavigationState(defaults: defaults, keyPrefix: "test.filter")
+        state.configure(selection: selection, activeStoreIDs: nil, activeCategoryIDs: [])
+        state.configure(selection: selection, activeStoreIDs: [store], activeCategoryIDs: [category])
+        state.selectStore(store)
+        state.categoryID = category
+        state.searchText = "milk"
+        let groceries = state.needFilter(carted: nil)
+
+        state.configure(selection: selection, activeStoreIDs: [store], activeCategoryIDs: [category])
+        XCTAssertEqual(state.needFilter(carted: true), GroceryNeedFilter(purchase: groceries.purchase,
+            text: "milk", categoryID: category, carted: true))
+        XCTAssertTrue(state.isNarrowed)
+    }
+
     func testSearchIsSharedAcrossGroceryDestinationsButResetsForAnotherHousehold() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
         let firstHousehold = UUID()

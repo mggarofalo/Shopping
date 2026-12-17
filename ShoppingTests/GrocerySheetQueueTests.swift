@@ -184,6 +184,86 @@ final class GrocerySheetQueueTests: XCTestCase {
         guard case .none = queue.sheetDismissed() else { return XCTFail("Nothing was shown") }
     }
 
+    private func quantity(_ name: String = "Eggs") -> GroceryQuantityRequest {
+        GroceryQuantityRequest(needID: UUID(), itemName: name, quantity: 2, revision: 1)
+    }
+
+    /// SHOPPING-434: the quantity sheet and store picker wait their turn like other sheets.
+    func testAnEditorWaitsForTheQuantitySheetAndOpensWhenItCloses() {
+        var queue = GrocerySheetQueue()
+        queue.present(.quantity(quantity()))
+        let target = editor("Milk")
+        queue.present(.editor(target))
+        XCTAssertEqual(queue.current?.id.hasPrefix("quantity-"), true, "the quantity sheet stays open")
+        XCTAssertEqual(queue.next?.id, "editor-\(target.id.uuidString)")
+
+        queue.close()
+        guard case .other = queue.sheetDismissed() else { return XCTFail("The quantity sheet closed") }
+        XCTAssertEqual(queue.editorTarget?.id, target.id)
+    }
+
+    func testTheQuantitySheetWaitsForTheEditor() {
+        var queue = GrocerySheetQueue()
+        queue.present(.editor(editor()))
+        let request = quantity()
+        queue.present(.quantity(request))
+        XCTAssertNotNil(queue.editorTarget)
+        queue.closeEditor()
+        guard case .editor = queue.sheetDismissed() else { return XCTFail("The editor closed") }
+        XCTAssertEqual(queue.current?.id, "quantity-\(request.id.uuidString)")
+    }
+
+    func testAnotherQuantitySheetReplacesTheOpenOneInPlace() {
+        var queue = GrocerySheetQueue()
+        queue.present(.quantity(quantity("Eggs")))
+        let milk = quantity("Milk")
+        queue.present(.quantity(milk))
+        XCTAssertEqual(queue.current?.id, "quantity-\(milk.id.uuidString)")
+        XCTAssertNil(queue.next)
+    }
+
+    func testAShareWaitsForTheStorePicker() {
+        var queue = GrocerySheetQueue()
+        queue.present(.storePicker)
+        let share = GroceryStoreShare(text: "Milk")
+        queue.present(.storeShare(share))
+        XCTAssertEqual(queue.current?.id, "storePicker")
+        queue.close()
+        guard case .other = queue.sheetDismissed() else { return XCTFail("The picker closed") }
+        XCTAssertEqual(queue.current?.id, "storeShare-\(share.id.uuidString)")
+    }
+
+    func testPickingAnotherStoreDropsTheWaitingShare() {
+        var queue = GrocerySheetQueue()
+        queue.present(.storePicker)
+        queue.present(.storeShare(GroceryStoreShare(text: "Milk")))
+        queue.dropWaitingStoreShare()
+        queue.close()
+        guard case .other = queue.sheetDismissed() else { return XCTFail("The picker closed") }
+        XCTAssertNil(queue.current)
+    }
+
+    func testDroppingAWaitingShareKeepsOtherWaitingSheets() {
+        var queue = GrocerySheetQueue()
+        queue.present(.storePicker)
+        queue.present(.filters)
+        queue.dropWaitingStoreShare()
+        XCTAssertEqual(queue.next?.id, "filters")
+    }
+
+    // MARK: Quantity request
+
+    func testQuantitySheetSavesOnlyWhileTheGroceryIsUnchangedOnTheList() {
+        let request = quantity()
+        XCTAssertTrue(request.canSave(currentRevision: 1, writePending: false))
+        XCTAssertFalse(request.itemChanged(currentRevision: 1))
+        XCTAssertFalse(request.canSave(currentRevision: 1, writePending: true), "a write is still saving")
+        XCTAssertFalse(request.canSave(currentRevision: 2, writePending: false))
+        XCTAssertTrue(request.itemChanged(currentRevision: 2))
+        XCTAssertFalse(request.canSave(currentRevision: nil, writePending: false), "the grocery left the list")
+        XCTAssertTrue(request.itemChanged(currentRevision: nil))
+    }
+
     func testFailuresAreTitledByAction() {
         let error = NSError(domain: "test", code: 1)
         XCTAssertEqual(GroceryActionFailure(action: .load, error: error).title, "Couldn’t load groceries")

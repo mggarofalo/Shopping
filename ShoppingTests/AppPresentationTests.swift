@@ -255,6 +255,54 @@ final class AppPresentationTests: XCTestCase {
         XCTAssertTrue(center.toasts.isEmpty)
     }
 
+    /// SHOPPING-521: the timer stops while an action runs, so a late Undo is not cut off.
+    @MainActor
+    func testToastStaysWhileItsActionRunsPastItsWindow() async throws {
+        let timers = ToastTimers()
+        let release = AsyncGate()
+        var started = false
+        let center = ShoppingToastCenter(sleeper: timers.sleep, announce: { _ in })
+        center.show("Item removed", severity: .success, duration: .undo, action: ShoppingToastAction(
+            title: "Undo", accessibilityIdentifier: "undo"
+        ) {
+            started = true
+            await release.wait()
+            return true
+        })
+        let toast = try XCTUnwrap(center.toasts.first)
+        try await timers.waitForCount(1)
+
+        let running = Task { await center.performAction(for: toast) }
+        while !started { await Task.yield() }
+        await timers.fire(0)
+        XCTAssertEqual(center.toasts.count, 1, "The window ended while the action ran; the toast stays")
+
+        await release.open()
+        await running.value
+        XCTAssertTrue(center.toasts.isEmpty)
+    }
+
+    /// SHOPPING-521: an action that keeps its toast starts a fresh window, so it can be retried and still ends.
+    @MainActor
+    func testToastKeptByItsActionGetsAFreshWindow() async throws {
+        let timers = ToastTimers()
+        let center = ShoppingToastCenter(sleeper: timers.sleep, announce: { _ in })
+        center.show("Item removed", severity: .success, duration: .undo, action: ShoppingToastAction(
+            title: "Undo", accessibilityIdentifier: "undo"
+        ) { false })
+        let toast = try XCTUnwrap(center.toasts.first)
+        try await timers.waitForCount(1)
+
+        await center.performAction(for: toast)
+        try await timers.waitForCount(2)
+        XCTAssertEqual(timers.delays, [ShoppingToastDuration.undo.rawValue, ShoppingToastDuration.undo.rawValue])
+        await timers.fire(0)
+        XCTAssertEqual(center.toasts.count, 1, "The first window no longer closes the toast")
+
+        await timers.fire(1)
+        XCTAssertTrue(center.toasts.isEmpty, "The fresh window still ends it")
+    }
+
     @MainActor
     func testConsecutiveSameKindToastsCoalesceIntoOneCountedSummary() {
         let center = ShoppingToastCenter { _ in try await Task.sleep(for: .seconds(60)) }
@@ -412,6 +460,41 @@ final class AppPresentationTests: XCTestCase {
         let partial = CategoryFillNotice.partiallyAdded(added: 2, skipped: 1)
         XCTAssertEqual(partial.title, "Some Items Weren’t Added")
         XCTAssertEqual(partial.message, "Added 2. Skipped 1 because they changed or were already on the list.")
+    }
+}
+
+private struct TimerNotScheduled: Error {}
+
+/// A toast sleeper whose timers end only when a test fires them.
+@MainActor
+private final class ToastTimers {
+    private(set) var delays: [TimeInterval] = []
+    private var gates: [AsyncGate] = []
+
+    var sleep: ShoppingToastCenter.Sleeper {
+        { [self] delay in
+            let gate = await MainActor.run { () -> AsyncGate in
+                let gate = AsyncGate()
+                delays.append(delay)
+                gates.append(gate)
+                return gate
+            }
+            await gate.wait()
+        }
+    }
+
+    func waitForCount(_ count: Int) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while gates.count < count {
+            guard ContinuousClock.now < deadline else { throw TimerNotScheduled() }
+            await Task.yield()
+        }
+    }
+
+    /// Ends timer `index` and lets the toast center act on it.
+    func fire(_ index: Int) async {
+        await gates[index].open()
+        for _ in 0..<20 { await Task.yield() }
     }
 }
 

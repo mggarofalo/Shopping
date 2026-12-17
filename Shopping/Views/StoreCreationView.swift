@@ -27,7 +27,7 @@ struct StoreCreationView: View {
     @State private var name = ""
     @State private var error: Error?
     @State private var isSaving = false
-    @State private var capturedScope: StoreManagementCommandScope?
+    @State private var capturedScope: ManagementCommandScope?
     @State private var didCaptureScope = false
     @FocusState private var nameIsFocused: Bool
     let householdID: UUID?
@@ -36,7 +36,7 @@ struct StoreCreationView: View {
 
     private var availability: StoreCreationAvailability {
         StoreCreationAvailability(
-            scopeAvailable: service != nil && StoreManagementScope.permits(capturedScope, canonicalList: canonicalList),
+            scopeAvailable: service != nil && capturedScope?.matches(canonicalList: canonicalList) == true,
             isSaving: isSaving)
     }
 
@@ -78,7 +78,7 @@ struct StoreCreationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !didCaptureScope else { return }
-                capturedScope = StoreManagementCommandScope(canonicalList: canonicalList)
+                capturedScope = ManagementCommandScope(canonicalList: canonicalList)
                 didCaptureScope = true
                 DispatchQueue.main.async { nameIsFocused = true }
             }
@@ -108,10 +108,10 @@ struct StoreCreationView: View {
             defer { isSaving = false }
             do {
                 if archived {
-                    try await Task.detached(priority: .userInitiated) {
+                    _ = try await BlockingWriterWork.run {
                         try service.setStoreArchived(false, storeID: storeID,
                             householdID: householdID, listID: listID)
-                    }.value
+                    }
                 }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
@@ -131,9 +131,9 @@ struct StoreCreationView: View {
         Task {
             defer { isSaving = false }
             do {
-                let id = try await Task.detached(priority: .userInitiated) {
+                let id = try await BlockingWriterWork.run {
                     try service.createStore(name: name, householdID: householdID, listID: listID)
-                }.value
+                }
                 if let draftLease { draftStore?.finish(draftLease) }
                 guard presentation?.isActive != false, selection.householdID == householdID, selection.listID == listID else { return }
                 hapticFeedback.play(.success)

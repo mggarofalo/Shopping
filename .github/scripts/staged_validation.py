@@ -288,6 +288,7 @@ def cheap_gate(run=subprocess.run):
     fixture_plan()
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     commands = [[sys.executable, '.github/scripts/check-driver-contracts.py'],
+                [sys.executable, '-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_need_service_access.py'],
                 [sys.executable, '-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_staged_validation.py'],
                 [sys.executable, '-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_acceptance_contract.py'],
                 [sys.executable, '-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_exhaustive_contract.py'],

@@ -59,9 +59,9 @@ struct GroceryScopeControls: View {
     @ObservedObject var navigation: GroceryNavigationState
     let stores: [Store]
     let categories: [Category]
-    let storeCounts: [UUID: StorePurchaseCounts]
+    /// The screen presents the store picker, so it can wait for another sheet.
+    let showStores: () -> Void
     let showFilters: () -> Void
-    @State private var showingStores = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -111,12 +111,9 @@ struct GroceryScopeControls: View {
 
     private var storeMenu: some View {
         HStack(spacing: 0) {
-            Button { showingStores = true } label: {
+            Button(action: showStores) {
                 ShoppingScopeLabel(title: navigation.selectedStoreID == nil ? "Store" : selectedStoreName,
                                            systemImage: "storefront")
-            }
-            .sheet(isPresented: $showingStores) {
-                GroceryStorePicker(navigation: navigation, stores: stores, counts: storeCounts)
             }
             .accessibilityLabel(selectedStoreName)
             .accessibilityHint("Choose a store")

@@ -76,11 +76,7 @@ struct CategoryFillCandidateLoader {
             guard !item.isArchived, item.category == category, !activeItemIDs.contains(item.id) else {
                 return false
             }
-            let purchaseRules = PurchaseRuleValue(
-                explicitStoreIDs: Set(item.stores?.map(\.id) ?? []),
-                anyStore: item.anyStore
-            )
-            return purchaseFilter.matches(purchaseRules, activeStoreIDs: activeStoreIDs)
+            return purchaseFilter.matches(item.purchaseRule, activeStoreIDs: activeStoreIDs)
         }.sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }.prefix(Self.maximumCandidateCount).map {
