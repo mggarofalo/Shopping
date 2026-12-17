@@ -205,6 +205,8 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		A00000000000000000000025 /* PersistenceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* PersistenceModel.swift */; };
 		A00000000000000000000026 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000019 /* PersistenceController.swift */; };
 		A00000000000000000000027 /* NeedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001A /* NeedService.swift */; };
+		D2A61CAA8A5D2564C4CCD35D /* NeedService+LegacyCart.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC088BB5107F9A904187EA0C /* NeedService+LegacyCart.swift */; };
+		844EAB45FD85D1875C154D10 /* NeedService+Projections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D97EE9C7B1BCC05B4500BD73 /* NeedService+Projections.swift */; };
 		141AE84B9CE8306241F4EF87 /* NeedService+Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A08E656EA6FB48541437F737 /* NeedService+Catalog.swift */; };
 		0712B63CA7A497DAA31090B2 /* NeedService+Needs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D691BB25A03C1488B111C367 /* NeedService+Needs.swift */; };
 		03FEE8942B026636DE386302 /* NeedService+Homes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */; };
@@ -728,6 +730,8 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		A00000000000000000000018 /* PersistenceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceModel.swift; sourceTree = "<group>"; };
 		A00000000000000000000019 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
 		A0000000000000000000001A /* NeedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedService.swift; sourceTree = "<group>"; };
+		CC088BB5107F9A904187EA0C /* NeedService+LegacyCart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+LegacyCart.swift"; sourceTree = "<group>"; };
+		D97EE9C7B1BCC05B4500BD73 /* NeedService+Projections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Projections.swift"; sourceTree = "<group>"; };
 		A08E656EA6FB48541437F737 /* NeedService+Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Catalog.swift"; sourceTree = "<group>"; };
 		D691BB25A03C1488B111C367 /* NeedService+Needs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Needs.swift"; sourceTree = "<group>"; };
 		9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Homes.swift"; sourceTree = "<group>"; };
@@ -1322,6 +1326,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A00000000000000000000018 /* PersistenceModel.swift */,
 				A00000000000000000000019 /* PersistenceController.swift */,
 				A0000000000000000000001A /* NeedService.swift */,
+				CC088BB5107F9A904187EA0C /* NeedService+LegacyCart.swift */,
+				D97EE9C7B1BCC05B4500BD73 /* NeedService+Projections.swift */,
 				A08E656EA6FB48541437F737 /* NeedService+Catalog.swift */,
 				D691BB25A03C1488B111C367 /* NeedService+Needs.swift */,
 				9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */,
@@ -1836,6 +1842,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A00000000000000000000025 /* PersistenceModel.swift in Sources */,
 				A00000000000000000000026 /* PersistenceController.swift in Sources */,
 				A00000000000000000000027 /* NeedService.swift in Sources */,
+				D2A61CAA8A5D2564C4CCD35D /* NeedService+LegacyCart.swift in Sources */,
+				844EAB45FD85D1875C154D10 /* NeedService+Projections.swift in Sources */,
 				141AE84B9CE8306241F4EF87 /* NeedService+Catalog.swift in Sources */,
 				0712B63CA7A497DAA31090B2 /* NeedService+Needs.swift in Sources */,
 				03FEE8942B026636DE386302 /* NeedService+Homes.swift in Sources */,
