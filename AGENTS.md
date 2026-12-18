@@ -10,6 +10,7 @@ Before implementation, read the full Plane issue, its dependencies, and its acce
 
 - The repository root at `Source/Shopping` always remains checked out on `main`.
 - All branch work uses a worktree under `.worktrees/` at the repository root. This includes milestone, epic, and issue branches.
+- A simulator you create for your work (for example a private `Shopping-<issue>` device) is yours to remove: `xcrun simctl delete <udid>` when the work ends, and shut down any simulator you booted. Leave the Xcode-named devices, such as `iPhone 18 Pro`, in place: destinations name them, so erase one rather than delete it. Simulators grow with every boot, and on the Mac mini a daily job deletes agent-made simulators idle for 7 days.
 - Create issue branches using an appropriate conventional prefix, such as `feat/`, `fix/`, `docs/`, or `chore/`, followed by `shopping-<number>-<short-description>`. Plane has no `gitBranchName` requirement.
 - A milestone branch (`milestone/phase-N`) is the integration target for all work in that phase. An optional epic branch within a milestone is based on, and merges back into, that milestone branch; it does not independently target `main`.
 - Squash-merge each completed issue into its milestone or epic worktree, using a Conventional Commit message that includes the Plane issue, then remove the issue worktree and branch when safe.

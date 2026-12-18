@@ -147,8 +147,9 @@ fi
 exit 0
 """)
         self.tool("xcrun", """#!/bin/bash
+echo "$*" >> "$XCRUN_LOG"
 if [[ "$1 $2" == "simctl list" ]]; then
-    echo '{"devices": {"runtime": [{"name": "iPhone 18 Pro", "udid": "FIXTURE-UDID"}]}}'
+    echo '{"devices": {"runtime": [{"name": "iPhone 18 Pro", "udid": "FIXTURE-UDID", "state": "'"${SIMULATOR_STATE:-Shutdown}"'"}]}}'
 fi
 exit 0
 """)
@@ -167,7 +168,8 @@ else:
 """)
 
         self.environment = dict(os.environ, PATH=str(self.fakebin) + os.pathsep + os.environ["PATH"],
-                                TMPDIR=self.temporary.name, ORIGINAL_ROOT=str(self.root))
+                                TMPDIR=self.temporary.name, ORIGINAL_ROOT=str(self.root),
+                                XCRUN_LOG=str(Path(self.temporary.name) / "xcrun.log"))
         self.environment.pop("SHOPPING_FULL_WORKERS", None)
 
     def tool(self, name, text):
@@ -205,6 +207,21 @@ else:
         result = self.run_local()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("simulator=FIXTURE-UDID", self.attestation().read_text())
+
+    def xcrun_calls(self):
+        return Path(self.environment["XCRUN_LOG"]).read_text().splitlines()
+
+    def test_simulator_booted_by_the_run_is_shut_down(self):
+        for environment in ({}, {"TEST_EXIT": "65"}):
+            with self.subTest(**environment):
+                self.run_local(**environment)
+                self.assertIn("simctl shutdown FIXTURE-UDID", self.xcrun_calls())
+                Path(self.environment["XCRUN_LOG"]).unlink()
+
+    def test_simulator_already_booted_is_left_running(self):
+        result = self.run_local(SIMULATOR_STATE="Booted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("simctl shutdown FIXTURE-UDID", self.xcrun_calls())
 
     def test_missing_simulator_fails_before_running(self):
         result = self.run_local(SHOPPING_SIMULATOR_NAME="iPhone 1")

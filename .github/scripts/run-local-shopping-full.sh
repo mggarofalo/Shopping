@@ -43,13 +43,13 @@ reports="$(mktemp -d "$history_root/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")"
 export SHOPPING_TIMING_SHA="$commit_sha"
 # Resolve the simulator by name: device IDs change whenever a runtime is replaced.
 simulator_name="${SHOPPING_SIMULATOR_NAME:-iPhone 18 Pro}"
-simulator_id="$(xcrun simctl list devices available -j | python3 -I -c '
+read -r simulator_id simulator_state < <(xcrun simctl list devices available -j | python3 -I -c '
 import json, sys
 name = sys.argv[1]
-ids = [d["udid"] for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"] == name]
-print(ids[0] if len(ids) == 1 else "")
-' "$simulator_name")"
-if [[ -z "$simulator_id" ]]; then
+found = [d for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"] == name]
+print(found[0]["udid"], found[0].get("state", "")) if len(found) == 1 else print()
+' "$simulator_name") || true
+if [[ -z "${simulator_id:-}" ]]; then
     echo "Need exactly one available simulator named '$simulator_name'; set SHOPPING_SIMULATOR_NAME." >&2
     exit 1
 fi
@@ -76,6 +76,10 @@ finish() {
     echo "ShoppingFull timing history: $reports"
     echo "ShoppingFull temporary artifacts: $artifacts"
     rm -rf "$snapshot_root"
+    # A simulator left booted keeps growing (PosterBoard caches); shut down the one this run booted.
+    if [[ "$simulator_state" != Booted ]]; then
+        xcrun simctl shutdown "$simulator_id" >/dev/null 2>&1 || echo "Could not shut down simulator $simulator_id." >&2
+    fi
     local release_code=0
     (cd "$repository_root" && python3 .github/scripts/staged_validation.py release "$commit_sha" "$receipt_token") || release_code="$?"
     if [[ "$exit_code" -eq 0 ]]; then exit_code="$release_code"; fi
