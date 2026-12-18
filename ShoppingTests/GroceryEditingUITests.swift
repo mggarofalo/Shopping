@@ -538,6 +538,21 @@ final class GroceryEditingUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(field.frame.height, 40, file: file, line: line)
     }
 
+    /// `replaceText` sends hardware key events, which hide the software keyboard. The next touch
+    /// brings the keyboard back and lifts the short quantity sheet, so a toolbar tap made by that
+    /// touch moves off its button and does nothing. Bring the keyboard back first, as it is for
+    /// someone typing on screen, and wait until the field sits above it (SHOPPING-523).
+    private func settleQuantitySheet(_ field: XCUIElement, in app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.exists { field.tap() }
+        XCTAssertTrue(keyboard.existsOrAppears(timeout: 3))
+        let settled = NSPredicate { _, _ in
+            field.isHittable && field.frame.maxY <= keyboard.frame.minY
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: settled, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 3), .completed)
+    }
+
     private func attachScreenshot(named name: String, app: XCUIApplication) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = name
@@ -722,12 +737,16 @@ extension GroceryEditingUITests {
         XCTAssertTrue(quickField.existsOrAppears(timeout: 3))
         reveal(quickField, in: app)
         quickField.replaceText(with: "9")
+        settleQuantitySheet(quickField, in: app)
         app.buttons["shopping.quantity.cancel"].tap()
+        XCTAssertTrue(app.buttons["shopping.quantity.cancel"].waitForNonExistence(timeout: 3))
         XCTAssertEqual(quantity.value as? String, "1")
         quantity.tap()
         XCTAssertTrue(quickField.existsOrAppears(timeout: 3))
+        XCTAssertEqual(quickField.value as? String, "1")
         reveal(quickField, in: app)
         quickField.replaceText(with: "10")
+        settleQuantitySheet(quickField, in: app)
         attachScreenshot(named: "Native quantity entry at standard text", app: app)
         app.buttons["shopping.quantity.save"].tap()
         XCTAssertTrue(app.buttons["shopping.quantity.save"].waitForNonExistence(timeout: 3))
