@@ -252,6 +252,9 @@ final class CatalogRefreshUITests: XCTestCase {
         XCTAssertEqual(app.textFields["shopping.catalog.name"].value as? String, "Rice vinegar")
         app.buttons["shopping.catalog.saveAndAddToList"].tap()
         XCTAssertTrue(groceryRow(named: "Rice vinegar", in: app).existsOrAppears(timeout: 3))
+        // The row shows behind the Add sheet while the editor and then the sheet close, so
+        // reopening before the sheet is gone would type into the one still holding the search.
+        XCTAssertTrue(app.navigationBars["Add to Groceries"].waitForNonExistence(timeout: 5))
 
         openCatalogChooser(in: app)
         searchFor("Birthday candles", in: app)
