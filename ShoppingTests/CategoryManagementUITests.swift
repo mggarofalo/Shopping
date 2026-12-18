@@ -114,13 +114,14 @@ final class CategoryManagementUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Categories"].existsOrAppears(timeout: 3))
 
         enterSelectionMode(app, navigationTitle: "Categories", identifier: "shopping.categories.select")
-        app.staticTexts["Produce"].tap()
+        categoryRow(named: "Produce", in: app).tap()
+        XCTAssertTrue(app.staticTexts["1 Selected"].existsOrAppears(timeout: 2))
         let merge = app.buttons["shopping.categories.merge"]
         XCTAssertTrue(merge.isEnabled)
         tapVisibleControlWithoutAXScroll(merge, in: app)
-        app.buttons["Pantry"].tap()
+        mergeDestination(named: "Pantry", in: app).tap()
         XCTAssertTrue(app.staticTexts["Produce merged into Pantry"].existsOrAppears(timeout: 3))
-        XCTAssertFalse(app.staticTexts["Produce"].exists)
+        XCTAssertTrue(categoryRow(named: "Produce", in: app).waitForNonExistence(timeout: 3))
         app.buttons["shopping.categories.undoDelete"].tap()
         XCTAssertTrue(categoryRow(named: "Produce", in: app).existsOrAppears(timeout: 3))
 
@@ -128,7 +129,7 @@ final class CategoryManagementUITests: XCTestCase {
         produce.swipeLeft()
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.buttons["Uncategorized"].existsOrAppears(timeout: 2))
-        app.buttons.matching(NSPredicate(format: "label == %@", "Pantry")).firstMatch.tap()
+        deleteDestination(named: "Pantry", in: app).tap()
         XCTAssertTrue(app.staticTexts["Produce merged into Pantry"].existsOrAppears(timeout: 3))
         XCTAssertFalse(produce.exists)
     }
@@ -149,14 +150,14 @@ final class CategoryManagementUITests: XCTestCase {
         var delete = app.buttons["shopping.categories.batchDelete"]
         XCTAssertFalse(delete.isEnabled)
         app.buttons["shopping.categories.selectAll"].tap()
-        app.staticTexts["Produce"].tap()
+        categoryRow(named: "Produce", in: app).tap()
         XCTAssertTrue(app.staticTexts["1 Selected"].existsOrAppears(timeout: 2))
         delete = app.buttons["shopping.categories.batchDelete"]
         XCTAssertTrue(delete.isEnabled)
         tapVisibleControlWithoutAXScroll(delete, in: app)
         XCTAssertFalse(app.sheets["Delete selected categories?"].exists)
         XCTAssertTrue(app.buttons["Uncategorized"].existsOrAppears(timeout: 2))
-        app.buttons.matching(NSPredicate(format: "label == %@", "Pantry")).firstMatch.tap()
+        deleteDestination(named: "Pantry", in: app).tap()
         XCTAssertTrue(app.staticTexts["Produce merged into Pantry"].existsOrAppears(timeout: 3))
     }
 
@@ -317,7 +318,7 @@ final class CategoryManagementUITests: XCTestCase {
         ).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["1 Selected"].existsOrAppears(timeout: 2))
         XCTAssertTrue(app.buttons["shopping.categories.batchEdit"].isEnabled)
-        app.staticTexts["Pantry"].tap()
+        categoryRow(named: "Pantry", in: app).tap()
         XCTAssertTrue(app.staticTexts["2 Selected"].existsOrAppears(timeout: 2))
         XCTAssertFalse(app.buttons["shopping.categories.batchEdit"].isEnabled)
         XCTAssertFalse(app.buttons["shopping.categories.batchDelete"].isEnabled)
@@ -384,8 +385,27 @@ final class CategoryManagementUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Select All"].existsOrAppears(timeout: 2))
     }
 
+    /// The list cell for a category, in or out of selection mode. The row's own element type
+    /// is not stable across iOS releases (iOS 27.2 exposes a selectable row as one button, not
+    /// a static text), so the query anchors on the cell that holds the category's name.
     private func categoryRow(named name: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        app.cells.containing(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    /// A destination in the selection bar's Merge Into menu. On iOS 27.2 a selectable row is a
+    /// button with the same label, so the label alone does not tell the menu item from the row.
+    private func mergeDestination(named name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "shopping.categories.mergeDestination.", name
+        )).firstMatch
+    }
+
+    /// A destination under "Move items to" in a Delete menu. On iOS 27.2 identifiers set on buttons
+    /// inside a menu Section don't reach the menu items, so the query looks only in the menu that
+    /// shows that header.
+    private func deleteDestination(named name: String, in app: XCUIApplication) -> XCUIElement {
+        app.collectionViews.containing(NSPredicate(format: "label == %@", "Move items to"))
+            .buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
     }
 
     private func storeRow(named name: String, in app: XCUIApplication) -> XCUIElement {
