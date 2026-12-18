@@ -331,6 +331,7 @@ struct CategoryManagementView: View {
             Button(destination.isArchived ? "\(destination.name) (Archived)" : destination.name) {
                 merge(source, into: destination)
             }
+            .accessibilityIdentifier("shopping.categories.mergeDestination.\(destination.id.uuidString)")
         }
     }
 
