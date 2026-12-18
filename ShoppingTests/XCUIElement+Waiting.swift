@@ -20,6 +20,24 @@ extension XCUIElement {
     func existsOrAppears(timeout: TimeInterval) -> Bool {
         exists || waitForExistence(timeout: timeout)
     }
+
+    /// Wait until the element is hittable and its frame is the same on two consecutive polls.
+    /// A system sheet keeps sliding after its controls appear; a tap made during that slide
+    /// lands off the moving control and does nothing (SHOPPING-530).
+    func waitUntilSettled(timeout: TimeInterval) -> Bool {
+        var previous: CGRect?
+        let settled = NSPredicate { _, _ in
+            guard self.exists, self.isHittable else {
+                previous = nil
+                return false
+            }
+            let frame = self.frame
+            defer { previous = frame }
+            return frame == previous
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: settled, object: nil)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
 }
 
 extension XCUIApplication {

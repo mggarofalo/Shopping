@@ -542,15 +542,24 @@ final class GroceryEditingUITests: XCTestCase {
     /// brings the keyboard back and lifts the short quantity sheet, so a toolbar tap made by that
     /// touch moves off its button and does nothing. Bring the keyboard back first, as it is for
     /// someone typing on screen, and wait until the field sits above it (SHOPPING-523).
-    private func settleQuantitySheet(_ field: XCUIElement, in app: XCUIApplication) {
+    /// The field is tapped every time: a keyboard that is still animating out reads as present.
+    /// A tap on the focused field only moves the caret, which the unchanged-value check confirms.
+    private func settleQuantitySheet(
+        _ field: XCUIElement,
+        in app: XCUIApplication,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         let keyboard = app.keyboards.firstMatch
-        if !keyboard.exists { field.tap() }
-        XCTAssertTrue(keyboard.existsOrAppears(timeout: 3))
+        let text = field.value as? String
+        field.tap()
+        XCTAssertTrue(keyboard.existsOrAppears(timeout: 3), file: file, line: line)
+        XCTAssertEqual(field.value as? String, text, file: file, line: line)
         let settled = NSPredicate { _, _ in
-            field.isHittable && field.frame.maxY <= keyboard.frame.minY
+            keyboard.exists && field.isHittable && field.frame.maxY <= keyboard.frame.minY
         }
         let expectation = XCTNSPredicateExpectation(predicate: settled, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 3), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 3), .completed, file: file, line: line)
     }
 
     private func attachScreenshot(named name: String, app: XCUIApplication) {

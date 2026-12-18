@@ -18,7 +18,7 @@ final class ChecklistUITests: XCTestCase {
             share.tap()
             let close = app.buttons["Close"]
             XCTAssertTrue(close.existsOrAppears(timeout: 5))
-            XCTAssertTrue(close.isHittable)
+            XCTAssertTrue(close.waitUntilSettled(timeout: 5))
             attachScreenshot("Store list native share sheet", app: app)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))

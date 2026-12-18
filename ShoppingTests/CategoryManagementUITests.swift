@@ -131,7 +131,7 @@ final class CategoryManagementUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Uncategorized"].existsOrAppears(timeout: 2))
         deleteDestination(named: "Pantry", in: app).tap()
         XCTAssertTrue(app.staticTexts["Produce merged into Pantry"].existsOrAppears(timeout: 3))
-        XCTAssertFalse(produce.exists)
+        XCTAssertTrue(produce.waitForNonExistence(timeout: 3))
     }
 
     func testCategorySelectionDeleteRequiresOneSourceAndOffersMigrationWithoutConfirmation() {
