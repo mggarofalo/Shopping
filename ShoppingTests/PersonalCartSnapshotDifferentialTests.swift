@@ -48,6 +48,30 @@ final class PersonalCartSnapshotDifferentialTests: XCTestCase {
         XCTAssertFalse(try assertSame(f, "presence").get().presence.isEmpty)
     }
 
+    /// Presence is read by shopper, then grocery. An unchanged home then reads the same
+    /// array every time, so publishing it tells no observer that it changed (SHOPPING-547).
+    func testPresenceIsReadInOneOrder() throws {
+        let f = try history(seed: 6)
+        let shoppers = (0..<3).map { _ in UUID() }, needIDs = (0..<4).map { _ in UUID() }
+        for shopper in shoppers {
+            for needID in needIDs {
+                let event = HouseholdPresenceEvent(id: UUID(), shopperID: shopper, householdID: f.householdID,
+                    listID: f.listID, needID: needID, quantity: 1, generation: UUID(), evidence: [UUID()], removed: false)
+                try f.importHouseholdRecord(id: event.id, kind: "presence", value: event)
+            }
+        }
+        let expected = shoppers.map(\.uuidString).sorted().flatMap { shopper in
+            needIDs.map(\.uuidString).sorted().map { "\(shopper)/\($0)" }
+        }
+        func order(_ presence: [PersonalCartPresenceSnapshot]) -> [String] {
+            presence.filter { shoppers.contains($0.shopperID) }.map { "\($0.shopperID.uuidString)/\($0.needID.uuidString)" }
+        }
+        for _ in 0..<3 {
+            XCTAssertEqual(order(try f.cart.presence(householdID: f.householdID, listID: f.listID)), expected)
+            XCTAssertEqual(order(try f.cart.cartSnapshot(householdID: f.householdID, listID: f.listID).presence), expected)
+        }
+    }
+
     func testAHouseholdRecordStillImportingGivesTheSamePartialSnapshot() throws {
         let f = try history(seed: 6)
         let whole = try assertSame(f, "before").get()
@@ -153,17 +177,8 @@ final class PersonalCartSnapshotDifferentialTests: XCTestCase {
     }
 
     private func snapshot(_ cart: PersonalCartService, householdID: UUID, listID: UUID) -> Read {
-        Result { Self.ordered(try cart.cartSnapshot(householdID: householdID, listID: listID)) }
+        Result { try cart.cartSnapshot(householdID: householdID, listID: listID) }
             .mapError { ReadFailure(message: $0.localizedDescription) }
-    }
-
-    /// Presence comes out of a dictionary, so two reads of the same records may order
-    /// it differently, as they always could.
-    private static func ordered(_ snapshot: PersonalCartSnapshot) -> PersonalCartSnapshot {
-        PersonalCartSnapshot(entries: snapshot.entries, history: snapshot.history, recovery: snapshot.recovery,
-            outstandingNeedIDs: snapshot.outstandingNeedIDs,
-            presence: snapshot.presence.sorted { "\($0.shopperID)/\($0.needID)" < "\($1.shopperID)/\($1.needID)" },
-            householdError: snapshot.householdError)
     }
 
     /// `PersonalCartPresentation.readSnapshot` as it was before SHOPPING-545: five
@@ -176,9 +191,9 @@ final class PersonalCartSnapshotDifferentialTests: XCTestCase {
             do { recovery = try service.legacyRecoverySnapshot(householdID: householdID, listID: listID) }
             catch { recovery = nil }
             do {
-                return .success(Self.ordered(PersonalCartSnapshot(entries: entries, history: history, recovery: recovery,
+                return .success(PersonalCartSnapshot(entries: entries, history: history, recovery: recovery,
                     outstandingNeedIDs: try service.outstandingNeedIDs(householdID: householdID, listID: listID),
-                    presence: try service.presence(householdID: householdID, listID: listID), householdError: nil)))
+                    presence: try service.presence(householdID: householdID, listID: listID), householdError: nil))
             } catch {
                 return .success(PersonalCartSnapshot(entries: entries, history: history, recovery: recovery,
                     outstandingNeedIDs: [], presence: [], householdError: error.localizedDescription))

@@ -83,13 +83,15 @@ final class PersonalCartService: @unchecked Sendable {
         let events = try PersonalCartRepository.sharedValues(HouseholdPresenceEvent.self, kind: "presence", householdID: householdID, in: repository.context)
         let groups = Dictionary(grouping: events.values.filter { $0.listID == listID && $0.shopperID != repository.session.shopperID },
                                 by: { "\($0.shopperID)/\($0.needID)" })
-        return groups.values.compactMap { values in
+        return groups.values.compactMap { values -> PersonalCartPresenceSnapshot? in
             let tips = values.filter { event in
                 !values.contains { event.evidence.isStrictSubset(of: $0.evidence) }
             }
             guard !tips.contains(where: \.removed), let winner = tips.max(by: { $0.id.uuidString < $1.id.uuidString }) else { return nil }
             return PersonalCartPresenceSnapshot(needID: winner.needID, shopperID: winner.shopperID, quantity: winner.quantity)
         }
+        // One order for the same records: the presentation publishes only when the array changes.
+        .sorted { ($0.shopperID.uuidString, $0.needID.uuidString) < ($1.shopperID.uuidString, $1.needID.uuidString) }
     }
 
     func retainedScopes() throws -> [PersonalCartScopeSnapshot] {
