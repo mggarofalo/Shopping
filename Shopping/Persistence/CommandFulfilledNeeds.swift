@@ -1,4 +1,5 @@
 import CoreData
+import os
 
 /// The fulfilled needs one command sees. Each rule is read once per home and shared by
 /// every check in the command, so a batch add costs the same reads as a single add.
@@ -21,27 +22,50 @@ final class CommandFulfilledNeeds {
 
     private let persistence: PersistenceController
     private let context: NSManagedObjectContext
-    private let rereads: Bool
     private var known: [Key: Set<UUID>] = [:]
 
-    /// `rereads` reads the rule on every ask, as each check did before the commands shared one read.
-    init(persistence: PersistenceController, context: NSManagedObjectContext, rereads: Bool = false) {
+    init(persistence: PersistenceController, context: NSManagedObjectContext) {
         self.persistence = persistence
         self.context = context
-        self.rereads = rereads
     }
 
     func needIDs(_ rule: Rule, householdID: UUID) throws -> Set<UUID> {
         let key = Key(rule: rule, householdID: householdID)
-        if !rereads, let needIDs = known[key] { return needIDs }
-        let needIDs = switch rule {
+        if let needIDs = known[key] {
+            #if DEBUG
+            Self.audit.withLock { audit in
+                guard audit != nil else { return }
+                audit?.shared += 1
+                if (try? read(rule, householdID: householdID)) != needIDs { audit?.stale += 1 }
+            }
+            #endif
+            return needIDs
+        }
+        let needIDs = try read(rule, householdID: householdID)
+        known[key] = needIDs
+        return needIDs
+    }
+
+    private func read(_ rule: Rule, householdID: UUID) throws -> Set<UUID> {
+        switch rule {
         case .household:
             try PersonalDemandProjection.fulfilledNeedIDs(householdID: householdID, persistence: persistence, in: context)
         case .shopper:
             try PersonalDemandProjection.shopperFulfilledNeedIDs(householdID: householdID, persistence: persistence,
                                                                  in: context)
         }
-        known[key] = needIDs
-        return needIDs
     }
+
+    #if DEBUG
+    /// How many answers came from the shared read, and how many of those a fresh read
+    /// of the rule, made at that moment on the same context, would have answered otherwise.
+    struct Audit: Equatable {
+        var shared = 0
+        var stale = 0
+    }
+
+    /// Nil unless a test is auditing. While set, every shared answer is checked against
+    /// a fresh read, which is the proof that sharing the read changes no command.
+    static let audit = OSAllocatedUnfairLock<Audit?>(initialState: nil)
+    #endif
 }

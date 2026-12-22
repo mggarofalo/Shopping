@@ -136,13 +136,15 @@ final class PerformanceRegressionTests: XCTestCase {
         return history
     }
 
-    /// Worst-case limits at 800 purchases: three times the worst time of three local runs
-    /// (docs/performance-validation.md), rounded up to 50 ms. They catch a return to
-    /// quadratic reads and nothing subtler; the growth limit below carries the finer protection.
+    /// Worst-case limits at 800 purchases (docs/performance-validation.md). The three reads
+    /// that run at about 100 ms are held to the 300 ms budget itself. The cart snapshot and
+    /// the re-add run too close to it for a wall-clock gate, and the replay has no budget:
+    /// their limits are three times the worst of three local runs, rounded up to 50 ms, and
+    /// catch a return to quadratic reads and nothing subtler.
     private static let historyLimits: [String: TimeInterval] = [
         "shopperRule": 0.300,
         "groceryNeedProjection": 0.300,
-        "catalogListMembership": 0.350,
+        "catalogListMembership": 0.300,
         "cartSnapshot": 0.800,
         "catalogSuggestion.readd": 0.750,
         "outbox.resume": 1.000

@@ -89,7 +89,7 @@ struct CapturedPurchaseRules {
         let request = Need.fetchRequest()
         request.predicate = NSPredicate(format: "id IN %@", Set(captures.map(\.entry.needID)))
         request.relationshipKeyPathsForPrefetching = ["list", "list.household", "item", "item.stores", "oneTimeStores"]
-        needs = Dictionary(grouping: try context.fetch(request), by: \.id)
+        needs = Dictionary(grouping: try context.cartFetch(request), by: \.id)
     }
 
     /// True when exactly one need has the captured identity, list and home, and its

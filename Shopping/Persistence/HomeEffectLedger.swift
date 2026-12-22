@@ -177,6 +177,9 @@ struct OwnCheckoutAuthorization {
         return value
     }
 
+    /// Asked once per list per read. Native verification finishes on another thread
+    /// (`HomeNativeAccessGate`), so asking per checkout, as the code once did, let two
+    /// checkouts of one list disagree within a single read. Keep the one answer.
     private mutating func isNativelyAllowed(_ listID: UUID) throws -> Bool {
         if let known = nativelyAllowed[listID] { return known }
         let value = try repository.nativePublicationAllowed(householdID: householdID, listID: listID)

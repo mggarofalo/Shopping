@@ -8,27 +8,21 @@ final class NeedService: @unchecked Sendable {
     static let unsetImportedID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
     let persistence: PersistenceController
     let commandAuthority: UICommandAuthority?
-    /// Reads the fulfilled-needs rules on every check inside a command instead of once.
-    /// The reference that tests compare the shared read with; the app never sets it.
-    let rereadsFulfilledNeeds: Bool
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
 
-    init(persistence: PersistenceController, commandAuthority: UICommandAuthority? = nil,
-         rereadsFulfilledNeeds: Bool = false) {
+    init(persistence: PersistenceController, commandAuthority: UICommandAuthority? = nil) {
         self.persistence = persistence
         self.commandAuthority = commandAuthority
-        self.rereadsFulfilledNeeds = rereadsFulfilledNeeds
     }
 
     /// One command's shared read of the fulfilled-needs rules, on that command's context.
     func commandFulfilledNeeds(in context: NSManagedObjectContext) -> CommandFulfilledNeeds {
-        CommandFulfilledNeeds(persistence: persistence, context: context, rereads: rereadsFulfilledNeeds)
+        CommandFulfilledNeeds(persistence: persistence, context: context)
     }
 
     func scoped(to authority: UICommandAuthority) -> NeedService {
-        NeedService(persistence: persistence, commandAuthority: authority,
-                    rereadsFulfilledNeeds: rereadsFulfilledNeeds)
+        NeedService(persistence: persistence, commandAuthority: authority)
     }
 
     func readOnWriter<T>(_ body: @escaping (NSManagedObjectContext) throws -> T) throws -> T {

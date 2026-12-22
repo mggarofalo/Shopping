@@ -2,23 +2,22 @@ import CoreData
 import XCTest
 @testable import Shopping
 
-/// The add commands read each fulfilled-needs rule once and share it. These tests hold
-/// that to the answers of a service that reads the rule again on every check, and to
-/// a fixed number of rule reads however many groceries a batch names.
+/// The add commands read each fulfilled-needs rule once and share it. These tests check
+/// every shared answer against a fresh read of the rule at the moment it is used, and
+/// hold a batch to a fixed number of rule reads however many groceries it names.
 final class CatalogAddFulfilledNeedsTests: XCTestCase {
     static let itemCount = 8
 
-    /// A home whose add commands go through `adds`; everything else is the fixture's.
+    /// A home and its catalog, with steps named by item so two homes compare.
     final class Home {
         let f: PurchaseHistoryFixture
-        let adds: NeedService
+        var adds: NeedService { f.service }
         let itemIDs: [UUID]
         var checkoutIDs: [UUID] = []
 
-        init(rereads: Bool, items: Int = CatalogAddFulfilledNeedsTests.itemCount) throws {
+        init(items: Int = CatalogAddFulfilledNeedsTests.itemCount) throws {
             let home = try PurchaseHistoryFixture()
             f = home
-            adds = NeedService(persistence: home.persistence, rereadsFulfilledNeeds: rereads)
             itemIDs = try (0..<items).map { try home.service.createItem(name: "Item \($0)", householdID: home.householdID) }
         }
 
@@ -147,21 +146,28 @@ final class CatalogAddFulfilledNeedsTests: XCTestCase {
         }
     }
 
-    /// Twin homes take the same steps; one shares each rule's read within a command, one reads it on every check.
-    func testSharedReadAnswersAsPerCheckReadsOnRandomHistories() throws {
+    override func tearDown() {
+        CommandFulfilledNeeds.audit.withLock { $0 = nil }
+        super.tearDown()
+    }
+
+    /// Every answer a command takes from its shared read is what a fresh read of the rule
+    /// gives at that moment, after whatever the command has already changed.
+    func testEverySharedAnswerMatchesAFreshReadOnRandomHistories() throws {
+        CommandFulfilledNeeds.audit.withLock { $0 = CommandFulfilledNeeds.Audit() }
         var batches = 0, hiddenRenewals = 0, batchesRenewingSeveral = 0, singleAdds = 0
         for seed in 0..<UInt64(12) {
             var generator = PurchaseHistoryFixture.Generator(state: seed)
-            let shared = try Home(rereads: false), perCheck = try Home(rereads: true)
-            defer { try? shared.f.close(); try? perCheck.f.close() }
+            let home = try Home()
+            defer { try? home.f.close() }
             var steps: [String] = []
             for _ in 0..<40 {
                 let step = Step.random(using: &generator)
-                let outcome = shared.outcome(step), reference = perCheck.outcome(step)
+                let outcome = home.outcome(step)
                 steps.append("\(step)")
-                XCTAssertEqual(outcome, reference, "seed \(seed) after \(steps)")
-                XCTAssertEqual(try shared.state(), try perCheck.state(), "seed \(seed) after \(steps)")
-                guard outcome == reference else { break }
+                let audit = CommandFulfilledNeeds.audit.withLock { $0 }
+                XCTAssertEqual(audit?.stale, 0, "seed \(seed) after \(steps): \(outcome)")
+                guard audit?.stale == 0 else { return }
                 let hidden = outcome.components(separatedBy: " add true").count - 1
                 if case .batch = step, !outcome.hasPrefix("refused") {
                     batches += 1
@@ -171,64 +177,66 @@ final class CatalogAddFulfilledNeedsTests: XCTestCase {
                 if case .single = step, outcome.hasPrefix("added") { singleAdds += 1 }
             }
         }
+        let audit = try XCTUnwrap(CommandFulfilledNeeds.audit.withLock { $0 })
+        XCTAssertGreaterThan(audit.shared, batches, "Few answers came from a shared read")
         XCTAssertGreaterThan(batches, 0)
         XCTAssertGreaterThan(hiddenRenewals, 0, "No batch renewed a grocery hidden by a held checkout")
         XCTAssertGreaterThan(batchesRenewingSeveral, 0, "No batch checked a hidden grocery after renewing another")
         XCTAssertGreaterThan(singleAdds, 0)
         print("CatalogAddFulfilledNeeds batches=\(batches) hiddenRenewals=\(hiddenRenewals) "
-            + "batchesRenewingSeveral=\(batchesRenewingSeveral) singleAdds=\(singleAdds)")
+            + "batchesRenewingSeveral=\(batchesRenewingSeveral) singleAdds=\(singleAdds) sharedAnswers=\(audit.shared)")
     }
 
     /// Twenty groceries hidden by one held checkout: the preview and the add each read
     /// a rule at most twice, where every grocery used to read the shopper rule again.
+    /// The counters are process-wide and background work only adds to them, so each read
+    /// is sampled twice, and the add, which cannot repeat, runs in two identical homes.
     func testBatchAddReadsEachRuleAtMostTwice() throws {
-        let home = try Home(rereads: false, items: 20)
-        defer { try? home.f.close() }
-        let h = home.f.householdID, l = home.f.listID, persistence = home.f.persistence
-        _ = try home.perform(.batch(items: Array(0..<20), renewCarted: false))
-        for item in 0..<20 { _ = try home.perform(.cart(item: item)) }
-        _ = try home.perform(.setOnline(false))
-        XCTAssertTrue(try home.perform(.checkout).hasSuffix("pending true"))
+        var applyDecodes = Int.max, limit = 0
+        for _ in 0..<2 {
+            let home = try Home(items: 20)
+            defer { try? home.f.close() }
+            let h = home.f.householdID, l = home.f.listID, persistence = home.f.persistence
+            _ = try home.perform(.batch(items: Array(0..<20), renewCarted: false))
+            for item in 0..<20 { _ = try home.perform(.cart(item: item)) }
+            _ = try home.perform(.setOnline(false))
+            XCTAssertTrue(try home.perform(.checkout).hasSuffix("pending true"))
+            home.f.drainPublicationQueue()
 
-        func decodes(_ work: () throws -> Void) rethrows -> Int {
-            let before = PersonalCartWorkCounts.current.decodes
-            try work()
-            return PersonalCartWorkCounts.current.decodes - before
-        }
-        let householdRead = try decodes {
-            _ = try home.f.service.readCommitted {
-                try PersonalDemandProjection.fulfilledNeedIDs(householdID: h, persistence: persistence, in: $0)
-            }
-        }
-        let shopperRead = try decodes {
-            _ = try home.f.service.readCommitted {
-                try PersonalDemandProjection.shopperFulfilledNeedIDs(householdID: h, persistence: persistence, in: $0)
-            }
-        }
-        XCTAssertGreaterThan(householdRead, 0)
-        XCTAssertGreaterThan(shopperRead, 0)
+            let householdRead = try HistoryScalingWorkTests.work {
+                _ = try home.f.service.readCommitted {
+                    try PersonalDemandProjection.fulfilledNeedIDs(householdID: h, persistence: persistence, in: $0)
+                }
+            }.decodes
+            let shopperRead = try HistoryScalingWorkTests.work {
+                _ = try home.f.service.readCommitted {
+                    try PersonalDemandProjection.shopperFulfilledNeedIDs(householdID: h, persistence: persistence, in: $0)
+                }
+            }.decodes
+            XCTAssertGreaterThan(householdRead, 0)
+            XCTAssertGreaterThan(shopperRead, 0)
 
-        var preview: CatalogAddPreview?
-        let previewDecodes = try decodes {
-            preview = try home.adds.captureCatalogAdd(itemIDs: Set(home.itemIDs), householdID: h, listID: l,
-                                                      selectedStoreID: nil)
+            var preview: CatalogAddPreview?
+            let previewDecodes = try HistoryScalingWorkTests.work {
+                preview = try home.adds.captureCatalogAdd(itemIDs: Set(home.itemIDs), householdID: h, listID: l,
+                                                          selectedStoreID: nil)
+            }.decodes
+            let token = try XCTUnwrap(preview).token
+            XCTAssertEqual(token.entries.filter { $0.disposition == .add && $0.needID != nil }.count, 20,
+                           "Every grocery is hidden by the held checkout")
+            let before = PersonalCartWorkCounts.current
+            let result = try home.adds.applyCatalogAdd(token, renewCarted: false)
+            applyDecodes = min(applyDecodes, (PersonalCartWorkCounts.current - before).decodes)
+            XCTAssertEqual(result.addedNeedIDs.count, 20)
+            limit = 2 * (householdRead + shopperRead)
+            print("CatalogAddFulfilledNeeds decodes householdRead=\(householdRead) shopperRead=\(shopperRead) "
+                + "preview=\(previewDecodes) apply=\(applyDecodes)")
+            XCTAssertLessThanOrEqual(previewDecodes, householdRead + shopperRead, "The preview reads each rule once")
+            // A shopper read per grocery, as before the shared read, would be twenty of them.
+            XCTAssertLessThan(limit, 20 * shopperRead, "The limit would allow a read per grocery")
         }
-        let token = try XCTUnwrap(preview).token
-        XCTAssertEqual(token.entries.filter { $0.disposition == .add && $0.needID != nil }.count, 20,
-                       "Every grocery is hidden by the held checkout")
-        var result: CatalogAddResult?
-        let applyDecodes = try decodes { result = try home.adds.applyCatalogAdd(token, renewCarted: false) }
-        XCTAssertEqual(result?.addedNeedIDs.count, 20)
-        let perCheck = NeedService(persistence: persistence, rereadsFulfilledNeeds: true)
-        let perCheckPreviewDecodes = try decodes {
-            _ = try perCheck.captureCatalogAdd(itemIDs: Set(home.itemIDs), householdID: h, listID: l, selectedStoreID: nil)
-        }
-        XCTAssertGreaterThan(perCheckPreviewDecodes, 2 * (householdRead + shopperRead),
-                             "Reading per check would fail the limits below")
-        print("CatalogAddFulfilledNeeds decodes perCheckPreview=\(perCheckPreviewDecodes) householdRead=\(householdRead) shopperRead=\(shopperRead) "
-            + "preview=\(previewDecodes) apply=\(applyDecodes)")
-        XCTAssertLessThanOrEqual(previewDecodes, householdRead + shopperRead, "The preview reads each rule once")
-        XCTAssertLessThanOrEqual(applyDecodes, 2 * (householdRead + shopperRead),
+        XCTAssertGreaterThan(applyDecodes, 0)
+        XCTAssertLessThanOrEqual(applyDecodes, limit,
                                  "The add reads each rule at most twice, the save journal's read included")
     }
 }

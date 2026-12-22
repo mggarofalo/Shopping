@@ -16,7 +16,7 @@ enum PersonalCartSnapshotBuilder {
             let request = Item.fetchRequest()
             request.predicate = NSPredicate(format: "id == %@", item.id as CVarArg)
             request.fetchLimit = 2
-            resolved = try resolved && context.fetch(request).count == 1
+            resolved = try resolved && context.cartFetch(request).count == 1
         }
         let anyStore = resolved && ((oneTime ? need.oneTimeAnyStore : item?.anyStore ?? false) || stores.isEmpty)
         return PersonalCartEntrySnapshot(

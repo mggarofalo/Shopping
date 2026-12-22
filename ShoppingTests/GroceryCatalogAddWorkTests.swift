@@ -89,13 +89,17 @@ final class GroceryCatalogAddWorkTests: XCTestCase {
             return field != nil && GroceryCatalogAddView.bodyEvaluationCount > 0
         }
         let search = try XCTUnwrap(field)
-        try await settle()
+        // Both counters change only inside a body, on this actor, so they are read between bodies.
         GroceryCatalogAddView.needIndexBuildCount = 0
         GroceryCatalogAddView.bodyEvaluationCount = 0
         let typed = "item 01"
         for character in typed {
+            let bodies = GroceryCatalogAddView.bodyEvaluationCount
             search.insertText(String(character))
-            try await settle()
+            // The keystroke has reached the sheet once its search binding has evaluated a body.
+            try await waitForState("body after typing \(character)", timeout: .seconds(10)) {
+                GroceryCatalogAddView.bodyEvaluationCount > bodies
+            }
         }
         let builds = GroceryCatalogAddView.needIndexBuildCount
         let bodies = GroceryCatalogAddView.bodyEvaluationCount
@@ -129,11 +133,6 @@ final class GroceryCatalogAddWorkTests: XCTestCase {
         }
         window = nil
         try await waitForState("screen released") { hostingController == nil }
-    }
-
-    /// Lets the search binding and the body update it causes finish.
-    private func settle() async throws {
-        try await Task.sleep(for: .milliseconds(150))
     }
 }
 

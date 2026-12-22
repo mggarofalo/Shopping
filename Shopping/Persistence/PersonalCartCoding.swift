@@ -1,3 +1,4 @@
+import CoreData
 import CryptoKit
 import Foundation
 import os
@@ -39,11 +40,38 @@ struct PersonalCartWorkCounts: Equatable, Sendable {
     var decodes = 0
     /// Calls to `PersonalCartService.transact`.
     var transactions = 0
+    /// Calls to `NSManagedObjectContext.cartFetch`: every fetch the cart's records and rules make.
+    var fetches = 0
 
     private static let counts = OSAllocatedUnfairLock(initialState: PersonalCartWorkCounts())
 
     static var current: PersonalCartWorkCounts { counts.withLock { $0 } }
     static func countDecode() { counts.withLock { $0.decodes += 1 } }
     static func countTransaction() { counts.withLock { $0.transactions += 1 } }
+    static func countFetch() { counts.withLock { $0.fetches += 1 } }
+
+    /// The work between two readings of `current`.
+    static func - (after: PersonalCartWorkCounts, before: PersonalCartWorkCounts) -> PersonalCartWorkCounts {
+        PersonalCartWorkCounts(decodes: after.decodes - before.decodes, transactions: after.transactions - before.transactions,
+                               fetches: after.fetches - before.fetches)
+    }
+
+    /// Each count's smaller value. Background work can only add, so the least of
+    /// several samples of the same work is that work's own.
+    func least(_ other: PersonalCartWorkCounts) -> PersonalCartWorkCounts {
+        PersonalCartWorkCounts(decodes: min(decodes, other.decodes), transactions: min(transactions, other.transactions),
+                               fetches: min(fetches, other.fetches))
+    }
 }
 #endif
+
+extension NSManagedObjectContext {
+    /// `fetch` for the cart's records and the rules over them. Debug builds count the
+    /// calls, so a test can see a read that fetches once per receipt or per checkout.
+    func cartFetch<T: NSFetchRequestResult>(_ request: NSFetchRequest<T>) throws -> [T] {
+        #if DEBUG
+        PersonalCartWorkCounts.countFetch()
+        #endif
+        return try fetch(request)
+    }
+}

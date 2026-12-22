@@ -28,20 +28,22 @@ Saves, adds and history reads run off the main actor, so they never hang the scr
 
 **Budget: off-main work that one visible result waits on finishes within 300 ms for a home with 800 purchases, in a Debug simulator run, and its time grows no faster than the purchase history.** Purchase history is never trimmed (ADR 0002), so a read that decodes the history more than once per result will miss this as a home ages.
 
-`PerformanceRegressionTests` gates the parts in the `ShoppingPerformance` plan. It builds two participant homes through the real commands, with 400 and 800 purchases, and times each read or command 20 times after a warm-up (10 for the re-add, which changes the list). It fails when the worst time at 800 purchases reaches the limit, or when the median at 800 is more than 2.6 times the median at 400. Each limit is three times the worst time seen in the local runs below, so it catches a return to quadratic reads and not ordinary noise; the growth ratio and the decode counts in `HistoryScalingWorkTests` (part of `ShoppingFast`) carry the finer protection.
+`PerformanceRegressionTests` measures the parts in the `ShoppingPerformance` plan. It builds two participant homes through the real commands, with 400 and 800 purchases, and times each read or command 20 times after a warm-up (10 for the re-add, which changes the list). It fails when the worst time at 800 purchases reaches the part's limit, or when the median at 800 is more than 2.6 times the median at 400.
+
+The limit is the 300 ms budget only where the measured worst leaves room for a loaded machine: the three reads at about 100 ms. There the budget is gated. The cart snapshot and the re-add run at 240 to 265 ms, too close to 300 ms for a wall-clock limit that would not fail on noise, so their limits stay at three times the measured worst. For them, and for Add to Groceries as a whole, the 300 ms is a target that nothing enforces: a linear slowdown to just under the limit passes. Their limits catch a return to quadratic reads; the growth ratio, and the decode and fetch counts in `HistoryScalingWorkTests` (part of `ShoppingFast`), carry the finer protection. The settled outbox replay has no budget, because no visible result waits on it.
 
 Debug simulator, Xcode 27.2, iOS 27.2 iPhone 18 Pro, December 22, 2026; ranges are across three runs of the class.
 
-| Read or command | Median at 400 | Median at 800 | Worst at 800 | Growth | Limit at 800 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Shopper's fulfilled needs (`shopperFulfilledNeedIDs`) | 41–44 ms | 83–87 ms | 93 ms | 1.95–2.02 | 300 ms |
-| Grocery projection (`groceryNeedProjection`) | 45–46 ms | 89–90 ms | 95 ms | 1.93–1.98 | 300 ms |
-| Catalog list marks (`catalogListMembership`) | 44–46 ms | 89–90 ms | 101 ms | 1.95–2.00 | 350 ms |
-| Cart snapshot (`cartSnapshot`) | 102–111 ms | 235–247 ms | 263 ms | 2.22–2.30 | 800 ms |
-| Re-add of a bought item (`applyCatalogSuggestion`) | 107–109 ms | 209–225 ms | 243 ms | 1.93–2.11 | 750 ms |
-| Outbox replay with nothing to publish (`resumePending`) | 136–144 ms | 307–310 ms | 330 ms | 2.15–2.26 | 1,000 ms |
+| Read or command | Median at 400 | Median at 800 | Worst at 800 | Growth | Limit at 800 | 300 ms budget |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Shopper's fulfilled needs (`shopperFulfilledNeedIDs`) | 41–44 ms | 83–87 ms | 93 ms | 1.95–2.02 | 300 ms | Gated |
+| Grocery projection (`groceryNeedProjection`) | 45–46 ms | 89–90 ms | 95 ms | 1.93–1.98 | 300 ms | Gated |
+| Catalog list marks (`catalogListMembership`) | 44–46 ms | 89–90 ms | 101 ms | 1.95–2.00 | 300 ms | Gated |
+| Cart snapshot (`cartSnapshot`) | 102–111 ms | 235–247 ms | 263 ms | 2.22–2.30 | 800 ms | Target only |
+| Re-add of a bought item (`applyCatalogSuggestion`) | 107–109 ms | 209–225 ms | 243 ms | 1.93–2.11 | 750 ms | Target only |
+| Outbox replay with nothing to publish (`resumePending`) | 136–144 ms | 307–310 ms | 330 ms | 2.15–2.26 | 1,000 ms | None |
 
-Every part is inside the 300 ms budget on its own except the settled outbox replay, which no visible result waits on. Add to Groceries is at the budget, not inside it: the re-add and the projection read that follows it sum to about 300 to 315 ms at 800 purchases.
+Every part is inside the 300 ms budget on its own except the settled outbox replay. Add to Groceries is at the budget, not inside it, and has no gate of its own: the re-add and the projection read that follows it sum to about 300 to 315 ms at 800 purchases.
 
 The Add to Groceries tap waits on the re-add command and then on the list's next projection read, so its off-main work is the sum of those two rows. Building the two homes takes about four minutes, and their first outbox replay, which publishes every cart's deferred presence, about four and a half more; neither is part of any measurement.
 

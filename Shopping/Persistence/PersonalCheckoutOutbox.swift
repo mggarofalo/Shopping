@@ -10,6 +10,14 @@ struct PersonalOutboxFailure {
     /// The checkout, restore or need; nil when the outbox could not be read.
     let subjectID: UUID?
     let error: any Error
+
+    /// Whether an error holds a publish step for home access rather than failing it:
+    /// the step has written nothing, reports nothing, and is retried by a later replay.
+    static func isHeld(_ error: any Error) -> Bool {
+        if error is PersistencePermissionError { return true }
+        guard let error = error as? PersonalCartError else { return false }
+        return error == .permissionDenied || error == .unavailable || error == .quarantined || error == .incompleteImport
+    }
 }
 
 extension PersonalCartService {
@@ -125,10 +133,7 @@ extension PersonalCartService {
     }
 
     private func quarantineUnavailable(_ publish: () throws -> Void) throws {
-        do { try publish() }
-        catch let error as PersonalCartError where error == .permissionDenied || error == .unavailable
-            || error == .quarantined || error == .incompleteImport { return }
-        catch is PersistencePermissionError { return }
+        do { try publish() } catch let error where PersonalOutboxFailure.isHeld(error) { return }
     }
 
     func publishCheckout(id: UUID) throws {

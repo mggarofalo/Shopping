@@ -18,14 +18,22 @@ struct CartRecordCounts: Equatable {
         return "household[\(list(household))] personal[\(list(personal))]"
     }
 
-    /// Counted here, not by the store: the in-memory store used in previews and tests has no GROUP BY.
+    /// The store names the kinds and counts each one, so no record is loaded: this runs at
+    /// every launch. There is no GROUP BY because the in-memory store used in previews and
+    /// tests has none; a store that ignores the distinct request only repeats a kind, which
+    /// the set absorbs.
     private static func countsByKind(entity: String, in context: NSManagedObjectContext) throws -> [String: Int] {
-        let request = NSFetchRequest<NSManagedObject>(entityName: entity)
-        request.propertiesToFetch = ["kind"]
-        return try context.fetch(request).reduce(into: [:]) { counts, record in
-            guard let kind = record.value(forKey: "kind") as? String else { return }
-            counts[kind, default: 0] += 1
+        let kinds = NSFetchRequest<NSDictionary>(entityName: entity)
+        kinds.resultType = .dictionaryResultType
+        kinds.propertiesToFetch = ["kind"]
+        kinds.returnsDistinctResults = true
+        var counts: [String: Int] = [:]
+        for kind in Set(try context.fetch(kinds).compactMap { $0["kind"] as? String }) {
+            let records = NSFetchRequest<NSManagedObject>(entityName: entity)
+            records.predicate = NSPredicate(format: "kind == %@", kind)
+            counts[kind] = try context.count(for: records)
         }
+        return counts
     }
 }
 

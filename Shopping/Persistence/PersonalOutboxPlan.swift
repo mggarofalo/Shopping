@@ -6,17 +6,22 @@ import CoreData
 /// reads the logs once for all subjects, where publishing reads them once per
 /// subject.
 ///
-/// A subject is settled only when every record its publish step would write
-/// already exists with an equal payload, and every read that step makes on the
-/// way succeeds. Any doubt, and any error, leaves the subject to the publish
-/// step itself, which stays the only code that writes or reports.
+/// A subject is settled in two cases. Either every record its publish step would
+/// write already exists with an equal payload, and every read that step makes on
+/// the way succeeds. Or the step would stop at its home access check, before its
+/// first write: access is refused, or the check fails with an error the outbox
+/// holds a step for (`PersonalOutboxFailure.isHeld`). Such a subject is settled for
+/// this pass only; the next replay asks again. Any other doubt, and any other
+/// error, leaves the subject to the publish step itself, which stays the only
+/// code that writes or reports.
 enum PersonalOutboxPlan {
     struct SettledIntents {
         var checkouts: Set<UUID> = []
         var restores: Set<UUID> = []
     }
 
-    /// Checkouts and restores whose receipts and completion marker are all written.
+    /// Checkouts and restores whose receipts and completion marker are all written,
+    /// or whose publish step home access holds for this pass.
     static func settledIntents(in repository: PersonalCartRepository) throws -> SettledIntents {
         let gate = HomeGate(repository: repository)
         let checkouts = try gate.checkouts.get(), restores = try gate.restores.get()
@@ -34,7 +39,9 @@ enum PersonalOutboxPlan {
         for (id, intent) in checkouts {
             let householdID = intent.token.householdID, listID = intent.token.listID
             let isSettled = try? {
-                _ = try gate.mayPublish(kind: .checkout, subjectID: id, householdID: householdID, listID: listID)
+                if try gate.holdsPublication(kind: .checkout, subjectID: id, householdID: householdID, listID: listID) {
+                    return true
+                }
                 for capture in intent.token.captures where intent.accepted.contains(capture.entry.needID) {
                     let receiptID = PersonalCartCoding.stableID("purchase", id.uuidString, capture.entry.needID.uuidString)
                     let receipt = HouseholdPurchaseEvent(id: receiptID, checkoutID: id,
@@ -47,11 +54,12 @@ enum PersonalOutboxPlan {
         }
         for (id, restore) in restores {
             let isSettled = try? {
-                guard let checkout = checkouts[restore.checkoutID] else { return false }
+                // The publish step holds a restore until its checkout has arrived.
+                guard let checkout = checkouts[restore.checkoutID] else { return true }
                 if !restore.restoredNeedIDs.isEmpty {
                     let householdID = checkout.token.householdID
-                    _ = try gate.mayPublish(kind: .restore, subjectID: id, householdID: householdID,
-                        listID: checkout.token.listID)
+                    if try gate.holdsPublication(kind: .restore, subjectID: id, householdID: householdID,
+                                                 listID: checkout.token.listID) { return true }
                     let receipts = Set(restore.restoredNeedIDs.map {
                         PersonalCartCoding.stableID("purchase", restore.checkoutID.uuidString, $0.uuidString)
                     })
@@ -67,7 +75,8 @@ enum PersonalOutboxPlan {
     }
 
     /// Needs whose presence event, as `republishPresence` would write it now, is
-    /// already written. `entries` reads a home's cart once for all of its needs.
+    /// already written, or is held by home access for this pass. `entries` reads a
+    /// home's cart once for all of its needs.
     static func settledPresence(in repository: PersonalCartRepository,
         entries: (_ householdID: UUID, _ listID: UUID) throws -> [PersonalCartEntrySnapshot]) throws -> Set<UUID> {
         let gate = HomeGate(repository: repository)
@@ -105,8 +114,9 @@ enum PersonalOutboxPlan {
                     .union(demandIDs)
                 let publication = PersonalCartPresencePublication(session: repository.session,
                     reference: reference, entry: entry, generation: generation, evidence: evidence)
-                _ = try gate.mayPublish(kind: .cartGeneration, subjectID: publication.authorityGeneration,
-                    householdID: householdID, listID: listID)
+                // Asked here, after every read above, as the publish step asks.
+                if try gate.holdsPublication(kind: .cartGeneration, subjectID: publication.authorityGeneration,
+                                             householdID: householdID, listID: listID) { return true }
                 let existing = try shared.value(HouseholdPresenceEvent.self, id: publication.event.id, kind: "presence",
                     householdID: householdID)
                 let event = try publication.retaining(existing)
@@ -147,6 +157,17 @@ enum PersonalOutboxPlan {
             return try access.value(for: scope) {
                 try repository.homeEffectAccess(householdID: householdID, listID: listID)
             }.permitsPublication(authority)
+        }
+
+        /// Whether the publish step would stop at this check, before any write, and
+        /// report nothing: the home refuses publication now, or the check fails with
+        /// an error the outbox holds the step for. Any other error is thrown.
+        func holdsPublication(kind: HomeEffectKind, subjectID: UUID, householdID: UUID, listID: UUID) throws -> Bool {
+            do {
+                return try !mayPublish(kind: kind, subjectID: subjectID, householdID: householdID, listID: listID)
+            } catch let error where PersonalOutboxFailure.isHeld(error) {
+                return true
+            }
         }
 
         /// The home membership an effect was saved under: the rule of
@@ -199,7 +220,7 @@ enum PersonalOutboxPlan {
             return try homes.value(for: householdID) {
                 let request = NSFetchRequest<HouseholdCartRecord>(entityName: "HouseholdCartRecord")
                 request.predicate = NSPredicate(format: "household.id == %@", householdID as CVarArg)
-                return Dictionary(grouping: try context.fetch(request), by: \.id)
+                return Dictionary(grouping: try context.cartFetch(request), by: \.id)
             }[id] ?? []
         }
 

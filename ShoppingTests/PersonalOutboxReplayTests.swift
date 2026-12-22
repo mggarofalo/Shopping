@@ -29,8 +29,7 @@ final class PersonalOutboxReplayTests: XCTestCase {
     func testASettledReplayOpensNoPublishTransaction() throws {
         let f = try history(seed: 4)
         let before = try rows(f)
-        let work = try replayWork(f)
-        XCTAssertEqual(work.transactions, Self.settledTransactions)
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions)
         XCTAssertEqual(try rows(f), before)
         XCTAssertEqual(try assertFixedPoint(f), [])
     }
@@ -41,8 +40,7 @@ final class PersonalOutboxReplayTests: XCTestCase {
             let settled = try identities(f)
             let removed = try delete(f, household: "presence", stride: 2)
             XCTAssertGreaterThan(removed, 0)
-            // One publish transaction per need whose record is gone.
-            XCTAssertEqual(try replayWork(f).transactions, Self.settledTransactions + removed)
+            XCTAssertEqual(try kindsWritten(f) { f.cart.replayOutbox() }, Array(repeating: "presence", count: removed))
             XCTAssertEqual(try identities(f), settled)
             XCTAssertEqual(try assertFixedPoint(f), [])
         }
@@ -56,8 +54,8 @@ final class PersonalOutboxReplayTests: XCTestCase {
             XCTAssertEqual(try delete(f, household: "retraction") {
                 try PersonalCartCoding.decode(HouseholdRetractionEvent.self, $0.payload).receiptIDs.count > 1
             }, 1, "The restored last trip retracts several receipts")
-            // A checkout and a restore, each in two transactions.
-            XCTAssertEqual(try replayWork(f).transactions, Self.settledTransactions + 4)
+            // The checkout's and the restore's markers are still there.
+            XCTAssertEqual(try kindsWritten(f) { f.cart.replayOutbox() }, ["purchase", "retraction"])
             XCTAssertEqual(try identities(f), settled)
             XCTAssertEqual(try assertFixedPoint(f), [])
         }
@@ -69,7 +67,7 @@ final class PersonalOutboxReplayTests: XCTestCase {
             let settled = try identities(f)
             XCTAssertEqual(try delete(f, personal: "published", limit: 1), 1)
             XCTAssertEqual(try delete(f, personal: "restorePublished"), 1)
-            XCTAssertEqual(try replayWork(f).transactions, Self.settledTransactions + 4)
+            XCTAssertEqual(try kindsWritten(f) { f.cart.replayOutbox() }, ["published", "restorePublished"])
             XCTAssertEqual(try identities(f), settled)
             XCTAssertEqual(try assertFixedPoint(f), [])
         }
@@ -83,6 +81,7 @@ final class PersonalOutboxReplayTests: XCTestCase {
         let held = try rows(f)
         XCTAssertEqual(try assertFixedPoint(f), [])
         XCTAssertEqual(try rows(f), held, "A held home publishes nothing")
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions, "No held subject reaches its publish step")
         try f.setOnline(true)
         XCTAssertEqual(try assertFixedPoint(f), [])
         XCTAssertEqual(try identities(f), settled)
@@ -94,9 +93,9 @@ final class PersonalOutboxReplayTests: XCTestCase {
         try f.cart.blockHomeEffects(householdID: f.householdID, listID: f.listID, share: OfflineParticipantShares.share,
             reason: .revoked, operationID: UUID())
         let blocked = try rows(f)
-        // The presence need, the checkout and the restore each reach their publish
-        // step, which refuses in its first transaction.
-        XCTAssertEqual(try replayWork(f).transactions, Self.settledTransactions + 3)
+        // The presence need, the checkout and the restore would each be refused by
+        // their publish step, so none reaches it.
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions)
         XCTAssertEqual(try rows(f), blocked)
         XCTAssertEqual(try assertFixedPoint(f), [])
     }
@@ -111,7 +110,128 @@ final class PersonalOutboxReplayTests: XCTestCase {
         try f.setOnline(true)
         XCTAssertEqual(try assertFixedPoint(f), [])
         XCTAssertTrue(try identities(f, kind: "published").contains("published \(marker)"))
-        XCTAssertEqual(try replayWork(f).transactions, Self.settledTransactions)
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions)
+    }
+
+    // MARK: - Homes that cannot be published to (SHOPPING-549)
+
+    func testAHomeWhoseHouseholdRowIsGoneWritesNothing() throws {
+        let f = try history(seed: 22)
+        try deleteHouseholdRow(f)
+        let gone = try rows(f)
+        XCTAssertFalse(gone.isEmpty, "The private records outlive the home")
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertEqual(try rows(f), gone)
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions, "No subject of the missing home is retried")
+    }
+
+    func testAHomeWithARecordedDeletionWritesNothing() throws {
+        let f = try history(seed: 23)
+        try removeOneOfEach(f)
+        try recordDeletion(f)
+        let deleted = try rows(f)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertEqual(try rows(f), deleted, "A deleted home publishes nothing")
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions)
+    }
+
+    func testTwoHomesInOneAccountAreSettledAndHeldEachOnItsOwn() throws {
+        let f = try history(seed: 24)
+        let second = try addSecondHome(f)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        let settled = try identities(f)
+        func presence(of householdID: UUID) throws -> [String] {
+            try f.cart.transact(save: false) { repository in
+                try PersonalCartRepository.sharedValues(HouseholdPresenceEvent.self, kind: "presence",
+                    householdID: householdID, in: repository.context).keys.map(\.uuidString).sorted()
+            }
+        }
+        let firstPresence = try presence(of: f.householdID)
+        XCTAssertFalse(try presence(of: second.householdID).isEmpty)
+        try f.cart.blockHomeEffects(householdID: second.householdID, listID: second.listID,
+            share: OfflineParticipantShares.share, reason: .revoked, operationID: UUID())
+        XCTAssertGreaterThan(try delete(f, household: "presence"), firstPresence.count)
+        XCTAssertGreaterThan(try delete(f, personal: "published"), f.checkoutIDs.count)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertEqual(try presence(of: f.householdID), firstPresence, "The first home publishes again")
+        XCTAssertEqual(try presence(of: second.householdID), [], "The blocked home stays held")
+        let markers = try identities(f, kind: "published")
+        XCTAssertEqual(markers.count, f.checkoutIDs.count, "Only the first home's checkouts complete")
+        XCTAssertTrue(Set(markers).isSubset(of: Set(settled)))
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions, "The blocked home's subjects are not retried")
+    }
+
+    func testARestoreThatRestoredNothingCompletesWithoutHomeAccess() throws {
+        let f = try history(seed: 25)
+        let empty = try f.cart.restore(checkoutID: try XCTUnwrap(f.checkoutIDs.last), effects: .deferred)
+        XCTAssertTrue(empty.purchasedNeedIDs.isEmpty, "The fixture already restored the last trip")
+        f.drainPublicationQueue()
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        let marker = "restorePublished \(PersonalCartCoding.stableID("restore-published", empty.operationID.uuidString))"
+        XCTAssertTrue(try identities(f).contains(marker))
+        XCTAssertEqual(try delete(f, personal: "restorePublished"), 2)
+        try f.setOnline(false)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertEqual(try identities(f, kind: "restorePublished"), [marker], "Only the empty restore needs no access")
+        try f.setOnline(true)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertEqual(try identities(f, kind: "restorePublished").count, 2)
+    }
+
+    func testARestoreWhoseCheckoutIsMissingStaysIncompleteWithoutAFailure() throws {
+        let f = try history(seed: 26)
+        XCTAssertEqual(try delete(f, personal: "restorePublished"), 1)
+        try f.removePrivateRecord(id: try XCTUnwrap(f.checkoutIDs.last))
+        // Presence no longer cites the missing checkout, so the replay publishes it anew.
+        let failures = try assertFixedPoint(f)
+        XCTAssertFalse(failures.contains { $0.hasPrefix("restore ") }, "A restore waits for its checkout: \(failures)")
+        XCTAssertEqual(try identities(f, kind: "restorePublished"), [])
+        XCTAssertEqual(try assertFixedPoint(f), failures)
+    }
+
+    func testACheckoutThatAcceptedNothingWritesOnlyItsMarker() throws {
+        let f = try history(seed: 27)
+        let needID = try f.service.addOneTimeNeed(title: "Changed bread", householdID: f.householdID, listID: f.listID)
+        let receipt = try f.cart.cart(needID: needID, householdID: f.householdID, listID: f.listID, presencePolicy: .deferred)
+        let captured = try f.cart.prepareCheckout(tokens: [try XCTUnwrap(receipt.entry?.token)])
+        try f.service.setNeedQuantity(needID: needID, householdID: f.householdID, listID: f.listID, quantity: 3)
+        let outcome = try f.cart.checkout(captured, effects: .deferred)
+        XCTAssertEqual(outcome.purchasedCount, 0)
+        f.drainPublicationQueue()
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        let purchases = try identities(f, kind: "purchase")
+        let marker = "published \(PersonalCartCoding.stableID("published", outcome.operationID.uuidString))"
+        XCTAssertTrue(try identities(f).contains(marker))
+        XCTAssertGreaterThan(try delete(f, personal: "published"), f.checkoutIDs.count)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertTrue(try identities(f).contains(marker))
+        XCTAssertEqual(try identities(f, kind: "purchase"), purchases)
+    }
+
+    func testAPresenceRecordFromTheLegacyProducerIsKept() throws {
+        let f = try history(seed: 28)
+        let rewritten = try rewritePresenceAsLegacy(f, needID: f.standingNeedIDs[3])
+        let legacy = try rows(f)
+        XCTAssertEqual(try assertFixedPoint(f), [])
+        XCTAssertEqual(try rows(f), legacy, "The legacy record is neither rewritten nor reported")
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions)
+        XCTAssertTrue(legacy.contains { $0.hasPrefix("presence \(rewritten) ") })
+    }
+
+    func testARetiredCommandAuthorityFailsEveryStepAndSettlesNothing() throws {
+        let f = try history(seed: 29)
+        let authority = UICommandAuthority()
+        let scoped = f.cart.scoped(to: authority)
+        XCTAssertEqual(try assertFixedPoint(f, service: scoped), [])
+        authority.retire()
+        let before = try rows(f)
+        let failures = try assertFixedPoint(f, service: scoped)
+        XCTAssertEqual(try rows(f), before)
+        // Every record is written, yet a retired screen's replay must not call any of them done.
+        XCTAssertEqual(failures.filter { $0.hasPrefix("checkout ") }.count, f.checkoutIDs.count)
+        XCTAssertEqual(failures.filter { $0.hasPrefix("restore ") }.count, 1)
+        XCTAssertTrue(failures.contains { $0.hasPrefix("presence ") })
+        XCTAssertTrue(failures.allSatisfy { $0.hasSuffix(String(reflecting: UICommandAuthority.Failure.retired)) }, "\(failures)")
     }
 
     // MARK: - Failures stay reported
@@ -130,8 +250,8 @@ final class PersonalOutboxReplayTests: XCTestCase {
         }
         let expected = ["presence \(try XCTUnwrap(needID)) \(String(reflecting: PersonalCartError.corruptRecord))"]
         XCTAssertEqual(try assertFixedPoint(f), expected)
-        // Only the conflicting need reaches its publish step.
-        XCTAssertEqual(try replayWork(f).transactions, Self.settledTransactions + 1)
+        // Only the conflicting need reaches its publish step, on every replay.
+        XCTAssertEqual(try settledWork(f).transactions, Self.settledTransactions + 1)
     }
 
     func testAConflictingReceiptIsReportedByEveryReplay() throws {
@@ -213,8 +333,8 @@ final class PersonalOutboxReplayTests: XCTestCase {
     /// The replay that finds nothing to publish is what every launch, foreground
     /// and import pays, so its work must grow with the history, not its square.
     func testASettledReplayDoesLinearWorkInAConstantNumberOfTransactions() throws {
-        let small = try replayWork(history(seed: 20, trips: 5))
-        let large = try replayWork(history(seed: 20, trips: 10))
+        let small = try settledWork(history(seed: 20, trips: 5))
+        let large = try settledWork(history(seed: 20, trips: 10))
         print("PersonalOutboxReplayTests settled replay: 20 purchases \(small), 40 purchases \(large)")
         XCTAssertEqual(small.transactions, Self.settledTransactions)
         XCTAssertEqual(large.transactions, Self.settledTransactions)
@@ -240,11 +360,12 @@ final class PersonalOutboxReplayTests: XCTestCase {
 
     /// Runs the planned replay, then the unplanned one, and requires the second to
     /// change no record and report what the first did. Returns those failures.
-    private func assertFixedPoint(_ f: PurchaseHistoryFixture, file: StaticString = #filePath,
-                                  line: UInt = #line) throws -> [String] {
-        let planned = f.cart.replayOutbox().map(Self.describe)
+    private func assertFixedPoint(_ f: PurchaseHistoryFixture, service: PersonalCartService? = nil,
+                                  file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
+        let service = service ?? f.cart
+        let planned = service.replayOutbox().map(Self.describe)
         let before = try rows(f)
-        let full = f.cart.legacyReplayOutbox().map(Self.describe)
+        let full = service.legacyReplayOutbox().map(Self.describe)
         XCTAssertEqual(try rows(f), before, "The full pass wrote what the planned pass skipped", file: file, line: line)
         XCTAssertEqual(full, planned, "The full pass reports other failures", file: file, line: line)
         return planned
@@ -254,13 +375,28 @@ final class PersonalOutboxReplayTests: XCTestCase {
         "\(failure.step.rawValue) \(failure.subjectID?.uuidString ?? "-") \(String(reflecting: failure.error))"
     }
 
-    private func replayWork(_ f: PurchaseHistoryFixture) throws -> PersonalCartWorkCounts {
+    /// The work of a replay that leaves the records as they are, so it can run twice.
+    /// The counters are process-wide and background work only adds to them: the
+    /// smaller of two samples is the replay's own.
+    private func settledWork(_ f: PurchaseHistoryFixture) throws -> PersonalCartWorkCounts {
         f.drainPublicationQueue()
-        let before = PersonalCartWorkCounts.current
-        f.cart.replayOutbox()
-        let after = PersonalCartWorkCounts.current
-        return PersonalCartWorkCounts(decodes: after.decodes - before.decodes,
-                                      transactions: after.transactions - before.transactions)
+        return HistoryScalingWorkTests.work { f.cart.replayOutbox() }
+    }
+
+    /// The kinds of the records `replay` writes: rows that did not exist before it.
+    private func kindsWritten(_ f: PurchaseHistoryFixture, by replay: () -> Void) throws -> [String] {
+        func kinds() throws -> [NSManagedObjectID: String] {
+            try f.cart.transact(save: false) { repository in
+                let household = NSFetchRequest<HouseholdCartRecord>(entityName: "HouseholdCartRecord")
+                let shared = try repository.context.fetch(household).map { ($0.objectID, $0.kind) }
+                let personal = try repository.privateRecords().map { ($0.objectID, $0.kind) }
+                return Dictionary(uniqueKeysWithValues: shared + personal)
+            }
+        }
+        f.drainPublicationQueue()
+        let before = try kinds()
+        replay()
+        return try kinds().filter { before[$0.key] == nil }.values.sorted()
     }
 
     /// Every household and private record, byte for byte.
@@ -338,6 +474,88 @@ final class PersonalOutboxReplayTests: XCTestCase {
         XCTAssertEqual(try delete(f, household: "presence", limit: 1), 1)
         XCTAssertEqual(try delete(f, household: "purchase", limit: 1, where: isOwnReceipt(f)), 1)
         XCTAssertEqual(try delete(f, personal: "restorePublished"), 1)
+    }
+
+    /// The home's row vanishes, as when the shopper leaves it; the private records stay.
+    private func deleteHouseholdRow(_ f: PurchaseHistoryFixture) throws {
+        let context = f.persistence.simulationContext()
+        let householdID = f.householdID
+        try context.performAndWait {
+            let request = Household.fetchRequest()
+            request.predicate = NSPredicate(format: "id == %@", householdID as CVarArg)
+            let homes = try context.fetch(request)
+            XCTAssertEqual(homes.count, 1)
+            homes.forEach(context.delete)
+            try context.save()
+        }
+    }
+
+    /// The permanent deletion record, without running the deletion itself.
+    private func recordDeletion(_ f: PurchaseHistoryFixture) throws {
+        let homes = try HomeDiscoveryService(persistence: f.persistence).discover().homes
+        let graph = try XCTUnwrap(homes.first { $0.graph.householdID == f.householdID }?.graph)
+        let command = HomeDeletionCommand(id: UUID(),
+            target: .owned(scope: ActiveHomeScope(session: f.session, graph: graph),
+                           storeURL: try XCTUnwrap(f.persistence.primaryStore?.url), share: nil),
+            homeName: "History home", preparedAt: Date(), objectURIs: [graph.rootURI])
+        try f.cart.transact { try $0.retainHomeDeletion(command) }
+    }
+
+    /// A second verified home in the same account, with one checkout and one carted
+    /// grocery, replayed so that all of it is written.
+    private func addSecondHome(_ f: PurchaseHistoryFixture) throws -> (householdID: UUID, listID: UUID) {
+        let home = try f.service.createHousehold(name: "Second home")
+        let identity = try f.cart.transact(save: false) {
+            try $0.nativeAccessIdentity(for: $0.household(home.householdID))
+        }
+        let gate = f.persistence.homeNativeAccess
+        XCTAssertTrue(gate.finish(gate.begin(try XCTUnwrap(identity)), access: .writable))
+        for title in ["Second bread", "Second milk"] {
+            let needID = try f.service.addOneTimeNeed(title: title, householdID: home.householdID, listID: home.listID)
+            _ = try f.cart.cart(needID: needID, householdID: home.householdID, listID: home.listID, presencePolicy: .deferred)
+        }
+        let tokens = try f.cart.entries(householdID: home.householdID, listID: home.listID).prefix(1).map(\.token)
+        let outcome = try f.cart.checkout(f.cart.prepareCheckout(tokens: tokens), effects: .deferred)
+        XCTAssertEqual(outcome.purchasedCount, 1)
+        f.drainPublicationQueue()
+        XCTAssertTrue(f.cart.replayOutbox().isEmpty)
+        return (home.householdID, home.listID)
+    }
+
+    /// Rewrites a grocery's presence record as earlier app versions wrote it: the same
+    /// event under the generation of the edit with the least ID, where the current
+    /// producer names the latest. Returns the record's ID.
+    ///
+    /// The two differ only for a grocery that left the cart after several cart
+    /// generations, and only when the least edit ID is not in the last of them. Edit
+    /// IDs are random, so the grocery is carted and removed until that is so.
+    private func rewritePresenceAsLegacy(_ f: PurchaseHistoryFixture, needID: UUID) throws -> UUID {
+        var generations: (legacy: UUID, current: UUID)?
+        for _ in 0..<12 where generations == nil {
+            let receipt = try f.cart.cart(needID: needID, householdID: f.householdID, listID: f.listID, presencePolicy: .deferred)
+            _ = try f.cart.uncart(try XCTUnwrap(receipt.entry?.token), presencePolicy: .deferred)
+            let edits = try f.cart.transact(save: false) {
+                try $0.values(PersonalCartCommandResult.self, kind: "cart").values.compactMap(\.edit)
+                    .filter { $0.snapshot.needID == needID }
+            }
+            let tips = edits.filter { candidate in !edits.contains { $0.ancestors.contains(candidate.id) } }
+            guard let first = edits.min(by: { $0.id.uuidString < $1.id.uuidString })?.snapshot.id,
+                  let last = tips.max(by: { $0.id.uuidString < $1.id.uuidString })?.snapshot.id, first != last else { continue }
+            generations = (first, last)
+        }
+        let (legacy, current) = try XCTUnwrap(generations, "Every cart generation of the grocery has one ID")
+        XCTAssertTrue(f.cart.replayOutbox().isEmpty)
+        var rewritten: [UUID] = []
+        try edit(f, household: "presence") { _, row, _ in
+            let event = try PersonalCartCoding.decode(HouseholdPresenceEvent.self, row.payload)
+            guard event.needID == needID, event.removed, event.generation == current else { return }
+            rewritten.append(event.id)
+            row.payload = try PersonalCartCoding.encode(HouseholdPresenceEvent(id: event.id, shopperID: event.shopperID,
+                householdID: event.householdID, listID: event.listID, needID: event.needID, quantity: event.quantity,
+                generation: legacy, evidence: event.evidence, removed: event.removed))
+        }
+        XCTAssertEqual(rewritten.count, 1, "The grocery's latest presence record")
+        return try XCTUnwrap(rewritten.first)
     }
 
     private func insertPersonal(_ f: PurchaseHistoryFixture, kind: String, payload: Data?) throws {

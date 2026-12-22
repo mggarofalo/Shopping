@@ -28,20 +28,16 @@ final class HistoryScalingWorkTests: XCTestCase {
         return fixture
     }
 
-    /// The work one call of `body` does. Background work can only add to a count,
-    /// so the smaller of two runs is the read's own.
+    /// The work one call of `body` does. The counters are process-wide and background
+    /// work can only add to them, so the smaller of two runs is the read's own. `body`
+    /// must do the same work both times.
     static func work(_ body: () throws -> Void) rethrows -> PersonalCartWorkCounts {
-        var least: PersonalCartWorkCounts?
-        for _ in 0..<2 {
+        func run() throws -> PersonalCartWorkCounts {
             let before = PersonalCartWorkCounts.current
             try body()
-            let after = PersonalCartWorkCounts.current
-            let run = PersonalCartWorkCounts(decodes: after.decodes - before.decodes,
-                                             transactions: after.transactions - before.transactions)
-            least = PersonalCartWorkCounts(decodes: min(least?.decodes ?? .max, run.decodes),
-                                           transactions: min(least?.transactions ?? .max, run.transactions))
+            return PersonalCartWorkCounts.current - before
         }
-        return least ?? PersonalCartWorkCounts()
+        return try run().least(try run())
     }
 
     /// The reads a visible result waits on, by name.
@@ -100,8 +96,6 @@ final class HistoryScalingWorkTests: XCTestCase {
         }
     }
 
-    /// Prints each read's work at both sizes. The scaling limits arrive with the
-    /// refactor that makes each read linear; until then this only records the counts.
     /// The launch line's counts are the store's records by kind.
     func testLaunchRecordCountsMatchTheStore() throws {
         let f = try Self.fixture(purchases: Self.purchases.small)
@@ -113,12 +107,45 @@ final class HistoryScalingWorkTests: XCTestCase {
         XCTAssertTrue(counts.summary.hasPrefix("household[demand="), counts.summary)
     }
 
+    /// Previews and some tests launch on the in-memory store, which has no GROUP BY.
+    func testLaunchRecordCountsReadTheInMemoryStore() throws {
+        struct Provider: ShopperSessionProviding {
+            let session: ShopperSession
+            func currentSession() throws -> ShopperSession { session }
+        }
+        let persistence = try PersistenceController(inMemory: true)
+        let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.launch-counts",
+            environment: "Development", accountRecordName: "shopper")
+        let cart = PersonalCartService(persistence: persistence, sessionProvider: Provider(session: session))
+        let service = NeedService(persistence: persistence)
+        let home = try service.createHousehold(name: "In memory")
+        for title in ["Bread", "Milk"] {
+            let needID = try service.addOneTimeNeed(title: title, householdID: home.householdID, listID: home.listID)
+            try cart.cart(needID: needID, householdID: home.householdID, listID: home.listID, presencePolicy: .deferred)
+        }
+        let (counts, household, personal) = try service.readCommitted { context in
+            func kinds(_ entity: String) throws -> [String: Int] {
+                try context.fetch(NSFetchRequest<NSManagedObject>(entityName: entity)).reduce(into: [:]) {
+                    $0[$1.value(forKey: "kind") as? String ?? "", default: 0] += 1
+                }
+            }
+            return (try CartRecordCounts(in: context), try kinds("HouseholdCartRecord"), try kinds("PersonalCartRecord"))
+        }
+        XCTAssertEqual(counts.household, household)
+        XCTAssertEqual(counts.personal, personal)
+        XCTAssertEqual(counts.personal["cart"], 2, "\(counts.summary)")
+        XCTAssertFalse(counts.household.isEmpty, "\(counts.summary)")
+    }
+
     /// Reads whose work must grow with the history, not with its square.
     static let linearReads: Set<String> = ["receiptRule", "householdRule", "shopperRule", "groceryNeedProjection",
                                             "catalogListMembership", "outstandingNeedIDs", "cartSnapshot"]
     /// Twice the purchases may cost this many times the decodes.
     static let linearLimit = 2.3
 
+    /// Prints each read's work at both sizes and holds the linear reads to their limits:
+    /// decodes may grow with the history, and fetches may not grow at all. A fetch per
+    /// receipt or per checkout doubles the fetches here while the decodes stay linear.
     func testReportsWorkAtBothSizes() throws {
         let small = try Self.fixture(purchases: Self.purchases.small)
         let large = try Self.fixture(purchases: Self.purchases.large)
@@ -128,12 +155,14 @@ final class HistoryScalingWorkTests: XCTestCase {
             let atSmall = try Self.work(read.read)
             let atLarge = try Self.work(Self.reads(large)[index].read)
             XCTAssertGreaterThan(atSmall.decodes, 0, "\(read.name) decodes records")
-            print(String(format: "HistoryScaling %@ decodes %d -> %d (x%.2f) transactions %d -> %d", read.name,
+            print(String(format: "HistoryScaling %@ decodes %d -> %d (x%.2f) transactions %d -> %d fetches %d -> %d", read.name,
                          atSmall.decodes, atLarge.decodes, Double(atLarge.decodes) / Double(max(atSmall.decodes, 1)),
-                         atSmall.transactions, atLarge.transactions))
+                         atSmall.transactions, atLarge.transactions, atSmall.fetches, atLarge.fetches))
             guard Self.linearReads.contains(read.name) else { continue }
             XCTAssertLessThanOrEqual(Double(atLarge.decodes), Self.linearLimit * Double(atSmall.decodes),
                                      "\(read.name) decodes grow faster than the purchase history")
+            XCTAssertGreaterThan(atSmall.fetches, 0, "\(read.name) fetches records")
+            XCTAssertLessThanOrEqual(atLarge.fetches, atSmall.fetches, "\(read.name) fetches grow with the purchase history")
         }
     }
 }

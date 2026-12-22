@@ -5,6 +5,10 @@ import XCTest
 /// Compares the fulfilled-needs rules with their frozen pre-Phase 51 copy after
 /// every step of seeded random histories. A rewrite of the rules is behaviour-neutral
 /// when both give the same needs, or refuse with the same error, at every step.
+///
+/// Each step compares twice: on committed rows, as screens read the rules, and on the
+/// writer inside a command with unsaved changes, as the add commands and the save
+/// journal read them.
 final class FulfilledNeedsDifferentialTests: XCTestCase {
     enum Outcome: Equatable {
         case fulfilled(Set<UUID>)
@@ -50,6 +54,82 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
                            household: read { try household(h, persistence, $0, nil) },
                            shopper: read { try shopper(h, persistence, $0, nil) })
         }
+
+        /// Each rule on `context` as it stands, unsaved changes included.
+        func answers(_ f: PurchaseHistoryFixture, in context: NSManagedObjectContext) -> Answers {
+            let h = f.householdID, persistence = f.persistence
+            return Answers(receipt: Outcome { try receipt(h, context) },
+                           household: Outcome { try household(h, persistence, context, nil) },
+                           shopper: Outcome { try shopper(h, persistence, context, nil) })
+        }
+    }
+
+    /// Whether two implementations agree. Equal answers agree. So do two refusals of one
+    /// rule when several own checkouts refuse for different reasons: a rule reports the
+    /// first refusal its dictionary of checkouts yields, and two dictionaries of the same
+    /// records need not iterate alike, so the frozen copy differs from itself between
+    /// reads. Each must then report a refusal that some own checkout really gives.
+    static func agree(_ actual: Answers, _ expected: Answers, in f: PurchaseHistoryFixture) -> Bool {
+        func agree(_ actual: Outcome, _ expected: Outcome, mayPublish: Bool) -> Bool {
+            if actual == expected { return true }
+            guard case .refused(let one) = actual, case .refused(let other) = expected else { return false }
+            let refusals = ownCheckoutRefusals(f, mayPublish: mayPublish)
+            return refusals.contains(one) && refusals.contains(other)
+        }
+        return actual.receipt == expected.receipt && agree(actual.household, expected.household, mayPublish: true)
+            && agree(actual.shopper, expected.shopper, mayPublish: false)
+    }
+
+    /// Every error the home's own checkouts refuse with, each asked on its own.
+    static func ownCheckoutRefusals(_ f: PurchaseHistoryFixture, mayPublish: Bool) -> Set<PersonalCartError> {
+        let h = f.householdID
+        let refusals = try? f.cart.transact(save: false) { repository in
+            var refusals: Set<PersonalCartError> = []
+            let intents = try repository.values(PersonalCheckoutIntent.self, kind: "checkout")
+            for (id, intent) in intents where intent.token.householdID == h {
+                do {
+                    _ = mayPublish
+                        ? try repository.homeEffectMayPublish(kind: .checkout, subjectID: id, householdID: h,
+                                                              listID: intent.token.listID)
+                        : try repository.homeEffectAuthorized(kind: .checkout, subjectID: id, householdID: h,
+                                                              listID: intent.token.listID)
+                } catch let error as PersonalCartError {
+                    refusals.insert(error)
+                }
+            }
+            return refusals
+        }
+        return refusals ?? []
+    }
+
+    /// What two implementations answer on the writer inside one command that has added
+    /// every catalog item's grocery again, edited every other active grocery and
+    /// journalled both, with nothing saved: the state in which the add commands and the
+    /// save journal read the rules. The command is then abandoned, so the history is
+    /// unchanged. Nil when the command could not start.
+    static func pendingAnswers(_ rules: Rules, _ reference: Rules,
+                               in f: PurchaseHistoryFixture) -> (actual: Answers, expected: Answers, changes: Int)? {
+        struct Abandoned: Error {}
+        var answers: (actual: Answers, expected: Answers, changes: Int)?
+        _ = try? f.service.write { context in
+            let needs = try context.fetch(Need.fetchRequest()).sorted { $0.id.uuidString < $1.id.uuidString }
+            var readded: Set<NSManagedObjectID> = []
+            for need in needs {
+                guard let item = need.item, let list = need.list, readded.insert(item.objectID).inserted else { continue }
+                f.service.makeNeed(title: need.title, kind: .remembered, list: list, context: context).item = item
+            }
+            for (index, need) in needs.filter({ !$0.archived }).enumerated() where index.isMultiple(of: 2) {
+                need.revision += 1
+                need.quantity = 7
+            }
+            // The journal's own records join the unsaved changes. It refuses where a record is
+            // broken; the rules are then compared on whatever it left.
+            try? HouseholdDemandJournal.captureChanges(in: context, persistence: f.persistence)
+            answers = (rules.answers(f, in: context), reference.answers(f, in: context),
+                       context.insertedObjects.count + context.updatedObjects.count)
+            throw Abandoned()
+        }
+        return answers
     }
 
     enum Operation: String, CaseIterable {
@@ -82,6 +162,9 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         var brokenImport: NSManagedObjectID?
         /// Private records written past the commands' guards. Each stays a step or more, so they overlap.
         var passingRecords: [UUID] = []
+        /// Every grocery in the order it first appeared. IDs are random, so steps choose by
+        /// this order and a seed takes the same steps on every run.
+        private var needOrder: [UUID: Int] = [:]
 
         init(seed: UInt64) throws {
             let home = try PurchaseHistoryFixture()
@@ -92,11 +175,29 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         }
 
         private func activeNeeds() throws -> [(id: UUID, revision: Int64)] {
-            try f.service.readCommitted { context in
+            try noteNeeds()
+            let needs: [(id: UUID, revision: Int64)] = try f.service.readCommitted { context in
                 let request = Need.fetchRequest()
                 request.predicate = NSPredicate(format: "archived == NO")
-                return try context.fetch(request).map { ($0.id, $0.revision) }.sorted { $0.0.uuidString < $1.0.uuidString }
+                return try context.fetch(request).map { ($0.id, $0.revision) }
             }
+            return needs.sorted(by: { order($0.id) < order($1.id) })
+        }
+
+        private func order(_ needID: UUID) -> Int { needOrder[needID] ?? .max }
+
+        /// Numbers the groceries not seen yet. A step adds at most one, so calling this
+        /// after every step leaves no order to chance.
+        func noteNeeds() throws {
+            let ids = try f.service.readCommitted { try $0.fetch(Need.fetchRequest()).map(\.id) }
+            for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) where needOrder[id] == nil {
+                needOrder[id] = needOrder.count
+            }
+        }
+
+        private func cartEntries() throws -> [PersonalCartEntrySnapshot] {
+            try noteNeeds()
+            return try f.cart.entries(householdID: f.householdID, listID: f.listID).sorted { order($0.needID) < order($1.needID) }
         }
 
         private func pick<T>(_ values: [T]) throws -> T {
@@ -125,9 +226,9 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
             case .cart:
                 try f.cart.cart(needID: pick(activeNeeds()).id, householdID: h, listID: l, presencePolicy: .deferred)
             case .uncart:
-                try f.cart.uncart(pick(f.cart.entries(householdID: h, listID: l)).token, presencePolicy: .deferred)
+                try f.cart.uncart(pick(cartEntries()).token, presencePolicy: .deferred)
             case .checkout:
-                let entries = try f.cart.entries(householdID: h, listID: l).filter { _ in Int.random(in: 0..<4, using: &generator) > 0 }
+                let entries = try cartEntries().filter { _ in Int.random(in: 0..<4, using: &generator) > 0 }
                 let buyAnyway = Bool.random(using: &generator)
                     ? Set(entries.flatMap { $0.purchaseNotices.map(\.receiptID) }) : []
                 let outcome = try f.cart.checkout(f.cart.prepareCheckout(tokens: entries.map(\.token)),
@@ -153,10 +254,15 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
                 brokenImport = try f.importHouseholdRecord(id: UUID(), kind: pick(["purchase", "demand", "retraction"]),
                                                            payload: Data("{}".utf8))
             case .conflictingImport:
-                let events = try f.service.readCommitted { context in
-                    try PersonalCartRepository.sharedValues(HouseholdDemandEvent.self, kind: "demand", householdID: h,
-                                                            in: context).values.sorted { $0.id.uuidString < $1.id.uuidString }
+                try noteNeeds()
+                // A grocery's events each cite every earlier one, so the count orders them.
+                let unordered: [HouseholdDemandEvent] = try f.service.readCommitted { context in
+                    Array(try PersonalCartRepository.sharedValues(HouseholdDemandEvent.self, kind: "demand", householdID: h,
+                                                                  in: context).values)
                 }
+                let events = unordered.sorted(by: {
+                    (order($0.needID), $0.ancestors.count) < (order($1.needID), $1.ancestors.count)
+                })
                 let event = try pick(events)
                 brokenImport = try f.importHouseholdRecord(id: event.id, kind: "demand", value: HouseholdDemandEvent(
                     id: event.id, householdID: h, listID: l, needID: event.needID, replaces: event.replaces,
@@ -215,9 +321,11 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         }
 
         private func ownCheckouts() throws -> [PersonalCheckoutIntent] {
-            try f.cart.transact(save: false) { repository in
-                try repository.values(PersonalCheckoutIntent.self, kind: "checkout")
-                    .sorted { $0.key.uuidString < $1.key.uuidString }.map(\.value)
+            // In the order made: the commands' checkouts, then the records written past them.
+            let made = checkoutIDs + passingRecords
+            return try f.cart.transact(save: false) { repository in
+                let intents = try repository.values(PersonalCheckoutIntent.self, kind: "checkout")
+                return made.compactMap { intents[$0] }
             }
         }
 
@@ -253,6 +361,17 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         /// The shared records read cleanly and the shopper's own records refused the read.
         var privatelyRefused: [PersonalCartError: Int] = [:]
         var rulesDisagreeOnError = 0
+        /// Comparisons made inside a command with unsaved changes.
+        var pending = 0
+        /// Those where the unsaved changes gave another answer than the committed rows.
+        var pendingChangedTheAnswer = 0
+        /// Steps where the implementations reported different refusals of different own checkouts.
+        var refusalsInAnotherOrder = 0
+
+        mutating func notePending(_ answers: Answers, committed: Answers) {
+            pending += 1
+            if answers != committed { pendingChangedTheAnswer += 1 }
+        }
 
         mutating func note(_ answers: Answers) {
             switch (answers.receipt, answers.household, answers.shopper) {
@@ -278,6 +397,9 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
             shopperBeyondHousehold += other.shopperBeyondHousehold
             householdBeyondReceipt += other.householdBeyondReceipt
             failed += other.failed
+            pending += other.pending
+            pendingChangedTheAnswer += other.pendingChangedTheAnswer
+            refusalsInAnotherOrder += other.refusalsInAnotherOrder
         }
     }
 
@@ -307,13 +429,22 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
             try history.endPassingRecords()
             guard let operation = operations.randomElement(using: &history.generator) else { continue }
             let applied = (try? history.perform(operation)) != nil
+            try history.noteNeeds()
             if applied { reached.applied[operation, default: 0] += 1 }
             steps.append(applied ? operation.rawValue : "(\(operation.rawValue))")
             let expected = reference.answers(history.f), actual = rules.answers(history.f)
             reached.note(expected)
-            guard actual == expected else {
+            if actual != expected { reached.refusalsInAnotherOrder += 1 }
+            guard agree(actual, expected, in: history.f) else {
                 XCTFail("seed \(seed) after \(steps.joined(separator: ", ")): \(actual) is not \(expected)",
                         file: file, line: line)
+                break
+            }
+            guard let pending = pendingAnswers(rules, reference, in: history.f) else { continue }
+            reached.notePending(pending.expected, committed: expected)
+            guard agree(pending.actual, pending.expected, in: history.f) else {
+                XCTFail("seed \(seed) after \(steps.joined(separator: ", ")), with \(pending.changes) unsaved changes: "
+                    + "\(pending.actual) is not \(pending.expected)", file: file, line: line)
                 break
             }
         }
@@ -334,9 +465,14 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         XCTAssertGreaterThan(reached.privatelyRefused[.corruptRecord] ?? 0, 0, "No damaged home access was read")
         XCTAssertGreaterThan(reached.privatelyRefused[.incompleteImport] ?? 0, 0, "No foreign checkout was read")
         XCTAssertGreaterThan(reached.rulesDisagreeOnError, 0, "No checkout of another list was read")
+        XCTAssertGreaterThan(reached.pending, Self.histories * Self.operationsPerHistory / 2,
+                             "Few steps compared the rules inside a command")
+        XCTAssertGreaterThan(reached.pendingChangedTheAnswer, 0, "No unsaved change reached the rules")
         print("FulfilledNeedsDifferential reached \(reached.applied.map { "\($0.key.rawValue)=\($0.value)" }.sorted().joined(separator: " ")) "
             + "fulfilled=\(reached.fulfilled) shopperBeyondHousehold=\(reached.shopperBeyondHousehold) "
             + "householdBeyondReceipt=\(reached.householdBeyondReceipt) refused=\(reached.refused) failed=\(reached.failed) "
-            + "privatelyRefused=\(reached.privatelyRefused) rulesDisagreeOnError=\(reached.rulesDisagreeOnError)")
+            + "privatelyRefused=\(reached.privatelyRefused) rulesDisagreeOnError=\(reached.rulesDisagreeOnError) "
+            + "pending=\(reached.pending) pendingChangedTheAnswer=\(reached.pendingChangedTheAnswer) "
+            + "refusalsInAnotherOrder=\(reached.refusalsInAnotherOrder)")
     }
 }

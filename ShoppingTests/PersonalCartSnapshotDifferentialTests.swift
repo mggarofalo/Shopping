@@ -144,8 +144,11 @@ final class PersonalCartSnapshotDifferentialTests: XCTestCase {
             let f = try history(seed: 12, trips: trips)
             f.cart.replayOutbox()
             f.drainPublicationQueue()
-            let new = counting { _ = self.snapshot(f.cart, householdID: f.householdID, listID: f.listID) }
-            let old = counting { _ = self.legacySnapshot(f.cart, householdID: f.householdID, listID: f.listID) }
+            // Both are reads, so each is sampled twice and the quieter sample kept.
+            let new = HistoryScalingWorkTests.work { _ = self.snapshot(f.cart, householdID: f.householdID, listID: f.listID) }
+            let old = HistoryScalingWorkTests.work {
+                _ = self.legacySnapshot(f.cart, householdID: f.householdID, listID: f.listID)
+            }
             print("PersonalCartSnapshot purchases=\(trips * 5) one transaction \(new), five reads \(old)")
             XCTAssertEqual(new.transactions, 1)
             XCTAssertLessThan(new.decodes, old.decodes)
@@ -201,14 +204,6 @@ final class PersonalCartSnapshotDifferentialTests: XCTestCase {
         } catch {
             return .failure(ReadFailure(message: error.localizedDescription))
         }
-    }
-
-    private func counting(_ body: () -> Void) -> PersonalCartWorkCounts {
-        let before = PersonalCartWorkCounts.current
-        body()
-        let after = PersonalCartWorkCounts.current
-        return PersonalCartWorkCounts(decodes: after.decodes - before.decodes,
-                                      transactions: after.transactions - before.transactions)
     }
 
     private func insertPersonal(_ f: PurchaseHistoryFixture, kind: String, payload: Data?) throws {
