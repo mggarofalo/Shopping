@@ -71,6 +71,16 @@ extension PersonalCartService {
         }
     }
 
+    /// `savedCartScopes` inside one transaction, leaving out `scope` unread when given.
+    func savedCartScopes(repository: PersonalCartRepository,
+                         except scope: PersonalCartScopeSnapshot? = nil) throws -> [PersonalCartScopeSnapshot] {
+        try retainedScopes(repository: repository).filter {
+            guard $0 != scope else { return false }
+            return try !displayEntries(householdID: $0.householdID, listID: $0.listID, repository: repository).isEmpty
+                || !history(householdID: $0.householdID, listID: $0.listID, repository: repository).isEmpty
+        }
+    }
+
     /// The `Saved carts` rows, limited to `includedScopes` when given, in display order.
     func savedCartRows(includedScopes: [PersonalCartScopeSnapshot]? = nil) async throws -> [SavedCartRow] {
         let scopes = try savedCartScopes().filter { includedScopes?.contains($0) ?? true }

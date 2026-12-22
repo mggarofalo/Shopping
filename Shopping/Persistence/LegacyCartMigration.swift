@@ -63,14 +63,19 @@ extension PersonalCartService {
     }
 
     func pendingLegacyReview(householdID: UUID, listID: UUID) throws -> [LegacyCartReviewSnapshot] {
-        try transact(save: false) { repository in
-            try self.legacyReview(repository: repository).filter { review in
-                guard review.householdID == householdID, review.listID == listID,
-                      review.decision == .keep, !review.archived,
-                      let need = try repository.need(review.needID, householdID: householdID, listID: listID)
-                else { return false }
-                return need.carted && !need.archived
-            }
+        try transact(save: false) {
+            try self.pendingLegacyReview(householdID: householdID, listID: listID, repository: $0)
+        }
+    }
+
+    func pendingLegacyReview(householdID: UUID, listID: UUID,
+                             repository: PersonalCartRepository) throws -> [LegacyCartReviewSnapshot] {
+        try legacyReview(repository: repository).filter { review in
+            guard review.householdID == householdID, review.listID == listID,
+                  review.decision == .keep, !review.archived,
+                  let need = try repository.need(review.needID, householdID: householdID, listID: listID)
+            else { return false }
+            return need.carted && !need.archived
         }
     }
 

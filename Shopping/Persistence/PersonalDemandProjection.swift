@@ -19,10 +19,19 @@ enum PersonalDemandProjection {
                              session: explicitSession, counting: .authorized)
     }
 
+    /// The shopper rule over a complete household read the caller already made in
+    /// this transaction.
+    static func shopperFulfilledNeedIDs(ledger: HouseholdDemandLedger, householdID: UUID, persistence: PersistenceController,
+                                        in context: NSManagedObjectContext, session: ShopperSession) throws -> Set<UUID> {
+        try fulfilledNeedIDs(householdID: householdID, persistence: persistence, in: context,
+                             session: session, counting: .authorized, ledger: ledger)
+    }
+
     private static func fulfilledNeedIDs(householdID: UUID, persistence: PersistenceController,
                                          in context: NSManagedObjectContext, session explicitSession: ShopperSession?,
-                                         counting rule: OwnCheckoutAuthorization.Rule) throws -> Set<UUID> {
-        let ledger = try HouseholdDemandLedger(householdID: householdID, in: context)
+                                         counting rule: OwnCheckoutAuthorization.Rule,
+                                         ledger: HouseholdDemandLedger? = nil) throws -> Set<UUID> {
+        let ledger = try ledger ?? HouseholdDemandLedger(householdID: householdID, in: context)
         var fulfilled = try HouseholdDemandProjection.fulfilledNeedIDs(ledger, in: context)
         guard let provider = persistence.personalCartSessionProvider else { return fulfilled }
         let session = try explicitSession ?? provider.currentSession()
