@@ -82,26 +82,35 @@ struct GroceryCatalogAddView: View {
         )
     }
 
+#if DEBUG
+    /// Counts need-index builds and body evaluations, so a test can prove the sheet builds
+    /// the index once per body rather than once per item (SHOPPING-543).
+    @MainActor static var needIndexBuildCount = 0
+    @MainActor static var bodyEvaluationCount = 0
+#endif
+
     /// Ambiguous items stay listed here, with no expected need.
     private var activeNeeds: ActiveRememberedNeedIndex {
-        ActiveRememberedNeedIndex(needs: Array(needs), canonicalList: canonicalList,
+#if DEBUG
+        Self.needIndexBuildCount += 1
+#endif
+        return ActiveRememberedNeedIndex(needs: Array(needs), canonicalList: canonicalList,
             outstandingNeedIDs: personalCart?.outstandingNeedIDs)
     }
 
-    private var eligibleItems: [Item] {
-        let activeStoreIDs = Set(activeStores.map(\.id))
-        return scopedItems.filter { item in
+    /// The items the sheet lists: those its scope allows, then those matching its own search.
+    static func catalogItems(
+        _ scopedItems: [Item], activeNeeds: ActiveRememberedNeedIndex, activeStoreIDs: Set<UUID>,
+        purchaseFilter: PurchaseFilter, scope: GroceryAddScope, search: String
+    ) -> [Item] {
+        let eligible = scopedItems.filter { item in
             guard !item.isArchived,
                   scope.categoryID == nil || item.category?.id == scope.categoryID,
                   !scope.urgentOnly || activeNeeds[item.id]?.urgency == NeedUrgency.urgent.rawValue
             else { return false }
             return purchaseFilter.matches(item.purchaseRule, activeStoreIDs: activeStoreIDs)
         }
-    }
-
-    private var visibleItems: [Item] {
-        let eligible = eligibleItems
-        let shown = Set(Self.resultIDs(for: searchText,
+        let shown = Set(resultIDs(for: search,
             among: eligible.map { CatalogSuggestionCandidate(id: $0.id, name: $0.name) }))
         return eligible.filter { shown.contains($0.id) }
     }
@@ -115,9 +124,13 @@ struct GroceryCatalogAddView: View {
         }.map(\.id)
     }
 
-    private var catalogSections: [ItemCollectionSection<CatalogCollectionSectionID, Item>] {
+    private func catalogSections(
+        activeNeeds: ActiveRememberedNeedIndex
+    ) -> [ItemCollectionSection<CatalogCollectionSectionID, Item>] {
         CatalogCollectionProjection.sections(
-            items: visibleItems,
+            items: Self.catalogItems(scopedItems, activeNeeds: activeNeeds,
+                activeStoreIDs: Set(activeStores.map(\.id)), purchaseFilter: purchaseFilter,
+                scope: scope, search: searchText),
             categories: scopedCategories,
             household: canonicalList?.household
         )
@@ -126,7 +139,11 @@ struct GroceryCatalogAddView: View {
     private var normalizedSearch: String { CatalogProjection.normalizedName(searchText) }
 
     var body: some View {
+#if DEBUG
+        let _ = Self.bodyEvaluationCount += 1
+#endif
         let activeNeedIndex = activeNeeds
+        let sections = catalogSections(activeNeeds: activeNeedIndex)
         let rowStores = validStores
         NavigationStack {
             List {
@@ -162,12 +179,12 @@ struct GroceryCatalogAddView: View {
                     .accessibilityIdentifier("shopping.grocery.catalogAddNew")
                     .shoppingListRowInsets()
                 }
-                if catalogSections.isEmpty {
+                if sections.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                         .listRowBackground(Color.clear)
                 } else {
                     ItemCollectionSections(
-                        sections: catalogSections,
+                        sections: sections,
                         itemID: \.objectID
                     ) { _, item in
                         let status = CatalogNeedStatus(activeNeed: activeNeedIndex[item.id], personalCart: personalCart)
