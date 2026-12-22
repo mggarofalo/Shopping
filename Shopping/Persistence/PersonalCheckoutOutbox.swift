@@ -17,9 +17,15 @@ extension PersonalCartService {
     /// Each step runs even when an earlier one fails; the first failure is
     /// thrown afterwards so the caller can report that work is still waiting.
     func resumePending() throws {
-        if let failure = drainOutbox(receipts: .all, presence: true).first {
+        if let failure = replayOutbox().first {
             throw failure.error
         }
+    }
+
+    /// One full pass over the outbox, returning every step that stays pending.
+    @discardableResult
+    func replayOutbox() -> [PersonalOutboxFailure] {
+        drainOutbox(receipts: .all, presence: true)
     }
 
     /// Starts a coalesced outbox pass after a deferred Checkout or Restore.
@@ -55,17 +61,54 @@ extension PersonalCartService {
                 failures.append(failure)
             }
         }
+        // A full replay skips what it can prove is already written. The quick pass
+        // after a command has only the unpublished intents, so it plans nothing.
+        let isReplay = receipts == .all && presence
+        var subjects = 0, published = 0
+        let replay = isReplay ? Self.signposter.beginInterval("Outbox replay") : nil
+        defer {
+            if let replay {
+                Self.signposter.endInterval("Outbox replay", replay, "subjects=\(subjects) published=\(published)")
+            }
+        }
+        func publish(_ step: PersonalOutboxFailure.Step, _ ids: [UUID], except settled: Set<UUID>,
+                     _ work: (UUID) throws -> Void) {
+            subjects += ids.count
+            for id in ids where !settled.contains(id) {
+                published += 1
+                attempt(step, id) { try work(id) }
+            }
+        }
         var pending: (checkouts: [UUID], restores: [UUID]) = ([], [])
         if let receipts {
             attempt(.scan, nil) { pending = try pendingIntents(unpublishedOnly: receipts == .unpublished) }
         }
-        for id in pending.checkouts { attempt(.checkout, id) { try publishCheckout(id: id) } }
-        for id in pending.restores { attempt(.restore, id) { try publishRestore(id: id) } }
+        let intents = isReplay ? settledIntents() : PersonalOutboxPlan.SettledIntents()
+        publish(.checkout, pending.checkouts, except: intents.checkouts) { try publishCheckout(id: $0) }
+        publish(.restore, pending.restores, except: intents.restores) { try publishRestore(id: $0) }
         guard presence else { return failures }
         var needIDs: [UUID] = []
         attempt(.scan, nil) { needIDs = try presenceNeedIDs() }
-        for needID in needIDs { attempt(.presence, needID) { try republishPresence(needIDs: [needID]) } }
+        // Planned after the receipts above, so presence sees what they wrote, as it always has.
+        publish(.presence, needIDs, except: isReplay ? settledPresence() : []) { try republishPresence(needIDs: [$0]) }
         return failures
+    }
+
+    /// The plan's transactions save nothing, yet run as saving ones: a publish step
+    /// fails when its command authority has retired, so the plan must fail then too
+    /// and leave every subject to that step. A plan that fails settles nothing.
+    private func settledIntents() -> PersonalOutboxPlan.SettledIntents {
+        // An injected failure between a checkout's two writes must still be reached.
+        guard failurePoint == nil else { return PersonalOutboxPlan.SettledIntents() }
+        return (try? transact { try PersonalOutboxPlan.settledIntents(in: $0) }) ?? PersonalOutboxPlan.SettledIntents()
+    }
+
+    private func settledPresence() -> Set<UUID> {
+        (try? transact { repository in
+            try PersonalOutboxPlan.settledPresence(in: repository) {
+                try self.entries(householdID: $0, listID: $1, repository: repository)
+            }
+        }) ?? []
     }
 
     /// The outbox: checkout and restore intents in a stable order, optionally

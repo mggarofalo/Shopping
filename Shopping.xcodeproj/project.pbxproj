@@ -354,6 +354,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		97E32049CC726DDC66F4194D /* PersonalCartItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 967940F8ECD288F3CE9F03F2 /* PersonalCartItemView.swift */; };
 		9395D2762B80D8FC58A18F39 /* PersonalCheckoutService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300105F4FED65A455624ACC9 /* PersonalCheckoutService.swift */; };
 		0076422D0A4A8AC8FC3D0600 /* PersonalCheckoutOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97778585CF95D5EFF8E3D41D /* PersonalCheckoutOutbox.swift */; };
+		51A5000000000000000542B1 /* PersonalOutboxPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5000000000000000542A1 /* PersonalOutboxPlan.swift */; };
 		A6DDDEC348B34E3780EACD49 /* PersonalCartPresencePublication.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0C9D575AA749338298FDA9; };
 		F8E8699C7D11CF037948AF3C /* HouseholdDemandProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D59B0B8E0350876D196C50 /* HouseholdDemandProjection.swift */; };
 		F53900000000000000000002 /* HouseholdDemandLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53900000000000000000001 /* HouseholdDemandLedger.swift */; };
@@ -378,6 +379,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		05BAD2C12F34C1A7C789A4FD /* ShopperSessionProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA56F7060293C1536828767 /* ShopperSessionProviderTests.swift */; };
 		42C3B141E05E0FBBF478C2FE /* LegacyCartReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AA334289A836236BD0EBDE /* LegacyCartReviewView.swift */; };
 		8E21842502D37C1970198B6F /* PersonalCartServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20E430A4963851DB60136034 /* PersonalCartServiceTests.swift */; };
+		51A5000000000000000542B3 /* PersonalOutboxReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5000000000000000542A2 /* PersonalOutboxReplayTests.swift */; };
 		95CCACCF01FAC8B769ABEA0C /* PersonalCartActivationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91C0C7088FF8D92DA6785B48 /* PersonalCartActivationTests.swift */; };
 		C3B49F1B4DB780FFA595C206 /* PersonalCartPreviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC5047DAF3C3DF00FD43AC0E /* PersonalCartPreviews.swift */; };
 		054EF81D26CB40881FCFD58B /* PersonalCartUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F25989FC83102383AF128EE9 /* PersonalCartUITests.swift */; };
@@ -442,6 +444,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		5301A0000000000000000005 /* NeedLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5301A0000000000000000001 /* NeedLifecycle.swift */; };
 		5AEC1DA2580E09BBDA0BCB31 /* PersonalCheckoutService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300105F4FED65A455624ACC9; };
 		81C91EBB55BBB0DC535BEDC9 /* PersonalCheckoutOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97778585CF95D5EFF8E3D41D; };
+		51A5000000000000000542B2 /* PersonalOutboxPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5000000000000000542A1; };
 		F5DDE7D08411470BA89F1997 /* PersonalCartPresencePublication.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0C9D575AA749338298FDA9; };
 		BB4E7B1B01D76382358C6312 /* HouseholdDemandJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61BE21FD0E3F1639AFF8D5BD; };
 		A714DA3931C3A88147015631 /* HouseholdDemandProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D59B0B8E0350876D196C50; };
@@ -913,6 +916,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		967940F8ECD288F3CE9F03F2 /* PersonalCartItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartItemView.swift; sourceTree = "<group>"; };
 		300105F4FED65A455624ACC9 /* PersonalCheckoutService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCheckoutService.swift; sourceTree = "<group>"; };
 		97778585CF95D5EFF8E3D41D /* PersonalCheckoutOutbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCheckoutOutbox.swift; sourceTree = "<group>"; };
+		51A5000000000000000542A1 /* PersonalOutboxPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalOutboxPlan.swift; sourceTree = "<group>"; };
 		DC0C9D575AA749338298FDA9 /* PersonalCartPresencePublication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartPresencePublication.swift; sourceTree = "<group>"; };
 		06D59B0B8E0350876D196C50 /* HouseholdDemandProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdDemandProjection.swift; sourceTree = "<group>"; };
 		F53900000000000000000001 /* HouseholdDemandLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdDemandLedger.swift; sourceTree = "<group>"; };
@@ -937,6 +941,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		F10300000000000000000307 /* ShoppingV7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ShoppingV7.xcdatamodel; sourceTree = "<group>"; };
 		39AA334289A836236BD0EBDE /* LegacyCartReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyCartReviewView.swift; sourceTree = "<group>"; };
 		20E430A4963851DB60136034 /* PersonalCartServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartServiceTests.swift; sourceTree = "<group>"; };
+		51A5000000000000000542A2 /* PersonalOutboxReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalOutboxReplayTests.swift; sourceTree = "<group>"; };
 		91C0C7088FF8D92DA6785B48 /* PersonalCartActivationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartActivationTests.swift; sourceTree = "<group>"; };
 		EC5047DAF3C3DF00FD43AC0E /* PersonalCartPreviews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartPreviews.swift; sourceTree = "<group>"; };
 		F25989FC83102383AF128EE9 /* PersonalCartUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartUITests.swift; sourceTree = "<group>"; };
@@ -1396,6 +1401,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F53900000000000000000001 /* HouseholdDemandLedger.swift */,
 				DC0C9D575AA749338298FDA9 /* PersonalCartPresencePublication.swift */,
 				97778585CF95D5EFF8E3D41D /* PersonalCheckoutOutbox.swift */,
+				51A5000000000000000542A1 /* PersonalOutboxPlan.swift */,
 				300105F4FED65A455624ACC9 /* PersonalCheckoutService.swift */,
 				A00000000000000000000018 /* PersistenceModel.swift */,
 				A00000000000000000000019 /* PersistenceController.swift */,
@@ -1520,6 +1526,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F25989FC83102383AF128EE9 /* PersonalCartUITests.swift */,
 				91C0C7088FF8D92DA6785B48 /* PersonalCartActivationTests.swift */,
 				20E430A4963851DB60136034 /* PersonalCartServiceTests.swift */,
+				51A5000000000000000542A2 /* PersonalOutboxReplayTests.swift */,
 				6EA56F7060293C1536828767 /* ShopperSessionProviderTests.swift */,
 				F10800000000000000000011 /* XCUIElement+Waiting.swift */,
 				G91000000000000000000019 /* CategoryIntelligenceTests.swift */,
@@ -1873,6 +1880,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F53900000000000000000002 /* HouseholdDemandLedger.swift in Sources */,
 				A6DDDEC348B34E3780EACD49 /* PersonalCartPresencePublication.swift in Sources */,
 				0076422D0A4A8AC8FC3D0600 /* PersonalCheckoutOutbox.swift in Sources */,
+				51A5000000000000000542B1 /* PersonalOutboxPlan.swift in Sources */,
 				9395D2762B80D8FC58A18F39 /* PersonalCheckoutService.swift in Sources */,
 				97E32049CC726DDC66F4194D /* PersonalCartItemView.swift in Sources */,
 				4A2D5AA8B73D79263EAF8A83 /* PersonalPurchaseHistoryView.swift in Sources */,
@@ -2085,6 +2093,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				626DB055B53D4F5F9E086B23 /* ShareAssociationRetryTests.swift in Sources */,
 				95CCACCF01FAC8B769ABEA0C /* PersonalCartActivationTests.swift in Sources */,
 				8E21842502D37C1970198B6F /* PersonalCartServiceTests.swift in Sources */,
+				51A5000000000000000542B3 /* PersonalOutboxReplayTests.swift in Sources */,
 				05BAD2C12F34C1A7C789A4FD /* ShopperSessionProviderTests.swift in Sources */,
 				G91000000000000000000009 /* CategoryIntelligenceTests.swift in Sources */,
 				F75000000000000000000002 /* AppPresentationTests.swift in Sources */,
@@ -2169,6 +2178,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				BB4E7B1B01D76382358C6312 /* HouseholdDemandJournal.swift in Sources */,
 				F5DDE7D08411470BA89F1997 /* PersonalCartPresencePublication.swift in Sources */,
 				81C91EBB55BBB0DC535BEDC9 /* PersonalCheckoutOutbox.swift in Sources */,
+				51A5000000000000000542B2 /* PersonalOutboxPlan.swift in Sources */,
 				5AEC1DA2580E09BBDA0BCB31 /* PersonalCheckoutService.swift in Sources */,
 				1AD80745F69C860ED6A1CE04 /* PersonalCartCommands.swift in Sources */,
 				5301A0000000000000000005 /* NeedLifecycle.swift in Sources */,
