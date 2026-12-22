@@ -8,9 +8,7 @@ enum PersonalDemandProjection {
     static func fulfilledNeedIDs(householdID: UUID, persistence: PersistenceController,
                                  in context: NSManagedObjectContext, session explicitSession: ShopperSession? = nil) throws -> Set<UUID> {
         try fulfilledNeedIDs(householdID: householdID, persistence: persistence, in: context,
-                             session: explicitSession) { repository, id, listID in
-            try repository.homeEffectMayPublish(kind: .checkout, subjectID: id, householdID: householdID, listID: listID)
-        }
+                             session: explicitSession, counting: .mayPublish)
     }
 
     /// The shopper's own groceries and cart: an own checkout counts at once, even
@@ -18,14 +16,12 @@ enum PersonalDemandProjection {
     static func shopperFulfilledNeedIDs(householdID: UUID, persistence: PersistenceController,
                                         in context: NSManagedObjectContext, session explicitSession: ShopperSession? = nil) throws -> Set<UUID> {
         try fulfilledNeedIDs(householdID: householdID, persistence: persistence, in: context,
-                             session: explicitSession) { repository, id, listID in
-            try repository.homeEffectAuthorized(kind: .checkout, subjectID: id, householdID: householdID, listID: listID)
-        }
+                             session: explicitSession, counting: .authorized)
     }
 
     private static func fulfilledNeedIDs(householdID: UUID, persistence: PersistenceController,
                                          in context: NSManagedObjectContext, session explicitSession: ShopperSession?,
-                                         counts: (PersonalCartRepository, UUID, UUID) throws -> Bool) throws -> Set<UUID> {
+                                         counting rule: OwnCheckoutAuthorization.Rule) throws -> Set<UUID> {
         let ledger = try HouseholdDemandLedger(householdID: householdID, in: context)
         var fulfilled = try HouseholdDemandProjection.fulfilledNeedIDs(ledger, in: context)
         guard let provider = persistence.personalCartSessionProvider else { return fulfilled }
@@ -36,13 +32,16 @@ enum PersonalDemandProjection {
         let repository = PersonalCartRepository(persistence: persistence, context: context, session: session)
         let intents = try repository.values(PersonalCheckoutIntent.self, kind: "checkout")
         let restores = try repository.values(PersonalRestoreIntent.self, kind: "restore")
+        let restored = restores.values.reduce(into: [UUID: Set<UUID>]()) {
+            $0[$1.checkoutID, default: []].formUnion($1.restoredNeedIDs)
+        }
+        var authorization = OwnCheckoutAuthorization(repository: repository, householdID: householdID, rule: rule)
         var captures: [PersonalCheckoutCapture] = []
         for (id, intent) in intents where intent.token.householdID == householdID {
-            guard try counts(repository, id, intent.token.listID) else { continue }
-            captures += intent.token.captures.filter { capture in
-                let needID = capture.entry.needID
-                return intent.accepted.contains(needID)
-                    && !restores.values.contains { $0.checkoutID == id && $0.restoredNeedIDs.contains(needID) }
+            guard try authorization.counts(intent) else { continue }
+            let restoredNeedIDs = restored[id] ?? []
+            captures += intent.token.captures.filter {
+                intent.accepted.contains($0.entry.needID) && !restoredNeedIDs.contains($0.entry.needID)
             }
         }
         fulfilled.formUnion(try HouseholdDemandProjection.fulfilled(captures, demand: ledger.demand, in: context))

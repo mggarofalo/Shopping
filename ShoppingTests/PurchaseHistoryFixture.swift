@@ -319,6 +319,38 @@ final class PurchaseHistoryFixture {
         try importHouseholdRecord(id: id, kind: kind, payload: PersonalCartCoding.encode(value))
     }
 
+    /// A private record written past the commands and their guards, as a damaged or foreign import leaves it.
+    func importPrivateRecord<Value: Encodable>(id: UUID, kind: String, value: Value) throws {
+        let payload = try PersonalCartCoding.encode(value)
+        try onPrivateStore { context, store in
+            let record = PersonalCartRecord(context: context)
+            context.assign(record, to: store)
+            record.id = id
+            record.accountBinding = self.session.accountBinding
+            record.kind = kind
+            record.command = payload
+            record.payload = payload
+        }
+    }
+
+    func removePrivateRecord(id: UUID) throws {
+        try onPrivateStore { context, store in
+            let request = NSFetchRequest<PersonalCartRecord>(entityName: "PersonalCartRecord")
+            request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+            request.affectedStores = [store]
+            try context.fetch(request).forEach(context.delete)
+        }
+    }
+
+    private func onPrivateStore(_ change: @escaping (NSManagedObjectContext, NSPersistentStore) throws -> Void) throws {
+        guard let store = persistence.primaryStore else { throw BuildError.unexpected("The private store is missing") }
+        let context = persistence.container.newBackgroundContext()
+        try context.performAndWait {
+            try change(context, store)
+            try context.save()
+        }
+    }
+
     /// Takes an imported record away again, as a test's way to end a broken import.
     func removeHouseholdRecord(_ objectID: NSManagedObjectID) throws {
         let context = persistence.container.newBackgroundContext()

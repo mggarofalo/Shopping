@@ -134,6 +134,64 @@ extension PersonalCartRepository {
     }
 }
 
+/// Whether each of a shopper's own checkouts counts, for one read of one home. A list's
+/// deletion, native verification and ledger access are decided when its first checkout
+/// asks and kept for the rest of the read, so the cost does not grow with the checkouts.
+struct OwnCheckoutAuthorization {
+    enum Rule {
+        /// The durable ledger plus this device's current native verification.
+        case mayPublish
+        /// The durable ledger only.
+        case authorized
+    }
+
+    let repository: PersonalCartRepository
+    let householdID: UUID
+    let rule: Rule
+    private var deleted: [UUID: Bool] = [:]
+    private var nativelyAllowed: [UUID: Bool] = [:]
+    private var access: [UUID: HomeEffectAccess] = [:]
+
+    init(repository: PersonalCartRepository, householdID: UUID, rule: Rule) {
+        self.repository = repository
+        self.householdID = householdID
+        self.rule = rule
+    }
+
+    /// The same answer, and the same error, as `homeEffectMayPublish` or `homeEffectAuthorized`
+    /// for this checkout of `householdID`: deleted first, then native, then the ledger.
+    mutating func counts(_ intent: PersonalCheckoutIntent) throws -> Bool {
+        let listID = intent.token.listID
+        if try isDeleted(listID) { return false }
+        if rule == .mayPublish, try !isNativelyAllowed(listID) { return false }
+        guard intent.token.accountBinding == repository.session.accountBinding else {
+            throw PersonalCartError.incompleteImport
+        }
+        return try access(listID).permitsPublication(intent.token.homeEffectAuthority ?? .legacy)
+    }
+
+    private mutating func isDeleted(_ listID: UUID) throws -> Bool {
+        if let known = deleted[listID] { return known }
+        let value = try repository.isHomeDeleted(householdID: householdID, listID: listID)
+        deleted[listID] = value
+        return value
+    }
+
+    private mutating func isNativelyAllowed(_ listID: UUID) throws -> Bool {
+        if let known = nativelyAllowed[listID] { return known }
+        let value = try repository.nativePublicationAllowed(householdID: householdID, listID: listID)
+        nativelyAllowed[listID] = value
+        return value
+    }
+
+    private mutating func access(_ listID: UUID) throws -> HomeEffectAccess {
+        if let known = access[listID] { return known }
+        let value = try repository.homeEffectAccess(householdID: householdID, listID: listID)
+        access[listID] = value
+        return value
+    }
+}
+
 /// The only writer of `homeAccess` rows. The guard for each transition is chosen by
 /// the row's action and runs in the caller's transaction, so no caller can append a
 /// grant or writable resolution against a stale boundary.

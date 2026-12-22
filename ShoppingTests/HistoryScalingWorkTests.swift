@@ -109,7 +109,8 @@ final class HistoryScalingWorkTests: XCTestCase {
     /// Prints each read's work at both sizes. The scaling limits arrive with the
     /// refactor that makes each read linear; until then this only records the counts.
     /// Reads whose work must grow with the history, not with its square.
-    static let linearReads: Set<String> = ["receiptRule"]
+    static let linearReads: Set<String> = ["receiptRule", "householdRule", "shopperRule", "groceryNeedProjection",
+                                            "catalogListMembership", "outstandingNeedIDs"]
     /// Twice the purchases may cost this many times the decodes.
     static let linearLimit = 2.3
 

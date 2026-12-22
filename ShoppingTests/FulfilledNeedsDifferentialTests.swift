@@ -56,13 +56,16 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         case add, addOneTime, edit, ruleChange, cart, uncart, checkout, restore, archive
         case matchingReceipt, staleReceipt, retraction, halfImport, undecodableImport, conflictingImport
         case goOffline, goOnline, resumeOutbox
+        case block, grant, readOnly, writable
+        case deletion, corruptAccess, foreignCheckout, otherListCheckout
 
         /// Carting and checking out come up most, so most histories hold purchases.
         var weight: Int {
             switch self {
-            case .cart, .checkout: 5
-            case .add, .restore, .goOnline: 3
-            default: 1
+            case .cart, .checkout: 12
+            case .add, .restore, .goOnline, .grant, .writable: 6
+            case .block, .readOnly, .deletion, .corruptAccess: 1
+            default: 2
             }
         }
     }
@@ -77,6 +80,8 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         var receiptIDs: [UUID] = []
         /// A broken import that the next step takes away, so the history goes on.
         var brokenImport: NSManagedObjectID?
+        /// Private records written past the commands' guards. Each stays a step or more, so they overlap.
+        var passingRecords: [UUID] = []
 
         init(seed: UInt64) throws {
             let home = try PurchaseHistoryFixture()
@@ -165,6 +170,68 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
                 try f.setOnline(true)
             case .resumeOutbox:
                 try f.cart.resumePending()
+            case .block:
+                try f.cart.blockHomeEffects(householdID: h, listID: l, share: OfflineParticipantShares.share,
+                                            reason: Bool.random(using: &generator) ? .left : .revoked, operationID: UUID())
+            case .grant:
+                try f.cart.grantHomeEffects(householdID: h, listID: l, share: OfflineParticipantShares.share,
+                                            observedBlockIDs: f.cart.homeEffectBoundary(householdID: h, listID: l),
+                                            operationID: UUID())
+            case .readOnly:
+                try f.cart.recordReadOnlyHome(householdID: h, listID: l, share: OfflineParticipantShares.share,
+                                              operationID: UUID())
+            case .writable:
+                let restrictions = try f.cart.homePermissionBoundary(householdID: h, listID: l)
+                guard !restrictions.isEmpty else { throw Skipped() }
+                try f.cart.recordWritableHome(householdID: h, listID: l, share: OfflineParticipantShares.share,
+                                              observedRestrictionIDs: restrictions, operationID: UUID())
+            case .deletion:
+                let root = "x-coredata://differential/Household/p1"
+                let graph = HomeGraphIdentity(storeIdentifier: "differential", rootURI: root, householdID: h, listID: l)
+                try pass(kind: "homeDeletion") { id in
+                    HomeDeletionCommand(id: id, target: .owned(scope: ActiveHomeScope(session: f.session, graph: graph),
+                                                               storeURL: URL(fileURLWithPath: "/differential.sqlite"), share: nil),
+                                        homeName: "Home", preparedAt: Date(timeIntervalSinceReferenceDate: 0), objectURIs: [root])
+                }
+            case .corruptAccess:
+                let other = ShopperSession(accountBinding: "another-account", shopperID: f.session.shopperID,
+                                           containerIdentifier: f.session.containerIdentifier, environment: f.session.environment)
+                try pass(kind: "homeAccess") { id in
+                    HomeAccessRecord(id: id, scope: HomeEffectScope(session: other, householdID: h, listID: l),
+                                     share: OfflineParticipantShares.share, action: .readOnly)
+                }
+            case .foreignCheckout, .otherListCheckout:
+                let intent = try pick(ownCheckouts())
+                let foreign = operation == .foreignCheckout
+                try pass(kind: "checkout") { id in
+                    PersonalCheckoutIntent(token: PersonalCheckoutToken(
+                        id: id, accountBinding: foreign ? "another-account" : intent.token.accountBinding,
+                        householdID: h, listID: foreign ? l : UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!,
+                        storeID: intent.token.storeID, captures: intent.token.captures,
+                        homeEffectAuthority: intent.token.homeEffectAuthority), accepted: intent.accepted,
+                        buyAnywayReceiptIDs: intent.buyAnywayReceiptIDs, createdAt: intent.createdAt)
+                }
+            }
+        }
+
+        private func ownCheckouts() throws -> [PersonalCheckoutIntent] {
+            try f.cart.transact(save: false) { repository in
+                try repository.values(PersonalCheckoutIntent.self, kind: "checkout")
+                    .sorted { $0.key.uuidString < $1.key.uuidString }.map(\.value)
+            }
+        }
+
+        private func pass<Value: Codable & Equatable>(kind: String, _ value: (UUID) throws -> Value) throws {
+            let id = UUID()
+            try f.importPrivateRecord(id: id, kind: kind, value: try value(id))
+            passingRecords.append(id)
+        }
+
+        /// Ends each passing record with an even chance, before the next step.
+        func endPassingRecords() throws {
+            for id in passingRecords where Bool.random(using: &generator) {
+                try f.removePrivateRecord(id: id)
+                passingRecords.removeAll { $0 == id }
             }
         }
 
@@ -183,6 +250,9 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         var householdBeyondReceipt = 0
         var refused: [PersonalCartError: Int] = [:]
         var failed = 0
+        /// The shared records read cleanly and the shopper's own records refused the read.
+        var privatelyRefused: [PersonalCartError: Int] = [:]
+        var rulesDisagreeOnError = 0
 
         mutating func note(_ answers: Answers) {
             switch (answers.receipt, answers.household, answers.shopper) {
@@ -190,6 +260,9 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
                 if !receipt.isEmpty { fulfilled += 1 }
                 if shopper.count > household.count { shopperBeyondHousehold += 1 }
                 if household.count > receipt.count { householdBeyondReceipt += 1 }
+            case let (.fulfilled, household, .refused(error)):
+                privatelyRefused[error, default: 0] += 1
+                if household != .refused(error) { rulesDisagreeOnError += 1 }
             case (.refused(let error), _, _): refused[error, default: 0] += 1
             case (.failed, _, _): failed += 1
             default: break
@@ -199,6 +272,8 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         mutating func add(_ other: Reached) {
             applied.merge(other.applied, uniquingKeysWith: +)
             refused.merge(other.refused, uniquingKeysWith: +)
+            privatelyRefused.merge(other.privatelyRefused, uniquingKeysWith: +)
+            rulesDisagreeOnError += other.rulesDisagreeOnError
             fulfilled += other.fulfilled
             shopperBeyondHousehold += other.shopperBeyondHousehold
             householdBeyondReceipt += other.householdBeyondReceipt
@@ -229,6 +304,7 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         var steps: [String] = []
         for _ in 0..<operationsPerHistory {
             try history.endBrokenImport()
+            try history.endPassingRecords()
             guard let operation = operations.randomElement(using: &history.generator) else { continue }
             let applied = (try? history.perform(operation)) != nil
             if applied { reached.applied[operation, default: 0] += 1 }
@@ -255,8 +331,12 @@ final class FulfilledNeedsDifferentialTests: XCTestCase {
         XCTAssertGreaterThan(reached.refused[.incompleteImport] ?? 0, 0)
         XCTAssertGreaterThan(reached.refused[.corruptRecord] ?? 0, 0)
         XCTAssertGreaterThan(reached.failed, 0, "No undecodable record was read")
+        XCTAssertGreaterThan(reached.privatelyRefused[.corruptRecord] ?? 0, 0, "No damaged home access was read")
+        XCTAssertGreaterThan(reached.privatelyRefused[.incompleteImport] ?? 0, 0, "No foreign checkout was read")
+        XCTAssertGreaterThan(reached.rulesDisagreeOnError, 0, "No checkout of another list was read")
         print("FulfilledNeedsDifferential reached \(reached.applied.map { "\($0.key.rawValue)=\($0.value)" }.sorted().joined(separator: " ")) "
             + "fulfilled=\(reached.fulfilled) shopperBeyondHousehold=\(reached.shopperBeyondHousehold) "
-            + "householdBeyondReceipt=\(reached.householdBeyondReceipt) refused=\(reached.refused) failed=\(reached.failed)")
+            + "householdBeyondReceipt=\(reached.householdBeyondReceipt) refused=\(reached.refused) failed=\(reached.failed) "
+            + "privatelyRefused=\(reached.privatelyRefused) rulesDisagreeOnError=\(reached.rulesDisagreeOnError)")
     }
 }
