@@ -45,7 +45,7 @@ final class PurchaseHistoryFixture {
     }
 
     /// SplitMix64: the same seed gives the same history shape on every toolchain.
-    private struct Generator: RandomNumberGenerator {
+    struct Generator: RandomNumberGenerator {
         var state: UInt64
         mutating func next() -> UInt64 {
             state &+= 0x9E37_79B9_7F4A_7C15
@@ -85,10 +85,10 @@ final class PurchaseHistoryFixture {
 
     private let secondShopper: ShopperSession
 
-    init(trips: Int, itemsPerTrip: Int, seed: UInt64, options: Options = Options()) throws {
-        precondition(trips >= 2 && itemsPerTrip >= 3, "The history needs a re-add and every kind of grocery")
-        self.trips = trips
-        self.itemsPerTrip = itemsPerTrip
+    /// A verified home with no catalog and no history, for a test that grows its own.
+    init() throws {
+        trips = 0
+        itemsPerTrip = 0
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("purchase-history-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         persistence = try PersistenceController(storeURL: directory.appendingPathComponent("History.sqlite"))
@@ -103,11 +103,29 @@ final class PurchaseHistoryFixture {
         let home = try service.createHousehold(name: "History home")
         householdID = home.householdID
         listID = home.listID
+        try setOnline(true)
+    }
 
+    private init(trips: Int, itemsPerTrip: Int, home: PurchaseHistoryFixture) {
+        self.trips = trips
+        self.itemsPerTrip = itemsPerTrip
+        directory = home.directory
+        persistence = home.persistence
+        shares = home.shares
+        session = home.session
+        secondShopper = home.secondShopper
+        cart = home.cart
+        service = home.service
+        householdID = home.householdID
+        listID = home.listID
+    }
+
+    convenience init(trips: Int, itemsPerTrip: Int, seed: UInt64, options: Options = Options()) throws {
+        precondition(trips >= 2 && itemsPerTrip >= 3, "The history needs a re-add and every kind of grocery")
+        self.init(trips: trips, itemsPerTrip: itemsPerTrip, home: try PurchaseHistoryFixture())
         let started = ProcessInfo.processInfo.systemUptime
         var generator = Generator(state: seed)
         try seedCatalog(using: &generator)
-        try setOnline(true)
         try addStandingGroceries(retractingOne: options.addsSecondShopperReceipts)
         for trip in 0..<trips {
             try runTrip(trip, options: options, using: &generator)
@@ -254,7 +272,7 @@ final class PurchaseHistoryFixture {
     /// A receipt from the second shopper, written as an imported household record.
     /// A stale one cites no demand evidence, as if captured before the grocery changed.
     @discardableResult
-    private func importSecondShopperReceipt(needID: UUID, stale: Bool) throws -> UUID {
+    func importSecondShopperReceipt(needID: UUID, stale: Bool) throws -> UUID {
         let checkoutID = UUID()
         let receiptID = PersonalCartCoding.stableID("purchase", checkoutID.uuidString, needID.uuidString)
         let capture = try cart.transact(save: false) { repository -> PersonalCheckoutCapture in
@@ -275,9 +293,12 @@ final class PurchaseHistoryFixture {
         return receiptID
     }
 
-    private func importHouseholdRecord<Value: Encodable>(id: UUID, kind: String, value: Value) throws {
+    /// A household record as another device's import leaves it. A nil payload is a
+    /// record still importing.
+    @discardableResult
+    func importHouseholdRecord(id: UUID, kind: String, payload: Data?) throws -> NSManagedObjectID {
         let context = persistence.container.newBackgroundContext()
-        try context.performAndWait {
+        return try context.performAndWait {
             let request = Household.fetchRequest()
             request.predicate = NSPredicate(format: "id == %@", householdID as CVarArg)
             guard let household = try context.fetch(request).first else {
@@ -286,8 +307,23 @@ final class PurchaseHistoryFixture {
             let record = HouseholdCartRecord(context: context)
             record.id = id
             record.kind = kind
-            record.payload = try PersonalCartCoding.encode(value)
+            record.payload = payload
             record.household = household
+            try context.save()
+            return record.objectID
+        }
+    }
+
+    @discardableResult
+    func importHouseholdRecord<Value: Encodable>(id: UUID, kind: String, value: Value) throws -> NSManagedObjectID {
+        try importHouseholdRecord(id: id, kind: kind, payload: PersonalCartCoding.encode(value))
+    }
+
+    /// Takes an imported record away again, as a test's way to end a broken import.
+    func removeHouseholdRecord(_ objectID: NSManagedObjectID) throws {
+        let context = persistence.container.newBackgroundContext()
+        try context.performAndWait {
+            context.delete(try context.existingObject(with: objectID))
             try context.save()
         }
     }

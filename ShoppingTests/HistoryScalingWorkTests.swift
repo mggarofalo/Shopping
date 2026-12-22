@@ -108,6 +108,11 @@ final class HistoryScalingWorkTests: XCTestCase {
 
     /// Prints each read's work at both sizes. The scaling limits arrive with the
     /// refactor that makes each read linear; until then this only records the counts.
+    /// Reads whose work must grow with the history, not with its square.
+    static let linearReads: Set<String> = ["receiptRule"]
+    /// Twice the purchases may cost this many times the decodes.
+    static let linearLimit = 2.3
+
     func testReportsWorkAtBothSizes() throws {
         let small = try Self.fixture(purchases: Self.purchases.small)
         let large = try Self.fixture(purchases: Self.purchases.large)
@@ -120,6 +125,9 @@ final class HistoryScalingWorkTests: XCTestCase {
             print(String(format: "HistoryScaling %@ decodes %d -> %d (x%.2f) transactions %d -> %d", read.name,
                          atSmall.decodes, atLarge.decodes, Double(atLarge.decodes) / Double(max(atSmall.decodes, 1)),
                          atSmall.transactions, atLarge.transactions))
+            guard Self.linearReads.contains(read.name) else { continue }
+            XCTAssertLessThanOrEqual(Double(atLarge.decodes), Self.linearLimit * Double(atSmall.decodes),
+                                     "\(read.name) decodes grow faster than the purchase history")
         }
     }
 }

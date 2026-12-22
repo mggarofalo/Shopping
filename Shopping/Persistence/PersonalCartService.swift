@@ -152,8 +152,9 @@ final class PersonalCartService: @unchecked Sendable {
         let restores = try repository.values(PersonalRestoreIntent.self, kind: "restore")
         // A household record still importing concerns no need yet, so it never fails
         // the cart or checkout of unrelated needs (SHOPPING-285).
-        var purchases = includeShared ? try HouseholdDemandProjection.purchases(householdID: householdID,
-            reading: .arrived, in: repository.context) : []
+        let ledger = includeShared ? try HouseholdDemandLedger(householdID: householdID, reading: .arrived,
+                                                               in: repository.context) : nil
+        var purchases = ledger?.purchases ?? []
         // This shopper's own restore retracts its receipts once published. The local
         // intent already says so, so a restored purchase never reads as a notice
         // while its retraction waits in the outbox (SHOPPING-291).
@@ -172,12 +173,9 @@ final class PersonalCartService: @unchecked Sendable {
                 }
             }
         }
-        let demandEvents: [UUID: HouseholdDemandEvent] = includeShared ? try PersonalCartRepository.sharedValues(HouseholdDemandEvent.self, kind: "demand", householdID: householdID,
-            reading: .arrived, in: repository.context) : [:]
-        let evidence = Dictionary(grouping: demandEvents.values, by: \.needID).mapValues { Set($0.map(\.id)) }
-        let superseded = demandEvents.values.reduce(into: Set<UUID>()) { $0.formUnion($1.replaces) }
+        let demand = ledger?.demand ?? .none
         let reducer = PersonalCartReducer(edits: edits, checkouts: checkouts, restores: restores,
-                                          purchases: purchases, demandEvidence: evidence, superseded: superseded, validateSharedRecovery: includeShared)
+                                          purchases: purchases, demandEvidence: demand.byNeed, superseded: demand.superseded, validateSharedRecovery: includeShared)
         return try reducer.entries(accountBinding: repository.session.accountBinding, householdID: householdID, listID: listID).map { saved in
             guard includeShared, let need = try repository.need(saved.needID, householdID: householdID, listID: listID) else {
                 return self.withMetadata(saved, from: nil, demandUnknown: !includeShared)

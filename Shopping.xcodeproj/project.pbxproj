@@ -132,6 +132,7 @@
 		F53800000000000000000001 /* PurchaseHistoryFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53800000000000000000002 /* PurchaseHistoryFixture.swift */; };
 		F53800000000000000000003 /* LegacyFulfilledNeedsOracle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53800000000000000000004 /* LegacyFulfilledNeedsOracle.swift */; };
 		F53800000000000000000005 /* HistoryScalingWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53800000000000000000006 /* HistoryScalingWorkTests.swift */; };
+		F53900000000000000000011 /* FulfilledNeedsDifferentialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53900000000000000000012 /* FulfilledNeedsDifferentialTests.swift */; };
 		F28500000000000000000001 /* LocalCheckoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28500000000000000000002 /* LocalCheckoutTests.swift */; };
 		B4A0B4CA402D4BBF8C6264A6 /* HomeEffectQuarantineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434FCD28AB3B4103812179F5 /* HomeEffectQuarantineTests.swift */; };
 		D98D4FFBA0E44DCB8BBB2342 /* HomeEffectLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025CB7F42044D0B9FA64FC7 /* HomeEffectLedger.swift */; };
@@ -355,6 +356,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		0076422D0A4A8AC8FC3D0600 /* PersonalCheckoutOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97778585CF95D5EFF8E3D41D /* PersonalCheckoutOutbox.swift */; };
 		A6DDDEC348B34E3780EACD49 /* PersonalCartPresencePublication.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0C9D575AA749338298FDA9; };
 		F8E8699C7D11CF037948AF3C /* HouseholdDemandProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D59B0B8E0350876D196C50 /* HouseholdDemandProjection.swift */; };
+		F53900000000000000000002 /* HouseholdDemandLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53900000000000000000001 /* HouseholdDemandLedger.swift */; };
 		8B7FF15C258145DC809B4821 /* ShopperSessionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F3068B19240BA42E9C2A8D /* ShopperSessionProvider.swift */; };
 		551448ADEFFAAD094A82CEB0 /* ShopperSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1FADCD2ADF78EC69A3EC7C1 /* ShopperSession.swift */; };
 		AC0B42ED0730985980AC515F /* PersonalCartCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C36AC9E4DD41908267825F0 /* PersonalCartCoding.swift */; };
@@ -443,6 +445,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		F5DDE7D08411470BA89F1997 /* PersonalCartPresencePublication.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0C9D575AA749338298FDA9; };
 		BB4E7B1B01D76382358C6312 /* HouseholdDemandJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61BE21FD0E3F1639AFF8D5BD; };
 		A714DA3931C3A88147015631 /* HouseholdDemandProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D59B0B8E0350876D196C50; };
+		F53900000000000000000003 /* HouseholdDemandLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53900000000000000000001; };
 		5F043319B13BDEC062739EC4 /* PersonalDemandProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09997938908CB7E5FBECCD5C; };
 		AEAD7AC26A5FF94D51272268 /* CatalogFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001C; };
 		F23DFAFE9FF6D45C96FBA384 /* PersistenceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000017; };
@@ -685,6 +688,7 @@ F24400000000000000000008 /* PersistentHistoryObserver.swift in Sources */ = {isa
 		F53800000000000000000002 /* PurchaseHistoryFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseHistoryFixture.swift; sourceTree = "<group>"; };
 		F53800000000000000000004 /* LegacyFulfilledNeedsOracle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyFulfilledNeedsOracle.swift; sourceTree = "<group>"; };
 		F53800000000000000000006 /* HistoryScalingWorkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryScalingWorkTests.swift; sourceTree = "<group>"; };
+		F53900000000000000000012 /* FulfilledNeedsDifferentialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FulfilledNeedsDifferentialTests.swift; sourceTree = "<group>"; };
 		F28500000000000000000002 /* LocalCheckoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCheckoutTests.swift; sourceTree = "<group>"; };
 		434FCD28AB3B4103812179F5 /* HomeEffectQuarantineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeEffectQuarantineTests.swift; sourceTree = "<group>"; };
 		B025CB7F42044D0B9FA64FC7 /* HomeEffectLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeEffectLedger.swift; sourceTree = "<group>"; };
@@ -911,6 +915,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		97778585CF95D5EFF8E3D41D /* PersonalCheckoutOutbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCheckoutOutbox.swift; sourceTree = "<group>"; };
 		DC0C9D575AA749338298FDA9 /* PersonalCartPresencePublication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartPresencePublication.swift; sourceTree = "<group>"; };
 		06D59B0B8E0350876D196C50 /* HouseholdDemandProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdDemandProjection.swift; sourceTree = "<group>"; };
+		F53900000000000000000001 /* HouseholdDemandLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdDemandLedger.swift; sourceTree = "<group>"; };
 		B7F3068B19240BA42E9C2A8D /* ShopperSessionProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopperSessionProvider.swift; sourceTree = "<group>"; };
 		D1FADCD2ADF78EC69A3EC7C1 /* ShopperSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopperSession.swift; sourceTree = "<group>"; };
 		0C36AC9E4DD41908267825F0 /* PersonalCartCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalCartCoding.swift; sourceTree = "<group>"; };
@@ -1388,6 +1393,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				D1FADCD2ADF78EC69A3EC7C1 /* ShopperSession.swift */,
 				B7F3068B19240BA42E9C2A8D /* ShopperSessionProvider.swift */,
 				06D59B0B8E0350876D196C50 /* HouseholdDemandProjection.swift */,
+				F53900000000000000000001 /* HouseholdDemandLedger.swift */,
 				DC0C9D575AA749338298FDA9 /* PersonalCartPresencePublication.swift */,
 				97778585CF95D5EFF8E3D41D /* PersonalCheckoutOutbox.swift */,
 				300105F4FED65A455624ACC9 /* PersonalCheckoutService.swift */,
@@ -1440,6 +1446,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F53800000000000000000002 /* PurchaseHistoryFixture.swift */,
 				F53800000000000000000004 /* LegacyFulfilledNeedsOracle.swift */,
 				F53800000000000000000006 /* HistoryScalingWorkTests.swift */,
+				F53900000000000000000012 /* FulfilledNeedsDifferentialTests.swift */,
 				F28500000000000000000002 /* LocalCheckoutTests.swift */,
 				CF3B49A7CCF0457591CCF77D /* SearchPresentationUITests.swift */,
 				FA79AF9B07A64394BA0F6A66 /* ProjectionLoadingTests.swift */,
@@ -1863,6 +1870,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				551448ADEFFAAD094A82CEB0 /* ShopperSession.swift in Sources */,
 				8B7FF15C258145DC809B4821 /* ShopperSessionProvider.swift in Sources */,
 				F8E8699C7D11CF037948AF3C /* HouseholdDemandProjection.swift in Sources */,
+				F53900000000000000000002 /* HouseholdDemandLedger.swift in Sources */,
 				A6DDDEC348B34E3780EACD49 /* PersonalCartPresencePublication.swift in Sources */,
 				0076422D0A4A8AC8FC3D0600 /* PersonalCheckoutOutbox.swift in Sources */,
 				9395D2762B80D8FC58A18F39 /* PersonalCheckoutService.swift in Sources */,
@@ -2012,6 +2020,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F53800000000000000000001 /* PurchaseHistoryFixture.swift in Sources */,
 				F53800000000000000000003 /* LegacyFulfilledNeedsOracle.swift in Sources */,
 				F53800000000000000000005 /* HistoryScalingWorkTests.swift in Sources */,
+				F53900000000000000000011 /* FulfilledNeedsDifferentialTests.swift in Sources */,
 				F28500000000000000000001 /* LocalCheckoutTests.swift in Sources */,
 				A0AB4935A6DE419C9608B46D /* ProjectionLoadingTests.swift in Sources */,
 				B6F0D32D89344F4682A90D3E /* FixtureReadinessTests.swift in Sources */,
@@ -2156,6 +2165,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				AEAD7AC26A5FF94D51272268 /* CatalogFilter.swift in Sources */,
 				5F043319B13BDEC062739EC4 /* PersonalDemandProjection.swift in Sources */,
 				A714DA3931C3A88147015631 /* HouseholdDemandProjection.swift in Sources */,
+				F53900000000000000000003 /* HouseholdDemandLedger.swift in Sources */,
 				BB4E7B1B01D76382358C6312 /* HouseholdDemandJournal.swift in Sources */,
 				F5DDE7D08411470BA89F1997 /* PersonalCartPresencePublication.swift in Sources */,
 				81C91EBB55BBB0DC535BEDC9 /* PersonalCheckoutOutbox.swift in Sources */,
