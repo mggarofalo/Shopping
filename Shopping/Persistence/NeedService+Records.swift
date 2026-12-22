@@ -622,7 +622,8 @@ extension NeedService {
     func activeRememberedNeeds(
         itemID: UUID,
         listID: UUID,
-        in context: NSManagedObjectContext
+        in context: NSManagedObjectContext,
+        fulfilled: CommandFulfilledNeeds? = nil
     ) throws -> [Need] {
         let request = Need.fetchRequest()
         request.predicate = NeedLifecycle.activeNeeds(matching: NSPredicate(
@@ -632,13 +633,14 @@ extension NeedService {
         ))
         let needs = try context.fetch(request)
         try validateOccurrenceIdentities(needs)
-        return try outstanding(needs, in: context).sorted { $0.id.uuidString < $1.id.uuidString }
+        return try outstanding(needs, in: context, fulfilled: fulfilled).sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
     func activeRememberedNeeds(
         itemIDs: Set<UUID>,
         listID: UUID,
-        in context: NSManagedObjectContext
+        in context: NSManagedObjectContext,
+        fulfilled: CommandFulfilledNeeds? = nil
     ) throws -> [UUID: [Need]] {
         guard !itemIDs.contains(PersistenceModel.unsetID), listID != PersistenceModel.unsetID else {
             throw NeedServiceError.scopeChanged
@@ -653,7 +655,7 @@ extension NeedService {
         let needs = try context.fetch(request)
         try validateOccurrenceIdentities(needs)
         var grouped: [UUID: [Need]] = [:]
-        for need in try outstanding(needs, in: context) {
+        for need in try outstanding(needs, in: context, fulfilled: fulfilled) {
             guard let itemID = need.item?.id, itemIDs.contains(itemID) else {
                 throw NeedServiceError.scopeChanged
             }
@@ -664,26 +666,27 @@ extension NeedService {
 
     /// Mutations and dedupe use the household rule, so a re-add agrees with the
     /// replacement lineage that `HouseholdDemandJournal` records in the same save.
-    func outstanding(_ needs: [Need], in context: NSManagedObjectContext) throws -> [Need] {
-        try outstanding(needs, in: context, fulfilled: PersonalDemandProjection.fulfilledNeedIDs)
+    /// A command that checks more than once passes its `fulfilled`, so the rule is read once.
+    func outstanding(_ needs: [Need], in context: NSManagedObjectContext,
+                     fulfilled: CommandFulfilledNeeds? = nil) throws -> [Need] {
+        try outstanding(needs, rule: .household, fulfilled: fulfilled ?? commandFulfilledNeeds(in: context))
     }
 
     /// What this shopper sees: their own checkouts leave at once, verified or not.
-    func shopperOutstanding(_ needs: [Need], in context: NSManagedObjectContext) throws -> [Need] {
-        try outstanding(needs, in: context, fulfilled: PersonalDemandProjection.shopperFulfilledNeedIDs)
+    func shopperOutstanding(_ needs: [Need], in context: NSManagedObjectContext,
+                            fulfilled: CommandFulfilledNeeds? = nil) throws -> [Need] {
+        try outstanding(needs, rule: .shopper, fulfilled: fulfilled ?? commandFulfilledNeeds(in: context))
     }
 
-    func outstanding(
-        _ needs: [Need], in context: NSManagedObjectContext,
-        fulfilled rule: (UUID, PersistenceController, NSManagedObjectContext, ShopperSession?) throws -> Set<UUID>
-    ) throws -> [Need] {
+    func outstanding(_ needs: [Need], rule: CommandFulfilledNeeds.Rule,
+                     fulfilled: CommandFulfilledNeeds) throws -> [Need] {
         guard persistence.personalCartsEnabled else { return needs }
         let householdIDs = Set(needs.compactMap { $0.list?.household?.id })
-        var fulfilled: Set<UUID> = []
+        var fulfilledNeedIDs: Set<UUID> = []
         for id in householdIDs {
-            fulfilled.formUnion(try rule(id, persistence, context, nil))
+            fulfilledNeedIDs.formUnion(try fulfilled.needIDs(rule, householdID: id))
         }
-        return needs.filter { !fulfilled.contains($0.id) }
+        return needs.filter { !fulfilledNeedIDs.contains($0.id) }
     }
 
     func duplicateGroup(itemID: UUID, needs: [Need]) throws -> RememberedDuplicateGroup {
