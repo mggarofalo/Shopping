@@ -58,13 +58,7 @@ final class HistoryScalingWorkTests: XCTestCase {
             ("groceryNeedProjection", { _ = try f.service.groceryNeedProjection(householdID: h, listID: l, filter: GroceryNeedFilter()) }),
             ("catalogListMembership", { _ = try f.service.catalogListMembership(itemIDs: Set(f.itemIDs), householdID: h, listID: l) }),
             ("outstandingNeedIDs", { _ = try f.cart.outstandingNeedIDs(householdID: h, listID: l) }),
-            ("cartSnapshot", {
-                _ = try f.cart.entries(householdID: h, listID: l)
-                _ = try f.cart.history(householdID: h, listID: l)
-                _ = try f.cart.recoverySnapshot(householdID: h, listID: l)
-                _ = try f.cart.outstandingNeedIDs(householdID: h, listID: l)
-                _ = try f.cart.presence(householdID: h, listID: l)
-            })
+            ("cartSnapshot", { _ = try f.cart.cartSnapshot(householdID: h, listID: l) })
         ]
     }
 
@@ -108,9 +102,20 @@ final class HistoryScalingWorkTests: XCTestCase {
 
     /// Prints each read's work at both sizes. The scaling limits arrive with the
     /// refactor that makes each read linear; until then this only records the counts.
+    /// The launch line's counts are the store's records by kind.
+    func testLaunchRecordCountsMatchTheStore() throws {
+        let f = try Self.fixture(purchases: Self.purchases.small)
+        let expected = try f.recordCounts()
+        let counts = try f.service.readCommitted { try CartRecordCounts(in: $0) }
+        XCTAssertEqual(counts.household, expected.household)
+        XCTAssertEqual(counts.personal, expected.personal)
+        XCTAssertTrue(counts.summary.contains("purchase=\(expected.household["purchase"] ?? 0)"), counts.summary)
+        XCTAssertTrue(counts.summary.hasPrefix("household[demand="), counts.summary)
+    }
+
     /// Reads whose work must grow with the history, not with its square.
     static let linearReads: Set<String> = ["receiptRule", "householdRule", "shopperRule", "groceryNeedProjection",
-                                            "catalogListMembership", "outstandingNeedIDs"]
+                                            "catalogListMembership", "outstandingNeedIDs", "cartSnapshot"]
     /// Twice the purchases may cost this many times the decodes.
     static let linearLimit = 2.3
 

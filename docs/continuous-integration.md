@@ -27,7 +27,7 @@ The shared `Shopping` scheme exposes these plans:
 | `ShoppingCompatibility` | Pinned-runtime diagnostic | Four existing UI workflows, serial, with cross-test OS restoration receipts | Explicit manual canary mode |
 | `ShoppingCritical` | Semantic local check | 14 Swift Testing cases tagged `.critical` across unit and persistence suites | Local or manual use |
 | `ShoppingFull` | Exhaustive regression check | `ShoppingFast` plus UI, appearance, and simulator device tests | Manual remote dispatch only after the exact commit passes locally |
-| `ShoppingPerformance` | Performance investigation | The 3 service benchmarks and 2 loaded UI performance flows | Manual dispatch |
+| `ShoppingPerformance` | Performance investigation | The 6 service benchmarks and 2 loaded UI performance flows | Manual dispatch |
 | `ShoppingDevice` | Physical-device validation | `ShoppingDeviceUITests` | Manual local run on a signed device |
 
 `ShoppingAcceptance.xctestplan` is the canonical UI selection: catalog save/add without duplication; store-scoped checkout; committed-clear recovery after abrupt exit; one-time add without catalog pollution; remembered-item edit/cancel and relaunch; and checklist controls at accessibility text size. The [behavior ownership ledger](test-ownership.md) explains why these UI boundaries remain. Acceptance is a subset of `ShoppingFull`, not a replacement for it. Additions require a distinct behavior owner and measured impact on feedback time; do not select an entire UI class for convenience.

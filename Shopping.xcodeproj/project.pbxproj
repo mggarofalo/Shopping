@@ -234,6 +234,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		B00000000000000000000202 /* PersistentHistoryConsumer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000102 /* PersistentHistoryConsumer.swift */; };
 		B00000000000000000000203 /* ManagedShareAssociation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000103 /* ManagedShareAssociation.swift */; };
 		B00000000000000000000204 /* PersistenceBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000104 /* PersistenceBootstrap.swift */; };
+		F54600000000000000000004 /* CartRecordCounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54600000000000000000003 /* CartRecordCounts.swift */; };
 		B00000000000000000000205 /* PersistenceRecoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000105 /* PersistenceRecoveryView.swift */; };
 		B00000000000000000000206 /* PersistenceContainerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000106 /* PersistenceContainerTests.swift */; };
 		B00000000000000000000207 /* SchemaVersionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000107 /* SchemaVersionTests.swift */; };
@@ -336,6 +337,7 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		4E3C4D23BA62CCDD405A9C25 /* PurchaseRuleAccessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */; };
 		F04000000000000000000007 /* CatalogRefreshUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04000000000000000000017 /* CatalogRefreshUITests.swift */; };
 		F68500000000000000000001 /* GroceryCatalogAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68500000000000000000011 /* GroceryCatalogAddView.swift */; };
+		F54600000000000000000002 /* AddToListTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54600000000000000000001 /* AddToListTrace.swift */; };
 		G91000000000000000000001 /* CategoryIntelligenceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = G91000000000000000000011 /* CategoryIntelligenceModels.swift */; };
 		G91000000000000000000002 /* DeterministicCategoryClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = G91000000000000000000012 /* DeterministicCategoryClassifier.swift */; };
 		G91000000000000000000003 /* FoundationModelCategoryClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = G91000000000000000000013 /* FoundationModelCategoryClassifier.swift */; };
@@ -794,6 +796,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		B00000000000000000000102 /* PersistentHistoryConsumer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistentHistoryConsumer.swift; sourceTree = "<group>"; };
 		B00000000000000000000103 /* ManagedShareAssociation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagedShareAssociation.swift; sourceTree = "<group>"; };
 		B00000000000000000000104 /* PersistenceBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceBootstrap.swift; sourceTree = "<group>"; };
+		F54600000000000000000003 /* CartRecordCounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartRecordCounts.swift; sourceTree = "<group>"; };
 		B00000000000000000000105 /* PersistenceRecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceRecoveryView.swift; sourceTree = "<group>"; };
 		B00000000000000000000106 /* PersistenceContainerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceContainerTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000107 /* SchemaVersionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaVersionTests.swift; sourceTree = "<group>"; };
@@ -901,6 +904,7 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseRuleAccessorTests.swift; sourceTree = "<group>"; };
 		F04000000000000000000017 /* CatalogRefreshUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogRefreshUITests.swift; sourceTree = "<group>"; };
 		F68500000000000000000011 /* GroceryCatalogAddView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryCatalogAddView.swift; sourceTree = "<group>"; };
+		F54600000000000000000001 /* AddToListTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToListTrace.swift; sourceTree = "<group>"; };
 		G91000000000000000000011 /* CategoryIntelligenceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryIntelligenceModels.swift; sourceTree = "<group>"; };
 		G91000000000000000000012 /* DeterministicCategoryClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeterministicCategoryClassifier.swift; sourceTree = "<group>"; };
 		G91000000000000000000013 /* FoundationModelCategoryClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationModelCategoryClassifier.swift; sourceTree = "<group>"; };
@@ -1195,6 +1199,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F76000000000000000000011 /* ShoppingToastCenter.swift */,
 				C391000000000000000000A2 /* ClearRestoreNotice.swift */,
 				B00000000000000000000104 /* PersistenceBootstrap.swift */,
+				F54600000000000000000003 /* CartRecordCounts.swift */,
 				D18000000000000000000011 /* GroceryNavigationState.swift */,
 			); path = App; sourceTree = "<group>"; };
 		A00000000000000000000053 /* Models */ = {isa = PBXGroup; children = (
@@ -1258,6 +1263,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				B44EF367CAED7300CFA49A6F /* ManagementEntity.swift */,
 				B49E87090D1EEA12960B3FDE /* ManagementListModel.swift */,
 				F68500000000000000000011 /* GroceryCatalogAddView.swift */,
+				F54600000000000000000001 /* AddToListTrace.swift */,
 				F76000000000000000000012 /* ShoppingToastHost.swift */,
 				F68000000000000000000012 /* CatalogDialogs.swift */,
 				F68000000000000000000013 /* CatalogEditorView.swift */,
@@ -1912,6 +1918,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				B46EF484E1FBFBF5D0CB5C7D /* ManagementEntity.swift in Sources */,
 				B4402A7FDC518844AED188D9 /* ManagementListModel.swift in Sources */,
 				F68500000000000000000001 /* GroceryCatalogAddView.swift in Sources */,
+				F54600000000000000000002 /* AddToListTrace.swift in Sources */,
 				F75000000000000000000001 /* AppVersion.swift in Sources */,
 				F76000000000000000000001 /* ShoppingToastCenter.swift in Sources */,
 				C391000000000000000000A1 /* ClearRestoreNotice.swift in Sources */,
@@ -1982,6 +1989,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F24400000000000000000007 /* PersistentHistoryObserver.swift in Sources */,
 				B00000000000000000000203 /* ManagedShareAssociation.swift in Sources */,
 				B00000000000000000000204 /* PersistenceBootstrap.swift in Sources */,
+				F54600000000000000000004 /* CartRecordCounts.swift in Sources */,
 				B00000000000000000000205 /* PersistenceRecoveryView.swift in Sources */,
 				F68200000000000000000001 /* PillFlowLayout.swift in Sources */,
 				E70000000000000000000002 /* PriorityCategoryNeedGroup.swift in Sources */,

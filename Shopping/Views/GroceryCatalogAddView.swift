@@ -309,6 +309,7 @@ struct GroceryCatalogAddView: View {
         guard !isSelecting, let service, let householdID = scope.householdID,
               let listID = scope.listID else { return }
         isSelecting = true
+        AddToListTrace.tapped()
         let expectedNeed = activeNeeds[item.id]
         let itemID = item.id, itemRevision = item.revision
         let expectedNeedID = expectedNeed?.id, expectedNeedRevision = expectedNeed?.revision
@@ -332,10 +333,18 @@ struct GroceryCatalogAddView: View {
                         applyPersonToFocusedNeed: applyPersonToFocusedNeed
                     )
                 }
-                guard selection.householdID == householdID, selection.listID == listID else { return }
+                guard selection.householdID == householdID, selection.listID == listID else {
+                    AddToListTrace.endedWithoutAdding()
+                    return
+                }
                 hapticFeedback.play(.success)
-                complete(with: completion(for: result))
-            } catch { errorMessage = CatalogErrorCopy.actionMessage(error) }
+                let completion = completion(for: result)
+                if case .added(let needID) = completion { AddToListTrace.added(needID) } else { AddToListTrace.endedWithoutAdding() }
+                complete(with: completion)
+            } catch {
+                AddToListTrace.endedWithoutAdding()
+                errorMessage = CatalogErrorCopy.actionMessage(error)
+            }
         }
     }
 

@@ -821,13 +821,15 @@ struct GroceriesView: View {
                     if !text.isEmpty { present(.storeShare(GroceryStoreShare(text: text))) }
                 }
                 let matchingIDs = projected.ids
+                let shownNeeds = GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
+                    .filter { matchingIDs.contains($0.id) }
                 let rows = ProjectionLoad.loaded(VisibleNeedRows(
                     householdID: householdID, listID: listID, presentationID: presentationID,
-                    objectIDs: Set(GroceryRowScope.validNeeds(Array(needs), canonicalList: canonicalList)
-                        .filter { matchingIDs.contains($0.id) }.map(\.objectID))
+                    objectIDs: Set(shownNeeds.map(\.objectID))
                 ))
                 // Republishing identical rows would still invalidate the list mid-navigation.
                 if visibleRows != rows { visibleRows = rows }
+                AddToListTrace.rowsPublished { needID in shownNeeds.contains { $0.id == needID } }
                 if let pending = publication.saveFeedback,
                    case .loaded(let published) = rows {
                     showSaveFeedback(pending, visibleObjectIDs: published.objectIDs)
