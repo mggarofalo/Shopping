@@ -117,13 +117,14 @@ final class HistoryScalingWorkTests: XCTestCase {
         let session = try ShopperSession.authenticated(containerIdentifier: "iCloud.test.launch-counts",
             environment: "Development", accountRecordName: "shopper")
         let cart = PersonalCartService(persistence: persistence, sessionProvider: Provider(session: session))
-        let service = NeedService(persistence: persistence)
-        let home = try service.createHousehold(name: "In memory")
+        let needs = NeedService(persistence: persistence)
+        let home = try needs.createHousehold(name: "In memory")
         for title in ["Bread", "Milk"] {
-            let needID = try service.addOneTimeNeed(title: title, householdID: home.householdID, listID: home.listID)
+            let needID = try needs.addOneTimeNeed(title: title, householdID: home.householdID, listID: home.listID)
             try cart.cart(needID: needID, householdID: home.householdID, listID: home.listID, presencePolicy: .deferred)
         }
-        let (counts, household, personal) = try service.readCommitted { context in
+        let context = persistence.container.newBackgroundContext()
+        let (counts, household, personal) = try context.performAndWait {
             func kinds(_ entity: String) throws -> [String: Int] {
                 try context.fetch(NSFetchRequest<NSManagedObject>(entityName: entity)).reduce(into: [:]) {
                     $0[$1.value(forKey: "kind") as? String ?? "", default: 0] += 1
