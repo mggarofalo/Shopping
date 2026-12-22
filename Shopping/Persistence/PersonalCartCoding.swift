@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 enum PersonalCartCoding {
     static func encode<T: Encodable>(_ value: T) throws -> Data {
@@ -9,6 +10,9 @@ enum PersonalCartCoding {
     }
 
     static func decode<T: Decodable>(_ type: T.Type, _ data: Data?) throws -> T {
+        #if DEBUG
+        PersonalCartWorkCounts.countDecode()
+        #endif
         guard let data else { throw PersonalCartError.incompleteImport }
         return try JSONDecoder().decode(type, from: data)
     }
@@ -25,3 +29,21 @@ enum PersonalCartCoding {
         try decode(T.self, data) == value
     }
 }
+
+#if DEBUG
+/// How much work cart reads have done in this process, so tests can gate how that
+/// work grows with a home's history without timing anything. Background work
+/// counts too: take the difference across a quiet interval. Compiled out of Release.
+struct PersonalCartWorkCounts: Equatable, Sendable {
+    /// Calls to `PersonalCartCoding.decode`.
+    var decodes = 0
+    /// Calls to `PersonalCartService.transact`.
+    var transactions = 0
+
+    private static let counts = OSAllocatedUnfairLock(initialState: PersonalCartWorkCounts())
+
+    static var current: PersonalCartWorkCounts { counts.withLock { $0 } }
+    static func countDecode() { counts.withLock { $0.decodes += 1 } }
+    static func countTransaction() { counts.withLock { $0.transactions += 1 } }
+}
+#endif

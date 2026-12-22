@@ -129,6 +129,9 @@
 		5E5B3AF36AF141F7886467D1 /* HomePermissionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34393E0263BF41C5B73521C3 /* HomePermissionLedger.swift */; };
 		0E2B49ACE1CF42888C81A355 /* HomePermissionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34393E0263BF41C5B73521C3 /* HomePermissionLedger.swift */; };
 		F27300000000000000000001 /* ParticipantOwnCheckoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27300000000000000000002 /* ParticipantOwnCheckoutTests.swift */; };
+		F53800000000000000000001 /* PurchaseHistoryFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53800000000000000000002 /* PurchaseHistoryFixture.swift */; };
+		F53800000000000000000003 /* LegacyFulfilledNeedsOracle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53800000000000000000004 /* LegacyFulfilledNeedsOracle.swift */; };
+		F53800000000000000000005 /* HistoryScalingWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53800000000000000000006 /* HistoryScalingWorkTests.swift */; };
 		F28500000000000000000001 /* LocalCheckoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28500000000000000000002 /* LocalCheckoutTests.swift */; };
 		B4A0B4CA402D4BBF8C6264A6 /* HomeEffectQuarantineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434FCD28AB3B4103812179F5 /* HomeEffectQuarantineTests.swift */; };
 		D98D4FFBA0E44DCB8BBB2342 /* HomeEffectLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025CB7F42044D0B9FA64FC7 /* HomeEffectLedger.swift */; };
@@ -676,6 +679,9 @@ F24400000000000000000008 /* PersistentHistoryObserver.swift in Sources */ = {isa
 		738DF215BB3D42D187E6C98C /* HomeEffectPersistencePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeEffectPersistencePolicy.swift; sourceTree = "<group>"; };
 		34393E0263BF41C5B73521C3 /* HomePermissionLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomePermissionLedger.swift; sourceTree = "<group>"; };
 		F27300000000000000000002 /* ParticipantOwnCheckoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParticipantOwnCheckoutTests.swift; sourceTree = "<group>"; };
+		F53800000000000000000002 /* PurchaseHistoryFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseHistoryFixture.swift; sourceTree = "<group>"; };
+		F53800000000000000000004 /* LegacyFulfilledNeedsOracle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyFulfilledNeedsOracle.swift; sourceTree = "<group>"; };
+		F53800000000000000000006 /* HistoryScalingWorkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryScalingWorkTests.swift; sourceTree = "<group>"; };
 		F28500000000000000000002 /* LocalCheckoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCheckoutTests.swift; sourceTree = "<group>"; };
 		434FCD28AB3B4103812179F5 /* HomeEffectQuarantineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeEffectQuarantineTests.swift; sourceTree = "<group>"; };
 		B025CB7F42044D0B9FA64FC7 /* HomeEffectLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeEffectLedger.swift; sourceTree = "<group>"; };
@@ -1424,6 +1430,9 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				5A2820000000000000000006 /* GroceryAddDonorTests.swift */,
 				F27200000000000000000011 /* ListScrollingWorkTests.swift */,
 				F27300000000000000000002 /* ParticipantOwnCheckoutTests.swift */,
+				F53800000000000000000002 /* PurchaseHistoryFixture.swift */,
+				F53800000000000000000004 /* LegacyFulfilledNeedsOracle.swift */,
+				F53800000000000000000006 /* HistoryScalingWorkTests.swift */,
 				F28500000000000000000002 /* LocalCheckoutTests.swift */,
 				CF3B49A7CCF0457591CCF77D /* SearchPresentationUITests.swift */,
 				FA79AF9B07A64394BA0F6A66 /* ProjectionLoadingTests.swift */,
@@ -1990,6 +1999,9 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				5A2820000000000000000005 /* GroceryAddDonorTests.swift in Sources */,
 				F27200000000000000000001 /* ListScrollingWorkTests.swift in Sources */,
 				F27300000000000000000001 /* ParticipantOwnCheckoutTests.swift in Sources */,
+				F53800000000000000000001 /* PurchaseHistoryFixture.swift in Sources */,
+				F53800000000000000000003 /* LegacyFulfilledNeedsOracle.swift in Sources */,
+				F53800000000000000000005 /* HistoryScalingWorkTests.swift in Sources */,
 				F28500000000000000000001 /* LocalCheckoutTests.swift in Sources */,
 				A0AB4935A6DE419C9608B46D /* ProjectionLoadingTests.swift in Sources */,
 				B6F0D32D89344F4682A90D3E /* FixtureReadinessTests.swift in Sources */,

@@ -53,6 +53,7 @@ The historical September 8 file-level inventory below covers the 221 tests then 
 | `PreviewFixtureTests.swift` | 7 | Integration | App-owned fixture stores | Fast | Fixture content, writable paths, pruning, and deliberate relaunch. |
 | `SchemaVersionTests.swift` | 4 | Integration | Bundled model and saved V1 and V6 fixtures | Fast | Schema contract, optional IDs, V1 and V6 migration, and recovery graph. |
 | `StoreManagementTests.swift` | 15 | Integration | Multiple persistent stores | Fast | Canonical scope, ordering, archive, restore, and removal. |
+| `HistoryScalingWorkTests.swift` | 2 | Integration | SQLite participant home with a purchase history built through the real commands | Fast | Work counts, not time: the fulfilled-needs rules against their frozen pre-Phase 51 copy, and each read's decode and transaction counts at 40 and 80 purchases. |
 | `CategoryManagementUITests.swift` | 6 | UI | Simulator app and isolated store | Slow | Full plan; native selection and accessibility workflows. |
 | `ChecklistUITests.swift` | 7 | UI | Simulator app and isolated store | Slow | Full plan; cart, clear, recovery, quantity, and accessibility. |
 | `ClearInterruptionUITests.swift` | 1 | UI | Simulator app and forced process exit | Slow | Full plan; committed clear recovery after abrupt termination. |
@@ -65,6 +66,8 @@ The historical September 8 file-level inventory below covers the 221 tests then 
 | `PerformanceFlowUITests.swift` | 2 | Performance | Loaded simulator fixture | Measured | Performance plan only; UI trace routes and metrics. |
 
 `LocalTwoContextHarness.swift`, `Fixtures/generate-shopping-v1-fixture.swift` and `Fixtures/generate-shopping-v6-fixture.swift` are support code, not test suites.
+
+`PurchaseHistoryFixture.swift` builds a home's purchase history through the real commands for scaling tests: trips, items per trip and a seed, plus a restored checkout, a checkout held offline and a second shopper's receipts. `LegacyFulfilledNeedsOracle.swift` is a frozen copy of the fulfilled-needs rules from before Phase 51; rewrites of those rules are compared with it, and it is never edited to follow production. Both are support code.
 
 ## Inventory findings
 

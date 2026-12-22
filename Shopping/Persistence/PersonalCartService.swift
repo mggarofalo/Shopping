@@ -206,6 +206,9 @@ final class PersonalCartService: @unchecked Sendable {
 
     func transact<T>(save: Bool = true, additionalAuthority: UICommandAuthority? = nil, caller: String = #function,
         _ body: (PersonalCartRepository) throws -> T) throws -> T {
+        #if DEBUG
+        PersonalCartWorkCounts.countTransaction()
+        #endif
         let session = try sessionProvider.currentSession()
         guard session.accountBinding == initialAccountBinding else { throw PersonalCartError.accountChanged }
         if case .managed(let privateURL, _, _) = persistence.configuration {
