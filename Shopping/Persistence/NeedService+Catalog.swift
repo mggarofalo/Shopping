@@ -130,8 +130,9 @@ extension NeedService {
                 ids: itemIDs, request: itemRequest, id: \.id, in: context,
                 identityError: .invalidCatalogIdentity
             )
+            let fulfilled = self.commandFulfilledNeeds(in: context)
             let needsByItemID = try self.activeRememberedNeeds(
-                itemIDs: itemIDs, listID: listID, in: context
+                itemIDs: itemIDs, listID: listID, in: context, fulfilled: fulfilled
             )
             let activeStoreIDs = try self.activeStoreIDs(household: household, in: context)
             var entries: [CatalogAddEntry] = []
@@ -166,7 +167,7 @@ extension NeedService {
                           ) {
                     disposition = .outsideFilters
                     ineligibleCount += 1
-                } else if let need, try self.isHiddenByOwnHeldCheckout(need, in: context) {
+                } else if let need, try self.isHiddenByOwnHeldCheckout(need, fulfilled: fulfilled) {
                     disposition = .add
                     addCount += 1
                 } else if let need, self.legacyCartFlagIsLive(need) {
@@ -227,8 +228,9 @@ extension NeedService {
                 ids: itemIDs, request: itemRequest, id: \.id, in: context,
                 identityError: .invalidCatalogIdentity
             )
+            let fulfilled = self.commandFulfilledNeeds(in: context)
             let needsByItemID = try self.activeRememberedNeeds(
-                itemIDs: itemIDs, listID: token.listID, in: context
+                itemIDs: itemIDs, listID: token.listID, in: context, fulfilled: fulfilled
             )
             let activeStoreIDs = try self.activeStoreIDs(household: household, in: context)
             var added: [UUID] = []
@@ -267,7 +269,7 @@ extension NeedService {
                 switch entry.disposition {
                 case .add:
                     if let need {
-                        guard try self.isHiddenByOwnHeldCheckout(need, in: context) else { changed += 1; continue }
+                        guard try self.isHiddenByOwnHeldCheckout(need, fulfilled: fulfilled) else { changed += 1; continue }
                         try self.renewHiddenNeed(need, urgency: scopeConstraint?.newNeedUrgency ?? .normal,
                                                  person: selectedPerson)
                         added.append(need.id)
@@ -550,13 +552,15 @@ extension NeedService {
                 throw NeedServiceError.scopeChanged
             }
 
-            let active = try self.activeRememberedNeeds(itemID: itemID, listID: listID, in: context)
+            let fulfilled = self.commandFulfilledNeeds(in: context)
+            let active = try self.activeRememberedNeeds(itemID: itemID, listID: listID, in: context,
+                                                        fulfilled: fulfilled)
             guard active.count < 2 else {
                 throw NeedServiceError.activeRememberedNeedDuplicates(
                     try self.duplicateGroup(itemID: itemID, needs: active)
                 )
             }
-            if let hidden = active.first, try self.isHiddenByOwnHeldCheckout(hidden, in: context) {
+            if let hidden = active.first, try self.isHiddenByOwnHeldCheckout(hidden, fulfilled: fulfilled) {
                 // The shopper never saw this grocery, so no displayed need can name it.
                 guard expectedNeedID == nil, expectedNeedRevision == nil else {
                     throw NeedServiceError.scopeChanged
@@ -621,9 +625,9 @@ extension NeedService {
 
     /// A grocery the household still counts outstanding while the shopper's own held
     /// checkout already hides it from their list (SHOPPING-356).
-    private func isHiddenByOwnHeldCheckout(_ need: Need, in context: NSManagedObjectContext) throws -> Bool {
+    private func isHiddenByOwnHeldCheckout(_ need: Need, fulfilled: CommandFulfilledNeeds) throws -> Bool {
         guard persistence.personalCartsEnabled else { return false }
-        return try shopperOutstanding([need], in: context).isEmpty
+        return try outstanding([need], rule: .shopper, fulfilled: fulfilled).isEmpty
     }
 
     /// A re-add of a hidden grocery renews it, as `addRememberedNeed` does: the edit is

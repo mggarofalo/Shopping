@@ -2070,6 +2070,7 @@ final class PersistenceBootstrap: ObservableObject {
                 && persistence.primaryStore?.type == NSSQLiteStoreType
             isResolvingFirstAccount = resolveFirstAccount
             ShoppingPerformanceTrace.launchEvent("Bootstrap ready", "personal=\(personalService != nil)")
+            persistence.reportLaunchRecordCounts()
             state = .ready(ReadyState(
                 persistence: persistence,
                 service: service,

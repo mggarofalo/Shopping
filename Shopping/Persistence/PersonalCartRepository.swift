@@ -26,7 +26,7 @@ struct PersonalCartRepository {
         if let id { predicates.append(NSPredicate(format: "id == %@", id as CVarArg)) }
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
         request.affectedStores = persistence.primaryStore.map { [$0] }
-        return try context.fetch(request)
+        return try context.cartFetch(request)
     }
 
     func values<T: Codable & Equatable>(_ type: T.Type, kind: String) throws -> [UUID: T] {
@@ -97,7 +97,7 @@ struct PersonalCartRepository {
     func household(_ id: UUID) throws -> Household {
         let request = Household.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-        let records = try context.fetch(request)
+        let records = try context.cartFetch(request)
         guard records.count == 1 else { throw PersonalCartError.unavailable }
         return records[0]
     }
@@ -105,7 +105,7 @@ struct PersonalCartRepository {
     func need(_ id: UUID, householdID: UUID, listID: UUID) throws -> Need? {
         let request = Need.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-        let matches = try context.fetch(request)
+        let matches = try context.cartFetch(request)
         guard matches.count <= 1 else { throw PersonalCartError.corruptRecord }
         guard let need = matches.first else { return nil }
         guard need.list != nil, need.list?.household != nil else { return nil }
@@ -127,7 +127,7 @@ struct PersonalCartRepository {
             ])
         }
         var values: [UUID: T] = [:]
-        for record in try context.fetch(request) {
+        for record in try context.cartFetch(request) {
             guard record.id != PersistenceModel.unsetID, record.payload != nil else {
                 guard reading == .arrived else { throw PersonalCartError.incompleteImport }
                 continue
@@ -150,7 +150,7 @@ struct PersonalCartRepository {
         }
         let request = NSFetchRequest<HouseholdCartRecord>(entityName: "HouseholdCartRecord")
         request.predicate = NSPredicate(format: "id == %@ AND household == %@", id as CVarArg, household)
-        let existing = try context.fetch(request)
+        let existing = try context.cartFetch(request)
         if !existing.isEmpty {
             guard try existing.allSatisfy({ try $0.kind == kind && PersonalCartCoding.equivalent(value, $0.payload) }) else {
                 throw PersonalCartError.corruptRecord

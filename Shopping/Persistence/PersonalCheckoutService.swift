@@ -14,6 +14,7 @@ extension PersonalCartService {
             // rest (SHOPPING-362). A changed entry still fails, because the cart view is stale.
             var captures: [PersonalCheckoutCapture] = []
             var skipped: [PersonalCheckoutSkip] = []
+            var demand = LazyHouseholdDemandEvidence(householdID: first.householdID, reading: .arrived)
             for token in tokens {
                 guard let entry = entries.first(where: { $0.token == token }) else { throw PersonalCartError.staleEntry }
                 if let reason = Self.skipReason(entry, storeID: storeID) {
@@ -21,8 +22,7 @@ extension PersonalCartService {
                 }
                 let need = try repository.need(token.needID, householdID: token.householdID, listID: token.listID)
                 captures.append(PersonalCheckoutCapture(entry: entry,
-                    demandEvidence: try HouseholdDemandProjection.evidence(needID: token.needID, householdID: token.householdID,
-                        reading: .arrived, in: repository.context),
+                    demandEvidence: try demand.evidence(needID: token.needID, in: repository.context),
                     purchaseRuleEvidence: need.map(PersonalCartSnapshotBuilder.ruleEvidence) ?? "retained",
                     needRevision: need?.revision ?? -1))
             }
@@ -88,6 +88,7 @@ extension PersonalCartService {
         }
         let entries = try self.entries(householdID: token.householdID, listID: token.listID, repository: repository)
         var accepted: Set<UUID> = []
+        var demand = LazyHouseholdDemandEvidence(householdID: token.householdID, reading: .arrived)
         for capture in token.captures {
             let captured = capture.entry
             guard captured.token.accountBinding == token.accountBinding,
@@ -100,8 +101,7 @@ extension PersonalCartService {
             let need = try repository.need(captured.needID, householdID: token.householdID, listID: token.listID)
             guard (need?.revision ?? -1) == capture.needRevision,
                   PersonalCartSnapshotBuilder.rulesMatch(captured: capture.purchaseRuleEvidence, need: need),
-                  try HouseholdDemandProjection.evidence(needID: captured.needID, householdID: token.householdID,
-                    reading: .arrived, in: repository.context) == capture.demandEvidence else { continue }
+                  try demand.evidence(needID: captured.needID, in: repository.context) == capture.demandEvidence else { continue }
             if let storeID = token.storeID {
                 let request = Store.fetchRequest()
                 request.predicate = NSPredicate(format: "id == %@ AND household.id == %@ AND isArchived == NO", storeID as CVarArg, token.householdID as CVarArg)
@@ -150,16 +150,15 @@ extension PersonalCartService {
             return (prior, checkout)
         }
         let edits = try repository.values(PersonalCartCommandResult.self, kind: "cart").values.compactMap(\.edit)
-        let superseded = try HouseholdDemandProjection.superseded(householdID: checkout.token.householdID,
-            reading: .arrived, in: repository.context)
+        let demand = try HouseholdDemandEvidence(householdID: checkout.token.householdID, reading: .arrived,
+                                                 in: repository.context)
         let existing = try repository.restoredNeedIDs(checkoutID: checkoutID)
         var restored: Set<UUID> = []
         for capture in checkout.token.captures where checkout.accepted.contains(capture.entry.needID) {
             let needID = capture.entry.needID
-            guard !superseded.contains(needID), !existing.contains(needID),
+            guard !demand.superseded.contains(needID), !existing.contains(needID),
                   Set(edits.filter { $0.snapshot.needID == needID }.map(\.id)) == capture.entry.token.evidence,
-                  try HouseholdDemandProjection.evidence(needID: needID, householdID: checkout.token.householdID,
-                    reading: .arrived, in: repository.context) == capture.demandEvidence else { continue }
+                  demand[needID] == capture.demandEvidence else { continue }
             restored.insert(needID)
         }
         let priorAuthority = checkout.token.homeEffectAuthority ?? .legacy

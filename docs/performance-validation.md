@@ -22,13 +22,38 @@ Measurements below are Debug simulator results on Xcode 26.6 (17F113), iOS 26.5,
 
 The post-remediation persistence suite passed 154 tests with no failures. After the native selection update, three clean loaded UI passes completed in 291.413 seconds with no failures. These durations include XCTest queries, taps, typing, waits, app relaunches, and scrolling and are not app-response latency measurements.
 
-## Save and apply latency
+## Off-main work a visible result waits on
 
-This plan sets no millisecond threshold for saves or for applying a catalog add. Those commands run on the Core Data writer, off the main actor, so their duration does not block the screen. Their gate is the [UI responsiveness contract](ui-responsiveness.md): no app-caused main-thread hang of 250 ms or more, and control returned to the main actor within 250 ms on iPhone while the writer is busy. The `Core Data save` and `Catalog add apply` signposts below exist to diagnose a slow save, not to gate it.
+Saves, adds and history reads run off the main actor, so they never hang the screen; the [UI responsiveness contract](ui-responsiveness.md) gates that. They still decide how long the shopper waits for the result: the added row, the Catalog's list marks, the first rows after launch, the cart. SHOPPING-546 therefore gives this work a budget, replacing the earlier rule that saves had no millisecond threshold.
+
+**Budget: off-main work that one visible result waits on finishes within 300 ms for a home with 800 purchases, in a Debug simulator run, and its time grows no faster than the purchase history.** Purchase history is never trimmed (ADR 0002), so a read that decodes the history more than once per result will miss this as a home ages.
+
+`PerformanceRegressionTests` measures the parts in the `ShoppingPerformance` plan. It builds two participant homes through the real commands, with 400 and 800 purchases, and times each read or command 20 times after a warm-up (10 for the re-add, which changes the list). It fails when the worst time at 800 purchases reaches the part's limit, or when the median at 800 is more than 2.6 times the median at 400.
+
+The limit is the 300 ms budget only where the measured worst leaves room for a loaded machine: the three reads at about 100 ms. There the budget is gated. The cart snapshot and the re-add run at 240 to 265 ms, too close to 300 ms for a wall-clock limit that would not fail on noise, so their limits stay at three times the measured worst. For them, and for Add to Groceries as a whole, the 300 ms is a target that nothing enforces: a linear slowdown to just under the limit passes. Their limits catch a return to quadratic reads; the growth ratio, and the decode and fetch counts in `HistoryScalingWorkTests` (part of `ShoppingFast`), carry the finer protection. The settled outbox replay has no budget, because no visible result waits on it.
+
+Debug simulator, Xcode 27.2, iOS 27.2 iPhone 18 Pro, December 22, 2026; ranges are across three runs of the class.
+
+| Read or command | Median at 400 | Median at 800 | Worst at 800 | Growth | Limit at 800 | 300 ms budget |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Shopper's fulfilled needs (`shopperFulfilledNeedIDs`) | 41–44 ms | 83–87 ms | 93 ms | 1.95–2.02 | 300 ms | Gated |
+| Grocery projection (`groceryNeedProjection`) | 45–46 ms | 89–90 ms | 95 ms | 1.93–1.98 | 300 ms | Gated |
+| Catalog list marks (`catalogListMembership`) | 44–46 ms | 89–90 ms | 101 ms | 1.95–2.00 | 300 ms | Gated |
+| Cart snapshot (`cartSnapshot`) | 102–111 ms | 235–247 ms | 263 ms | 2.22–2.30 | 800 ms | Target only |
+| Re-add of a bought item (`applyCatalogSuggestion`) | 107–109 ms | 209–225 ms | 243 ms | 1.93–2.11 | 750 ms | Target only |
+| Outbox replay with nothing to publish (`resumePending`) | 136–144 ms | 307–310 ms | 330 ms | 2.15–2.26 | 1,000 ms | None |
+
+Every part is inside the 300 ms budget on its own except the settled outbox replay. Add to Groceries is at the budget, not inside it, and has no gate of its own: the re-add and the projection read that follows it sum to about 300 to 315 ms at 800 purchases.
+
+The Add to Groceries tap waits on the re-add command and then on the list's next projection read, so its off-main work is the sum of those two rows. Building the two homes takes about four minutes, and their first outbox replay, which publishes every cart's deferred presence, about four and a half more; neither is part of any measurement.
+
+## Purchase-history remediation (Phase 51)
+
+Before Phase 51 the "which groceries are already bought" rule decoded the whole demand log once per receipt and all private logs once per own checkout. At 800 purchases one read took about 9.8 s and a re-add about 19.6 s on the simulator. The rule now reads each log once per read (SHOPPING-539, SHOPPING-540), each add command shares one read of each rule (SHOPPING-544), the Catalog reads list membership once per store change, not per keystroke (SHOPPING-541), and a settled outbox replay publishes nothing (SHOPPING-542).
 
 ## Trace points
 
-The `com.mggarofalo.shopping` points-of-interest log marks Catalog projection, Grocery projection, Catalog grouping, Management batch preview, Persistence command, Core Data save, Catalog add preview, and Catalog add apply intervals. These intervals support Time Profiler, Animation Hitches, and Processor Trace inspection without adding per-row logging.
+The `com.mggarofalo.shopping` points-of-interest log marks Catalog projection, Grocery projection, Catalog grouping, Management batch preview, Persistence command, Core Data save, Catalog add preview, Catalog add apply, and `Add to list` intervals. `Add to list` runs from the tap on a catalog result in Add to Groceries until Groceries publishes rows that hold the added grocery; it ends with `shown`, or with `not added` when the tap failed or opened a grocery already on the list. The cart service's signposts add `Demand ledger read`, one per history read, with its receipt and demand counts. These intervals support Time Profiler, Animation Hitches, and Processor Trace inspection without adding per-row logging.
 
 ## Physical-device evidence
 

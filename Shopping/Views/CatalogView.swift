@@ -25,11 +25,7 @@ struct CatalogView: View {
     @State private var filters = CatalogFilterState()
     @State private var projectedIDs: ProjectionLoad<Set<UUID>> = .loading
     @State private var catalogRefresh = CoalescedRefresh()
-    @State private var removalTargets: [UUID: CatalogNeedRemovalTarget] = [:]
-    @State private var membershipConflicts: Set<UUID> = []
-    @State private var membershipAvailable = false
-    /// The list and items the membership values above were read for.
-    @State private var membershipRead: CatalogMembershipRead?
+    @State private var membership = CatalogMembershipModel()
     @State private var showingFilters = false
     @State private var renderedGroups: [ItemCollectionSection<CatalogCollectionSectionID, Item>] = []
     @State private var editor: CatalogEditSession?
@@ -251,8 +247,8 @@ struct CatalogView: View {
             }
             .onAppear { refresh(); presentSystemSearch() }
             .onChange(of: navigation.systemCatalogRequestID) { _, _ in presentSystemSearch() }
-            .onChange(of: searchText) { _, _ in refreshAndSanitizeSelection() }
-            .onChange(of: filters) { _, _ in refreshAndSanitizeSelection() }
+            .onChange(of: searchText) { _, _ in refreshAndSanitizeSelection(rereadsMembership: false) }
+            .onChange(of: filters) { _, _ in refreshAndSanitizeSelection(rereadsMembership: false) }
             .onChange(of: catalogRefreshKeys) { _, _ in refreshAndSanitizeSelection() }
             .onChange(of: selection) { _, _ in
                 // Items read for the previous Home are not this Home's catalog.
@@ -303,7 +299,7 @@ struct CatalogView: View {
                 ContentUnavailableView {
                     Label("Couldn’t load catalog", systemImage: "exclamationmark.triangle")
                 } actions: {
-                    Button("Try Again", action: refresh)
+                    Button("Try Again") { refresh() }
                 }
                 .listRowBackground(Color.clear)
                 .accessibilityIdentifier("shopping.catalog.loadFailed")
@@ -430,7 +426,9 @@ struct CatalogView: View {
     }
 
     private func catalogRow(_ item: Item) -> some View {
-        Button { edit(item) } label: {
+        let rowMembership = membership.membership(of: item.id)
+        let rowRemovalTarget = rowMembership.removalTarget
+        return Button { edit(item) } label: {
             CatalogItemRow(model: CatalogRowModel(item: item, validStores: validStores))
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -440,19 +438,22 @@ struct CatalogView: View {
         .accessibilityIdentifier("shopping.catalog.item.\(item.id.uuidString)")
         .shoppingListRowInsets()
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !item.isArchived && membershipAvailable {
-                if membershipConflicts.contains(item.id) {
+            if !item.isArchived {
+                switch rowMembership {
+                case .unknown:
+                    EmptyView()
+                case .conflicted:
                     Button("Review duplicates", systemImage: "exclamationmark.triangle") {
                         actions.errorMessage = "This item has multiple grocery entries. Review them in Groceries before removing it here."
                     }
                     .tint(.orange)
-                } else if let target = removalTargets[item.id] {
+                case .onList(let target):
                     Button { removeFromList(target) } label: {
                         Label("Remove from list", systemImage: "minus.circle").labelStyle(.iconOnly)
                     }
                     .tint(.orange)
                     .accessibilityIdentifier("shopping.catalog.removeFromList.\(item.id.uuidString)")
-                } else {
+                case .notOnList:
                     Button { prepareIndividualAdd(item) } label: {
                         Label("Add to list", systemImage: "note.text.badge.plus").labelStyle(.iconOnly)
                     }
@@ -475,17 +476,20 @@ struct CatalogView: View {
         .contextMenu {
             Button("Select", systemImage: "checkmark.circle") { beginSelection(with: item.id) }
                 .accessibilityIdentifier("shopping.catalog.contextSelect.\(item.id.uuidString)")
-            if !item.isArchived && membershipAvailable {
-                if membershipConflicts.contains(item.id) {
+            if !item.isArchived {
+                switch rowMembership {
+                case .unknown:
+                    EmptyView()
+                case .conflicted:
                     Button("Review duplicates", systemImage: "exclamationmark.triangle") {
                         actions.errorMessage = "This item has multiple grocery entries. Review them in Groceries before removing it here."
                     }
                     .tint(.orange)
-                } else if let target = removalTargets[item.id] {
+                case .onList(let target):
                     Button("Remove from list", systemImage: "minus.circle") {
                         removeFromList(target)
                     }
-                } else {
+                case .notOnList:
                     Button("Add to list", systemImage: "note.text.badge.plus") {
                         prepareIndividualAdd(item)
                     }
@@ -503,10 +507,10 @@ struct CatalogView: View {
             prepareArchive(item)
         }
         .catalogListAccessibilityAction(
-            enabled: !editMode.isEditing && !item.isArchived && membershipAvailable && !membershipConflicts.contains(item.id),
-            title: removalTargets[item.id] == nil ? "Add \(item.name) to list" : "Remove \(item.name) from list"
+            enabled: !editMode.isEditing && !item.isArchived && rowMembership != .unknown && rowMembership != .conflicted,
+            title: rowRemovalTarget == nil ? "Add \(item.name) to list" : "Remove \(item.name) from list"
         ) {
-            if let target = removalTargets[item.id] { removeFromList(target) }
+            if let target = rowRemovalTarget { removeFromList(target) }
             else { prepareIndividualAdd(item) }
         }
         .accessibilityAction(named: Text("Delete \(item.name)")) {
@@ -541,18 +545,27 @@ struct CatalogView: View {
         if sanitized != filters { filters = sanitized }
     }
 
-    private func refresh() {
+    /// Rereads the catalog. A store change also rereads list membership; typing and filters
+    /// only change which rows show it (SHOPPING-541).
+    private func refresh(rereadsMembership: Bool = true) {
         guard presentation?.isActive != false else { return }
         guard let service, let householdID = selection.householdID else {
             projectedIDs = .loaded([])
-            membershipRead = nil
-            clearMembership()
+            membership.reset()
             renderedGroups = []
             return
         }
         let query = filters.query(text: searchText)
         let showArchived = filters.showArchived
         let listID = canonicalList?.id
+        let membershipScope = CatalogMembershipScope(
+            householdID: householdID, listID: listID, source: CatalogMembershipSource(service: service),
+            isCurrent: {
+                selection.householdID == householdID && canonicalList?.id == listID &&
+                    presentation?.isActive != false
+            },
+            report: { actions.errorMessage = CatalogErrorCopy.actionMessage($0) })
+        if rereadsMembership { membership.storeChanged(membershipScope) }
         catalogRefresh.request {
             let isCurrent = {
                 selection.householdID == householdID && canonicalList?.id == listID &&
@@ -569,63 +582,14 @@ struct CatalogView: View {
                 // Store changes reread the catalog; republishing equal results would re-render every row.
                 if projectedIDs != .loaded(refreshedIDs) { projectedIDs = .loaded(refreshedIDs) }
                 rebuildRenderedGroups(projectedIDs: refreshedIDs)
-                await refreshMembership(itemIDs: refreshedIDs, service: service,
-                    householdID: householdID, listID: listID, isCurrent: isCurrent)
+                membership.show(refreshedIDs, in: membershipScope)
             } catch {
                 guard isCurrent() else { return }
                 projectedIDs = .failed
-                removalTargets = [:]
                 renderedGroups = []
                 actions.errorMessage = CatalogErrorCopy.actionMessage(error)
             }
         }
-    }
-
-    private func refreshMembership(itemIDs: Set<UUID>, service: NeedService, householdID: UUID,
-                                   listID: UUID?, isCurrent: @escaping () -> Bool) async {
-        // Another Home or list must never show this list's targets, and newly shown items
-        // have none yet, so a different read clears them first. Rereading the same items keeps
-        // them while the read runs: every store change rereads, and clearing re-rendered every
-        // row (SHOPPING-272). Each target carries its revision, so removing one that changed
-        // meanwhile is rejected rather than misapplied.
-        let read = listID.map { CatalogMembershipRead(householdID: householdID, listID: $0, itemIDs: itemIDs) }
-        if read != membershipRead {
-            membershipRead = read
-            clearMembership()
-        }
-        guard let listID else { return }
-        do {
-            let memberships = try await BlockingWriterWork.run {
-                try service.catalogListMembership(itemIDs: itemIDs, householdID: householdID, listID: listID)
-            }
-            guard isCurrent() else { return }
-            var targets: [UUID: CatalogNeedRemovalTarget] = [:]
-            var conflicts: Set<UUID> = []
-            for (itemID, membership) in memberships {
-                switch membership {
-                case .absent: break
-                case .ambiguous: conflicts.insert(itemID)
-                case .present(let needID, let revision):
-                    targets[itemID] = CatalogNeedRemovalTarget(
-                        needID: needID, revision: revision, householdID: householdID, listID: listID
-                    )
-                }
-            }
-            if removalTargets != targets { removalTargets = targets }
-            if membershipConflicts != conflicts { membershipConflicts = conflicts }
-            if !membershipAvailable { membershipAvailable = true }
-        } catch {
-            guard isCurrent() else { return }
-            clearMembership()
-            // Keep catalog editing available even if grocery membership cannot be read safely.
-            actions.errorMessage = CatalogErrorCopy.actionMessage(error)
-        }
-    }
-
-    private func clearMembership() {
-        if !removalTargets.isEmpty { removalTargets = [:] }
-        if !membershipConflicts.isEmpty { membershipConflicts = [] }
-        if membershipAvailable { membershipAvailable = false }
     }
 
     private func rebuildRenderedGroups(projectedIDs ids: Set<UUID>? = nil) {
@@ -637,9 +601,9 @@ struct CatalogView: View {
         if renderedGroups != groups { renderedGroups = groups }
     }
 
-    private func refreshAndSanitizeSelection() {
+    private func refreshAndSanitizeSelection(rereadsMembership: Bool = true) {
         guard presentation?.isActive != false else { return }
-        refresh()
+        refresh(rereadsMembership: rereadsMembership)
         let selected = selectedIDs.intersection(visibleItemIDs)
         if selected != selectedIDs { selectedIDs = selected }
     }

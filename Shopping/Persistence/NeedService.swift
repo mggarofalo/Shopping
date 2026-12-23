@@ -16,6 +16,11 @@ final class NeedService: @unchecked Sendable {
         self.commandAuthority = commandAuthority
     }
 
+    /// One command's shared read of the fulfilled-needs rules, on that command's context.
+    func commandFulfilledNeeds(in context: NSManagedObjectContext) -> CommandFulfilledNeeds {
+        CommandFulfilledNeeds(persistence: persistence, context: context)
+    }
+
     func scoped(to authority: UICommandAuthority) -> NeedService {
         NeedService(persistence: persistence, commandAuthority: authority)
     }
