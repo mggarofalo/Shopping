@@ -1,0 +1,51 @@
+# Decisions
+
+Each entry is one decision the user made, with their words in quotes. Text outside the quotes is a summary of the question, not the user's wording. Add new entries at the end.
+
+## 2026-09-05 · Pull-to-refresh
+
+The user asked for a way to fetch changes on demand: "I'd like pull-to-refresh". The list refreshes on pull and on every return to the foreground.
+
+## 2026-12-25 · Editing someone else's cart
+
+Asked whether an app that offers no control to edit another shopper's cart is acceptable, the user said it "is fine". Each shopper changes only their own cart in the interface. Nothing stronger than that is promised.
+
+## 2026-12-25 · Lost offline edits
+
+Asked whether an offline edit may lose to someone else's later change, the user said that is acceptable "as long as the original state can be restored in the app (e.g. automatically undo a failed action)". This is the reason for Undo and for the notice with Restore.
+
+## 2026-12-25 · One Home
+
+Asked whether more than one Home is used in practice: "no". The app has one Home, with no switching and no device-only Home.
+
+## 2026-12-25 · People
+
+Asked whether assigning a person to a listed item is used: "yes, but not frequently". The person field stays. People management is among the first things cut if time runs short.
+
+## 2026-12-25 · Restart
+
+"let's do the restart." Asked where: "Same repo, new branch". The rewrite lives on `restart`; `main` keeps the old app until cutover.
+
+## 2026-12-25 · No purchase history
+
+"why does purchase history matter? this isn't a history-tracking app; it's a current-state app. I care about what's on the list and in the cart. "check out" is, to my mind, functionally "delete carted items". inclined toward option 1 plus removing the concept of purchase history." Checkout removes carted items from the list. Nothing lists past purchases.
+
+## 2026-12-25 · Scope: iPhone, Watch, Shortcuts
+
+"iphone, watch, shortcuts. category suggestions aren't great and siri is bad." The household switches to the new app when all three work. Category suggestions and spoken-item parsing are not rebuilt.
+
+## 2026-12-25 · Process
+
+Asked whether to replace the old process rules (drop OpenSpec and milestone branches, issue PRs straight into `restart`): "start fresh, but use openspec. you can build the specs from our designs and the current app." Guidance and docs start fresh and OpenSpec stays, with new specs. Dropping milestone branches and merging issue PRs into `restart` is the orchestrator's reading of "start fresh"; the user did not say it in those words.
+
+## 2026-12-25 · Minimum OS
+
+Asked whether all household devices run iOS 26 and watchOS 26: "Yes, all on 26+". The floor is iOS 26 and watchOS 26.
+
+## 2026-12-25 · Bundle ID
+
+Asked whether the new app returns to the old bundle ID at cutover: "Keep the new ID". The new app's identifier is permanent and the old app is deleted by hand at cutover. The identifier itself is to be decided in SHOPPING-553.
+
+## 2026-12-25 · Design approved
+
+Asked to approve the design (CKSyncEngine with a JSON file, a notice with Restore when someone's change replaces yours, "last bought by whom, when" kept on an item until its next checkout, shortcuts as two quick actions plus two Shortcuts actions): "Approve, start the spike". The design is [design.md](design.md).

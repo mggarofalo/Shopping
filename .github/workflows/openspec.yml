@@ -6,7 +6,7 @@ name: OpenSpec
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, restart]
 
 permissions:
   contents: read

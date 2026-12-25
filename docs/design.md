@@ -1,0 +1,172 @@
+# Design
+
+Approved by the user on 2026-12-25 ("Approve, start the spike"). The product is in [brief.md](brief.md), the user's words are in [decisions.md](decisions.md), and required behaviour is in `openspec/specs/`. This document is the mechanism. Where it and a spec disagree, the spec wins and this document is corrected.
+
+## 1. The decision
+
+Rebuild the same product as a current-state app: one Home, plain records, last-writer-wins, a short undo list on each device, and no purchase history. List state lives on the item; there is no separate "need" record. Sync uses CKSyncEngine with records the app names itself, one zone shared whole, and one local JSON file. The app uses a new CloudKit container and brings the data over with a manual export file from one last old-app build.
+
+The first-week spike does not choose between two sync designs. It tries to break the chosen one against five stated criteria. Mirrored Core Data is the fallback only if one fails. Nothing else is built to fit both.
+
+## 2. Model
+
+Seven record types, all in one CloudKit zone: `Home`, `Member`, `Store`, `Category`, `Person`, `Item`, `CartEntry`. Fields are in the appendix.
+
+- **An item carries its own list state:** `onList`, quantity, note, urgent, person, a `listingID` that changes each time it is listed, and `purchasedAt` and `purchasedBy`. An item is on the list or it is not, so "one active entry per catalog item" needs no rule to defend it. A listed item whose catalog item is missing cannot exist.
+- **One function lists an item** and writes every list field fresh. That is how urgency and person stay off the catalog.
+- **A one-time item** is an item with `oneTime` set, hidden from the catalog. Promoting it clears the flag. One-time items are deleted 7 days after purchase, so nothing grows with purchases.
+- **Record names are chosen by the app:** `item-<normalized name at creation>`, `store-…`, `category-…`, `person-…`, `cart-<item>-<member>`, and the member's iCloud user ID for `Member`. Two phones that create "Oat milk" offline write the same record, so there is one. One-time items get a random name. No merge-duplicates job exists.
+- **Accepted edge:** rename "Milk" to "Oat milk", then create "Milk" again. The app sees the name is taken locally and uses a random suffix. If two phones do this offline at the same moment, last-writer-wins applies and undo repairs it.
+- **Cart:** my entry is stale when the item is off the list or its `listingID` differs. That is the "Already purchased by…" notice.
+- **Checkout,** one batch: set `onList = false`, stamp who and when, delete my cart entries, record before-values for undo.
+- **Purchase stamp.** `purchasedAt` and `purchasedBy` are two fields that the next checkout overwrites. They are shown only in the Already purchased notice and never listed.
+- **References** are record-name strings. A missing store shows as "Unknown store" and stays a restriction. A store or category in use cannot be deleted until its items are moved, so there are no archive flags.
+
+## 3. Sync
+
+- **CKSyncEngine,** one engine for the database that holds the Home: the owner's private database, or a member's shared database.
+- **One local file** holds the records, their server tags and the engine's saved state, written atomically. It is not Core Data.
+- **Writes** change memory first, then the file, then queue for the engine.
+- **Merge rule:** when a save is rejected because the server's copy is newer, put my changed fields onto the server's copy and save again. Edits to different fields both survive, and on the same field the later arrival wins. One exception: an edit never puts a purchased item back on the list.
+- **Restore.** Each device keeps its last 20 actions in a file, each with the before and after values of the records it touched. Undo writes the before-values back as a new edit. When a fetched change replaces a value I set in one of those actions, the app shows a notice that stays until dismissed: "Alex changed Milk; your quantity wasn't kept · Restore". Restore applies mine again. The comparison is needed because a rejected save reaches only the device that uploads second. If my edit uploads first and Alex's overwrites it later, my device gets no error, only a changed record.
+- **Pull-to-refresh** and every return to the foreground call the engine's fetch.
+- **Budget:** the sync target stays under 1,000 lines. Going over triggers the escalation rule in `AGENTS.md`.
+
+## 4. Install and import
+
+- **New CloudKit container.** Its identifier is to be decided in SHOPPING-553. The old container (`iCloud.com.mggarofalo.shopping`) stays untouched as the backup. The engine syncs a whole database, so sharing the old container would make it fetch the old app's zones.
+- **New bundle ID,** to be decided in SHOPPING-553, so both apps can be installed side by side during the trial. It is permanent: the user chose to keep it at cutover, and the old app is deleted by hand.
+- **Minimum iOS 26 and watchOS 26,** confirmed by the user. No Objective-C bridge and no availability checks.
+- **Display name:** Milk & Bananas. The icon and accent colours are in `App/Assets.xcassets` and `Watch/Assets.xcassets`.
+- **Import.** One last old-app build adds Settings → "Export for the new app". It shares one JSON file: stores, categories, people, items with rules, and the current list as the old app computes it. Stores archived in the old app are exported as ordinary stores, so their restrictions stay restrictions. The new app's Import reads the file through a file picker. Until cutover, Import replaces the Home's contents and keeps its members, so the trial can be refreshed from the old app. That button is deleted at cutover. The file format is also the fixture format for previews and UI tests.
+- **Only the owner's phone needs the export build.** It must be a Release build. Debug builds of the old app point at CloudKit's Development environment and must not be run over the live store.
+- **What the import depends on.** The old app's 1.6.10 upload failed on 23 Dec in the release scripts' step "Choose unused build number" ("Source build is not available to its tester groups"). The export needs either that check fixed or bypassed once, or a Release build installed directly on the owner's phone. It blocks M1's exit, not M0.
+
+## 5. Sharing
+
+- **Create Home:** make the zone, the `Home` record and a zone-wide share with public permission none.
+- **Invite:** type a name. The app adds a one-time-link participant, writes a pending `Member` with that name and the participant ID, and opens the share sheet with the link.
+- **Join:** the system hands the app the share; the app accepts it and claims the pending `Member`. If the participant ID does not survive acceptance, the joiner picks from "Which one are you?".
+- **Members:** the `Member` records. Names are the typed ones; a pending one-time participant has no name of its own, and Apple's entitlement terms say the app "may not store end user information".
+- **Leave:** a member deletes the share from their shared database. The owner can remove a member. There is no Delete Home.
+- No journals. A failed step shows an error and the user taps again.
+
+## 6. Interaction rules and budgets
+
+The five interaction rules are in `AGENTS.md`. The budgets:
+
+| Flow | Old app | Design | Budget |
+| --- | --- | --- | --- |
+| Add an item that doesn't exist | 4 sheet transitions, 2 keyboard raises, 3 writer trips | A field pinned on the list. Type, press Return: created and listed under Uncategorized. An optional chip row sets category and store. The field keeps focus. | 0 presentations, 1 keyboard raise, row visible within 100 ms of Return |
+| Tap Add to keyboard | 7 whole-table fetches and 2 renders before focus | Tap the field. Matches fill in after. | Keyboard starts within 100 ms |
+| Cold launch | Serial bootstrap, three history-sized reads | Read the file in `App.init`; rows in the first frame; sync patches them in place. | Rows within 400 ms of process start, Release build, the user's phone, imported real data |
+
+Measured by signposts read by three XCTest performance tests, with loose bounds in CI and the budgets above on the user's phone before each milestone ends. The one-presentation rule is checked in review. The pinned field and chip row are settled in previews before M1 code is written around them.
+
+## 7. Watch
+
+An independent watchOS app with its own engine and file, using the same core and sync packages. It shows the list for a chosen store, carts, uncarts, checks out and undoes. With no Home it says to set up on the iPhone. No WatchConnectivity. It fetches when it becomes active.
+
+## 8. Shortcuts
+
+Two Home Screen quick actions and two Shortcuts actions, Add item and Search catalog. Each opens the app at the add field or the catalog search. App Shortcuts always register one Siri phrase each; that phrase only opens the app, and no spoken item is parsed.
+
+## 9. Code structure
+
+```
+Packages/ShoppingKit
+  ShoppingCore   values, eligibility, grouping, merge rule, undo, import/fixture JSON (Foundation only)
+  ShoppingSync   record mapping, engine delegate, the file; one actor HomeStore
+App/             iOS views, App Intents
+Watch/           watchOS views
+UITests/
+```
+
+- Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
+- Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
+- Fixtures are JSON files that only Debug builds include. CI builds Release to prove the app builds without them.
+- Target: about 8,000 lines of app and tests at switchover, against roughly 100,000 in the old app. Reported in each milestone PR.
+
+## 10. Tests and CI
+
+- **Core** (`swift test`, seconds): eligibility, grouping, the merge rule, checkout, stale cart, undo round trips, importing the real export.
+- **Sync:** record mapping and conflict cases, using server-returned records as fixtures.
+- **About 10 UI tests** and the 3 performance tests.
+- **CloudKit is not automated.** A one-page two-phone checklist is run before each TestFlight build that touches sync.
+- **CI:** one workflow on the self-hosted runner labelled `xcode-27`, under 10 minutes. No hosted macOS, no coverage ratchet, no receipts. Today the only workflow is OpenSpec validation; the app workflow arrives with the first app milestone.
+- **Release:** a tag archives and uploads from that runner.
+- **Diagnostics:** OSLog, a "Send diagnostics" button, and TestFlight crash reports in Xcode Organizer. Known limit: the button can send only the current run's log.
+
+## 11. Process
+
+- `AGENTS.md` (one page), this document, `brief.md`, `decisions.md`, and the OpenSpec specs. OpenSpec is kept at the user's request; the specs are the rules, so there is no separate rules file.
+- `restart` is the integration branch. Issue branches squash into it by PR. No milestone or epic branches. Milestones are Plane modules and TestFlight builds.
+- Plane project SHOPPING continues, one module per milestone, issues under 1,500 characters. Open issues from the old app are cancelled as superseded.
+- `main` keeps the old app until cutover.
+
+## 12. The spike (one week)
+
+**Build** (days 1 to 3) a throwaway app under the new bundle ID in the new container's Development environment: CKSyncEngine, one zone-wide share, `Item` and `CartEntry`, a one-time-link invite, a Watch target, and a screen that logs every engine event with a timestamp.
+
+**Measure** (days 4 and 5) on two Apple IDs, two iPhones and one Watch:
+
+1. Invite by a texted one-time link on a zone-wide share: taps to join, whether the participant ID survives, whether a used link works again.
+2. A member reads and writes through the shared-database engine.
+3. Offline on both phones: the same field; different fields; an edit against a deletion; a purchase against a quantity edit; the same record name created on both. Record what each side receives.
+4. Propagation, 20 edits each way with both apps in the foreground, and fetch time on return to the foreground: phone to phone, and phone to Watch with the phone off.
+5. Whether a member's Watch gets the Home with no action.
+6. Leave and remove: what each side keeps.
+7. Cold launch to rows with 500 items, Release build.
+
+**CKSyncEngine is dropped for mirroring only if one of these happens:**
+
+- a one-time link cannot be made for a zone-wide share, or a member cannot write;
+- the same record name created on two phones does not end as one record;
+- median foreground propagation is over 5 seconds, or a foreground fetch takes over 5 seconds;
+- the Watch cannot fetch on activation without the phone;
+- the probe's sync code passes 600 lines for these basics.
+
+If results are ambiguous, stay with CKSyncEngine. Its reasons are documented, not measured: an immediate fetch, names that prevent duplicates, a rejected save delivered with the server's copy. Apple's mirroring sample is run only if a criterion fails.
+
+**Also settled by the spike:** automatic invitation claim or "Which one are you?"; whether the Watch is promised to work away from the phone.
+
+**Unknown until the spike:** whether a one-time link works on a zone-wide share (not documented), the engine's save policy, whether the participant ID survives acceptance, and Watch delivery.
+
+**Not built to fit both.** The core package is plain values either way, and that is all the insurance. If the spike sends us to mirroring, the sync target and the local store are rewritten in week two, the container and the model stay, and a duplicate-merge function is added.
+
+## 13. Milestones
+
+| # | Outcome and cutover criterion | Size | Main risk |
+| --- | --- | --- | --- |
+| M0 | Spike report with the numbers above; decisions written in `decisions.md` | 3 issues, about 600 throwaway lines | One-time links on a zone-wide share |
+| M1 | The new app on the user's phone with his imported list: catalog, add, filter, cart, checkout, undo. The three budgets are met on his phone and he does one real shop with it. | 12 issues, about 3,500 lines plus 1,500 of tests | The pinned add field; the export build |
+| M2 | Both phones share a Home: named invite, members, leave, cart visibility, Already purchased, Restore. The two-phone checklist passes and both do one real trip. | 8 issues, about 1,500 lines | Conflicts differ from the spike |
+| M3 | A trip done from the Watch with the phone left behind | 5 issues, about 1,000 lines | Watch fetch delay |
+| M4 | Quick actions, Shortcuts actions, People management, Send diagnostics | 5 issues, about 600 lines | Low |
+| M5 | Final export and import; both phones and Watches use only the new app for two weeks with no lost-data report; `restart` merged to `main`; old issues and workflows closed | 3 issues, about 200 lines | The household switching out of step |
+
+The household switches at M5, because the user's bar was "iphone, watch, shortcuts". Until then the old app is the real list and the new one is refreshed by import. After the final import there is no way back that keeps later changes.
+
+**Cut first if time runs short:** People management (keep the field), the Search catalog shortcut, automatic invitation claim.
+
+Sizes are estimates.
+
+## Appendix: fields
+
+| Record | Fields |
+| --- | --- |
+| Home | name |
+| Member | name (typed), participantID, joinedAt |
+| Store, Category, Person | name, order |
+| Item | name, categoryRef, storeRule (any, only, can), storeRefs, note, oneTime, onList, listingID, quantity, urgent, listNote, personRef, addedAt, purchasedAt, purchasedBy |
+| CartEntry | itemRef, memberRef, listingID, cartedAt |
+
+Per device, outside the zone: the undo list, the selected store, the engine state.
+
+## Appendix: what was checked in Apple's documentation
+
+- CKSyncEngine is available from iOS 17 and watchOS 10, and supports both the private and the shared database.
+- On a rejected save the app handles the error itself; the error carries the client, server and ancestor records. Only the second uploader gets it.
+- "If you have a pull-to-refresh UI, you can call fetchChanges."
+- `oneTimeURL(for:)` needs iOS 26 and watchOS 26. A pending one-time participant has empty name components.
+- A zone-wide share exists from iOS 15, with one share per zone and up to 100 participants.
