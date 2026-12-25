@@ -1,0 +1,60 @@
+{
+ "format": "shopping-export-1",
+ "stores": [
+  "Costco",
+  "Whole Foods"
+ ],
+ "categories": [
+  "Produce",
+  "Dairy"
+ ],
+ "people": [
+  "Sam"
+ ],
+ "items": [
+  {
+   "name": "Apples",
+   "category": "Produce",
+   "listed": {
+    "quantity": 6
+   }
+  },
+  {
+   "name": "Milk",
+   "category": "Dairy",
+   "note": "whole",
+   "listed": {
+    "quantity": 2,
+    "note": "the big one",
+    "urgent": true,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Paper towels",
+   "stores": [
+    "Costco"
+   ],
+   "listed": {}
+  },
+  {
+   "name": "Fish",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Butter",
+   "category": "Dairy"
+  },
+  {
+   "name": "Coffee",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ],
+   "note": "whole bean"
+  }
+ ]
+}

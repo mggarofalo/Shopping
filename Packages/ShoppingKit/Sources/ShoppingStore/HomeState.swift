@@ -1,0 +1,164 @@
+import Foundation
+import Observation
+import ShoppingCore
+
+/// What the views read: the Home and everything drawn from it, already grouped, sorted and
+/// filtered. A change shows here synchronously and is saved afterwards.
+@MainActor @Observable
+public final class HomeState {
+    public private(set) var home: Home
+    /// Listed items outside my cart, under the current filter.
+    public private(set) var list: ListContent
+    /// My cart, under the current filter.
+    public private(set) var cart: ListContent
+    public private(set) var catalog: [RowSection]
+    public private(set) var stores: [SettingsRow]
+    public private(set) var categories: [SettingsRow]
+    public private(set) var people: [SettingsRow]
+    /// Catalog items matching `addText`.
+    public private(set) var addMatches: [Match] = []
+    /// The title of the change Undo would reverse, or `nil` when there is none.
+    public private(set) var undoTitle: String?
+    /// Set when a save failed and the unsaved changes were rolled back. The view clears it.
+    public var saveError: String?
+
+    /// The store, search and filters of the list and the cart. The store is remembered on this device.
+    public var filter: Filter {
+        didSet {
+            guard filter != oldValue else { return }
+            defaults.set(filter.store, forKey: Self.storeKey)
+            refresh()
+        }
+    }
+
+    /// The add field's text.
+    public var addText = "" {
+        didSet { addMatches = home.matches(for: addText, names: names) }
+    }
+
+    public var catalogSearch = "" {
+        didSet { refresh() }
+    }
+
+    public let me = Member.localID
+
+    private static let storeKey = "selectedStore"
+    private let store: HomeStore?
+    private let defaults: UserDefaults
+    private var undoList: UndoList
+    private var names: NameIndex
+    private var saved: HomeStore.Contents
+    private var needsSave = false
+    private var saveTask: Task<Void, Never>?
+
+    /// The app's state, from what the store read at launch.
+    public convenience init(store: HomeStore, defaults: UserDefaults = .standard, now: Date = Date()) {
+        self.init(home: store.initial.home, undo: store.initial.undo, store: store, defaults: defaults, now: now)
+    }
+
+    /// State for previews and tests. Without a store nothing is saved.
+    public init(
+        home: Home, undo: UndoList = UndoList(), store: HomeStore? = nil,
+        defaults: UserDefaults = .standard, now: Date = Date()
+    ) {
+        let current = home.discardingExpiredOneTimeItems(at: now)
+        let selected = defaults.string(forKey: Self.storeKey).flatMap { current.stores[$0] == nil ? nil : $0 }
+        let index = NameIndex(current)
+        let initialFilter = Filter(store: selected)
+        self.home = current
+        self.store = store
+        self.defaults = defaults
+        undoList = undo
+        names = index
+        saved = HomeStore.Contents(home: home, undo: undo)
+        filter = initialFilter
+        list = current.listContent(initialFilter, me: Member.localID, names: index)
+        cart = current.cartContent(initialFilter, me: Member.localID, names: index)
+        catalog = current.catalogSections(names: index)
+        stores = current.settingsRows(.store)
+        categories = current.settingsRows(.category)
+        people = current.settingsRows(.person)
+        undoTitle = undo.entries.last?.title
+        if current != home { save() }
+    }
+
+    /// Carries out a command. The change is in every value above when this returns.
+    /// Returns the record the command acted on or created.
+    @discardableResult
+    public func run(_ command: Command) throws(Refusal) -> String? {
+        let outcome = try home.applying(command, by: me)
+        guard let entry = outcome.undo else { return outcome.subject }
+        undoList.push(entry)
+        commit(outcome.home, entry.changes)
+        return outcome.subject
+    }
+
+    /// Reverses the most recent change still in the undo list.
+    public func undo() {
+        guard let entry = undoList.pop() else { return }
+        commit(home.undoing(entry), entry.changes)
+    }
+
+    /// Replaces the Home's contents with an export file's. Clears the undo list and the filter.
+    public func importFile(_ data: Data) throws(ImportError) {
+        let imported = try home.importing(try ExportFile.decode(data))
+        undoList = UndoList()
+        home = imported
+        filter = Filter()
+        commit(imported, nil)
+    }
+
+    /// Returns once every change made so far is on disk or has been rolled back.
+    public func waitForSave() async {
+        await saveTask?.value
+    }
+
+    private func commit(_ new: Home, _ changes: [RecordChange]?) {
+        home = new
+        if let changes { names.update(changes, in: new) } else { names = NameIndex(new) }
+        refresh()
+        save()
+    }
+
+    private func refresh() {
+        assign(\.list, home.listContent(filter, me: me, names: names))
+        assign(\.cart, home.cartContent(filter, me: me, names: names))
+        assign(\.catalog, home.catalogSections(search: catalogSearch, me: me, names: names))
+        assign(\.stores, home.settingsRows(.store))
+        assign(\.categories, home.settingsRows(.category))
+        assign(\.people, home.settingsRows(.person))
+        assign(\.addMatches, home.matches(for: addText, names: names))
+        assign(\.undoTitle, undoList.entries.last?.title)
+    }
+
+    /// Writes only real changes, so a view that reads an unchanged value is not redrawn.
+    private func assign<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<HomeState, T>, _ value: T) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    /// One save runs at a time and always writes the latest state. When a save fails, memory
+    /// goes back to what is on disk, so the app never shows a change it could not keep.
+    private func save() {
+        guard let store else { return }
+        needsSave = true
+        guard saveTask == nil else { return }
+        saveTask = Task {
+            while needsSave {
+                needsSave = false
+                let contents = HomeStore.Contents(home: home, undo: undoList)
+                do {
+                    try await store.save(contents)
+                    saved = contents
+                } catch {
+                    needsSave = false
+                    undoList = saved.undo
+                    home = saved.home
+                    names = NameIndex(saved.home)
+                    refresh()
+                    saveError = "Your last change could not be saved and was undone. \(error.localizedDescription)"
+                }
+            }
+            saveTask = nil
+        }
+    }
+}
