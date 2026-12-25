@@ -47,9 +47,10 @@ jobs:
 
       - name: Create and boot a simulator
         run: |
-          runtime=$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | max_by(.version | split(".") | map(tonumber)) | .identifier')
           type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] | first | .identifier')
-          simulator=$(xcrun simctl create ci-phone "$type" "$runtime")
+          # No runtime is named: simctl picks the newest one this device type can run. The image
+          # also holds a runtime built for one device, which other device types cannot boot.
+          simulator=$(xcrun simctl create ci-phone "$type")
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
           # A cold boot takes minutes on this runner; it finishes while the next steps run.
           xcrun simctl boot "$simulator"
