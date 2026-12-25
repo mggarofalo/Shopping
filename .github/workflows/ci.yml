@@ -35,16 +35,12 @@ jobs:
     name: Package tests, builds and UI tests
     runs-on: xcode-27
     timeout-minutes: 20
-    env:
-      BUILD: >-
-        -project Shopping.xcodeproj -scheme Shopping
-        -derivedDataPath ${{ runner.temp }}/DerivedData
-        CODE_SIGNING_ALLOWED=NO
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Toolchain
         run: |
+          echo "BUILD=-project Shopping.xcodeproj -scheme Shopping -derivedDataPath $RUNNER_TEMP/DerivedData CODE_SIGNING_ALLOWED=NO" >> "$GITHUB_ENV"
           sw_vers
           xcodebuild -version
           xcrun simctl list runtimes
