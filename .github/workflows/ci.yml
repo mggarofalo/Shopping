@@ -45,6 +45,15 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
 
+      - name: Create and boot a simulator
+        run: |
+          runtime=$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | max_by(.version | split(".") | map(tonumber)) | .identifier')
+          type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] | first | .identifier')
+          simulator=$(xcrun simctl create ci-phone "$type" "$runtime")
+          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
+          # A cold boot takes minutes on this runner; it finishes while the next steps run.
+          xcrun simctl boot "$simulator"
+
       - name: Package tests
         run: swift test --package-path Packages/ShoppingKit
 
@@ -56,12 +65,6 @@ jobs:
             echo "::error::The Release app contains fixtures."
             exit 1
           fi
-
-      - name: Create a simulator
-        run: |
-          runtime=$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | max_by(.version | split(".") | map(tonumber)) | .identifier')
-          type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] | first | .identifier')
-          echo "SIMULATOR=$(xcrun simctl create ci-phone "$type" "$runtime")" >> "$GITHUB_ENV"
 
       - name: Build Debug and the UI tests
         run: xcodebuild build-for-testing $BUILD -destination "platform=iOS Simulator,id=$SIMULATOR"

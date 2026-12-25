@@ -99,7 +99,7 @@ UITests/
 - **Sync:** record mapping and conflict cases, using server-returned records as fixtures.
 - **About 10 UI tests** and the 3 performance tests.
 - **CloudKit is not automated.** A one-page two-phone checklist is run before each TestFlight build that touches sync.
-- **CI:** one workflow on the self-hosted runner labelled `xcode-27`, under 10 minutes. No hosted macOS, no coverage ratchet, no receipts. Today the only workflow is OpenSpec validation; the app workflow arrives with the first app milestone.
+- **CI:** one workflow, `.github/workflows/ci.yml`, under 10 minutes. No coverage ratchet, no receipts. It validates OpenSpec on a Linux runner, then on the runner labelled `xcode-27` runs the package tests, builds Release and Debug for the simulator, and runs the UI tests. `xcode-27` is a GitHub-hosted macOS image, not a self-hosted machine: the repository has no self-hosted runner.
 - **Release:** a tag archives and uploads from that runner.
 - **Diagnostics:** OSLog, a "Send diagnostics" button, and TestFlight crash reports in Xcode Organizer. Known limit: the button can send only the current run's log.
 
