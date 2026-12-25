@@ -11,6 +11,9 @@ public final class HomeState {
     public private(set) var list: ListContent
     /// My cart, under the current filter.
     public private(set) var cart: ListContent
+    /// The number for `Check out (n)`: the items my checkout will take off the list. Cart
+    /// entries showing the Already purchased notice are not counted.
+    public private(set) var checkoutCount: Int
     public private(set) var catalog: [RowSection]
     public private(set) var stores: [SettingsRow]
     public private(set) var categories: [SettingsRow]
@@ -27,17 +30,17 @@ public final class HomeState {
         didSet {
             guard filter != oldValue else { return }
             defaults.set(filter.store, forKey: Self.storeKey)
-            refresh()
+            refreshList()
         }
     }
 
     /// The add field's text.
     public var addText = "" {
-        didSet { addMatches = home.matches(for: addText, names: names) }
+        didSet { refreshMatches() }
     }
 
     public var catalogSearch = "" {
-        didSet { refresh() }
+        didSet { if catalogSearch != oldValue { refreshCatalog() } }
     }
 
     public let me = Member.localID
@@ -74,6 +77,7 @@ public final class HomeState {
         filter = initialFilter
         list = current.listContent(initialFilter, me: Member.localID, names: index)
         cart = current.cartContent(initialFilter, me: Member.localID, names: index)
+        checkoutCount = current.checkoutCount(me: Member.localID)
         catalog = current.catalogSections(names: index)
         stores = current.settingsRows(.store)
         categories = current.settingsRows(.category)
@@ -108,27 +112,60 @@ public final class HomeState {
         commit(imported, nil)
     }
 
+    /// Drops one-time items bought 7 or more days ago. Launch does this; call it when the
+    /// app returns to the foreground, so an app left running does not keep them.
+    public func discardExpiredOneTimeItems(at now: Date = Date()) {
+        let current = home.discardingExpiredOneTimeItems(at: now)
+        if current != home { commit(current, nil) }
+    }
+
     /// Returns once every change made so far is on disk or has been rolled back.
     public func waitForSave() async {
         await saveTask?.value
     }
 
     private func commit(_ new: Home, _ changes: [RecordChange]?) {
-        home = new
-        if let changes { names.update(changes, in: new) } else { names = NameIndex(new) }
-        refresh()
+        show(new, changes)
         save()
     }
 
-    private func refresh() {
-        assign(\.list, home.listContent(filter, me: me, names: names))
-        assign(\.cart, home.cartContent(filter, me: me, names: names))
-        assign(\.catalog, home.catalogSections(search: catalogSearch, me: me, names: names))
+    /// Makes `new` the Home every value above is drawn from. `changes` is what differs from
+    /// the Home shown before, or `nil` when anything may.
+    private func show(_ new: Home, _ changes: [RecordChange]?) {
+        home = new
+        if let changes { names.update(changes, in: new) } else { names = NameIndex(new) }
+        // A store or category that is gone cannot stay selected: the picker no longer has it.
+        if let selected = filter.store, new.stores[selected] == nil { filter.store = nil }
+        if let selected = filter.category, selected != RowSection.uncategorizedID, new.categories[selected] == nil {
+            filter.category = nil
+        }
+        refreshList()
+        refreshCatalog()
+        refreshMatches()
         assign(\.stores, home.settingsRows(.store))
         assign(\.categories, home.settingsRows(.category))
         assign(\.people, home.settingsRows(.person))
-        assign(\.addMatches, home.matches(for: addText, names: names))
         assign(\.undoTitle, undoList.entries.last?.title)
+    }
+
+    // Each of these rebuilds what one input feeds, so typing in a search field or the add
+    // field does not rebuild the rest.
+
+    /// What `filter` narrows.
+    private func refreshList() {
+        assign(\.list, home.listContent(filter, me: me, names: names))
+        assign(\.cart, home.cartContent(filter, me: me, names: names))
+        assign(\.checkoutCount, home.checkoutCount(me: me))
+    }
+
+    /// What `catalogSearch` narrows.
+    private func refreshCatalog() {
+        assign(\.catalog, home.catalogSections(search: catalogSearch, me: me, names: names))
+    }
+
+    /// What `addText` narrows.
+    private func refreshMatches() {
+        assign(\.addMatches, home.matches(for: addText, names: names))
     }
 
     /// Writes only real changes, so a view that reads an unchanged value is not redrawn.
@@ -137,7 +174,8 @@ public final class HomeState {
     }
 
     /// One save runs at a time and always writes the latest state. When a save fails, memory
-    /// goes back to what is on disk, so the app never shows a change it could not keep.
+    /// goes back to what is on disk, so the app never shows a change it could not keep. The
+    /// file is written whole or not at all, so `saved` is always exactly what is on disk.
     private func save() {
         guard let store else { return }
         needsSave = true
@@ -152,9 +190,7 @@ public final class HomeState {
                 } catch {
                     needsSave = false
                     undoList = saved.undo
-                    home = saved.home
-                    names = NameIndex(saved.home)
-                    refresh()
+                    show(saved.home, nil)
                     saveError = "Your last change could not be saved and was undone. \(error.localizedDescription)"
                 }
             }

@@ -1,6 +1,8 @@
 import Foundation
+import Observation
 import ShoppingCore
 import ShoppingFixtures
+import Synchronization
 import Testing
 @testable import ShoppingStore
 
@@ -58,6 +60,68 @@ struct StoreTests {
         #expect(state.list.sections.flatMap(\.rows).map(\.name) == ["Milk"])
         #expect(state.undoTitle == "Add Milk" && state.saveError != nil)
         #expect(state.catalog.flatMap(\.rows).count == 1)
+    }
+
+    @Test("undo-and-restore · A change that cannot be saved is undone · Save fails")
+    func saveFailsThenRelaunch() async throws {
+        let state = try open()
+        try state.run(.add(name: "Milk"))
+        await state.waitForSave()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        try state.run(.add(name: "Eggs"))
+        await state.waitForSave()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        #expect(state.list.sections.flatMap(\.rows).map(\.name) == ["Milk"])
+        #expect(state.undoTitle == "Add Milk" && state.saveError != nil)
+        let reopened = try open()
+        #expect(reopened.list.sections.flatMap(\.rows).map(\.name) == ["Milk"] && reopened.undoTitle == "Add Milk")
+        #expect(reopened.home == state.home)
+    }
+
+    @Test("One file holds the Home and the undo list, so a save cannot keep one and lose the other")
+    func oneFile() async throws {
+        let state = try open()
+        try state.run(.add(name: "Milk"))
+        await state.waitForSave()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["home.json"])
+        // Whatever sits where the old undo file was cannot make a save half fail.
+        try FileManager.default.createDirectory(at: directory.appending(path: "undo.json/x"), withIntermediateDirectories: true)
+        try state.run(.add(name: "Eggs"))
+        await state.waitForSave()
+        #expect(state.saveError == nil)
+        let reopened = try open()
+        #expect(reopened.list.sections.flatMap(\.rows).map(\.name) == ["Eggs", "Milk"] && reopened.undoTitle == "Add Eggs")
+    }
+
+    @Test("A Home file missing fields added later opens with their defaults")
+    func fileMissingFields() async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: "home.json")
+        try Data(#"{"home":{"name":"Ours","items":{"item-milk":{"name":"Milk","listing":{"id":"L1","addedAt":0}}}}}"#.utf8).write(to: url)
+        let state = try open()
+        #expect(state.home.name == "Ours" && state.undoTitle == nil)
+        #expect(state.list.sections.flatMap(\.rows).map(\.name) == ["Milk"])
+        try state.run(.add(name: "Eggs"))
+        await state.waitForSave()
+        #expect(try open().list.total == 2)
+    }
+
+    @Test("store-views · Store selection is per device · Selected store deleted")
+    func selectedStoreDeleted() throws {
+        let state = HomeState(home: Fixture.small.home, defaults: defaults)
+        let aldi = try #require(try state.run(.addEntry(.store, name: "Aldi")))
+        let produce = try #require(try state.run(.addEntry(.category, name: "Tinned")))
+        state.filter = Filter(store: aldi, category: produce)
+        #expect(state.list.empty == .nothingMatches)
+        try state.run(.deleteEntry(.category, id: produce))
+        #expect(state.filter.category == nil && state.filter.store == aldi)
+        try state.run(.deleteEntry(.store, id: aldi))
+        #expect(state.filter.store == nil && defaults.string(forKey: "selectedStore") == nil)
+        #expect(state.list.sections.flatMap(\.rows).count == state.list.total && state.list.empty == nil)
+        state.filter.store = try #require(state.stores.first?.id)
+        state.undo()
+        state.undo()
+        #expect(state.filter.store != nil)
     }
 
     @Test("A Home file that cannot be read is an error and is left alone")
@@ -128,6 +192,56 @@ struct StoreTests {
         #expect(try HomeStore(directory: directory).initial.home.items.isEmpty)
     }
 
+    @Test("one-time-items · Bought one-time items do not accumulate · Discarded without a relaunch")
+    func discardedWithoutRelaunch() async throws {
+        let state = try open()
+        let candles = try #require(try state.run(.add(name: "Birthday candles", oneTime: true)))
+        try state.run(.cart(item: candles))
+        try state.run(.checkout)
+        state.discardExpiredOneTimeItems(at: Date().addingTimeInterval(6 * 86_400))
+        #expect(state.home.items.count == 1)
+        state.discardExpiredOneTimeItems(at: Date().addingTimeInterval(8 * 86_400))
+        #expect(state.home.items.isEmpty)
+        state.undo()
+        #expect(state.home.items.isEmpty && state.cart.total == 0 && state.checkoutCount == 0)
+        await state.waitForSave()
+        #expect(try open().home.items.isEmpty)
+    }
+
+    @Test("cart-and-checkout · Check out · Notice entries are not counted: the count is ready for the view")
+    func checkoutCountInState() throws {
+        let state = HomeState(home: Fixture.typical.home, defaults: defaults)
+        #expect(state.checkoutCount == 1 && state.cart.total == 1)
+        let milk = try #require(state.list.sections.flatMap(\.rows).first?.id)
+        try state.run(.cart(item: milk))
+        #expect(state.checkoutCount == 2)
+        state.filter.search = "zzz"
+        #expect(state.checkoutCount == 2 && state.cart.empty == .nothingMatches)
+        try state.run(.checkout)
+        #expect(state.checkoutCount == 0 && state.undoTitle == "Check out (2)")
+    }
+
+    @Test("Typing in one field leaves the values the other inputs feed untouched")
+    func inputsRefreshOnlyWhatTheyFeed() {
+        let state = HomeState(home: Fixture.typical.home, defaults: defaults)
+        func changed(by action: () -> Void) -> Set<String> {
+            let touched = Mutex(Set<String>())
+            func watch(_ name: String, _ read: () -> Void) {
+                withObservationTracking(read) { touched.withLock { _ = $0.insert(name) } }
+            }
+            watch("list") { _ = state.list }
+            watch("cart") { _ = state.cart }
+            watch("catalog") { _ = state.catalog }
+            watch("addMatches") { _ = state.addMatches }
+            watch("stores") { _ = state.stores }
+            action()
+            return touched.withLock { $0 }
+        }
+        #expect(changed { state.addText = "mil" } == ["addMatches"])
+        #expect(changed { state.catalogSearch = "mil" } == ["catalog"])
+        #expect(changed { state.filter.search = "mil" }.isSubset(of: ["list", "cart"]))
+    }
+
     @Test("responsiveness · Cold launch: the launch read, a write and a keystroke stay cheap", arguments: [Fixture.items500, .items1000])
     func launchCost(fixture: Fixture) async throws {
         try await HomeStore(directory: directory).save(HomeStore.Contents(home: fixture.home))
@@ -143,11 +257,22 @@ struct StoreTests {
             number += 1
             try state.run(.add(name: "Brand new item \(number)"))
         }
-        let keystroke = milliseconds { state.addText = number.isMultiple(of: 2) ? "sal" : "salt" }
+        let keystroke = milliseconds {
+            number += 1
+            state.addText = number.isMultiple(of: 2) ? "sal" : "salt"
+        }
+        let search = milliseconds {
+            number += 1
+            state.filter.search = number.isMultiple(of: 2) ? "sal" : "salt"
+        }
+        let catalogSearch = milliseconds {
+            number += 1
+            state.catalogSearch = number.isMultiple(of: 2) ? "sal" : "salt"
+        }
         let size = try Data(contentsOf: directory.appending(path: "home.json")).count
-        print(String(format: "MEASURE %@: file %d KB, launch read %.2f ms, write %.2f ms, keystroke %.2f ms",
-                     fixture.rawValue, size / 1024, launch, write, keystroke))
-        #expect(launch < 200 && write < 50 && keystroke < 50)
+        print(String(format: "MEASURE %@: file %d KB, launch read %.2f ms, write %.2f ms, add keystroke %.2f ms, list search keystroke %.2f ms, catalog search keystroke %.2f ms",
+                     fixture.rawValue, size / 1024, launch, write, keystroke, search, catalogSearch))
+        #expect(launch < 200 && write < 50 && keystroke < 50 && search < 50 && catalogSearch < 50)
         await state.waitForSave()
     }
 }

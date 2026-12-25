@@ -28,7 +28,7 @@ Seven record types, all in one CloudKit zone: `Home`, `Member`, `Store`, `Catego
 - **One local file** holds the records, their server tags and the engine's saved state, written atomically. It is not Core Data.
 - **Writes** change memory first, then the file, then queue for the engine.
 - **Merge rule:** when a save is rejected because the server's copy is newer, put my changed fields onto the server's copy and save again. Edits to different fields both survive, and on the same field the later arrival wins. One exception: an edit never puts a purchased item back on the list.
-- **Restore.** Each device keeps its last 20 actions in a file, each with the before and after values of the records it touched. Undo writes the before-values back as a new edit. When a fetched change replaces a value I set in one of those actions, the app shows a notice that stays until dismissed: "Alex changed Milk; your quantity wasn't kept · Restore". Restore applies mine again. The comparison is needed because a rejected save reaches only the device that uploads second. If my edit uploads first and Alex's overwrites it later, my device gets no error, only a changed record.
+- **Restore.** Each device keeps its last 20 actions in the same local file as the records, each with the before and after values of the records it touched. Undo writes the before-values back as a new edit. When a fetched change replaces a value I set in one of those actions, the app shows a notice that stays until dismissed: "Alex changed Milk; your quantity wasn't kept · Restore". Restore applies mine again. The comparison is needed because a rejected save reaches only the device that uploads second. If my edit uploads first and Alex's overwrites it later, my device gets no error, only a changed record.
 - **Pull-to-refresh** and every return to the foreground call the engine's fetch.
 - **Budget:** the sync target stays under 1,000 lines. Going over triggers the escalation rule in `AGENTS.md`.
 
@@ -85,8 +85,8 @@ UITests/
 ```
 
 - Every change is a `Command` run through `Home.applying`, which returns the new `Home` and an undo entry or throws a typed `Refusal`. Views call `HomeState.run` and read its ready values (`list`, `cart`, `catalog`, `addMatches`, settings rows); they never group, filter or sort.
-- In `ShoppingCore` an item's list fields are one optional `Listing`, so an item off the list cannot carry a quantity. No category means `Uncategorized`. A cart entry whose `listingID` is empty is one the shopper answered with `Buy anyway`. Undo and Restore compare and patch records field by field through their JSON form.
-- M1 is local only: one `Member`, `member-local`, stands for this device's shopper, and `HomeStore` writes `home.json` and `undo.json`. The selected store is in UserDefaults. The import format is in [import-format.md](import-format.md).
+- In `ShoppingCore` an item's list fields are one optional `Listing`, so an item off the list cannot carry a quantity. No category means `Uncategorized`. A cart entry holds the id of the listing that was carted, or of the listing that was current when the shopper chose `Buy anyway`; it is empty only after `Buy anyway` on an item that was off the list. Undo and Restore compare and patch records field by field through their JSON form, and a listing detail is only ever written onto the listing it came from: a listing made since is a different listing.
+- M1 is local only: one `Member`, `member-local`, stands for this device's shopper, and `HomeStore` writes one file, `home.json`, holding the Home and the undo list together (`{"home": …, "undo": …}`). It is replaced whole and atomically, so the two cannot disagree after a save that fails; a failed save puts memory back to what the file holds. What M2 keeps on the device beside them, such as the Restore notices, becomes another field of that file. A field added to a record or to the file later is optional or read with a default, so an older file still opens; a file that cannot be read is never replaced by an empty Home. The selected store is in UserDefaults. The import format is in [import-format.md](import-format.md).
 - Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
 - Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
 - Fixtures are JSON files that only Debug builds include. CI builds Release to prove the app builds without them.
@@ -166,7 +166,7 @@ Sizes are estimates.
 | Item | name, categoryRef, storeRule (any, only, can), storeRefs, note, oneTime, onList, listingID, quantity, urgent, listNote, personRef, addedAt, purchasedAt, purchasedBy |
 | CartEntry | itemRef, memberRef, listingID, cartedAt |
 
-Per device, outside the zone: the undo list, the selected store, the engine state.
+Per device, outside the zone: the undo list (in the same file as the records), the selected store, the engine state.
 
 ## Appendix: what was checked in Apple's documentation
 
