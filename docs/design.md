@@ -79,7 +79,7 @@ Packages/ShoppingKit
   ShoppingStore     the files (one actor HomeStore) and the main-actor HomeState snapshot
   ShoppingFixtures  fixture Homes as export files, with loaders
   ShoppingSync      record mapping and the engine delegate; arrives with M2
-App/             iOS views, App Intents
+App/             iOS views, App Intents: Groceries, Catalog, Cart, Settings, Shared
 Watch/           watchOS views
 UITests/
 ```
@@ -89,7 +89,8 @@ UITests/
 - M1 is local only: one `Member`, `member-local`, stands for this device's shopper, and `HomeStore` writes `home.json` and `undo.json`. The selected store is in UserDefaults. The import format is in [import-format.md](import-format.md).
 - Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
 - Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
-- Fixtures are JSON files that only Debug builds include. CI builds Release to prove the app builds without them.
+- Fixtures are JSON files that only Debug builds include: the Release configuration leaves the `ShoppingFixtures` product out of the app (`EXCLUDED_SOURCE_FILE_NAMES`), and code that uses it sits inside `#if DEBUG`. CI builds Release and fails if the app holds a fixture.
+- `Shopping.xcodeproj` holds the `MilkAndBananas` app target and the `UITests` target as folder-synchronized groups, so adding a file never edits the project file. A Debug launch with `-fixture <name>` starts on a fixture Home in a temporary directory.
 - Target: about 8,000 lines of app and tests at switchover, against roughly 100,000 in the old app. Reported in each milestone PR.
 
 ## 10. Tests and CI
