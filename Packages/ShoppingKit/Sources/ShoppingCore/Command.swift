@@ -113,12 +113,12 @@ extension Home {
 
         case let .unlist(id):
             let item = try item(id)
-            guard let listing = item.listing else { return ("", id) }
+            guard item.listing != nil else { return ("", id) }
             if item.oneTime {
                 remove(id)
             } else {
                 items[id]?.listing = nil
-                cart = cart.filter { $0.value.itemRef != id || $0.value.listingID != listing.id }
+                emptyCarts(of: id)
             }
             return ("Remove \(item.name)", id)
 
@@ -174,20 +174,20 @@ extension Home {
             return ("Take \(items[id]?.name ?? "") out of the cart", id)
 
         case let .buyAnyway(id):
-            cart[CartEntry.id(item: id, member: member)]?.listingID = nil
+            cart[CartEntry.id(item: id, member: member)]?.listingID = items[id]?.listing?.id
             return ("Buy \(items[id]?.name ?? "") anyway", id)
 
         case .checkout:
-            let mine = cart.filter { $0.value.memberRef == member }
-            for (key, entry) in mine {
-                if !isStale(entry), items[entry.itemRef]?.listing != nil {
+            let count = checkoutCount(me: member)
+            for (key, entry) in cart where entry.memberRef == member {
+                if checkoutTakes(entry) {
                     items[entry.itemRef]?.listing = nil
                     items[entry.itemRef]?.purchasedAt = now
                     items[entry.itemRef]?.purchasedBy = member
                 }
                 cart[key] = nil
             }
-            return ("Check out (\(mine.count))", nil)
+            return ("Check out (\(count))", nil)
 
         case let .addEntry(kind, name):
             let name = try uniqueName(name, kind, except: nil)
@@ -221,7 +221,13 @@ extension Home {
             return ("Delete \(entry.name)", id)
 
         case let .restore(overwrite):
-            update(overwrite.kind, overwrite.recordID) { $0?.setting(overwrite.mine, at: overwrite.path[...]) }
+            update(overwrite.kind, overwrite.recordID) { current in
+                // My value belonged to one listing. It is never written onto a later one.
+                guard overwrite.listingID == nil || current?.listingID == overwrite.listingID.map(JSONValue.string) else {
+                    return current
+                }
+                return current?.setting(overwrite.mine, at: overwrite.path[...])
+            }
             return ("Restore", overwrite.recordID)
         }
     }
@@ -276,6 +282,11 @@ extension Home {
 
     private mutating func remove(_ id: String) {
         items[id] = nil
+        emptyCarts(of: id)
+    }
+
+    /// Takes an item out of every member's cart, whatever listing each entry holds.
+    private mutating func emptyCarts(of id: String) {
         cart = cart.filter { $0.value.itemRef != id }
     }
 
@@ -307,7 +318,19 @@ extension Home {
         return items[entry.itemRef]?.listing?.id != listingID
     }
 
-    /// Drops one-time items bought 7 or more days ago. Run at launch; not undoable.
+    /// The number for `Check out (n)`: the items `me`'s checkout will take off the list.
+    /// Entries showing the Already purchased notice and entries whose item is off the list
+    /// leave the cart at checkout and are not counted.
+    public func checkoutCount(me: String = Member.localID) -> Int {
+        cart.values.count { $0.memberRef == me && checkoutTakes($0) }
+    }
+
+    private func checkoutTakes(_ entry: CartEntry) -> Bool {
+        !isStale(entry) && items[entry.itemRef]?.listing != nil
+    }
+
+    /// Drops one-time items bought 7 or more days ago. Run at launch and on return to the
+    /// foreground; not undoable.
     public func discardingExpiredOneTimeItems(at now: Date = Date()) -> Home {
         var home = self
         let cutoff = now.addingTimeInterval(-7 * 86_400)

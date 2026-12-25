@@ -49,3 +49,7 @@ Asked whether the new app returns to the old bundle ID at cutover: "Keep the new
 ## 2026-12-25 · Design approved
 
 Asked to approve the design (CKSyncEngine with a JSON file, a notice with Restore when someone's change replaces yours, "last bought by whom, when" kept on an item until its next checkout, shortcuts as two quick actions plus two Shortcuts actions): "Approve, start the spike". The design is [design.md](design.md).
+
+## 2026-12-25 · One local file for the Home and the undo list (orchestrator's choice)
+
+Not a user decision; the user has not been asked. A review found that with two files a save could write the Home and then fail on the undo list, so the app said the change "was undone" and showed it again after a relaunch. That breaks the user's condition for a lost change, that "the original state can be restored in the app". The orchestrator chose to keep the Home and the undo list in one file, `home.json`, written atomically (SHOPPING-565). It is one persistent file fewer than the approved design, so the escalation rule was not triggered.

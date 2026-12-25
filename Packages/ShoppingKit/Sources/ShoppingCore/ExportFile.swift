@@ -84,8 +84,9 @@ public enum ImportError: Error, Equatable, Sendable {
 
 extension Home {
     /// The record name given to a restriction whose store the file does not name, so the
-    /// item stays restricted and shows `Unknown store`.
-    static let missingStoreID = "store-missing"
+    /// item stays restricted and shows `Unknown store`. No store can get this record name:
+    /// `Names.recordName` always percent-encodes `_`.
+    static let missingStoreID = "store-_missing"
 
     /// Replaces the stores, categories, people, catalog and list with the file's. Keeps the
     /// Home's name and members. Every cart ends empty.

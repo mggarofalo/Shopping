@@ -84,7 +84,10 @@ struct UndoTests {
         try world.run(.editListing(item: milk, ListingEdit(quantity: 3)))
         let incoming = try world.home.applying(.editListing(item: milk, ListingEdit(quantity: 1)), by: World.alex).home
         let found = world.home.overwrites(of: world.undo.entries, by: incoming)
-        #expect(found == [Overwrite(kind: .item, recordID: milk, path: ["listing", "quantity"], mine: .number(3), theirs: .number(1))])
+        #expect(found == [Overwrite(
+            kind: .item, recordID: milk, path: ["listing", "quantity"], mine: .number(3), theirs: .number(1),
+            listingID: world.home.items[milk]?.listing?.id
+        )])
         let restored = try incoming.applying(.restore(try #require(found.first)))
         #expect(restored.home.items[milk]?.listing?.quantity == 3)
         #expect(restored.home.undoing(try #require(restored.undo)) == incoming)

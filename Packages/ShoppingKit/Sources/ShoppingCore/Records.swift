@@ -98,12 +98,64 @@ public struct Listing: Codable, Equatable, Sendable {
 public struct CartEntry: Codable, Equatable, Sendable {
     public internal(set) var itemRef: String
     public internal(set) var memberRef: String
-    /// The listing that was carted. `nil` after Buy anyway: the entry then takes whatever
-    /// listing exists at checkout and never shows the Already purchased notice.
+    /// The listing that was carted, or the listing that was current when the shopper chose
+    /// Buy anyway. `nil` after Buy anyway on an item that was off the list: the entry then
+    /// takes whatever listing exists at checkout and never shows the Already purchased notice.
     public internal(set) var listingID: String?
     public internal(set) var cartedAt: Date
 
     static func id(item: String, member: String) -> String { "cart-\(item)-\(member)" }
+}
+
+// MARK: - Reading saved records
+//
+// The rule for every record: a field added after the first build is optional or is read
+// with a default, so a file saved by an older build still opens. Only what makes a record
+// that record (a name, an id, a reference) is required.
+
+extension KeyedDecodingContainer {
+    fileprivate func value<T: Decodable>(_ key: Key, default fallback: T) throws -> T {
+        try decodeIfPresent(T.self, forKey: key) ?? fallback
+    }
+}
+
+extension Home {
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.value(.name, default: "Home")
+        members = try container.value(.members, default: [:])
+        stores = try container.value(.stores, default: [:])
+        categories = try container.value(.categories, default: [:])
+        people = try container.value(.people, default: [:])
+        items = try container.value(.items, default: [:])
+        cart = try container.value(.cart, default: [:])
+    }
+}
+
+extension Item {
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        categoryRef = try container.decodeIfPresent(String.self, forKey: .categoryRef)
+        storeRefs = try container.value(.storeRefs, default: [])
+        note = try container.value(.note, default: "")
+        oneTime = try container.value(.oneTime, default: false)
+        listing = try container.decodeIfPresent(Listing.self, forKey: .listing)
+        purchasedAt = try container.decodeIfPresent(Date.self, forKey: .purchasedAt)
+        purchasedBy = try container.decodeIfPresent(String.self, forKey: .purchasedBy)
+    }
+}
+
+extension Listing {
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        quantity = try container.decodeIfPresent(Int.self, forKey: .quantity)
+        note = try container.value(.note, default: "")
+        urgent = try container.value(.urgent, default: false)
+        personRef = try container.decodeIfPresent(String.self, forKey: .personRef)
+        addedAt = try container.decode(Date.self, forKey: .addedAt)
+    }
 }
 
 public enum RecordKind: String, Codable, Sendable {
