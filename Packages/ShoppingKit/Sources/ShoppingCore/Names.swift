@@ -7,9 +7,11 @@ public enum Names {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Two names are the same name when their keys match: case and surrounding spaces are ignored.
+    /// Two names are the same name when their keys match: case and surrounding spaces are
+    /// ignored. The key is in one Unicode form, so a name typed and the same name pasted
+    /// give the same key byte for byte.
     public static func key(_ name: String) -> String {
-        display(name).lowercased()
+        display(name).lowercased().precomposedStringWithCanonicalMapping
     }
 
     /// The form search compares: case, accents and repeated spaces are ignored.
@@ -24,9 +26,13 @@ public enum Names {
     )
 
     /// A record name two devices derive identically from the same name: ASCII, at most 200
-    /// characters after the prefix.
+    /// characters after the prefix. A longer name is cut and ends with a hash of the whole
+    /// name, so two long names that differ only at the end keep different record names.
     static func recordName(_ prefix: String, _ name: String) -> String {
         let encoded = key(name).addingPercentEncoding(withAllowedCharacters: recordNameCharacters) ?? ""
-        return "\(prefix)-\(encoded.prefix(200))"
+        guard encoded.count > 200 else { return "\(prefix)-\(encoded)" }
+        // FNV-1a: the same on every device and every launch, unlike `Hasher`.
+        let hash = encoded.utf8.reduce(14_695_981_039_346_656_037 as UInt64) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        return "\(prefix)-\(encoded.prefix(183))-\(String(hash, radix: 16))"
     }
 }

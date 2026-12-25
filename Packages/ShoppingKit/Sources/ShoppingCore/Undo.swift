@@ -41,31 +41,74 @@ public struct Overwrite: Codable, Equatable, Sendable {
     public let path: [String]
     public let mine: JSONValue?
     public let theirs: JSONValue?
+    /// The listing my value belonged to, when the field is a listing detail. Restore does
+    /// nothing once the item has a different listing.
+    public let listingID: String?
+
+    init(kind: RecordKind, recordID: String, path: [String], mine: JSONValue?, theirs: JSONValue?, listingID: String? = nil) {
+        self.kind = kind
+        self.recordID = recordID
+        self.path = path
+        self.mine = mine
+        self.theirs = theirs
+        self.listingID = listingID
+    }
+}
+
+extension JSONValue {
+    /// An item record's listing id, or `nil` when the item is off the list.
+    var listingID: JSONValue? { value(at: ["listing", "id"]) }
 }
 
 extension Home {
     /// Puts back the values this change replaced, and leaves alone every other field,
-    /// including ones changed since.
+    /// including ones changed since. A listing made since the change is not the listing the
+    /// change touched: undo neither edits nor removes nor replaces it. No cart is left
+    /// holding an item the undo deleted or took off the list.
     public func undoing(_ entry: UndoEntry) -> Home {
         var home = self
         for change in entry.changes {
             home.update(change.kind, change.id) { current in
-                guard let before = change.before else { return nil }
-                guard let after = change.after else { return current ?? before }
+                guard let after = change.after else { return current ?? change.before }
                 guard var record = current else { return nil }
-                for field in JSONValue.fieldChanges(from: before, to: after) {
+                guard let before = change.before else {
+                    // The change created this record. It goes, unless it is an item that
+                    // someone has listed again since.
+                    return record.listingID == nil || record.listingID == after.listingID ? nil : record
+                }
+                let fields = JSONValue.fieldChanges(from: before, to: after)
+                // A checkout or removal whose item has been listed again stays as it was:
+                // the newer listing is kept, and so is the record of my purchase.
+                let relisted = record.listingID != nil && fields.contains { $0.path == ["listing"] && $0.before != nil }
+                for field in fields {
+                    if field.path.first == "listing" {
+                        // Taking a listing off, or editing one: only the listing I changed.
+                        // Putting one back: only where there is none now.
+                        let expected = field.path.count == 1 && field.before != nil ? nil : after.listingID
+                        guard record.listingID == expected else { continue }
+                    } else if relisted, field.path == ["purchasedAt"] || field.path == ["purchasedBy"] {
+                        continue
+                    }
                     record = record.setting(field.before, at: field.path[...])
                 }
                 return record
             }
         }
+        // A listing the undo took off the list leaves every cart with it, as a removal does.
+        for change in entry.changes where change.kind == .item {
+            guard let removed = items[change.id]?.listing?.id, home.items[change.id]?.listing == nil else { continue }
+            home.cart = home.cart.filter { $0.value.itemRef != change.id || $0.value.listingID != removed }
+        }
+        home.cart = home.cart.filter { home.items[$0.value.itemRef] != nil }
         return home
     }
 
     /// The values changed in `entries` that stood in this Home and are different in `incoming`,
     /// newest change first. Used when fetched changes arrive, to offer Restore. Not an
     /// overwrite: a different field, the same value, anything on a record or listing I
-    /// created in that change, and a field that went because its item was bought or removed.
+    /// created in that change, a field that went because its item was bought or removed,
+    /// whether an item is on the list, a detail of a listing that has been replaced by a
+    /// new one, and the purchase stamps, which nobody sets by hand.
     public func overwrites(of entries: [UndoEntry], by incoming: Home) -> [Overwrite] {
         var found: [Overwrite] = []
         for entry in entries.reversed() {
@@ -74,7 +117,15 @@ extension Home {
                       let old = record(change.kind, change.id),
                       let new = incoming.record(change.kind, change.id) else { continue }
                 for field in JSONValue.fieldChanges(from: before, to: after) {
-                    if field.before == nil, case .object = field.after { continue }
+                    var listingID: String?
+                    if change.kind == .item {
+                        if field.path == ["listing"] || field.path == ["purchasedAt"] || field.path == ["purchasedBy"] { continue }
+                        if field.path.first == "listing" {
+                            guard case .string(let id)? = after.listingID,
+                                  old.listingID == .string(id), new.listingID == .string(id) else { continue }
+                            listingID = id
+                        }
+                    }
                     let theirs = new.value(at: field.path[...])
                     let seen = found.contains {
                         $0.kind == change.kind && $0.recordID == change.id && $0.path == field.path
@@ -82,7 +133,8 @@ extension Home {
                     guard !seen, old.value(at: field.path[...]) == field.after, theirs != field.after,
                           new.value(at: field.path.dropLast()) != nil else { continue }
                     found.append(Overwrite(
-                        kind: change.kind, recordID: change.id, path: field.path, mine: field.after, theirs: theirs
+                        kind: change.kind, recordID: change.id, path: field.path,
+                        mine: field.after, theirs: theirs, listingID: listingID
                     ))
                 }
             }
