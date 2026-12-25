@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change shopping-556-app-shell. Update Purpose after archive.
+Covers where each screen of the iPhone app is found, and what the app shows when the Home on the device cannot be read. The screens themselves are covered by their own capabilities.
 
 ## Requirements
 
