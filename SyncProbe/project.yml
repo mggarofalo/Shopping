@@ -1,0 +1,77 @@
+name: SyncProbe
+options:
+  bundleIdPrefix: com.mggarofalo
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+targets:
+  SyncProbe:
+    type: application
+    platform: iOS
+    sources: [Shared, iOS]
+    dependencies:
+      - target: SyncProbeWatch
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Sync Probe
+        CKSharingSupported: true
+        UIBackgroundModes: [remote-notification]
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: iOS/SyncProbe.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.icloud-container-environment: Development
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.mggarofalo.milkandbananas]
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-extended-share-access: [InProcessOneTimeLinks]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mggarofalo.milkandbananas
+        TARGETED_DEVICE_FAMILY: "1"
+  SyncProbeWatch:
+    type: application
+    platform: watchOS
+    sources: [Shared, Watch]
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Sync Probe
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.mggarofalo.milkandbananas
+        WKRunsIndependentlyOfCompanionApp: true
+        WKBackgroundModes: [remote-notification]
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: Watch/SyncProbeWatch.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.icloud-container-environment: Development
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.mggarofalo.milkandbananas]
+        com.apple.developer.icloud-services: [CloudKit]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mggarofalo.milkandbananas.watchkitapp
+schemes:
+  SyncProbe:
+    build:
+      targets:
+        SyncProbe: all
+    run:
+      config: Debug
+  SyncProbeWatch:
+    build:
+      targets:
+        SyncProbeWatch: all
+    run:
+      config: Debug

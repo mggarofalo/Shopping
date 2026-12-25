@@ -1,0 +1,481 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		055880C78637E7A389B2695C /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 345066E7F82B4564060B413E /* Log.swift */; };
+		0A85E80594814AD06C1B36C2 /* SyncProbeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D86F10C085C978B7FA45629 /* SyncProbeWatchApp.swift */; };
+		176410012479977783181718 /* HomeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 189A5F87393AE144B852C744 /* HomeStore.swift */; };
+		2544FFB8BDCF53C6B09C168C /* PeopleScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986FD8F4130A60B9A0FF9579 /* PeopleScreen.swift */; };
+		3FE806EA9B161605806E3D0D /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 345066E7F82B4564060B413E /* Log.swift */; };
+		44576DC8B624B7C7AA2A1914 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CF3765830AC877EECD06CB6 /* Model.swift */; };
+		525322EFC82FD877F46F41ED /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3BB6E8F6EF63F22611D4F9D /* Sharing.swift */; };
+		5A9164B9DEA56B0899CC31DF /* ListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 611128034DB757D629DBF253 /* ListScreen.swift */; };
+		5E91FC0AF8BC0C8F467120E7 /* SyncProbeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = F8A65BB38D6FC947C8DDE67D /* SyncProbeWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5F99F72F5BABB2BE8643871F /* SyncProbeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FFFDAEAF49F865ED14E453 /* SyncProbeApp.swift */; };
+		6F309E43C8FC62A99D885BB9 /* Records.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF1B666071B6E0523F1C207 /* Records.swift */; };
+		C1C593063515B48D65C5E801 /* HomeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 189A5F87393AE144B852C744 /* HomeStore.swift */; };
+		D04440D4EC75524A3FC83048 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3BB6E8F6EF63F22611D4F9D /* Sharing.swift */; };
+		F370A78F36E267F9632D64CA /* LogScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C97DA0740970F37CF1578DF6 /* LogScreen.swift */; };
+		F8422FEA69CF3537EA532432 /* Records.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF1B666071B6E0523F1C207 /* Records.swift */; };
+		F8CEC7294BD4AFAC469DB0E9 /* Scenarios.swift in Sources */ = {isa = PBXBuildFile; fileRef = 714870CD9243BAC2C2650580 /* Scenarios.swift */; };
+		FB0E94D33811BD8921B730D1 /* ScenariosScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 741097E3023DB102B627FE06 /* ScenariosScreen.swift */; };
+		FC02B14CA33253C2379990DF /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CF3765830AC877EECD06CB6 /* Model.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DE7DAACEE6C1BD0A968064AF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 40E078DDEFB74A0EB3486DED /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D7945242B372692619DF40C7;
+			remoteInfo = SyncProbeWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		37A7F78EE46BC756D980FDBD /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				5E91FC0AF8BC0C8F467120E7 /* SyncProbeWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		06D4719110709EFDCA478D3A /* SyncProbeWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SyncProbeWatch.entitlements; sourceTree = "<group>"; };
+		06FFFDAEAF49F865ED14E453 /* SyncProbeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncProbeApp.swift; sourceTree = "<group>"; };
+		0CF3765830AC877EECD06CB6 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		189A5F87393AE144B852C744 /* HomeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeStore.swift; sourceTree = "<group>"; };
+		345066E7F82B4564060B413E /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
+		3DB2AE9CD47FDAC3CE3F70A9 /* SyncProbe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SyncProbe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5D86F10C085C978B7FA45629 /* SyncProbeWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncProbeWatchApp.swift; sourceTree = "<group>"; };
+		611128034DB757D629DBF253 /* ListScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListScreen.swift; sourceTree = "<group>"; };
+		714870CD9243BAC2C2650580 /* Scenarios.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenarios.swift; sourceTree = "<group>"; };
+		7235B541001AB91F6B85E21D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		741097E3023DB102B627FE06 /* ScenariosScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenariosScreen.swift; sourceTree = "<group>"; };
+		986FD8F4130A60B9A0FF9579 /* PeopleScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleScreen.swift; sourceTree = "<group>"; };
+		AEF1B666071B6E0523F1C207 /* Records.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Records.swift; sourceTree = "<group>"; };
+		C97DA0740970F37CF1578DF6 /* LogScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogScreen.swift; sourceTree = "<group>"; };
+		F344E1D5BD995C20CF807A9B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F3BB6E8F6EF63F22611D4F9D /* Sharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharing.swift; sourceTree = "<group>"; };
+		F8A65BB38D6FC947C8DDE67D /* SyncProbeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SyncProbeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FD5028264CB37A15DA782413 /* SyncProbe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SyncProbe.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0BA67B3928BFCC7A59B54CF8 /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				189A5F87393AE144B852C744 /* HomeStore.swift */,
+				AEF1B666071B6E0523F1C207 /* Records.swift */,
+				F3BB6E8F6EF63F22611D4F9D /* Sharing.swift */,
+			);
+			path = Sync;
+			sourceTree = "<group>";
+		};
+		2BD0B588A8B2DED30F17CF3D /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				345066E7F82B4564060B413E /* Log.swift */,
+				0CF3765830AC877EECD06CB6 /* Model.swift */,
+				0BA67B3928BFCC7A59B54CF8 /* Sync */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		43A7D1C1A2F36ED6D48E0EF6 /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				F344E1D5BD995C20CF807A9B /* Info.plist */,
+				06D4719110709EFDCA478D3A /* SyncProbeWatch.entitlements */,
+				5D86F10C085C978B7FA45629 /* SyncProbeWatchApp.swift */,
+			);
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		485568C82DBF14ABEA2BF735 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				7235B541001AB91F6B85E21D /* Info.plist */,
+				611128034DB757D629DBF253 /* ListScreen.swift */,
+				C97DA0740970F37CF1578DF6 /* LogScreen.swift */,
+				986FD8F4130A60B9A0FF9579 /* PeopleScreen.swift */,
+				714870CD9243BAC2C2650580 /* Scenarios.swift */,
+				741097E3023DB102B627FE06 /* ScenariosScreen.swift */,
+				FD5028264CB37A15DA782413 /* SyncProbe.entitlements */,
+				06FFFDAEAF49F865ED14E453 /* SyncProbeApp.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		5BEDF9215A3B05E07553AE2E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				3DB2AE9CD47FDAC3CE3F70A9 /* SyncProbe.app */,
+				F8A65BB38D6FC947C8DDE67D /* SyncProbeWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C24D63B0E2C498ED5AF6D7D3 = {
+			isa = PBXGroup;
+			children = (
+				485568C82DBF14ABEA2BF735 /* iOS */,
+				2BD0B588A8B2DED30F17CF3D /* Shared */,
+				43A7D1C1A2F36ED6D48E0EF6 /* Watch */,
+				5BEDF9215A3B05E07553AE2E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1771848E9523D0B01F210267 /* SyncProbe */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C950A376FAE74A1EBDBF42A9 /* Build configuration list for PBXNativeTarget "SyncProbe" */;
+			buildPhases = (
+				EC81613E5511259F1CBF5695 /* Sources */,
+				37A7F78EE46BC756D980FDBD /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B9A0DBA8F50E2EFF6129B7CA /* PBXTargetDependency */,
+			);
+			name = SyncProbe;
+			packageProductDependencies = (
+			);
+			productName = SyncProbe;
+			productReference = 3DB2AE9CD47FDAC3CE3F70A9 /* SyncProbe.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D7945242B372692619DF40C7 /* SyncProbeWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 301F6AAAD19274DBB3754358 /* Build configuration list for PBXNativeTarget "SyncProbeWatch" */;
+			buildPhases = (
+				4F3FBCC37BF7BF2D40C0CD37 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SyncProbeWatch;
+			packageProductDependencies = (
+			);
+			productName = SyncProbeWatch;
+			productReference = F8A65BB38D6FC947C8DDE67D /* SyncProbeWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		40E078DDEFB74A0EB3486DED /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					1771848E9523D0B01F210267 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					D7945242B372692619DF40C7 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = C8EDE95F7502A40F5C136924 /* Build configuration list for PBXProject "SyncProbe" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C24D63B0E2C498ED5AF6D7D3;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5BEDF9215A3B05E07553AE2E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1771848E9523D0B01F210267 /* SyncProbe */,
+				D7945242B372692619DF40C7 /* SyncProbeWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4F3FBCC37BF7BF2D40C0CD37 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1C593063515B48D65C5E801 /* HomeStore.swift in Sources */,
+				055880C78637E7A389B2695C /* Log.swift in Sources */,
+				44576DC8B624B7C7AA2A1914 /* Model.swift in Sources */,
+				F8422FEA69CF3537EA532432 /* Records.swift in Sources */,
+				525322EFC82FD877F46F41ED /* Sharing.swift in Sources */,
+				0A85E80594814AD06C1B36C2 /* SyncProbeWatchApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EC81613E5511259F1CBF5695 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				176410012479977783181718 /* HomeStore.swift in Sources */,
+				5A9164B9DEA56B0899CC31DF /* ListScreen.swift in Sources */,
+				3FE806EA9B161605806E3D0D /* Log.swift in Sources */,
+				F370A78F36E267F9632D64CA /* LogScreen.swift in Sources */,
+				FC02B14CA33253C2379990DF /* Model.swift in Sources */,
+				2544FFB8BDCF53C6B09C168C /* PeopleScreen.swift in Sources */,
+				6F309E43C8FC62A99D885BB9 /* Records.swift in Sources */,
+				F8CEC7294BD4AFAC469DB0E9 /* Scenarios.swift in Sources */,
+				FB0E94D33811BD8921B730D1 /* ScenariosScreen.swift in Sources */,
+				D04440D4EC75524A3FC83048 /* Sharing.swift in Sources */,
+				5F99F72F5BABB2BE8643871F /* SyncProbeApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B9A0DBA8F50E2EFF6129B7CA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D7945242B372692619DF40C7 /* SyncProbeWatch */;
+			targetProxy = DE7DAACEE6C1BD0A968064AF /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1B2B7C2CB98BBBBAE84EA607 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Watch/SyncProbeWatch.entitlements;
+				INFOPLIST_FILE = Watch/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		2B22B7004A6DD4274604B0A6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Watch/SyncProbeWatch.entitlements;
+				INFOPLIST_FILE = Watch/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		40F1C605FC68F3CE12D87C72 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iOS/SyncProbe.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = iOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		6697EE2070A8B2864B41E45C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+		92679C5D57BCE37687CE2764 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		BC8857E1FEC82EAC54C2E1FE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iOS/SyncProbe.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = iOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		301F6AAAD19274DBB3754358 /* Build configuration list for PBXNativeTarget "SyncProbeWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2B22B7004A6DD4274604B0A6 /* Debug */,
+				1B2B7C2CB98BBBBAE84EA607 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C8EDE95F7502A40F5C136924 /* Build configuration list for PBXProject "SyncProbe" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				92679C5D57BCE37687CE2764 /* Debug */,
+				6697EE2070A8B2864B41E45C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C950A376FAE74A1EBDBF42A9 /* Build configuration list for PBXNativeTarget "SyncProbe" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BC8857E1FEC82EAC54C2E1FE /* Debug */,
+				40F1C605FC68F3CE12D87C72 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 40E078DDEFB74A0EB3486DED /* Project object */;
+}
