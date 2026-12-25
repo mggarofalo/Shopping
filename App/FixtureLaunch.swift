@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import ShoppingFixtures
+import ShoppingStore
 
 /// Debug builds only: `-fixture <name>` starts the app on a fixture Home in a fresh temporary
 /// directory, with its own settings, so a run never touches the real Home. `<name>` is a
@@ -18,7 +19,7 @@ struct FixtureLaunch {
         if name == Self.unreadable {
             data = Data("not a Home".utf8)
         } else if let fixture = Fixture(rawValue: name) {
-            data = try JSONEncoder().encode(fixture.home)
+            data = try JSONEncoder().encode(HomeStore.Contents(home: fixture.home))
         } else {
             preconditionFailure("-fixture \(name): no such fixture.")
         }
