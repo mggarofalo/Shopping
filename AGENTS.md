@@ -58,4 +58,8 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
 
 ## Build and test
 
-There is no app on this branch yet, so there are no build or test commands. They arrive with the first app milestone and will be written here then. Until then the only check is `openspec validate --all --strict`.
+- `swift test --package-path Packages/ShoppingKit` runs the package tests on this Mac in seconds. They need no simulator.
+- `swift test --package-path Packages/ShoppingKit -c release -Xswiftc -enable-testing` prints the launch-read, write and keystroke times at 500 and 1,000 items (lines starting `MEASURE`).
+- `openspec validate --all --strict`.
+
+There is no app target on this branch yet. Its build and test commands arrive with the first app milestone and will be written here then.

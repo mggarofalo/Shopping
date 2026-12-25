@@ -1,0 +1,334 @@
+{
+ "format": "shopping-export-1",
+ "stores": [
+  "Costco",
+  "Trader Joe's",
+  "Whole Foods",
+  "Target",
+  "Harbor Market"
+ ],
+ "categories": [
+  "Produce",
+  "Dairy",
+  "Bakery",
+  "Meat",
+  "Pantry",
+  "Frozen",
+  "Household",
+  "Drinks"
+ ],
+ "people": [
+  "Sam",
+  "Alex"
+ ],
+ "items": [
+  {
+   "name": "Apples",
+   "category": "Produce"
+  },
+  {
+   "name": "Bananas",
+   "category": "Produce",
+   "listed": {}
+  },
+  {
+   "name": "Jalapeño peppers",
+   "category": "Produce"
+  },
+  {
+   "name": "Kale",
+   "category": "Produce",
+   "listed": {
+    "note": "two bunches"
+   }
+  },
+  {
+   "name": "Lemons",
+   "category": "Produce"
+  },
+  {
+   "name": "Onions",
+   "category": "Produce"
+  },
+  {
+   "name": "Garlic",
+   "category": "Produce"
+  },
+  {
+   "name": "Spinach",
+   "category": "Produce"
+  },
+  {
+   "name": "Avocados",
+   "category": "Produce"
+  },
+  {
+   "name": "Carrots",
+   "category": "Produce"
+  },
+  {
+   "name": "Milk",
+   "category": "Dairy",
+   "note": "whole",
+   "listed": {
+    "quantity": 2,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Butter",
+   "category": "Dairy"
+  },
+  {
+   "name": "Yogurt",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 4
+   }
+  },
+  {
+   "name": "Eggs",
+   "category": "Dairy",
+   "note": "large",
+   "listed": {
+    "quantity": 12
+   }
+  },
+  {
+   "name": "Cheddar",
+   "category": "Dairy"
+  },
+  {
+   "name": "Sour cream",
+   "category": "Dairy"
+  },
+  {
+   "name": "Cream cheese",
+   "category": "Dairy"
+  },
+  {
+   "name": "Half and half",
+   "category": "Dairy"
+  },
+  {
+   "name": "Bread",
+   "category": "Bakery",
+   "note": "sourdough",
+   "listed": {}
+  },
+  {
+   "name": "Bagels",
+   "category": "Bakery"
+  },
+  {
+   "name": "Tortillas",
+   "category": "Bakery"
+  },
+  {
+   "name": "Rolls",
+   "category": "Bakery"
+  },
+  {
+   "name": "Chicken thighs",
+   "category": "Meat"
+  },
+  {
+   "name": "Ground beef",
+   "category": "Meat"
+  },
+  {
+   "name": "Bacon",
+   "category": "Meat"
+  },
+  {
+   "name": "Salmon",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods"
+   ],
+   "listed": {
+    "quantity": 2,
+    "note": "for Friday"
+   }
+  },
+  {
+   "name": "Sausage",
+   "category": "Meat"
+  },
+  {
+   "name": "Coffee",
+   "category": "Pantry",
+   "stores": [
+    "Costco",
+    "Trader Joe's"
+   ],
+   "note": "whole bean",
+   "listed": {
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Olive oil",
+   "category": "Pantry",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Rice",
+   "category": "Pantry",
+   "listed": {}
+  },
+  {
+   "name": "Pasta",
+   "category": "Pantry"
+  },
+  {
+   "name": "Flour",
+   "category": "Pantry"
+  },
+  {
+   "name": "Sugar",
+   "category": "Pantry"
+  },
+  {
+   "name": "Peanut butter",
+   "category": "Pantry"
+  },
+  {
+   "name": "Oats",
+   "category": "Pantry"
+  },
+  {
+   "name": "Black beans",
+   "category": "Pantry"
+  },
+  {
+   "name": "Chipotles in adobo",
+   "category": "Pantry"
+  },
+  {
+   "name": "Honey",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ],
+   "listed": {}
+  },
+  {
+   "name": "Crème fraîche",
+   "category": "Pantry"
+  },
+  {
+   "name": "Frozen peas",
+   "category": "Frozen"
+  },
+  {
+   "name": "Ice cream",
+   "category": "Frozen"
+  },
+  {
+   "name": "Frozen pizza",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Waffles",
+   "category": "Frozen"
+  },
+  {
+   "name": "Paper towels",
+   "category": "Household",
+   "stores": [
+    "Costco"
+   ],
+   "listed": {}
+  },
+  {
+   "name": "Toilet paper",
+   "category": "Household",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Dish soap",
+   "category": "Household",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Laundry detergent",
+   "category": "Household"
+  },
+  {
+   "name": "Trash bags",
+   "category": "Household",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Sponges",
+   "category": "Household"
+  },
+  {
+   "name": "Aluminum foil",
+   "category": "Household"
+  },
+  {
+   "name": "Sparkling water",
+   "category": "Drinks"
+  },
+  {
+   "name": "Orange juice",
+   "category": "Drinks"
+  },
+  {
+   "name": "Oat milk",
+   "category": "Drinks",
+   "listed": {
+    "person": "Alex"
+   }
+  },
+  {
+   "name": "Beer",
+   "category": "Drinks"
+  },
+  {
+   "name": "Tea",
+   "category": "Drinks"
+  },
+  {
+   "name": "Batteries"
+  },
+  {
+   "name": "Light bulbs",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Stamps"
+  },
+  {
+   "name": "Charcoal"
+  },
+  {
+   "name": "Ice"
+  },
+  {
+   "name": "Birthday candles",
+   "category": "Household",
+   "oneTime": true,
+   "listed": {
+    "quantity": 1
+   }
+  }
+ ]
+}

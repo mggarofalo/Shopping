@@ -47,3 +47,10 @@ A one-time item that was checked out and not restored SHALL be discarded 7 days 
 #### Scenario: Discarded
 - **WHEN** a one-time item was checked out 8 days ago and never restored
 - **THEN** it no longer exists anywhere in the app
+
+### Requirement: Removing a one-time item discards it
+Removing a one-time item from the list SHALL discard it, because it has no place in the catalog to return to. Undo SHALL bring it back onto the list as it was.
+
+#### Scenario: Removed and undone
+- **WHEN** I remove the one-time item `Birthday candles` from the list and then undo
+- **THEN** after the removal it exists nowhere in the app, and after the undo it is on the list again

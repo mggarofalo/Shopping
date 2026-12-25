@@ -18,7 +18,7 @@ The app SHALL show the Home's single grocery list: every listed item that is not
 - **THEN** Alex's list on their phone is unchanged
 
 ### Requirement: Grouping by category
-The list SHALL be grouped by category, with categories in the order set in Settings and items with no category under `Uncategorized`. Within a category, Urgent items SHALL come before Normal items. Purchase rules and stores SHALL NOT be used as grouping keys.
+The list SHALL be grouped by category, with categories in the order set in Settings and items with no category under `Uncategorized`, which SHALL come last. Within a category, Urgent items SHALL come before Normal items, and items of the same urgency SHALL be in name order. Purchase rules and stores SHALL NOT be used as grouping keys.
 
 #### Scenario: Category order
 - **WHEN** Settings orders categories `Produce`, `Dairy` and the list holds `Butter` (Dairy) and `Apples` (Produce)
@@ -27,6 +27,14 @@ The list SHALL be grouped by category, with categories in the order set in Setti
 #### Scenario: Urgent first
 - **WHEN** the Dairy section holds `Butter` (Normal) and `Yogurt` (Urgent)
 - **THEN** `Yogurt` is listed before `Butter`
+
+#### Scenario: Uncategorized last
+- **WHEN** the list holds `Tape` with no category and `Apples` (Produce)
+- **THEN** the `Uncategorized` section with `Tape` is shown below the `Produce` section
+
+#### Scenario: Name order
+- **WHEN** the Dairy section holds `Milk` and `Butter`, both Normal
+- **THEN** `Butter` is listed before `Milk`
 
 ### Requirement: Row content
 A row SHALL show the item's name, its quantity when one is set, its note for this listing when one is set, the assigned person when one is set, an Urgent marking when it is Urgent, and a trailing store summary as defined in `store-views`. A row SHALL NOT show the words `Only buy here`, `Can buy here` or `Needs store`.
@@ -92,3 +100,17 @@ With nothing listed outside my cart, the list SHALL say the list is empty and ke
 #### Scenario: Filters hide everything
 - **WHEN** the list holds only Normal items and I turn on the Urgent filter
 - **THEN** the screen says nothing matches and offers a reset, and tapping reset shows the items again
+
+### Requirement: Order of matches
+The add field SHALL offer at most 8 matching catalog items: first the item whose name is the typed text, then names that start with it, then names that contain it, each group in name order. Empty text SHALL offer no matches.
+
+#### Scenario: Starts-with first
+- **WHEN** the catalog holds `Oat milk`, `Milk`, `Milk chocolate` and `Almond milk` and I type `milk`
+- **THEN** the matches are `Milk`, `Milk chocolate`, `Almond milk`, `Oat milk`, in that order
+
+### Requirement: Removing from the list empties carts
+Removing an item from the list SHALL also take it out of every member's cart. No member SHALL be shown `Already purchased` for an item that was removed and not bought.
+
+#### Scenario: Removed while in Alex's cart
+- **WHEN** `Milk` is in Alex's cart and I remove `Milk` from the list
+- **THEN** `Milk` is in no cart and Alex sees no `Already purchased` notice for it

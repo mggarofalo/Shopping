@@ -1,0 +1,5491 @@
+{
+ "format": "shopping-export-1",
+ "stores": [
+  "Costco",
+  "Trader Joe's",
+  "Whole Foods",
+  "Target",
+  "Harbor Market"
+ ],
+ "categories": [
+  "Produce",
+  "Dairy",
+  "Bakery",
+  "Meat",
+  "Pantry",
+  "Frozen",
+  "Household",
+  "Drinks"
+ ],
+ "people": [
+  "Sam",
+  "Alex"
+ ],
+ "items": [
+  {
+   "name": "Spicy dates",
+   "note": "the usual",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam",
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Whole jalapeños",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Dried turkey",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Organic vinegar",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sliced ketchup",
+   "category": "Meat"
+  },
+  {
+   "name": "Sweet butter",
+   "category": "Pantry"
+  },
+  {
+   "name": "Frozen jam",
+   "category": "Meat"
+  },
+  {
+   "name": "Fresh quinoa",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Red turkey",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Baby walnuts",
+   "category": "Meat"
+  },
+  {
+   "name": "Canned figs"
+  },
+  {
+   "name": "Sweet eggs",
+   "category": "Frozen"
+  },
+  {
+   "name": "Dried garlic",
+   "category": "Household",
+   "listed": {}
+  },
+  {
+   "name": "Canned eggs",
+   "category": "Drinks",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Organic peas",
+   "category": "Frozen",
+   "stores": [
+    "Costco",
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Whole dumplings",
+   "category": "Meat"
+  },
+  {
+   "name": "Green muffins",
+   "category": "Pantry"
+  },
+  {
+   "name": "Low-fat jalapeños",
+   "category": "Meat"
+  },
+  {
+   "name": "Dried tofu",
+   "category": "Household"
+  },
+  {
+   "name": "Unsalted butter",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Golden sausages",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Canned flour",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Dried raisins",
+   "category": "Drinks"
+  },
+  {
+   "name": "Spicy peppers",
+   "category": "Meat"
+  },
+  {
+   "name": "Organic zucchini",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 7
+   }
+  },
+  {
+   "name": "Sliced hummus",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Golden oats",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Frozen bagels",
+   "category": "Bakery"
+  },
+  {
+   "name": "Frozen rice",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Fresh tomatoes",
+   "category": "Drinks"
+  },
+  {
+   "name": "Large milk"
+  },
+  {
+   "name": "Large apples",
+   "category": "Bakery",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Baby bagels",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Baby crackers",
+   "category": "Meat"
+  },
+  {
+   "name": "Organic flour",
+   "category": "Household"
+  },
+  {
+   "name": "Roasted raisins",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced quinoa",
+   "category": "Produce",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Green mushrooms",
+   "category": "Produce",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Baby olives",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Sweet yogurt",
+   "category": "Bakery"
+  },
+  {
+   "name": "Roasted lentils"
+  },
+  {
+   "name": "Spicy ketchup",
+   "category": "Produce"
+  },
+  {
+   "name": "Small spinach",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Whole zucchini",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Dried walnuts",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Roasted garlic",
+   "category": "Drinks"
+  },
+  {
+   "name": "Sweet nectarines",
+   "category": "Drinks"
+  },
+  {
+   "name": "Red jam",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden garlic",
+   "category": "Household",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Fresh lemons",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet ham",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Low-fat rice",
+   "category": "Household"
+  },
+  {
+   "name": "Organic nectarines",
+   "category": "Meat"
+  },
+  {
+   "name": "Large zucchini",
+   "category": "Frozen"
+  },
+  {
+   "name": "Organic pretzels",
+   "category": "Frozen"
+  },
+  {
+   "name": "Whole kale",
+   "category": "Drinks",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Whole muffins",
+   "category": "Meat",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Spicy crackers",
+   "category": "Produce"
+  },
+  {
+   "name": "Red waffles",
+   "category": "Dairy"
+  },
+  {
+   "name": "Salted salsa",
+   "category": "Frozen"
+  },
+  {
+   "name": "Fresh butter",
+   "listed": {
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Spicy muffins",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sweet jalapeños",
+   "category": "Household",
+   "stores": [
+    "Harbor Market",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Smoked vinegar",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Whole nectarines",
+   "category": "Meat"
+  },
+  {
+   "name": "Golden mushrooms",
+   "category": "Produce"
+  },
+  {
+   "name": "Spicy spinach",
+   "category": "Drinks"
+  },
+  {
+   "name": "Small jam",
+   "category": "Drinks",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Red ham",
+   "category": "Drinks",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Baby flour",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden almonds",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden figs",
+   "category": "Household"
+  },
+  {
+   "name": "Canned pretzels",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 1,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Small raisins",
+   "category": "Household",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Frozen edamame",
+   "category": "Household",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Green edamame",
+   "category": "Bakery"
+  },
+  {
+   "name": "Dried bagels",
+   "category": "Meat"
+  },
+  {
+   "name": "Canned jam",
+   "category": "Produce",
+   "note": "the usual"
+  },
+  {
+   "name": "Spicy tofu",
+   "category": "Drinks"
+  },
+  {
+   "name": "Dried eggs",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Baby sausages",
+   "stores": [
+    "Costco",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Baby zucchini",
+   "category": "Bakery"
+  },
+  {
+   "name": "Unsalted olives",
+   "category": "Meat"
+  },
+  {
+   "name": "Small apples",
+   "category": "Drinks"
+  },
+  {
+   "name": "Unsalted tofu",
+   "category": "Drinks",
+   "note": "the usual",
+   "listed": {}
+  },
+  {
+   "name": "Large eggs",
+   "category": "Dairy",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Green jalapeños",
+   "category": "Meat",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Dried yogurt",
+   "category": "Frozen"
+  },
+  {
+   "name": "Organic mushrooms",
+   "category": "Meat"
+  },
+  {
+   "name": "Red tomatoes",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden jalapeños"
+  },
+  {
+   "name": "Canned tomatoes",
+   "category": "Household",
+   "stores": [
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Unsalted oats",
+   "category": "Household",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Whole mushrooms",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sweet lemons",
+   "category": "Household"
+  },
+  {
+   "name": "Large tomatoes",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried nectarines",
+   "category": "Meat",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Small bagels",
+   "category": "Meat",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Whole raisins",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Unsalted apples",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby carrots"
+  },
+  {
+   "name": "Dried vinegar",
+   "category": "Pantry"
+  },
+  {
+   "name": "Green honey",
+   "category": "Meat"
+  },
+  {
+   "name": "Salted vinegar",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Smoked crackers",
+   "category": "Pantry",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Fresh raisins",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet sausages",
+   "category": "Pantry"
+  },
+  {
+   "name": "Whole carrots",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried cheese",
+   "category": "Drinks",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Smoked lentils",
+   "category": "Bakery",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Small quinoa",
+   "stores": [
+    "Harbor Market",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Frozen lentils",
+   "category": "Dairy"
+  },
+  {
+   "name": "Low-fat grapes",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Canned yogurt",
+   "category": "Drinks"
+  },
+  {
+   "name": "Dried peppers",
+   "category": "Produce"
+  },
+  {
+   "name": "Organic ham",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Large turkey",
+   "category": "Produce",
+   "stores": [
+    "Costco",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Low-fat peas",
+   "category": "Bakery"
+  },
+  {
+   "name": "Large lentils",
+   "category": "Pantry"
+  },
+  {
+   "name": "Large figs",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Dried lemons",
+   "listed": {
+    "quantity": 4,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Small turkey",
+   "category": "Pantry",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Roasted flour",
+   "category": "Household",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Red lemons",
+   "category": "Household"
+  },
+  {
+   "name": "Smoked sausages",
+   "category": "Produce"
+  },
+  {
+   "name": "Red spinach",
+   "category": "Drinks"
+  },
+  {
+   "name": "Small peppers",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Small mushrooms",
+   "category": "Bakery",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Frozen vinegar",
+   "category": "Household",
+   "stores": [
+    "Harbor Market",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Roasted walnuts",
+   "category": "Produce"
+  },
+  {
+   "name": "Red flour"
+  },
+  {
+   "name": "Smoked beans",
+   "category": "Frozen"
+  },
+  {
+   "name": "Spicy salmon",
+   "category": "Meat",
+   "listed": {}
+  },
+  {
+   "name": "Roasted carrots",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Salted noodles",
+   "category": "Drinks",
+   "stores": [
+    "Costco",
+    "Target"
+   ]
+  },
+  {
+   "name": "Baby tofu",
+   "category": "Dairy"
+  },
+  {
+   "name": "Baby dumplings",
+   "category": "Drinks"
+  },
+  {
+   "name": "Dried oats",
+   "category": "Meat"
+  },
+  {
+   "name": "Sliced rice",
+   "category": "Drinks"
+  },
+  {
+   "name": "Golden spinach",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Green flour",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Fresh crackers",
+   "category": "Bakery"
+  },
+  {
+   "name": "Low-fat eggs",
+   "category": "Drinks"
+  },
+  {
+   "name": "Sweet milk",
+   "category": "Pantry"
+  },
+  {
+   "name": "Baby rice",
+   "category": "Pantry",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Salted crackers",
+   "category": "Frozen",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Roasted bagels",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Unsalted peppers",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked apples",
+   "category": "Pantry"
+  },
+  {
+   "name": "Low-fat quinoa",
+   "category": "Household"
+  },
+  {
+   "name": "Roasted oats"
+  },
+  {
+   "name": "Large cheese",
+   "category": "Frozen",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Roasted tomatoes",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sliced crackers",
+   "category": "Bakery"
+  },
+  {
+   "name": "Baby nectarines",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Green dates",
+   "category": "Bakery"
+  },
+  {
+   "name": "Unsalted figs",
+   "category": "Household",
+   "listed": {}
+  },
+  {
+   "name": "Salted oats",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sliced turkey",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Low-fat vinegar",
+   "category": "Bakery"
+  },
+  {
+   "name": "Green figs"
+  },
+  {
+   "name": "Fresh yogurt",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Whole oats",
+   "category": "Produce"
+  },
+  {
+   "name": "Fresh almonds",
+   "category": "Household",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Roasted lemons",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sweet beans",
+   "category": "Household"
+  },
+  {
+   "name": "Sliced bagels",
+   "category": "Meat"
+  },
+  {
+   "name": "Fresh pretzels",
+   "category": "Meat"
+  },
+  {
+   "name": "Golden cheese",
+   "category": "Meat",
+   "note": "the usual",
+   "listed": {
+    "quantity": 7
+   }
+  },
+  {
+   "name": "Smoked almonds",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Whole garlic",
+   "stores": [
+    "Costco",
+    "Target"
+   ]
+  },
+  {
+   "name": "Sweet dumplings",
+   "category": "Drinks"
+  },
+  {
+   "name": "Fresh dumplings",
+   "category": "Pantry"
+  },
+  {
+   "name": "Spicy apples",
+   "category": "Bakery"
+  },
+  {
+   "name": "Green carrots",
+   "category": "Household"
+  },
+  {
+   "name": "Whole figs",
+   "category": "Produce",
+   "stores": [
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted cheese",
+   "category": "Bakery",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Small ham",
+   "category": "Frozen"
+  },
+  {
+   "name": "Roasted crackers",
+   "category": "Pantry"
+  },
+  {
+   "name": "Smoked salmon",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sliced walnuts",
+   "listed": {
+    "urgent": true,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Whole salmon",
+   "category": "Pantry",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Low-fat muffins",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked butter",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby quinoa",
+   "category": "Meat"
+  },
+  {
+   "name": "Unsalted noodles",
+   "category": "Produce"
+  },
+  {
+   "name": "Smoked quinoa",
+   "category": "Dairy"
+  },
+  {
+   "name": "Spicy nectarines",
+   "category": "Household",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Sweet ketchup",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Golden turkey",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Green waffles"
+  },
+  {
+   "name": "Roasted jam",
+   "category": "Drinks"
+  },
+  {
+   "name": "Golden raisins",
+   "category": "Pantry",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Roasted rice",
+   "category": "Produce",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Roasted salmon",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Whole cheese",
+   "category": "Drinks"
+  },
+  {
+   "name": "Roasted beans",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden lemons",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried peas",
+   "category": "Drinks"
+  },
+  {
+   "name": "Green cheese",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Small waffles",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Large oats",
+   "category": "Pantry"
+  },
+  {
+   "name": "Red noodles",
+   "category": "Household"
+  },
+  {
+   "name": "Organic honey",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Fresh zucchini",
+   "category": "Bakery",
+   "listed": {}
+  },
+  {
+   "name": "Fresh beans",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Whole butter",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Sliced dumplings",
+   "category": "Meat"
+  },
+  {
+   "name": "Low-fat figs",
+   "category": "Pantry"
+  },
+  {
+   "name": "Dried salsa",
+   "category": "Household"
+  },
+  {
+   "name": "Fresh rice",
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat dates",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Unsalted flour",
+   "category": "Household",
+   "stores": [
+    "Harbor Market",
+    "Target"
+   ]
+  },
+  {
+   "name": "Frozen peppers",
+   "category": "Meat"
+  },
+  {
+   "name": "Small rice",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sliced edamame",
+   "category": "Dairy"
+  },
+  {
+   "name": "Whole waffles",
+   "category": "Household",
+   "listed": {
+    "quantity": 1,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Dried jalapeños",
+   "category": "Frozen",
+   "stores": [
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Unsalted eggs",
+   "category": "Dairy",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Fresh muffins",
+   "category": "Dairy"
+  },
+  {
+   "name": "Canned salmon"
+  },
+  {
+   "name": "Spicy honey",
+   "category": "Pantry"
+  },
+  {
+   "name": "Large ketchup",
+   "category": "Meat"
+  },
+  {
+   "name": "Salted nectarines",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sweet lentils",
+   "category": "Meat",
+   "stores": [
+    "Target",
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat flour",
+   "category": "Pantry"
+  },
+  {
+   "name": "Dried tomatoes",
+   "category": "Meat"
+  },
+  {
+   "name": "Sliced raisins",
+   "category": "Meat"
+  },
+  {
+   "name": "Canned milk",
+   "category": "Frozen",
+   "listed": {}
+  },
+  {
+   "name": "Large garlic",
+   "category": "Bakery",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Baby jam",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Sliced nectarines",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Canned almonds",
+   "category": "Drinks"
+  },
+  {
+   "name": "Spicy vinegar",
+   "category": "Pantry"
+  },
+  {
+   "name": "Frozen noodles",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden noodles",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Whole tomatoes",
+   "category": "Produce",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Green salsa",
+   "category": "Dairy"
+  },
+  {
+   "name": "Organic salmon",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Salted carrots",
+   "category": "Meat"
+  },
+  {
+   "name": "Sweet peas",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam",
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Fresh edamame",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Green rice",
+   "category": "Bakery",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Red milk",
+   "category": "Produce"
+  },
+  {
+   "name": "Fresh grapes",
+   "category": "Pantry"
+  },
+  {
+   "name": "Salted almonds",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Large edamame",
+   "category": "Household"
+  },
+  {
+   "name": "Roasted pretzels",
+   "category": "Produce",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Spicy garlic",
+   "category": "Dairy",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Fresh turkey",
+   "category": "Produce"
+  },
+  {
+   "name": "Large jam"
+  },
+  {
+   "name": "Sweet flour",
+   "category": "Dairy"
+  },
+  {
+   "name": "Organic butter",
+   "category": "Dairy",
+   "note": "the usual",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Dried zucchini",
+   "category": "Household",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Baby hummus",
+   "category": "Household",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Smoked ham",
+   "category": "Dairy"
+  },
+  {
+   "name": "Low-fat spinach",
+   "category": "Dairy"
+  },
+  {
+   "name": "Dried waffles",
+   "category": "Drinks"
+  },
+  {
+   "name": "Fresh figs",
+   "category": "Household"
+  },
+  {
+   "name": "Whole hummus",
+   "category": "Frozen",
+   "stores": [
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Salted dates",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Dried ketchup",
+   "category": "Household"
+  },
+  {
+   "name": "Smoked jalapeños",
+   "category": "Dairy"
+  },
+  {
+   "name": "Smoked walnuts",
+   "category": "Bakery"
+  },
+  {
+   "name": "Large quinoa",
+   "category": "Meat",
+   "listed": {
+    "quantity": 4
+   }
+  },
+  {
+   "name": "Spicy hummus",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Fresh garlic",
+   "category": "Household",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen almonds",
+   "category": "Produce"
+  },
+  {
+   "name": "Salted bagels",
+   "category": "Dairy"
+  },
+  {
+   "name": "Unsalted pretzels",
+   "category": "Bakery"
+  },
+  {
+   "name": "Fresh eggs"
+  },
+  {
+   "name": "Dried muffins",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Sliced peppers",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Sweet rice",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet salmon",
+   "category": "Bakery"
+  },
+  {
+   "name": "Dried rice",
+   "category": "Drinks"
+  },
+  {
+   "name": "Unsalted jam",
+   "category": "Pantry",
+   "listed": {}
+  },
+  {
+   "name": "Roasted grapes",
+   "category": "Pantry",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Red jalapeños",
+   "category": "Drinks",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Smoked zucchini",
+   "category": "Bakery"
+  },
+  {
+   "name": "Organic yogurt",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen eggs",
+   "category": "Meat"
+  },
+  {
+   "name": "Sweet quinoa",
+   "category": "Meat"
+  },
+  {
+   "name": "Green raisins",
+   "category": "Meat",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Baby garlic",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Salted turkey",
+   "category": "Meat"
+  },
+  {
+   "name": "Low-fat butter",
+   "category": "Drinks"
+  },
+  {
+   "name": "Sliced beans",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Organic dumplings",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Small tofu",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sweet tofu",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Golden butter",
+   "category": "Meat"
+  },
+  {
+   "name": "Smoked lemons",
+   "category": "Meat"
+  },
+  {
+   "name": "Sweet kale",
+   "category": "Frozen"
+  },
+  {
+   "name": "Green lentils",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Fresh peppers",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Canned muffins",
+   "category": "Pantry",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Fresh waffles",
+   "category": "Drinks"
+  },
+  {
+   "name": "Canned quinoa",
+   "category": "Household"
+  },
+  {
+   "name": "Red peppers",
+   "category": "Produce"
+  },
+  {
+   "name": "Baby kale",
+   "listed": {
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Smoked cheese",
+   "category": "Dairy",
+   "stores": [
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Organic spinach",
+   "category": "Meat",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sliced apples",
+   "category": "Pantry"
+  },
+  {
+   "name": "Canned peas",
+   "category": "Meat"
+  },
+  {
+   "name": "Frozen sausages",
+   "category": "Drinks"
+  },
+  {
+   "name": "Roasted tofu",
+   "category": "Meat"
+  },
+  {
+   "name": "Unsalted vinegar",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Unsalted muffins",
+   "category": "Household",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Small peas",
+   "category": "Drinks"
+  },
+  {
+   "name": "Salted walnuts"
+  },
+  {
+   "name": "Whole lemons",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sweet edamame",
+   "category": "Bakery",
+   "listed": {
+    "quantity": 7
+   }
+  },
+  {
+   "name": "Whole peppers",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sliced muffins",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Baby grapes",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden carrots",
+   "category": "Pantry"
+  },
+  {
+   "name": "Frozen honey",
+   "category": "Bakery"
+  },
+  {
+   "name": "Organic milk",
+   "category": "Produce"
+  },
+  {
+   "name": "Roasted muffins",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Dried carrots",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Large dates",
+   "category": "Drinks"
+  },
+  {
+   "name": "Canned salsa",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Salted honey",
+   "category": "Meat"
+  },
+  {
+   "name": "Sweet jam",
+   "category": "Household",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Frozen carrots",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Fresh tofu",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Baby ham",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby peas",
+   "category": "Bakery"
+  },
+  {
+   "name": "Frozen flour",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Baby honey"
+  },
+  {
+   "name": "Low-fat hummus",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sweet salsa",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Spicy zucchini",
+   "category": "Dairy"
+  },
+  {
+   "name": "Whole milk",
+   "category": "Meat"
+  },
+  {
+   "name": "Red almonds",
+   "category": "Drinks"
+  },
+  {
+   "name": "Smoked figs",
+   "category": "Frozen",
+   "note": "the usual",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Spicy carrots",
+   "category": "Produce",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Unsalted lemons",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Whole eggs",
+   "category": "Produce"
+  },
+  {
+   "name": "Unsalted sausages"
+  },
+  {
+   "name": "Red cheese",
+   "category": "Dairy"
+  },
+  {
+   "name": "Organic garlic",
+   "category": "Pantry"
+  },
+  {
+   "name": "Canned crackers",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet muffins",
+   "category": "Drinks",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Spicy cheese",
+   "category": "Household"
+  },
+  {
+   "name": "Unsalted spinach",
+   "category": "Frozen"
+  },
+  {
+   "name": "Red ketchup",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried olives",
+   "category": "Meat",
+   "listed": {}
+  },
+  {
+   "name": "Organic olives",
+   "category": "Meat",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Low-fat garlic",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced tofu",
+   "category": "Meat"
+  },
+  {
+   "name": "Low-fat pretzels",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried milk",
+   "category": "Pantry"
+  },
+  {
+   "name": "Red muffins",
+   "category": "Dairy"
+  },
+  {
+   "name": "Large yogurt",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Baby apples",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Whole grapes",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat peppers",
+   "category": "Dairy"
+  },
+  {
+   "name": "Low-fat salmon",
+   "category": "Pantry"
+  },
+  {
+   "name": "Organic kale",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Organic ketchup",
+   "category": "Frozen",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Low-fat apples",
+   "category": "Household",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Green tofu",
+   "category": "Dairy"
+  },
+  {
+   "name": "Organic waffles",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Small almonds",
+   "category": "Drinks"
+  },
+  {
+   "name": "Fresh apples",
+   "category": "Household"
+  },
+  {
+   "name": "Fresh lentils",
+   "category": "Produce",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Large kale",
+   "category": "Meat",
+   "stores": [
+    "Costco",
+    "Target"
+   ]
+  },
+  {
+   "name": "Unsalted rice",
+   "category": "Frozen"
+  },
+  {
+   "name": "Spicy walnuts"
+  },
+  {
+   "name": "Green jam",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen dumplings",
+   "category": "Household",
+   "listed": {}
+  },
+  {
+   "name": "Salted quinoa",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Golden ham",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Frozen quinoa",
+   "category": "Meat"
+  },
+  {
+   "name": "Red peas",
+   "category": "Produce"
+  },
+  {
+   "name": "Sliced noodles",
+   "category": "Meat"
+  },
+  {
+   "name": "Dried mushrooms",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Organic hummus",
+   "category": "Meat",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Smoked carrots",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Red lentils",
+   "category": "Dairy"
+  },
+  {
+   "name": "Canned oats",
+   "category": "Dairy"
+  },
+  {
+   "name": "Sliced lentils",
+   "category": "Drinks"
+  },
+  {
+   "name": "Canned butter",
+   "category": "Bakery",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Spicy oats",
+   "category": "Meat",
+   "stores": [
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Red hummus",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Smoked spinach",
+   "category": "Drinks"
+  },
+  {
+   "name": "Small muffins",
+   "category": "Bakery"
+  },
+  {
+   "name": "Spicy figs",
+   "category": "Pantry"
+  },
+  {
+   "name": "Fresh salmon"
+  },
+  {
+   "name": "Large flour",
+   "category": "Frozen",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Low-fat zucchini",
+   "category": "Produce",
+   "stores": [
+    "Costco",
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Red eggs",
+   "category": "Bakery"
+  },
+  {
+   "name": "Canned walnuts",
+   "category": "Frozen"
+  },
+  {
+   "name": "Canned apples",
+   "category": "Bakery"
+  },
+  {
+   "name": "Canned nectarines",
+   "category": "Produce",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Baby eggs",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Golden dates",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Green butter",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen kale"
+  },
+  {
+   "name": "Fresh oats",
+   "category": "Drinks"
+  },
+  {
+   "name": "Smoked bagels",
+   "category": "Pantry"
+  },
+  {
+   "name": "Smoked rice",
+   "category": "Produce",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Sweet tomatoes",
+   "category": "Household",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Spicy raisins",
+   "category": "Drinks"
+  },
+  {
+   "name": "Salted raisins",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Dried ham",
+   "category": "Drinks"
+  },
+  {
+   "name": "Large muffins",
+   "category": "Meat",
+   "listed": {
+    "quantity": 4
+   }
+  },
+  {
+   "name": "Fresh carrots",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Spicy eggs",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Fresh olives",
+   "category": "Frozen"
+  },
+  {
+   "name": "Red bagels",
+   "category": "Drinks"
+  },
+  {
+   "name": "Spicy almonds",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen salmon",
+   "category": "Bakery"
+  },
+  {
+   "name": "Canned raisins",
+   "category": "Bakery",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Salted hummus",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Red edamame",
+   "category": "Meat"
+  },
+  {
+   "name": "Smoked honey",
+   "category": "Pantry"
+  },
+  {
+   "name": "Golden edamame",
+   "category": "Household"
+  },
+  {
+   "name": "Smoked jam",
+   "note": "the usual",
+   "listed": {
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Smoked dates",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Frozen muffins",
+   "category": "Pantry",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Organic beans",
+   "category": "Bakery"
+  },
+  {
+   "name": "Small butter",
+   "category": "Pantry"
+  },
+  {
+   "name": "Low-fat mushrooms",
+   "category": "Bakery"
+  },
+  {
+   "name": "Dried sausages",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden ketchup",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Salted muffins",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Whole yogurt",
+   "category": "Bakery"
+  },
+  {
+   "name": "Canned dumplings"
+  },
+  {
+   "name": "Small ketchup",
+   "category": "Pantry"
+  },
+  {
+   "name": "Golden flour",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Large sausages",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Organic bagels",
+   "category": "Drinks",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Baby edamame",
+   "category": "Bakery"
+  },
+  {
+   "name": "Smoked hummus",
+   "category": "Household"
+  },
+  {
+   "name": "Red raisins",
+   "category": "Household"
+  },
+  {
+   "name": "Large honey",
+   "category": "Bakery"
+  },
+  {
+   "name": "Green ham",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Whole tofu",
+   "stores": [
+    "Harbor Market",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Smoked peppers",
+   "category": "Produce",
+   "note": "the usual"
+  },
+  {
+   "name": "Green beans",
+   "category": "Meat"
+  },
+  {
+   "name": "Whole ham",
+   "category": "Pantry"
+  },
+  {
+   "name": "Sliced milk",
+   "category": "Bakery",
+   "listed": {}
+  },
+  {
+   "name": "Large tofu",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Frozen apples",
+   "category": "Bakery",
+   "stores": [
+    "Costco",
+    "Target"
+   ]
+  },
+  {
+   "name": "Whole salsa",
+   "category": "Meat"
+  },
+  {
+   "name": "Canned vinegar",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Green bagels",
+   "category": "Produce"
+  },
+  {
+   "name": "Organic sausages"
+  },
+  {
+   "name": "Frozen yogurt",
+   "category": "Produce",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Whole olives",
+   "category": "Bakery",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Roasted butter",
+   "category": "Frozen"
+  },
+  {
+   "name": "Unsalted edamame",
+   "category": "Produce"
+  },
+  {
+   "name": "Salted cheese",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet olives",
+   "category": "Bakery",
+   "listed": {
+    "quantity": 7
+   }
+  },
+  {
+   "name": "Spicy salsa",
+   "category": "Meat",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Salted ketchup",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Green peppers",
+   "category": "Dairy"
+  },
+  {
+   "name": "Dried apples"
+  },
+  {
+   "name": "Sliced olives",
+   "category": "Produce"
+  },
+  {
+   "name": "Golden crackers",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted waffles",
+   "category": "Frozen",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Large raisins",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Low-fat yogurt",
+   "category": "Drinks"
+  },
+  {
+   "name": "Salted peas",
+   "category": "Pantry"
+  },
+  {
+   "name": "Unsalted carrots",
+   "category": "Produce"
+  },
+  {
+   "name": "Sliced flour",
+   "category": "Dairy",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Sweet peppers",
+   "category": "Frozen",
+   "stores": [
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked waffles",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Fresh bagels",
+   "category": "Bakery"
+  },
+  {
+   "name": "Organic noodles",
+   "category": "Meat"
+  },
+  {
+   "name": "Sliced dates",
+   "category": "Pantry"
+  },
+  {
+   "name": "Whole dates",
+   "category": "Pantry"
+  },
+  {
+   "name": "Sweet garlic",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Frozen waffles",
+   "category": "Bakery",
+   "stores": [
+    "Costco",
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Spicy sausages",
+   "category": "Meat"
+  },
+  {
+   "name": "Whole flour",
+   "category": "Drinks"
+  },
+  {
+   "name": "Unsalted cheese",
+   "category": "Drinks"
+  },
+  {
+   "name": "Small tomatoes",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam",
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Salted pretzels",
+   "category": "Frozen",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Roasted noodles",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Smoked grapes",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Salted waffles",
+   "category": "Pantry"
+  },
+  {
+   "name": "Low-fat milk",
+   "category": "Bakery"
+  },
+  {
+   "name": "Low-fat kale",
+   "category": "Frozen"
+  },
+  {
+   "name": "Low-fat edamame",
+   "category": "Produce",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Small walnuts",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods",
+    "Target"
+   ]
+  },
+  {
+   "name": "Dried crackers",
+   "category": "Bakery"
+  },
+  {
+   "name": "Sliced garlic",
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced grapes",
+   "category": "Household"
+  },
+  {
+   "name": "Spicy milk",
+   "category": "Dairy",
+   "listed": {}
+  },
+  {
+   "name": "Green apples",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Organic turkey",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Frozen walnuts",
+   "category": "Frozen"
+  },
+  {
+   "name": "Fresh noodles",
+   "category": "Frozen"
+  },
+  {
+   "name": "Frozen tomatoes",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Baby almonds",
+   "category": "Dairy"
+  },
+  {
+   "name": "Spicy mushrooms",
+   "category": "Meat",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Large carrots",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Whole spinach",
+   "category": "Bakery"
+  },
+  {
+   "name": "Roasted spinach",
+   "category": "Drinks"
+  },
+  {
+   "name": "Small dates",
+   "category": "Dairy"
+  },
+  {
+   "name": "Low-fat tofu",
+   "category": "Frozen",
+   "note": "the usual",
+   "listed": {
+    "quantity": 1,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Sliced butter",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Green walnuts",
+   "category": "Household",
+   "stores": [
+    "Harbor Market",
+    "Target"
+   ]
+  },
+  {
+   "name": "Spicy butter",
+   "category": "Household"
+  },
+  {
+   "name": "Frozen figs",
+   "category": "Produce"
+  },
+  {
+   "name": "Small hummus",
+   "category": "Dairy"
+  },
+  {
+   "name": "Dried pretzels"
+  },
+  {
+   "name": "Whole sausages",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen oats",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sweet zucchini",
+   "category": "Household"
+  },
+  {
+   "name": "Golden jam",
+   "category": "Produce"
+  },
+  {
+   "name": "Low-fat cheese",
+   "category": "Pantry"
+  },
+  {
+   "name": "Low-fat salsa",
+   "category": "Bakery",
+   "listed": {}
+  },
+  {
+   "name": "Salted rice",
+   "category": "Dairy",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Roasted quinoa",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Golden tofu",
+   "category": "Dairy"
+  },
+  {
+   "name": "Whole almonds"
+  },
+  {
+   "name": "Roasted honey",
+   "category": "Pantry"
+  },
+  {
+   "name": "Canned honey",
+   "category": "Bakery"
+  },
+  {
+   "name": "Red carrots",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Salted milk",
+   "category": "Pantry",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Canned rice",
+   "category": "Produce",
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat almonds",
+   "category": "Household"
+  },
+  {
+   "name": "Canned jalapeños",
+   "category": "Dairy"
+  },
+  {
+   "name": "Low-fat sausages",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Low-fat dumplings",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Small grapes",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Sliced eggs",
+   "category": "Household"
+  },
+  {
+   "name": "Sweet spinach",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted figs",
+   "category": "Dairy"
+  },
+  {
+   "name": "Spicy tomatoes",
+   "category": "Dairy"
+  },
+  {
+   "name": "Golden grapes",
+   "category": "Produce",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Baby pretzels",
+   "category": "Household",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Small pretzels",
+   "category": "Frozen"
+  },
+  {
+   "name": "Spicy olives",
+   "category": "Household"
+  },
+  {
+   "name": "Sliced sausages",
+   "category": "Produce",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden vinegar",
+   "listed": {
+    "urgent": true,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Small lentils",
+   "category": "Drinks",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Roasted zucchini",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Salted eggs",
+   "category": "Bakery"
+  },
+  {
+   "name": "Roasted nectarines",
+   "category": "Pantry"
+  },
+  {
+   "name": "Roasted peas",
+   "category": "Dairy"
+  },
+  {
+   "name": "Red tofu",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Unsalted ketchup",
+   "category": "Pantry",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Canned zucchini",
+   "category": "Household",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Whole beans",
+   "category": "Household"
+  },
+  {
+   "name": "Smoked peas"
+  },
+  {
+   "name": "Organic lentils",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sweet raisins",
+   "category": "Meat",
+   "listed": {
+    "quantity": 4
+   }
+  },
+  {
+   "name": "Frozen dates",
+   "category": "Frozen",
+   "stores": [
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Salted beans",
+   "category": "Household",
+   "stores": [
+    "Harbor Market",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Small nectarines",
+   "category": "Dairy"
+  },
+  {
+   "name": "Large rice",
+   "category": "Pantry"
+  },
+  {
+   "name": "Golden walnuts",
+   "category": "Drinks"
+  },
+  {
+   "name": "Red dates",
+   "category": "Dairy"
+  },
+  {
+   "name": "Red pretzels",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Fresh mushrooms",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Red beans",
+   "category": "Pantry"
+  },
+  {
+   "name": "Frozen spinach",
+   "category": "Pantry"
+  },
+  {
+   "name": "Unsalted salmon",
+   "category": "Bakery"
+  },
+  {
+   "name": "Green olives",
+   "category": "Pantry",
+   "listed": {}
+  },
+  {
+   "name": "Smoked noodles",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Frozen pretzels",
+   "category": "Meat",
+   "stores": [
+    "Costco",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Small kale",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Fresh dates",
+   "category": "Frozen"
+  },
+  {
+   "name": "Small olives",
+   "category": "Bakery"
+  },
+  {
+   "name": "Roasted yogurt"
+  },
+  {
+   "name": "Small jalapeños",
+   "category": "Dairy",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Canned tofu",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Baby beans",
+   "category": "Drinks"
+  },
+  {
+   "name": "Dried figs",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden honey",
+   "category": "Frozen"
+  },
+  {
+   "name": "Green hummus",
+   "category": "Pantry",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Green garlic",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Baby ketchup",
+   "category": "Pantry",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Spicy noodles",
+   "category": "Frozen"
+  },
+  {
+   "name": "Dried kale"
+  },
+  {
+   "name": "Red honey",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen ketchup",
+   "category": "Bakery"
+  },
+  {
+   "name": "Salted tofu",
+   "category": "Frozen",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Organic salsa",
+   "category": "Bakery",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Dried spinach",
+   "category": "Pantry"
+  },
+  {
+   "name": "Small salsa",
+   "category": "Drinks"
+  },
+  {
+   "name": "Dried almonds",
+   "category": "Meat"
+  },
+  {
+   "name": "Golden tomatoes",
+   "category": "Dairy",
+   "note": "the usual",
+   "listed": {}
+  },
+  {
+   "name": "Low-fat crackers",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Baby lemons",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Roasted salsa",
+   "category": "Drinks"
+  },
+  {
+   "name": "Organic raisins",
+   "category": "Meat"
+  },
+  {
+   "name": "Baby oats",
+   "category": "Household"
+  },
+  {
+   "name": "Salted garlic",
+   "category": "Produce"
+  },
+  {
+   "name": "Fresh peas",
+   "category": "Frozen",
+   "stores": [
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Spicy kale",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted lentils",
+   "category": "Meat"
+  },
+  {
+   "name": "Organic cheese",
+   "category": "Dairy"
+  },
+  {
+   "name": "Spicy yogurt",
+   "category": "Household"
+  },
+  {
+   "name": "Small garlic",
+   "listed": {
+    "quantity": 7,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Roasted hummus",
+   "category": "Bakery",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Spicy grapes",
+   "category": "Produce",
+   "stores": [
+    "Harbor Market",
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat lentils",
+   "category": "Produce"
+  },
+  {
+   "name": "Roasted vinegar",
+   "category": "Dairy"
+  },
+  {
+   "name": "Large peppers",
+   "category": "Pantry"
+  },
+  {
+   "name": "Red kale",
+   "category": "Pantry"
+  },
+  {
+   "name": "Organic figs",
+   "category": "Produce",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Spicy flour",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Roasted sausages",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Fresh ham"
+  },
+  {
+   "name": "Frozen grapes",
+   "category": "Frozen"
+  },
+  {
+   "name": "Large salsa",
+   "category": "Drinks",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Small milk",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Organic edamame",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Baby raisins",
+   "category": "Pantry"
+  },
+  {
+   "name": "Dried salmon",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden bagels",
+   "category": "Drinks"
+  },
+  {
+   "name": "Golden zucchini",
+   "category": "Pantry"
+  },
+  {
+   "name": "Organic tomatoes",
+   "category": "Produce",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Low-fat tomatoes",
+   "stores": [
+    "Costco",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Canned dates",
+   "category": "Produce"
+  },
+  {
+   "name": "Frozen jalapeños",
+   "category": "Bakery"
+  },
+  {
+   "name": "Sliced ham",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Small zucchini",
+   "category": "Produce",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Salted jalapeños",
+   "category": "Drinks",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Small lemons",
+   "category": "Dairy",
+   "stores": [
+    "Harbor Market",
+    "Target"
+   ]
+  },
+  {
+   "name": "Unsalted raisins",
+   "category": "Produce"
+  },
+  {
+   "name": "Sweet almonds",
+   "category": "Pantry"
+  },
+  {
+   "name": "Golden beans",
+   "category": "Drinks"
+  },
+  {
+   "name": "Frozen mushrooms",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet pretzels",
+   "category": "Drinks",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Salted salmon",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Organic dates",
+   "category": "Meat"
+  },
+  {
+   "name": "Baby butter",
+   "category": "Dairy"
+  },
+  {
+   "name": "Large mushrooms",
+   "category": "Drinks"
+  },
+  {
+   "name": "Green dumplings",
+   "category": "Produce",
+   "listed": {}
+  },
+  {
+   "name": "Green oats",
+   "category": "Household",
+   "stores": [
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat oats",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Green eggs",
+   "category": "Frozen"
+  },
+  {
+   "name": "Spicy lemons"
+  },
+  {
+   "name": "Roasted dates",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby salmon",
+   "category": "Bakery"
+  },
+  {
+   "name": "Unsalted zucchini",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Dried beans",
+   "category": "Household",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Salted dumplings",
+   "category": "Dairy"
+  },
+  {
+   "name": "Roasted eggs",
+   "category": "Dairy"
+  },
+  {
+   "name": "Canned lemons",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby lentils",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 1,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Red olives",
+   "category": "Dairy",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Whole ketchup",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Organic jam",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked flour",
+   "category": "Dairy"
+  },
+  {
+   "name": "Spicy ham",
+   "category": "Frozen"
+  },
+  {
+   "name": "Small oats",
+   "category": "Household"
+  },
+  {
+   "name": "Low-fat ketchup",
+   "category": "Pantry",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Fresh vinegar",
+   "category": "Drinks",
+   "stores": [
+    "Costco",
+    "Target"
+   ]
+  },
+  {
+   "name": "Organic tofu",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden kale",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Large walnuts",
+   "category": "Dairy"
+  },
+  {
+   "name": "Salted edamame",
+   "listed": {
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Small edamame",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Whole apples",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Organic carrots",
+   "category": "Drinks"
+  },
+  {
+   "name": "Unsalted beans",
+   "category": "Household"
+  },
+  {
+   "name": "Spicy dumplings",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Small noodles",
+   "category": "Pantry"
+  },
+  {
+   "name": "Salted apples",
+   "category": "Bakery",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Green noodles",
+   "category": "Pantry",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sliced figs",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby turkey"
+  },
+  {
+   "name": "Large salmon",
+   "category": "Pantry"
+  },
+  {
+   "name": "Sweet carrots",
+   "category": "Frozen",
+   "note": "the usual",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Green turkey",
+   "category": "Produce",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Whole noodles",
+   "category": "Household",
+   "stores": [
+    "Harbor Market",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Salted tomatoes",
+   "category": "Bakery"
+  },
+  {
+   "name": "Sliced vinegar",
+   "category": "Frozen"
+  },
+  {
+   "name": "Dried dates",
+   "category": "Dairy"
+  },
+  {
+   "name": "Sliced carrots",
+   "category": "Household"
+  },
+  {
+   "name": "Canned garlic",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet dates",
+   "stores": [
+    "Costco",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Roasted olives",
+   "category": "Household"
+  },
+  {
+   "name": "Smoked turkey",
+   "category": "Household"
+  },
+  {
+   "name": "Smoked salsa",
+   "category": "Drinks"
+  },
+  {
+   "name": "Spicy bagels",
+   "category": "Frozen",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Red quinoa",
+   "category": "Frozen",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Whole turkey",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Green pretzels",
+   "category": "Household"
+  },
+  {
+   "name": "Sweet waffles",
+   "category": "Frozen"
+  },
+  {
+   "name": "Unsalted almonds",
+   "category": "Drinks"
+  },
+  {
+   "name": "Whole walnuts"
+  },
+  {
+   "name": "Canned mushrooms",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Baby noodles",
+   "category": "Produce",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Small figs",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet turkey",
+   "category": "Drinks"
+  },
+  {
+   "name": "Golden olives",
+   "category": "Frozen"
+  },
+  {
+   "name": "Green spinach",
+   "category": "Drinks",
+   "listed": {
+    "quantity": 4
+   }
+  },
+  {
+   "name": "Whole vinegar",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Golden quinoa",
+   "category": "Household",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Golden yogurt",
+   "category": "Produce"
+  },
+  {
+   "name": "Red rice",
+   "note": "the usual"
+  },
+  {
+   "name": "Green yogurt",
+   "category": "Drinks"
+  },
+  {
+   "name": "Spicy quinoa",
+   "category": "Frozen"
+  },
+  {
+   "name": "Frozen milk",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Red dumplings",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Dried flour",
+   "category": "Drinks"
+  },
+  {
+   "name": "Canned noodles",
+   "category": "Pantry"
+  },
+  {
+   "name": "Red butter",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden dumplings",
+   "category": "Dairy",
+   "listed": {}
+  },
+  {
+   "name": "Whole lentils",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted ham",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Salted butter",
+   "category": "Bakery"
+  },
+  {
+   "name": "Baby milk",
+   "category": "Dairy"
+  },
+  {
+   "name": "Low-fat raisins",
+   "category": "Dairy"
+  },
+  {
+   "name": "Red walnuts",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced spinach",
+   "category": "Pantry",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Salted flour",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Green zucchini",
+   "category": "Frozen"
+  },
+  {
+   "name": "Frozen salsa",
+   "category": "Produce"
+  },
+  {
+   "name": "Salted grapes",
+   "category": "Produce"
+  },
+  {
+   "name": "Whole bagels",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam",
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Whole jam",
+   "category": "Dairy",
+   "stores": [
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Baby spinach",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Frozen hummus",
+   "category": "Meat"
+  },
+  {
+   "name": "Sweet grapes",
+   "category": "Drinks"
+  },
+  {
+   "name": "Roasted peppers",
+   "category": "Household"
+  },
+  {
+   "name": "Sweet figs",
+   "category": "Dairy"
+  },
+  {
+   "name": "Small sausages",
+   "category": "Frozen",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Red garlic",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted ham",
+   "category": "Bakery"
+  },
+  {
+   "name": "Baby figs"
+  },
+  {
+   "name": "Sliced salsa",
+   "category": "Bakery"
+  },
+  {
+   "name": "Unsalted jalapeños",
+   "category": "Produce",
+   "listed": {}
+  },
+  {
+   "name": "Unsalted walnuts",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Spicy edamame",
+   "category": "Household",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Low-fat noodles",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Unsalted quinoa",
+   "category": "Pantry"
+  },
+  {
+   "name": "Green peas",
+   "category": "Frozen"
+  },
+  {
+   "name": "Canned grapes",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried dumplings",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Baby peppers",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Golden nectarines",
+   "category": "Drinks"
+  },
+  {
+   "name": "Sliced oats",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet bagels",
+   "category": "Drinks"
+  },
+  {
+   "name": "Spicy waffles",
+   "category": "Pantry",
+   "listed": {
+    "quantity": 7
+   }
+  },
+  {
+   "name": "Organic rice",
+   "category": "Frozen",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sweet vinegar",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Roasted dumplings",
+   "category": "Frozen"
+  },
+  {
+   "name": "Red grapes",
+   "category": "Frozen"
+  },
+  {
+   "name": "Whole rice",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Organic quinoa"
+  },
+  {
+   "name": "Organic almonds",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted mushrooms",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Large ham",
+   "category": "Produce"
+  },
+  {
+   "name": "Sliced jam",
+   "category": "Produce"
+  },
+  {
+   "name": "Sliced almonds",
+   "category": "Frozen"
+  },
+  {
+   "name": "Canned olives",
+   "category": "Frozen",
+   "note": "the usual",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Salted ham",
+   "category": "Produce",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Salted lemons",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Smoked kale",
+   "category": "Produce"
+  },
+  {
+   "name": "Fresh salsa"
+  },
+  {
+   "name": "Whole peas",
+   "category": "Drinks"
+  },
+  {
+   "name": "Large bagels",
+   "category": "Dairy"
+  },
+  {
+   "name": "Canned edamame",
+   "category": "Dairy",
+   "stores": [
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Large noodles",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Large almonds",
+   "category": "Pantry"
+  },
+  {
+   "name": "Golden lentils",
+   "category": "Dairy"
+  },
+  {
+   "name": "Golden apples",
+   "category": "Household"
+  },
+  {
+   "name": "Green quinoa",
+   "category": "Household",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Canned cheese",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted crackers",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Dried lentils",
+   "category": "Bakery"
+  },
+  {
+   "name": "Spicy rice",
+   "category": "Meat"
+  },
+  {
+   "name": "Sliced pretzels",
+   "category": "Household"
+  },
+  {
+   "name": "Sliced lemons",
+   "category": "Dairy"
+  },
+  {
+   "name": "Large olives",
+   "category": "Bakery",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Low-fat jam",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Roasted apples",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat honey",
+   "category": "Household"
+  },
+  {
+   "name": "Spicy turkey",
+   "category": "Dairy"
+  },
+  {
+   "name": "Sweet noodles",
+   "listed": {
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Frozen crackers",
+   "category": "Produce",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Low-fat beans",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Organic jalapeños",
+   "category": "Household"
+  },
+  {
+   "name": "Sweet oats",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted almonds",
+   "category": "Frozen"
+  },
+  {
+   "name": "Green crackers",
+   "category": "Pantry"
+  },
+  {
+   "name": "Salted olives",
+   "category": "Household",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Canned kale",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Sliced kale",
+   "category": "Meat"
+  },
+  {
+   "name": "Baby vinegar"
+  },
+  {
+   "name": "Smoked edamame",
+   "category": "Produce",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen peas",
+   "category": "Frozen",
+   "listed": {
+    "quantity": 1,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Low-fat waffles",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Organic muffins",
+   "category": "Pantry",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Sliced mushrooms",
+   "category": "Meat"
+  },
+  {
+   "name": "Large nectarines",
+   "category": "Household"
+  },
+  {
+   "name": "Small dumplings",
+   "category": "Pantry"
+  },
+  {
+   "name": "Salted jam",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat lemons",
+   "category": "Household",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Green tomatoes",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Small crackers",
+   "category": "Drinks"
+  },
+  {
+   "name": "Large crackers",
+   "category": "Bakery"
+  },
+  {
+   "name": "Dried jam",
+   "category": "Bakery"
+  },
+  {
+   "name": "Golden salsa",
+   "category": "Produce",
+   "listed": {}
+  },
+  {
+   "name": "Large jalapeños",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced salmon",
+   "category": "Drinks",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Organic lemons",
+   "category": "Bakery"
+  },
+  {
+   "name": "Fresh sausages",
+   "category": "Pantry"
+  },
+  {
+   "name": "Unsalted dates",
+   "category": "Pantry"
+  },
+  {
+   "name": "Salted kale"
+  },
+  {
+   "name": "Smoked raisins",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Unsalted dumplings",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat walnuts",
+   "category": "Frozen"
+  },
+  {
+   "name": "Frozen tofu",
+   "category": "Frozen"
+  },
+  {
+   "name": "Frozen nectarines",
+   "category": "Pantry"
+  },
+  {
+   "name": "Spicy peas",
+   "category": "Pantry",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Red salsa",
+   "category": "Household",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Golden peppers",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Whole honey",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen cheese"
+  },
+  {
+   "name": "Green nectarines",
+   "category": "Drinks"
+  },
+  {
+   "name": "Canned waffles",
+   "category": "Frozen"
+  },
+  {
+   "name": "Small eggs",
+   "category": "Drinks",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Unsalted salsa",
+   "category": "Bakery",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Red vinegar",
+   "category": "Produce"
+  },
+  {
+   "name": "Sliced honey",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden hummus",
+   "category": "Household"
+  },
+  {
+   "name": "Sliced jalapeños",
+   "category": "Pantry",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Fresh nectarines",
+   "category": "Bakery",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Low-fat nectarines",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Canned ketchup",
+   "category": "Meat"
+  },
+  {
+   "name": "Baby dates",
+   "category": "Produce"
+  },
+  {
+   "name": "Unsalted hummus",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked yogurt",
+   "category": "Dairy"
+  },
+  {
+   "name": "Unsalted milk",
+   "category": "Pantry",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Unsalted honey",
+   "category": "Drinks",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Frozen turkey",
+   "category": "Meat"
+  },
+  {
+   "name": "Canned carrots",
+   "category": "Meat"
+  },
+  {
+   "name": "Organic grapes",
+   "category": "Bakery"
+  },
+  {
+   "name": "Baby jalapeños",
+   "note": "the usual",
+   "listed": {
+    "quantity": 4,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Low-fat ham",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Red zucchini",
+   "category": "Bakery",
+   "stores": [
+    "Costco",
+    "Target"
+   ]
+  },
+  {
+   "name": "Green salmon",
+   "category": "Household"
+  },
+  {
+   "name": "Green ketchup",
+   "category": "Dairy"
+  },
+  {
+   "name": "Red oats",
+   "category": "Frozen"
+  },
+  {
+   "name": "Whole edamame",
+   "category": "Household"
+  },
+  {
+   "name": "Fresh milk",
+   "category": "Household",
+   "stores": [
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Unsalted peas",
+   "category": "Produce",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Large peas",
+   "category": "Meat"
+  },
+  {
+   "name": "Fresh walnuts"
+  },
+  {
+   "name": "Organic peppers",
+   "category": "Produce"
+  },
+  {
+   "name": "Organic apples",
+   "category": "Frozen",
+   "listed": {}
+  },
+  {
+   "name": "Large pretzels",
+   "category": "Pantry",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Spicy beans",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Canned spinach",
+   "category": "Household"
+  },
+  {
+   "name": "Large butter",
+   "category": "Bakery"
+  },
+  {
+   "name": "Smoked tomatoes",
+   "category": "Dairy"
+  },
+  {
+   "name": "Fresh jalapeños",
+   "category": "Produce"
+  },
+  {
+   "name": "Red crackers",
+   "category": "Pantry",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Salted spinach",
+   "stores": [
+    "Whole Foods",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sweet honey",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen lemons",
+   "category": "Meat"
+  },
+  {
+   "name": "Roasted turkey",
+   "category": "Produce"
+  },
+  {
+   "name": "Dried hummus",
+   "category": "Produce",
+   "listed": {
+    "quantity": 1,
+    "urgent": true,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Salted zucchini",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Whole pretzels",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Unsalted garlic",
+   "category": "Meat"
+  },
+  {
+   "name": "Golden waffles",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Dried grapes",
+   "category": "Meat"
+  },
+  {
+   "name": "Roasted kale"
+  },
+  {
+   "name": "Baby waffles",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Dried butter",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Small beans",
+   "category": "Produce"
+  },
+  {
+   "name": "Small carrots",
+   "category": "Household"
+  },
+  {
+   "name": "Canned turkey",
+   "category": "Household",
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced waffles",
+   "category": "Dairy",
+   "listed": {}
+  },
+  {
+   "name": "Whole crackers",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Frozen ham",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted turkey",
+   "category": "Drinks"
+  },
+  {
+   "name": "Whole quinoa"
+  },
+  {
+   "name": "Large spinach",
+   "category": "Household"
+  },
+  {
+   "name": "Small honey",
+   "category": "Bakery",
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked nectarines",
+   "category": "Bakery",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Red sausages",
+   "category": "Dairy",
+   "stores": [
+    "Harbor Market",
+    "Target"
+   ]
+  },
+  {
+   "name": "Golden salmon",
+   "category": "Produce"
+  },
+  {
+   "name": "Salted figs",
+   "category": "Pantry"
+  },
+  {
+   "name": "Green kale",
+   "category": "Household"
+  },
+  {
+   "name": "Unsalted yogurt",
+   "category": "Dairy",
+   "listed": {
+    "quantity": 7
+   }
+  },
+  {
+   "name": "Unsalted grapes",
+   "category": "Drinks",
+   "stores": [
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Frozen beans",
+   "stores": [
+    "Whole Foods",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Spicy jam",
+   "category": "Meat"
+  },
+  {
+   "name": "Green sausages",
+   "category": "Meat"
+  },
+  {
+   "name": "Spicy lentils",
+   "category": "Household"
+  },
+  {
+   "name": "Large waffles",
+   "category": "Frozen"
+  },
+  {
+   "name": "Salted yogurt",
+   "category": "Bakery",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Organic eggs",
+   "category": "Household",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Sliced tomatoes",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sliced peas",
+   "category": "Frozen"
+  },
+  {
+   "name": "Smoked oats",
+   "category": "Pantry"
+  },
+  {
+   "name": "Spicy jalapeños",
+   "listed": {
+    "urgent": true,
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Small salmon",
+   "category": "Meat",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Golden milk",
+   "category": "Dairy",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted bagels",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted ketchup",
+   "category": "Pantry"
+  },
+  {
+   "name": "Unsalted nectarines",
+   "category": "Dairy"
+  },
+  {
+   "name": "Frozen butter",
+   "category": "Household"
+  },
+  {
+   "name": "Dried quinoa",
+   "category": "Household",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Dried noodles",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Spicy pretzels",
+   "category": "Household"
+  },
+  {
+   "name": "Low-fat turkey",
+   "note": "the usual"
+  },
+  {
+   "name": "Smoked garlic",
+   "category": "Pantry"
+  },
+  {
+   "name": "Golden muffins",
+   "category": "Drinks",
+   "listed": {
+    "quantity": 4,
+    "person": "Sam"
+   }
+  },
+  {
+   "name": "Fresh spinach",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Dried edamame",
+   "category": "Dairy",
+   "stores": [
+    "Target",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Sliced yogurt",
+   "category": "Meat"
+  },
+  {
+   "name": "Smoked dumplings",
+   "category": "Pantry"
+  },
+  {
+   "name": "Green lemons",
+   "category": "Pantry",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden eggs",
+   "category": "Drinks"
+  },
+  {
+   "name": "Small vinegar",
+   "category": "Pantry",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Red salmon",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Green almonds",
+   "category": "Produce"
+  },
+  {
+   "name": "Large beans",
+   "category": "Drinks"
+  },
+  {
+   "name": "Smoked muffins",
+   "category": "Produce"
+  },
+  {
+   "name": "Canned sausages",
+   "category": "Frozen",
+   "note": "the usual",
+   "listed": {}
+  },
+  {
+   "name": "Sweet crackers",
+   "category": "Drinks",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Baby salsa",
+   "category": "Dairy",
+   "stores": [
+    "Trader Joe's",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Frozen garlic",
+   "category": "Produce"
+  },
+  {
+   "name": "Smoked eggs",
+   "category": "Pantry"
+  },
+  {
+   "name": "Frozen zucchini",
+   "category": "Dairy"
+  },
+  {
+   "name": "Small flour"
+  },
+  {
+   "name": "Red figs",
+   "category": "Meat",
+   "stores": [
+    "Trader Joe's"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted mushrooms",
+   "category": "Bakery",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Baby tomatoes",
+   "category": "Household"
+  },
+  {
+   "name": "Golden pretzels",
+   "category": "Meat"
+  },
+  {
+   "name": "Baby mushrooms",
+   "category": "Meat"
+  },
+  {
+   "name": "Fresh hummus",
+   "category": "Pantry",
+   "listed": {
+    "quantity": 1,
+    "urgent": true
+   }
+  },
+  {
+   "name": "Red apples",
+   "category": "Meat",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Large vinegar",
+   "category": "Frozen",
+   "stores": [
+    "Harbor Market",
+    "Target"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Canned lentils",
+   "category": "Frozen"
+  },
+  {
+   "name": "Roasted edamame"
+  },
+  {
+   "name": "Baby muffins",
+   "category": "Meat"
+  },
+  {
+   "name": "Smoked pretzels",
+   "category": "Produce"
+  },
+  {
+   "name": "Smoked milk",
+   "category": "Bakery",
+   "stores": [
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Dried honey",
+   "category": "Bakery",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Unsalted tomatoes",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet walnuts",
+   "category": "Household"
+  },
+  {
+   "name": "Frozen olives",
+   "category": "Frozen"
+  },
+  {
+   "name": "Unsalted kale",
+   "category": "Household",
+   "listed": {}
+  },
+  {
+   "name": "Large grapes",
+   "category": "Bakery",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Sweet apples",
+   "stores": [
+    "Harbor Market",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Small cheese",
+   "category": "Household"
+  },
+  {
+   "name": "Fresh cheese",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Salted sausages",
+   "category": "Frozen"
+  },
+  {
+   "name": "Golden peas",
+   "category": "Bakery"
+  },
+  {
+   "name": "Baby cheese",
+   "category": "Household",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Canned beans",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Roasted jalapeños",
+   "category": "Drinks"
+  },
+  {
+   "name": "Green milk",
+   "category": "Dairy"
+  },
+  {
+   "name": "Smoked olives",
+   "category": "Drinks",
+   "note": "the usual"
+  },
+  {
+   "name": "Golden rice",
+   "listed": {
+    "quantity": 7,
+    "person": "Sam",
+    "note": "check the date"
+   }
+  },
+  {
+   "name": "Sliced cheese",
+   "category": "Dairy",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Large hummus",
+   "category": "Meat",
+   "stores": [
+    "Target",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Red nectarines",
+   "category": "Frozen"
+  },
+  {
+   "name": "Baby yogurt",
+   "category": "Meat"
+  },
+  {
+   "name": "Salted lentils",
+   "category": "Bakery"
+  },
+  {
+   "name": "Salted mushrooms",
+   "category": "Frozen",
+   "note": "the usual"
+  },
+  {
+   "name": "Roasted milk",
+   "category": "Bakery",
+   "stores": [
+    "Costco"
+   ]
+  },
+  {
+   "name": "Frozen raisins",
+   "category": "Produce",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Fresh flour",
+   "category": "Produce"
+  },
+  {
+   "name": "Red yogurt"
+  },
+  {
+   "name": "Unsalted waffles",
+   "category": "Drinks"
+  },
+  {
+   "name": "Fresh jam",
+   "category": "Bakery",
+   "listed": {
+    "urgent": true
+   }
+  },
+  {
+   "name": "Organic crackers",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Low-fat carrots",
+   "category": "Frozen",
+   "stores": [
+    "Costco",
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Low-fat bagels",
+   "category": "Meat"
+  },
+  {
+   "name": "Green grapes",
+   "category": "Bakery"
+  },
+  {
+   "name": "Organic oats",
+   "category": "Frozen"
+  },
+  {
+   "name": "Sweet hummus",
+   "category": "Drinks"
+  },
+  {
+   "name": "Fresh honey",
+   "category": "Frozen",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Red mushrooms",
+   "stores": [
+    "Trader Joe's",
+    "Harbor Market"
+   ],
+   "note": "the usual"
+  },
+  {
+   "name": "Organic walnuts",
+   "category": "Drinks"
+  },
+  {
+   "name": "Low-fat olives",
+   "category": "Drinks"
+  },
+  {
+   "name": "Salted peppers",
+   "category": "Drinks"
+  },
+  {
+   "name": "Smoked tofu",
+   "category": "Meat",
+   "listed": {
+    "quantity": 4
+   }
+  },
+  {
+   "name": "Small yogurt",
+   "category": "Frozen",
+   "stores": [
+    "Target"
+   ]
+  },
+  {
+   "name": "Large lemons",
+   "category": "Frozen",
+   "stores": [
+    "Target",
+    "Costco"
+   ]
+  },
+  {
+   "name": "Sweet mushrooms",
+   "category": "Dairy",
+   "note": "the usual"
+  },
+  {
+   "name": "Canned hummus",
+   "category": "Produce"
+  },
+  {
+   "name": "Sliced zucchini",
+   "category": "Dairy"
+  },
+  {
+   "name": "Smoked mushrooms"
+  },
+  {
+   "name": "Canned ham",
+   "category": "Drinks",
+   "stores": [
+    "Harbor Market"
+   ]
+  },
+  {
+   "name": "Fresh kale",
+   "category": "Drinks",
+   "stores": [
+    "Trader Joe's",
+    "Target"
+   ]
+  },
+  {
+   "name": "Green vinegar",
+   "category": "Frozen"
+  },
+  {
+   "name": "Large dumplings",
+   "category": "Meat",
+   "note": "the usual"
+  },
+  {
+   "name": "Sweet cheese",
+   "category": "Bakery"
+  },
+  {
+   "name": "Fresh ketchup",
+   "category": "Dairy",
+   "listed": {}
+  },
+  {
+   "name": "Canned peppers",
+   "category": "Frozen",
+   "stores": [
+    "Trader Joe's"
+   ]
+  },
+  {
+   "name": "Smoked ketchup",
+   "category": "Household",
+   "stores": [
+    "Costco",
+    "Whole Foods"
+   ]
+  },
+  {
+   "name": "Canned bagels",
+   "category": "Drinks"
+  }
+ ]
+}

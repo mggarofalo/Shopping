@@ -75,13 +75,18 @@ Two Home Screen quick actions and two Shortcuts actions, Add item and Search cat
 
 ```
 Packages/ShoppingKit
-  ShoppingCore   values, eligibility, grouping, merge rule, undo, import/fixture JSON (Foundation only)
-  ShoppingSync   record mapping, engine delegate, the file; one actor HomeStore
+  ShoppingCore      values, commands, eligibility, grouping, search, undo, import JSON (Foundation only)
+  ShoppingStore     the files (one actor HomeStore) and the main-actor HomeState snapshot
+  ShoppingFixtures  fixture Homes as export files, with loaders
+  ShoppingSync      record mapping and the engine delegate; arrives with M2
 App/             iOS views, App Intents
 Watch/           watchOS views
 UITests/
 ```
 
+- Every change is a `Command` run through `Home.applying`, which returns the new `Home` and an undo entry or throws a typed `Refusal`. Views call `HomeState.run` and read its ready values (`list`, `cart`, `catalog`, `addMatches`, settings rows); they never group, filter or sort.
+- In `ShoppingCore` an item's list fields are one optional `Listing`, so an item off the list cannot carry a quantity. No category means `Uncategorized`. A cart entry whose `listingID` is empty is one the shopper answered with `Buy anyway`. Undo and Restore compare and patch records field by field through their JSON form.
+- M1 is local only: one `Member`, `member-local`, stands for this device's shopper, and `HomeStore` writes `home.json` and `undo.json`. The selected store is in UserDefaults. The import format is in [import-format.md](import-format.md).
 - Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
 - Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
 - Fixtures are JSON files that only Debug builds include. CI builds Release to prove the app builds without them.
