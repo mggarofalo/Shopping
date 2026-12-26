@@ -11,11 +11,14 @@ struct AddField: UIViewRepresentable {
     let placeholder: String
     @Binding var text: String
     var borderStyle = UITextField.BorderStyle.roundedRect
+    /// The least height the field takes, so all of a taller container is the field to a finger.
+    var minHeight: CGFloat = 0
     /// Called on Return. Returns whether the field keeps the keyboard.
     let submit: () -> Bool
 
     func makeUIView(context: Context) -> UITextField {
         let field = Field()
+        field.minHeight = minHeight
         field.placeholder = placeholder
         field.borderStyle = borderStyle
         field.font = .preferredFont(forTextStyle: .body)
@@ -42,6 +45,13 @@ struct AddField: UIViewRepresentable {
     /// Marks the moment the field is asked to take the keyboard, which a tap does at once.
     /// (`textFieldShouldBeginEditing` is no use for this: UIKit also calls it with no tap.)
     private final class Field: UITextField {
+        var minHeight: CGFloat = 0
+
+        override var intrinsicContentSize: CGSize {
+            let size = super.intrinsicContentSize
+            return CGSize(width: size.width, height: max(size.height, minHeight))
+        }
+
         override func becomeFirstResponder() -> Bool {
             if !isFirstResponder { Signpost.keyboard.begin() }
             return super.becomeFirstResponder()
