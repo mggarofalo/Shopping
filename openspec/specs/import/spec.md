@@ -18,11 +18,15 @@ The Home's owner SHALL be able to choose an export file from the old app through
 - **THEN** the empty list offers Import, and after an import fills the list the offer is gone from it and remains in Settings
 
 ### Requirement: What is imported
-An import SHALL bring in the old app's stores, categories with their order, people, catalog items with category, purchase rules and item note, and the current list with each listed item's quantity, listing note, urgency and person.
+An import SHALL bring in the old app's stores, categories with their order, people, catalog items with category, purchase rules and item note, and the current list with each listed item's quantity, listing note and person. A file that marks listed items Urgent SHALL still import, and the marking SHALL be left out.
 
 #### Scenario: Catalog and list arrive
 - **WHEN** the file holds 200 catalog items of which 12 are on the list
 - **THEN** the catalog shows 200 items and the list shows those 12 with their quantities and notes
+
+#### Scenario: Urgent in the file
+- **WHEN** the file lists `Milk` with quantity 2 and marked Urgent
+- **THEN** the import succeeds and `Milk` is on the list with quantity 2 and no Urgent marking
 
 ### Requirement: Restrictions stay restrictions
 Every imported item SHALL keep its store restriction. A store the old app had archived SHALL arrive as an ordinary store, and no item SHALL become `Any store` unless it was `Any store` in the old app.
@@ -76,10 +80,3 @@ A one-time item on the old app's list SHALL arrive as a one-time item on the lis
 #### Scenario: One-time item on the list
 - **WHEN** the file holds the listed one-time item `Gift card`
 - **THEN** after import `Gift card` is on the list and not in the catalog
-
-### Requirement: An import clears undo
-An import SHALL NOT be undoable, and changes made before it SHALL no longer be offered by Undo.
-
-#### Scenario: Undo after import
-- **WHEN** I remove `Milk` from the list and then import a file
-- **THEN** Undo offers nothing

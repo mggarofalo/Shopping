@@ -21,17 +21,6 @@ With a store selected, the list and In my cart SHALL show an item only when the 
 - **WHEN** `Costco` is selected and `Fish` is restricted to `Whole Foods`
 - **THEN** `Fish` is not shown
 
-### Requirement: Filters only narrow
-Search text, the category filter and the Urgent filter SHALL only remove items from the store-eligible set and SHALL NOT add any. Urgent SHALL NOT make an item appear at a store its rules exclude.
-
-#### Scenario: Urgent elsewhere
-- **WHEN** `Costco` is selected and `Fish` is Urgent and restricted to `Whole Foods`
-- **THEN** `Fish` is not shown, with the Urgent filter on or off
-
-#### Scenario: Category filter
-- **WHEN** `Costco` is selected, the category filter is `Dairy`, and the eligible items are `Milk` (Dairy) and `Apples` (Produce)
-- **THEN** only `Milk` is shown
-
 ### Requirement: Search
 Search SHALL match an item's name as a substring, ignoring case, accents and repeated spaces. Empty search text SHALL match everything. Search SHALL NOT match notes.
 
@@ -90,3 +79,14 @@ The selected store SHALL be remembered on the device across launches and SHALL N
 #### Scenario: Selected store deleted
 - **WHEN** `Aldi` is selected and I delete `Aldi` in Settings
 - **THEN** no store is selected and every listed item is shown
+
+### Requirement: Search and the category filter only narrow
+Search text and the category filter SHALL only remove items from the store-eligible set and SHALL NOT add any.
+
+#### Scenario: Search elsewhere
+- **WHEN** `Costco` is selected, `Fish` is restricted to `Whole Foods`, and I search for `Fish`
+- **THEN** `Fish` is not shown
+
+#### Scenario: Category filter
+- **WHEN** `Costco` is selected, the category filter is `Dairy`, and the eligible items are `Milk` (Dairy) and `Apples` (Produce)
+- **THEN** only `Milk` is shown

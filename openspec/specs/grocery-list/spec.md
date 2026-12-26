@@ -17,31 +17,12 @@ The app SHALL show the Home's single grocery list: every listed item that is not
 - **WHEN** I select `Costco` on my phone
 - **THEN** Alex's list on their phone is unchanged
 
-### Requirement: Grouping by category
-The list SHALL be grouped by category, with categories in the order set in Settings and items with no category under `Uncategorized`, which SHALL come last. Within a category, Urgent items SHALL come before Normal items, and items of the same urgency SHALL be in name order. Purchase rules and stores SHALL NOT be used as grouping keys.
-
-#### Scenario: Category order
-- **WHEN** Settings orders categories `Produce`, `Dairy` and the list holds `Butter` (Dairy) and `Apples` (Produce)
-- **THEN** the `Produce` section with `Apples` is shown above the `Dairy` section with `Butter`
-
-#### Scenario: Urgent first
-- **WHEN** the Dairy section holds `Butter` (Normal) and `Yogurt` (Urgent)
-- **THEN** `Yogurt` is listed before `Butter`
-
-#### Scenario: Uncategorized last
-- **WHEN** the list holds `Tape` with no category and `Apples` (Produce)
-- **THEN** the `Uncategorized` section with `Tape` is shown below the `Produce` section
-
-#### Scenario: Name order
-- **WHEN** the Dairy section holds `Milk` and `Butter`, both Normal
-- **THEN** `Butter` is listed before `Milk`
-
 ### Requirement: Row content
-A row SHALL show the item's name, its quantity when one is set, its note for this listing when one is set, the assigned person when one is set, an Urgent marking when it is Urgent, a one-time marking when the item is one-time, and a store summary as defined in `store-views`. A row SHALL NOT show the words `Only buy here`, `Can buy here` or `Needs store`.
+A row SHALL show the item's name, its quantity when one is set, its note for this listing when one is set, the assigned person when one is set, a one-time marking when the item is one-time, and a store summary as defined in `store-views`. A row SHALL NOT show the words `Only buy here`, `Can buy here` or `Needs store`.
 
 #### Scenario: Full row
-- **WHEN** `Milk` is listed with quantity 2, note `whole`, person `Sam`, Urgent, and no store restriction
-- **THEN** its row shows `Milk`, the quantity 2, `whole`, `Sam`, an Urgent marking and `Any store`
+- **WHEN** `Milk` is listed with quantity 2, note `whole`, person `Sam`, and no store restriction
+- **THEN** its row shows `Milk`, the quantity 2, `whole`, `Sam` and `Any store`
 
 #### Scenario: Bare row
 - **WHEN** `Bread` is listed with no quantity, note or person
@@ -92,15 +73,8 @@ Choosing a catalog match, or pressing Return on a name that matches a catalog it
 - **WHEN** `Milk` is on the list and I add `Milk` again
 - **THEN** the list still holds exactly one `Milk` row, with its quantity and note unchanged
 
-### Requirement: Listing details are fresh each time
-Quantity, the listing note, Normal or Urgent, and the assigned person SHALL belong to the current listing only. Listing an item again SHALL start with no quantity, no listing note, Normal and no person, whatever the previous listing held.
-
-#### Scenario: Urgency is not remembered
-- **WHEN** `Milk` is listed as Urgent with quantity 3, is checked out, and is added again
-- **THEN** the new `Milk` row is Normal with no quantity
-
 ### Requirement: Edit a listed item
-The shopper SHALL be able to change a listed item's quantity, listing note, urgency and person, and its item's category and stores, in one editor opened from the list, and to remove it from the list. Quantity SHALL be blank or a whole number from 1 to 99; other input SHALL be refused without clearing the existing quantity. A category or stores set there SHALL be the item's from then on, as if set in the catalog. Removing an item from the list SHALL keep its catalog item.
+The shopper SHALL be able to change a listed item's quantity, listing note and person, and its item's category and stores, in one editor opened from the list, and to remove it from the list. Quantity SHALL be blank or a whole number from 1 to 99; other input SHALL be refused without clearing the existing quantity. A category or stores set there SHALL be the item's from then on, as if set in the catalog. Removing an item from the list SHALL keep its catalog item.
 
 #### Scenario: Invalid quantity
 - **WHEN** `Milk` has quantity 2 and I enter `0`
@@ -118,7 +92,7 @@ The shopper SHALL be able to change a listed item's quantity, listing note, urge
 With nothing listed outside my cart, the list SHALL say the list is empty and keep the add field usable. With listed items all hidden by the store, search or filters, it SHALL say nothing matches and offer one control that resets them.
 
 #### Scenario: Filters hide everything
-- **WHEN** the list holds only Normal items and I turn on the Urgent filter
+- **WHEN** the list holds only `Apples` (Produce) and I set the category filter to `Dairy`
 - **THEN** the screen says nothing matches and offers a reset, and tapping reset shows the items again
 
 ### Requirement: Order of matches
@@ -160,3 +134,25 @@ At accessibility text sizes a row SHALL NOT break a name inside a word while the
 #### Scenario: Largest text size
 - **WHEN** the text size is the largest accessibility size and `Bananas` is listed
 - **THEN** its row shows `Bananas` unbroken with its store summary below
+
+### Requirement: Category and name order
+The list SHALL be grouped by category, with categories in the order set in Settings and items with no category under `Uncategorized`, which SHALL come last. Within a category, items SHALL be in name order. Purchase rules and stores SHALL NOT be used as grouping keys.
+
+#### Scenario: Category order
+- **WHEN** Settings orders categories `Produce`, `Dairy` and the list holds `Butter` (Dairy) and `Apples` (Produce)
+- **THEN** the `Produce` section with `Apples` is shown above the `Dairy` section with `Butter`
+
+#### Scenario: Uncategorized last
+- **WHEN** the list holds `Tape` with no category and `Apples` (Produce)
+- **THEN** the `Uncategorized` section with `Tape` is shown below the `Produce` section
+
+#### Scenario: Name order
+- **WHEN** the Dairy section holds `Milk` and `Butter`
+- **THEN** `Butter` is listed before `Milk`
+
+### Requirement: Listing details start blank
+Quantity, the listing note and the assigned person SHALL belong to the current listing only. Listing an item again SHALL start with no quantity, no listing note and no person, whatever the previous listing held.
+
+#### Scenario: Quantity is not remembered
+- **WHEN** `Milk` is listed with quantity 3 and person `Sam`, is checked out, and is added again
+- **THEN** the new `Milk` row has no quantity and no person

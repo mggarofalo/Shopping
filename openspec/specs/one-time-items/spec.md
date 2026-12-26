@@ -46,7 +46,7 @@ A one-time item SHALL be carted, checked out and restored by undo exactly as a c
 - **THEN** `Birthday candles` is back in my cart
 
 ### Requirement: Bought one-time items do not accumulate
-A one-time item that was checked out and not restored SHALL be discarded 7 days after its purchase, at the next launch or return to the foreground. Until then undo SHALL still be able to restore it.
+A one-time item that was checked out and not restored SHALL be discarded 7 days after its purchase, at the next launch or return to the foreground.
 
 #### Scenario: Discarded
 - **WHEN** a one-time item was checked out 8 days ago and never restored
@@ -56,9 +56,9 @@ A one-time item that was checked out and not restored SHALL be discarded 7 days 
 - **WHEN** a one-time item was checked out, the app stays running for 8 days, and I return to it
 - **THEN** the item no longer exists anywhere in the app
 
-### Requirement: Removing a one-time item discards it
-Removing a one-time item from the list SHALL discard it, because it has no place in the catalog to return to. Undo SHALL bring it back onto the list as it was.
+### Requirement: A removed one-time item is discarded
+Removing a one-time item from the list SHALL discard it, because it has no place in the catalog to return to.
 
-#### Scenario: Removed and undone
-- **WHEN** I remove the one-time item `Birthday candles` from the list and then undo
-- **THEN** after the removal it exists nowhere in the app, and after the undo it is on the list again
+#### Scenario: Removed
+- **WHEN** I remove the one-time item `Birthday candles` from the list
+- **THEN** it exists nowhere in the app

@@ -7,7 +7,7 @@ Covers the catalog of reusable items and their purchase rules: what a catalog it
 ## Requirements
 
 ### Requirement: What a catalog item remembers
-A catalog item SHALL remember its name, category, purchase rules and an item note. It SHALL NOT remember quantity, the listing note, urgency or the assigned person from any listing.
+A catalog item SHALL remember its name, category, purchase rules and an item note. It SHALL NOT remember quantity, the listing note or the assigned person from any listing.
 
 #### Scenario: Reused details
 - **WHEN** `Coffee` has category `Pantry`, stores `Costco` and the item note `whole bean`, is checked out and is added again
@@ -52,9 +52,13 @@ Two catalog items SHALL NOT have the same name, ignoring case and surrounding sp
 - **WHEN** `Milk` exists and I rename `Oat drink` to `milk`
 - **THEN** the rename is refused and both items keep their names
 
-### Requirement: Delete a catalog item
-Deleting a catalog item SHALL ask for confirmation, SHALL remove the item from the catalog, the list and every cart, and SHALL be undoable.
+### Requirement: Delete asks first
+Deleting a catalog item SHALL ask for confirmation, SHALL remove the item from the catalog, the list and every cart. Cancelling the confirmation SHALL change nothing.
 
-#### Scenario: Delete and undo
-- **WHEN** I delete `Milk`, which is on the list, and then undo
-- **THEN** `Milk` is back in the catalog and on the list with the same quantity and note
+#### Scenario: Delete
+- **WHEN** I delete `Milk`, which is on the list, and confirm
+- **THEN** `Milk` is gone from the catalog and from the list
+
+#### Scenario: Cancel
+- **WHEN** I start deleting `Milk` and cancel the confirmation
+- **THEN** `Milk` is still in the catalog and on the list
