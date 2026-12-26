@@ -42,7 +42,7 @@ final class CatalogTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 2))
         name.typeText("Capers")
         app.switches["Costco"].switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Only buy here: on the list only when this store is selected."].exists)
+        XCTAssertTrue(app.staticTexts["Only buy here: shown at this store, hidden at the others."].exists)
         app.buttons["Save"].tap()
 
         let search = app.searchFields.firstMatch

@@ -24,7 +24,7 @@ final class CartTests: XCTestCase {
         app.steppers["Quantity"].buttons["Increment"].tap()
         XCTAssertEqual(app.row("Milk").value as? String, "Urgent, Quantity 3, the big one · whole · Sam, Any store")
 
-        app.buttons["Take Milk out of my cart"].tap()
+        app.buttons["Move Milk back to the list"].tap()
         XCTAssertTrue(app.staticTexts["Your cart is empty"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Check out (0)"].exists, "Check out is hidden when my cart is empty.")
 
@@ -63,7 +63,7 @@ final class CartTests: XCTestCase {
         app.buttons["Undo Cart Milk"].tap()
         XCTAssertTrue(app.staticTexts["Your cart is empty"].waitForExistence(timeout: 5))
         app.buttons["List"].tap()
-        XCTAssertTrue(app.row("Milk").exists)
+        XCTAssertTrue(app.row("Milk").waitForExistence(timeout: 2))
         XCTAssertTrue(app.row("Apples").exists)
     }
 
@@ -74,13 +74,13 @@ final class CartTests: XCTestCase {
         XCTAssertTrue(app.row("Milk").waitForExistence(timeout: 10))
 
         app.row("Milk").swipeRight()
-        app.buttons["Add to cart"].tap()
+        app.buttons["Add to my cart"].tap()
         XCTAssertTrue(app.row("Milk").waitForNonExistence(timeout: 5))
         app.buttons["Add Apples to my cart"].tap()
 
         app.buttons["In my cart"].tap()
         app.row("Milk").swipeLeft()
-        app.buttons["Take out"].tap()
+        app.buttons["Back to list"].tap()
         XCTAssertTrue(app.row("Milk").waitForNonExistence(timeout: 5))
 
         app.row("Apples").swipeRight()
