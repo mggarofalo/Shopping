@@ -35,9 +35,8 @@ struct FilterBar: View {
             .padding(.vertical, 6)
         }
         .scrollIndicators(.hidden)
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .controlSize(.small)
-        .background(.bar)
     }
 
     private var categoryTitle: String {

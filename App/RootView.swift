@@ -41,11 +41,8 @@ struct GroceriesTab: View {
                 GroceryListView()
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { FilterBar() }
-        .searchable(
-            text: $state.filter.search, placement: .navigationBarDrawer,
-            prompt: showsCart ? "Search my cart" : "Search the list"
-        )
+        .safeAreaBar(edge: .top, spacing: 0) { FilterBar() }
+        .searchable(text: $state.filter.search, prompt: showsCart ? "Search my cart" : "Search the list")
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $showsCart) {

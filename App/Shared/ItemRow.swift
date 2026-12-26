@@ -44,6 +44,7 @@ struct ItemRow: View {
             .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.name)
         .accessibilityValue(spoken)
@@ -64,6 +65,27 @@ struct ItemRow: View {
             row.padlock ? "Only at \(row.storeSummary)" : row.storeSummary,
         ]
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// The icon of the button that leads a row. Its frame is the row's height, so the row is
+/// no taller than a finger needs; the row itself has no vertical insets.
+struct RowControlIcon: View {
+    let systemName: String
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.title2)
+            .frame(minWidth: 32, minHeight: 44)
+    }
+}
+
+extension View {
+    /// How the list, In my cart and the catalog show their rows: close together, under bars with a firm edge.
+    func itemListStyle() -> some View {
+        listSectionSpacing(.compact)
+            .environment(\.defaultMinListRowHeight, 44)
+            .scrollEdgeEffectStyle(.hard, for: .all)
     }
 }
 

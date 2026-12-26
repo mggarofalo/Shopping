@@ -32,6 +32,7 @@ struct GroceryListView: View {
                     }
                 }
             }
+            .itemListStyle()
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: lastAdded) {
                 if let lastAdded { proxy.scrollTo(lastAdded, anchor: .center) }
@@ -52,7 +53,7 @@ struct GroceryListView: View {
                 EmptyView()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { AddBar(added: reveal) }
+        .safeAreaBar(edge: .bottom, spacing: 0) { AddBar(added: reveal) }
         .sheet(item: $editing) { row in
             if let item = state.home.items[row.id], let listing = item.listing {
                 ListingEditor(row: row, item: ItemEdit(item), listing: ListingEdit(listing))

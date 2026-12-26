@@ -40,7 +40,9 @@ struct EntriesView: View {
                 AddField(placeholder: kind.addPrompt, text: $newName, borderStyle: .none, submit: add)
             }
         }
+        .contentMargins(.top, 8, for: .scrollContent)
         .navigationTitle(kind.title)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
         }

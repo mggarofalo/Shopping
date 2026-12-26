@@ -32,11 +32,15 @@ struct AddBar: View {
             if let notice {
                 line(notice)
             }
-            AddField(placeholder: "Add an item", text: $state.addText, submit: submit)
+            // The system's glass, like the tab bar under it. The field fills it, so a tap anywhere takes focus.
+            AddField(
+                placeholder: "Add an item", text: $state.addText, borderStyle: .none, minHeight: 44, submit: submit
+            )
+                .padding(.horizontal)
+                .glassEffect(.regular, in: .capsule)
                 .padding(.horizontal)
         }
         .padding(.vertical, 8)
-        .background(.bar)
         .refusalAlert($refusal)
         // The line is about the last add. It goes when the next one starts or the store changes.
         .onChange(of: state.addText) {
@@ -80,7 +84,7 @@ struct AddBar: View {
             .padding(.horizontal)
         }
         .scrollIndicators(.hidden)
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .accessibilityIdentifier("Matches")
     }
 
@@ -115,7 +119,7 @@ struct AddBar: View {
             .padding(.horizontal)
         }
         .scrollIndicators(.hidden)
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .controlSize(.small)
     }
 
