@@ -16,6 +16,7 @@ struct SettingsView: View {
                     NavigationLink { StoreManagementView() } label: { Label("Stores", systemImage: "storefront") }
                     NavigationLink { CategoryManagementView() } label: { Label("Categories", systemImage: "square.grid.2x2") }
                     NavigationLink { PersonManagementView() } label: { Label("People", systemImage: "person.2") }
+                    NewAppExportRow()
                 }
                 Section("Appearance") {
                     if dynamicTypeSize.isAccessibilitySize {

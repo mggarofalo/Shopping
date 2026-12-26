@@ -69,6 +69,7 @@
 		5DC4612F477A4F90A8E2EC43 /* HomeSharingErrorPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897CF46E566B45FEA15F5466 /* HomeSharingErrorPresentation.swift */; };
 		51921FE8F0504942A8E01D73 /* HomeDetailsActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A2336A858B40EDAED572A2 /* HomeDetailsActions.swift */; };
 		D2E57ED77D094DDA892CEFC0 /* GroceryStoreActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E57ED77D094DDA892CEFC1 /* GroceryStoreActivityView.swift */; };
+		60D90D33720A48DA9CFA7161 /* NewAppExportRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25CDFD6778F44FF08DC200F9 /* NewAppExportRow.swift */; };
 		A1E57ED77D094DDA892CEFC0 /* GroceryStoreShareText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E57ED77D094DDA892CEFC1 /* GroceryStoreShareText.swift */; };
 		57BB1827E7824CDBBD9608F1 /* LocalHomeCreationJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BB3860AA8B248F49CE2C9AA /* LocalHomeCreationJournal.swift */; };
 		E921829A23574193AB9E504A /* LocalHomeSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FE0C5949788444FAA5C1544 /* LocalHomeSettingsView.swift */; };
@@ -208,11 +209,14 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		F75000000000000000000002 /* AppPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75000000000000000000012 /* AppPresentationTests.swift */; };
 		A00000000000000000000023 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A00000000000000000000013 /* XCTest.framework */; };
 		A00000000000000000000024 /* PersistenceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000017 /* PersistenceModels.swift */; };
+		70D7208C3F3C4CF0BD8AEC0A /* NewAppExportFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8837859A62D54C5EA1174C75 /* NewAppExportFile.swift */; };
 		A00000000000000000000025 /* PersistenceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* PersistenceModel.swift */; };
 		A00000000000000000000026 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000019 /* PersistenceController.swift */; };
 		A00000000000000000000027 /* NeedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001A /* NeedService.swift */; };
 		D2A61CAA8A5D2564C4CCD35D /* NeedService+LegacyCart.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC088BB5107F9A904187EA0C /* NeedService+LegacyCart.swift */; };
 		844EAB45FD85D1875C154D10 /* NeedService+Projections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D97EE9C7B1BCC05B4500BD73 /* NeedService+Projections.swift */; };
+		B552ED7AA22542939AB35D58 /* NewAppExportNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A757874555F48F1952932CC /* NewAppExportNames.swift */; };
+		560F17AC2B4C46BF8A4B36F7 /* NeedService+NewAppExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2362D2B81BCA407B92F2EF90 /* NeedService+NewAppExport.swift */; };
 		141AE84B9CE8306241F4EF87 /* NeedService+Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A08E656EA6FB48541437F737 /* NeedService+Catalog.swift */; };
 		0712B63CA7A497DAA31090B2 /* NeedService+Needs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D691BB25A03C1488B111C367 /* NeedService+Needs.swift */; };
 		03FEE8942B026636DE386302 /* NeedService+Homes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */; };
@@ -335,6 +339,8 @@ F00A7B3B63544422A71ED38C /* HomeDeletionFlow.swift in Sources */ = {isa = PBXBui
 		B46000000000000000000001 /* OptionalQuantityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B46000000000000000000011 /* OptionalQuantityTests.swift */; };
 		E61000000000000000000001 /* CatalogFilterUnitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61000000000000000000011 /* CatalogFilterUnitTests.swift */; };
 		4E3C4D23BA62CCDD405A9C25 /* PurchaseRuleAccessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */; };
+		7592CC279E514C7690C3E349 /* NewAppExportNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43332CFE0FB74572B1BF4DA3 /* NewAppExportNamesTests.swift */; };
+		E76A7E9A78A844EEAD8B95A4 /* NewAppExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9214B948A8A048E7BFF37E97 /* NewAppExportTests.swift */; };
 		F04000000000000000000007 /* CatalogRefreshUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04000000000000000000017 /* CatalogRefreshUITests.swift */; };
 		F68500000000000000000001 /* GroceryCatalogAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68500000000000000000011 /* GroceryCatalogAddView.swift */; };
 		F54600000000000000000002 /* AddToListTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54600000000000000000001 /* AddToListTrace.swift */; };
@@ -647,6 +653,7 @@ F24400000000000000000008 /* PersistentHistoryObserver.swift in Sources */ = {isa
 		897CF46E566B45FEA15F5466 /* HomeSharingErrorPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeSharingErrorPresentation.swift; sourceTree = "<group>"; };
 		C3A2336A858B40EDAED572A2 /* HomeDetailsActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDetailsActions.swift; sourceTree = "<group>"; };
 		D2E57ED77D094DDA892CEFC1 /* GroceryStoreActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryStoreActivityView.swift; sourceTree = "<group>"; };
+		25CDFD6778F44FF08DC200F9 /* NewAppExportRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppExportRow.swift; sourceTree = "<group>"; };
 		A1E57ED77D094DDA892CEFC1 /* GroceryStoreShareText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryStoreShareText.swift; sourceTree = "<group>"; };
 		2BB3860AA8B248F49CE2C9AA /* LocalHomeCreationJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHomeCreationJournal.swift; sourceTree = "<group>"; };
 		4FE0C5949788444FAA5C1544 /* LocalHomeSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHomeSettingsView.swift; sourceTree = "<group>"; };
@@ -771,11 +778,14 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		A00000000000000000000015 /* ShoppingTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShoppingTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000016 /* ShoppingPersistenceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShoppingPersistenceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000017 /* PersistenceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceModels.swift; sourceTree = "<group>"; };
+		8837859A62D54C5EA1174C75 /* NewAppExportFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppExportFile.swift; sourceTree = "<group>"; };
 		A00000000000000000000018 /* PersistenceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceModel.swift; sourceTree = "<group>"; };
 		A00000000000000000000019 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
 		A0000000000000000000001A /* NeedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeedService.swift; sourceTree = "<group>"; };
 		CC088BB5107F9A904187EA0C /* NeedService+LegacyCart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+LegacyCart.swift"; sourceTree = "<group>"; };
 		D97EE9C7B1BCC05B4500BD73 /* NeedService+Projections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Projections.swift"; sourceTree = "<group>"; };
+		9A757874555F48F1952932CC /* NewAppExportNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppExportNames.swift; sourceTree = "<group>"; };
+		2362D2B81BCA407B92F2EF90 /* NeedService+NewAppExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+NewAppExport.swift"; sourceTree = "<group>"; };
 		A08E656EA6FB48541437F737 /* NeedService+Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Catalog.swift"; sourceTree = "<group>"; };
 		D691BB25A03C1488B111C367 /* NeedService+Needs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Needs.swift"; sourceTree = "<group>"; };
 		9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NeedService+Homes.swift"; sourceTree = "<group>"; };
@@ -902,6 +912,8 @@ D298D631933E4DC095379F0D /* HomeDeletionFlow.swift */ = {isa = PBXFileReference;
 		B46000000000000000000011 /* OptionalQuantityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionalQuantityTests.swift; sourceTree = "<group>"; };
 		E61000000000000000000011 /* CatalogFilterUnitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogFilterUnitTests.swift; sourceTree = "<group>"; };
 		48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseRuleAccessorTests.swift; sourceTree = "<group>"; };
+		43332CFE0FB74572B1BF4DA3 /* NewAppExportNamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppExportNamesTests.swift; sourceTree = "<group>"; };
+		9214B948A8A048E7BFF37E97 /* NewAppExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppExportTests.swift; sourceTree = "<group>"; };
 		F04000000000000000000017 /* CatalogRefreshUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogRefreshUITests.swift; sourceTree = "<group>"; };
 		F68500000000000000000011 /* GroceryCatalogAddView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryCatalogAddView.swift; sourceTree = "<group>"; };
 		F54600000000000000000001 /* AddToListTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToListTrace.swift; sourceTree = "<group>"; };
@@ -1208,6 +1220,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				E5DB06AC8D95D6F6537DF8DA /* LegacyCartReview.swift */,
 				C279077892727CC1BC4DC2EB /* HouseholdCartRecord.swift */,
 				A00000000000000000000017 /* PersistenceModels.swift */,
+				8837859A62D54C5EA1174C75 /* NewAppExportFile.swift */,
 				B00000000000000000000300 /* Shopping.xcdatamodeld */,
 			); path = Models; sourceTree = "<group>"; };
 		A00000000000000000000054 /* Views */ = {isa = PBXGroup; children = (
@@ -1224,6 +1237,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				5AE195FA30AFD61CE3E9473F /* HomeInvitationDetailView.swift */,
 				A3F9F43D5659466091A8D675 /* HomeInvitationNameView.swift */,
 				D2E57ED77D094DDA892CEFC1 /* GroceryStoreActivityView.swift */,
+				25CDFD6778F44FF08DC200F9 /* NewAppExportRow.swift */,
 				A1E57ED77D094DDA892CEFC1 /* GroceryStoreShareText.swift */,
 				2D2218AF176042B1B5AC826C /* GroceryStorePicker.swift */,
 				5A1C5CBFBEE54D2697EBE254 /* HomeDeletionStatusSection.swift */,
@@ -1421,6 +1435,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				A0000000000000000000001A /* NeedService.swift */,
 				CC088BB5107F9A904187EA0C /* NeedService+LegacyCart.swift */,
 				D97EE9C7B1BCC05B4500BD73 /* NeedService+Projections.swift */,
+				9A757874555F48F1952932CC /* NewAppExportNames.swift */,
+				2362D2B81BCA407B92F2EF90 /* NeedService+NewAppExport.swift */,
 				A08E656EA6FB48541437F737 /* NeedService+Catalog.swift */,
 				D691BB25A03C1488B111C367 /* NeedService+Needs.swift */,
 				9C0D1A93464887EAECEBFAB4 /* NeedService+Homes.swift */,
@@ -1549,6 +1565,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F04000000000000000000017 /* CatalogRefreshUITests.swift */,
 				E61000000000000000000011 /* CatalogFilterUnitTests.swift */,
 				48D38015A716DC01C2A91CCB /* PurchaseRuleAccessorTests.swift */,
+				43332CFE0FB74572B1BF4DA3 /* NewAppExportNamesTests.swift */,
+				9214B948A8A048E7BFF37E97 /* NewAppExportTests.swift */,
 				B59000000000000000000012 /* PerformanceFlowUITests.swift */,
 				B59000000000000000000011 /* PerformanceRegressionTests.swift */,
 				B46000000000000000000011 /* OptionalQuantityTests.swift */,
@@ -1934,6 +1952,7 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				D43600000000000000000002 /* CatalogAddCommand.swift in Sources */,
 				F68400000000000000000001 /* CategoryCreationView.swift in Sources */,
 				D2E57ED77D094DDA892CEFC0 /* GroceryStoreActivityView.swift in Sources */,
+				60D90D33720A48DA9CFA7161 /* NewAppExportRow.swift in Sources */,
 				A1E57ED77D094DDA892CEFC0 /* GroceryStoreShareText.swift in Sources */,
 				E70000000000000000000003 /* CategoryGrouping.swift in Sources */,
 				E70000000000000000000001 /* CategoryNeedGroup.swift in Sources */,
@@ -1966,11 +1985,14 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				B4193AB8139B10491B3A91AD /* ManagementSelectionBar.swift in Sources */,
 				F68300000000000000000001 /* NavigationModels.swift in Sources */,
 				A00000000000000000000024 /* PersistenceModels.swift in Sources */,
+				70D7208C3F3C4CF0BD8AEC0A /* NewAppExportFile.swift in Sources */,
 				A00000000000000000000025 /* PersistenceModel.swift in Sources */,
 				A00000000000000000000026 /* PersistenceController.swift in Sources */,
 				A00000000000000000000027 /* NeedService.swift in Sources */,
 				D2A61CAA8A5D2564C4CCD35D /* NeedService+LegacyCart.swift in Sources */,
 				844EAB45FD85D1875C154D10 /* NeedService+Projections.swift in Sources */,
+				B552ED7AA22542939AB35D58 /* NewAppExportNames.swift in Sources */,
+				560F17AC2B4C46BF8A4B36F7 /* NeedService+NewAppExport.swift in Sources */,
 				141AE84B9CE8306241F4EF87 /* NeedService+Catalog.swift in Sources */,
 				0712B63CA7A497DAA31090B2 /* NeedService+Needs.swift in Sources */,
 				03FEE8942B026636DE386302 /* NeedService+Homes.swift in Sources */,
@@ -2119,6 +2141,8 @@ F24400000000000000000006 /* PersistentHistoryObserver.swift */ = {isa = PBXFileR
 				F75000000000000000000002 /* AppPresentationTests.swift in Sources */,
 				E61000000000000000000001 /* CatalogFilterUnitTests.swift in Sources */,
 				4E3C4D23BA62CCDD405A9C25 /* PurchaseRuleAccessorTests.swift in Sources */,
+				7592CC279E514C7690C3E349 /* NewAppExportNamesTests.swift in Sources */,
+				E76A7E9A78A844EEAD8B95A4 /* NewAppExportTests.swift in Sources */,
 				B59000000000000000000001 /* PerformanceRegressionTests.swift in Sources */,
 				B46000000000000000000001 /* OptionalQuantityTests.swift in Sources */,
 				D29000000000000000000101 /* ManagementWriterScopeTests.swift in Sources */,
