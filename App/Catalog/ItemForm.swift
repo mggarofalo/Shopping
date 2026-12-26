@@ -34,21 +34,9 @@ struct ItemForm: View {
                         .focused($nameFocused)
                         .submitLabel(.done)
                         .onSubmit(save)
-                    Picker("Category", selection: $edit.category) {
-                        Text(RowSection.uncategorizedTitle).tag(String?.none)
-                        ForEach(state.categories) { Text($0.name).tag(String?.some($0.id)) }
-                    }
+                    CategoryPicker(selection: $edit.category)
                 }
-                Section {
-                    ForEach(state.stores) { Toggle($0.name, isOn: chosen([$0.id])) }
-                    if !unknownStores.isEmpty {
-                        Toggle("Unknown store", isOn: chosen(unknownStores))
-                    }
-                } header: {
-                    Text("Stores")
-                } footer: {
-                    Text(rule)
-                }
+                StoresSection(stores: $edit.stores)
                 Section("Note") {
                     TextField("Note", text: $edit.note, axis: .vertical)
                 }
@@ -78,28 +66,6 @@ struct ItemForm: View {
 
     private var canSave: Bool {
         !edit.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// Stores the item names that Settings no longer has, as an import can leave behind.
-    private var unknownStores: [String] {
-        edit.stores.filter { id in !state.stores.contains { $0.id == id } }
-    }
-
-    private var rule: String {
-        switch edit.stores.count {
-        case 0: "Any store: on the list whichever store is selected."
-        case 1: "Only buy here: on the list only when this store is selected."
-        default: "Can buy here: on the list when any of these stores is selected."
-        }
-    }
-
-    private func chosen(_ stores: [String]) -> Binding<Bool> {
-        Binding {
-            stores.allSatisfy(edit.stores.contains)
-        } set: { isOn in
-            edit.stores.removeAll(where: stores.contains)
-            if isOn { edit.stores += stores }
-        }
     }
 
     private func save() {
