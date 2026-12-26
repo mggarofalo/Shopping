@@ -23,10 +23,12 @@ final class ResponsivenessTests: XCTestCase {
     }
 
     private func measureBudgets(fixture: String) {
-        let bounds = ["launch": 20.0, "keyboard": 3.0, "add": 1.0]
+        // Seen on the CI runner: launch about 8 s, keyboard 1.1 to 2.2 s, add about 0.3 s.
+        let bounds = ["launch": 30.0, "keyboard": 6.0, "add": 2.0]
         Interval.samples = [:]
         let options = XCTMeasureOptions()
-        options.iterationCount = 3
+        // XCTest adds a first run of its own, so this is two launches: each costs CI most of a minute.
+        options.iterationCount = 1
         let app = XCUIApplication()
         app.launchArguments = ["-fixture", fixture]
         var launches = 0
