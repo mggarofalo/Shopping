@@ -79,5 +79,5 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
 ## Project layout
 
 - `Shopping.xcodeproj` has two targets, `MilkAndBananas` (the app, folder `App/`) and `UITests` (folder `UITests/`), and one scheme, `Shopping`. Both folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
-- One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Shared` holds what more than one area uses: `ItemRow`, `AddField` (a field that adds on Return and keeps the keyboard), `UndoButton` and `undoToolbar()`, `refusalAlert(_:)`, `saveErrorAlert()` (a sheet's content calls `saveErrorAlertInSheet()`), `CategoryPicker` and `StoresSection`, `NothingMatches`, `previewHome()`.
+- One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Shared` holds what more than one area uses: `ItemRow`, `AddField` (a field that adds on Return and keeps the keyboard), `refusalAlert(_:)`, `saveErrorAlert()` (a sheet's content calls `saveErrorAlertInSheet()`), `CategoryPicker` and `StoresSection`, `NothingMatches`, `previewHome()`.
 - Fixtures exist only in Debug. Put any use of `ShoppingFixtures` inside `#if DEBUG`; previews call `.previewHome()` instead.

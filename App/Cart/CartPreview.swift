@@ -25,8 +25,8 @@ enum CartPreview {
         var found: [Overwrite] = []
         let home = build { home in
             let milk = try milkID(in: home)
-            let mine = try home.applying(.editListing(item: milk, ListingEdit(quantity: 3, urgent: true)))
-            let theirs = try mine.home.applying(.editListing(item: milk, ListingEdit(quantity: 1, urgent: true)), by: Fixture.alexID)
+            let mine = try home.applying(.editListing(item: milk, ListingEdit(quantity: 3)))
+            let theirs = try mine.home.applying(.editListing(item: milk, ListingEdit(quantity: 1)), by: Fixture.alexID)
             found = mine.home.overwrites(of: mine.undo.map { [$0] } ?? [], by: theirs.home)
             home = theirs.home
         }

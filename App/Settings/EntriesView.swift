@@ -3,7 +3,7 @@ import ShoppingStore
 import SwiftUI
 
 /// The Home's stores, categories or people: add at the bottom, tap to rename, drag to
-/// reorder, swipe to delete. Every change goes through a command, so Undo reverses it.
+/// reorder, swipe to delete. Every change goes through a command.
 struct EntriesView: View {
     let kind: SettingsKind
 
@@ -38,17 +38,12 @@ struct EntriesView: View {
                     for offset in offsets { run(.deleteEntry(kind, id: rows[offset].id)) }
                 }
                 AddField(placeholder: kind.addPrompt, text: $newName, borderStyle: .none, submit: add)
-            } footer: {
-                if kind == .category {
-                    Text("Items with no category are shown last, under \(RowSection.uncategorizedTitle).")
-                }
             }
         }
         .navigationTitle(kind.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
         }
-        .undoToolbar()
         .alert("Rename \(renaming?.name ?? "")", isPresented: $renaming.isPresent(), presenting: renaming) { row in
             TextField("Name", text: $renameText)
             Button("Save") { run(.renameEntry(kind, id: row.id, name: renameText)) }

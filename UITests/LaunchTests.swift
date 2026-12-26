@@ -11,7 +11,7 @@ final class LaunchTests: XCTestCase {
         let app = XCUIApplication.launched(fixture: "small")
 
         XCTAssertTrue(app.row("Milk").waitForExistence(timeout: 10))
-        XCTAssertEqual(app.row("Milk").value as? String, "Urgent, Quantity 2, the big one · whole · Sam, Any store")
+        XCTAssertEqual(app.row("Milk").value as? String, "Quantity 2, the big one · whole · Sam, Any store")
         XCTAssertTrue(app.row("Apples").exists)
         XCTAssertTrue(app.row("Paper towels").exists)
         XCTAssertFalse(app.row("Butter").exists, "Butter is in the catalog and not on the list.")

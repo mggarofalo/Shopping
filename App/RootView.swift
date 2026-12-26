@@ -49,14 +49,14 @@ struct GroceriesTab: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $showsCart) {
-                    Text("List").tag(false)
-                    Text("In my cart").tag(true)
+                    Image(systemName: "list.bullet").accessibilityLabel("List").tag(false)
+                    Image(systemName: state.cart.total > 0 ? "cart.fill" : "cart")
+                        .accessibilityLabel("In my cart").tag(true)
                 }
                 .pickerStyle(.segmented)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .undoToolbar()
     }
 }
 

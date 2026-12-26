@@ -26,10 +26,6 @@ struct GroceryListView: View {
                                 Button("Remove", systemImage: "trash", role: .destructive) {
                                     run(.unlist(item: row.id))
                                 }
-                                Button(row.urgent ? "Not urgent" : "Urgent", systemImage: "exclamationmark.circle") {
-                                    toggleUrgent(row)
-                                }
-                                .tint(.orange)
                             }
                             .cartAction(for: row)
                         }
@@ -46,14 +42,12 @@ struct GroceryListView: View {
             case .nothingHere:
                 ContentUnavailableView {
                     Label("The list is empty", systemImage: "checklist")
-                } description: {
-                    Text("Type below to add something.")
                 } actions: {
                     // A Home with nothing in it yet: the old app's export is the quick way to fill it.
                     if state.home.items.isEmpty { ImportButton() }
                 }
             case .nothingMatches:
-                NothingMatches(place: "on the list")
+                NothingMatches()
             case nil:
                 EmptyView()
             }
@@ -82,13 +76,6 @@ struct GroceryListView: View {
 
     private func shows(_ item: String) -> Bool {
         state.list.sections.contains { $0.rows.contains { $0.id == item } }
-    }
-
-    private func toggleUrgent(_ row: Row) {
-        guard let listing = state.home.items[row.id]?.listing else { return }
-        var edit = ListingEdit(listing)
-        edit.urgent.toggle()
-        run(.editListing(item: row.id, edit))
     }
 
     private func run(_ command: Command) {

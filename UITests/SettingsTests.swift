@@ -15,7 +15,7 @@ final class SettingsTests: XCTestCase {
         return app
     }
 
-    /// Stores: add, a duplicate refused, rename and its undo, reorder, and a store in use that
+    /// Stores: add, a duplicate refused, rename, reorder, and a store in use that
     /// cannot be deleted. A person can be deleted, which clears the assignment. Last, a file
     /// that is not an export changes nothing.
     func testEntriesAddRenameReorderDeleteAndTheirRefusals() {
@@ -45,20 +45,17 @@ final class SettingsTests: XCTestCase {
         name.typeText(" Nord")
         app.alerts.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["Aldi Nord"].waitForExistence(timeout: 5))
-        app.buttons["Undo Rename Aldi Nord"].tap()
-        XCTAssertTrue(app.buttons["Aldi"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Aldi Nord"].exists)
+        XCTAssertFalse(app.buttons["Aldi"].exists)
 
-        // Aldi was added last; dragging its handle to the top makes it the first store.
-        XCTAssertLessThan(app.buttons["Costco"].frame.minY, app.buttons["Aldi"].frame.minY)
+        // Aldi Nord was added last; dragging its handle to the top makes it the first store.
+        XCTAssertLessThan(app.buttons["Costco"].frame.minY, app.buttons["Aldi Nord"].frame.minY)
         app.buttons["Edit"].tap()
         // Slowly, with a pause at each end: a quick drag is not picked up on a slow simulator.
-        let handle = app.buttons["Reorder Aldi"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let handle = app.buttons["Reorder Aldi Nord"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
 let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
         handle.press(forDuration: 1.5, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
         app.navigationBars.buttons["Done"].tap()
-        XCTAssertLessThan(app.buttons["Aldi"].frame.minY, app.buttons["Costco"].frame.minY)
-        XCTAssertTrue(app.buttons["Undo Reorder"].exists)
+        XCTAssertLessThan(app.buttons["Aldi Nord"].frame.minY, app.buttons["Costco"].frame.minY)
 
         app.buttons["Costco"].swipeLeft()
         app.buttons["Delete"].tap()
@@ -70,8 +67,7 @@ let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVecto
         app.buttons["People"].tap()
         app.buttons["Sam"].swipeLeft()
         app.buttons["Delete"].tap()
-        XCTAssertTrue(app.buttons["Undo Delete Sam"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Sam"].exists)
+        XCTAssertTrue(app.buttons["Sam"].waitForNonExistence(timeout: 5))
 
         app.navigationBars.buttons["Settings"].tap()
         app.buttons["Import from the old app"].tap()
@@ -81,11 +77,11 @@ let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVecto
         failed.buttons["OK"].tap()
 
         app.tabBars.buttons["Groceries"].tap()
-        XCTAssertEqual(app.row("Milk").value as? String, "Urgent, Quantity 2, the big one · whole, Any store")
+        XCTAssertEqual(app.row("Milk").value as? String, "Quantity 2, the big one · whole, Any store")
     }
 
     /// An empty Home offers the import on the list. Importing again from Settings asks once,
-    /// replaces what is there, shows the counts and leaves nothing to undo.
+    /// replaces what is there, and shows the counts.
     func testImportFromTheEmptyListThenReplaceFromSettings() {
         let app = launched(fixture: "empty", importPick: "small")
         XCTAssertTrue(app.staticTexts["The list is empty"].waitForExistence(timeout: 10))
@@ -109,7 +105,6 @@ let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVecto
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertTrue(done.staticTexts["2 stores, 2 categories, 1 person, 6 catalog items and 3 listed items."].exists)
         done.buttons["OK"].tap()
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Undo '")).firstMatch.exists)
 
         app.tabBars.buttons["Groceries"].tap()
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 5))

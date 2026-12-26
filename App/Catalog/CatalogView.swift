@@ -31,12 +31,9 @@ struct CatalogView: View {
         .overlay {
             if state.catalog.isEmpty {
                 if state.catalogSearch.isEmpty {
-                    ContentUnavailableView(
-                        "No items yet", systemImage: "books.vertical",
-                        description: Text("Items you add to the list are kept here.")
-                    )
+                    ContentUnavailableView("No items yet", systemImage: "books.vertical")
                 } else {
-                    ContentUnavailableView.search(text: state.catalogSearch)
+                    ContentUnavailableView("No results", systemImage: "magnifyingglass")
                 }
             }
         }
@@ -52,8 +49,7 @@ struct CatalogView: View {
                 }
             }
         }
-        .undoToolbar()
-        // An active search covers Undo and New Item, so a save from the form closes it.
+        // An active search covers New Item, so a save from the form closes it.
         .sheet(item: $draft) { ItemForm(draft: $0) { searching = false } }
         .deleteConfirmation($deletion)
         .refusalAlert($refusal)

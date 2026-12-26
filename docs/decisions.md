@@ -53,3 +53,11 @@ Asked to approve the design (CKSyncEngine with a JSON file, a notice with Restor
 ## 2026-12-25 · One local file for the Home and the undo list (orchestrator's choice)
 
 Not a user decision; the user has not been asked. A review found that with two files a save could write the Home and then fail on the undo list, so the app said the change "was undone" and showed it again after a relaunch. That breaks the user's condition for a lost change, that "the original state can be restored in the app". The orchestrator chose to keep the Home and the undo list in one file, `home.json`, written atomically (SHOPPING-565). It is one persistent file fewer than the approved design, so the escalation rule was not triggered.
+
+## 2026-12-26 · First use: icons, no Undo button, no urgency, no hint text
+
+After first using the rewritten app from TestFlight, the user said: "list/cart should be icons. undo doesn't need to be visible without an option (and should be an icon if visible, not text). we don't need urgency. I don't have a way to import from the old app. once I added something and deleted it, I have an undo option visible everywhere which is bad UX. not clear to me that I need undo at all tbh. no eyebrows."
+
+Asked what "no eyebrows" meant: "by eyebrows, I mean the subheadings with AI slop. also the little hint text bits, like \"Type below to add something\" and \"Items you add to the list are kept here\" and \"Shares this run's log. Nothing is sent unless you share it.\""
+
+SHOPPING-568 makes the list and cart switch two icons, removes urgency, removes the Undo button and removes the explanatory text. Not the user's decisions, and changeable: the orchestrator chose to keep one Undo icon in the cart right after a checkout, because a checkout takes many items off the list in one tap with no confirmation, and to keep the undo list itself, which Restore and the rollback of a failed save read.

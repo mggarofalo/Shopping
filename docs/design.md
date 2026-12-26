@@ -12,8 +12,8 @@ The first-week spike does not choose between two sync designs. It tries to break
 
 Seven record types, all in one CloudKit zone: `Home`, `Member`, `Store`, `Category`, `Person`, `Item`, `CartEntry`. Fields are in the appendix.
 
-- **An item carries its own list state:** `onList`, quantity, note, urgent, person, a `listingID` that changes each time it is listed, and `purchasedAt` and `purchasedBy`. An item is on the list or it is not, so "one active entry per catalog item" needs no rule to defend it. A listed item whose catalog item is missing cannot exist.
-- **One function lists an item** and writes every list field fresh. That is how urgency and person stay off the catalog.
+- **An item carries its own list state:** `onList`, quantity, note, person, a `listingID` that changes each time it is listed, and `purchasedAt` and `purchasedBy`. An item is on the list or it is not, so "one active entry per catalog item" needs no rule to defend it. A listed item whose catalog item is missing cannot exist.
+- **One function lists an item** and writes every list field fresh. That is how quantity and person stay off the catalog.
 - **A one-time item** is an item with `oneTime` set, hidden from the catalog. Promoting it clears the flag. One-time items are deleted 7 days after purchase, so nothing grows with purchases.
 - **Record names are chosen by the app:** `item-<normalized name at creation>`, `store-…`, `category-…`, `person-…`, `cart-<item>-<member>`, and the member's iCloud user ID for `Member`. Two phones that create "Oat milk" offline write the same record, so there is one. One-time items get a random name. No merge-duplicates job exists.
 - **Accepted edge:** rename "Milk" to "Oat milk", then create "Milk" again. The app sees the name is taken locally and uses a random suffix. If two phones do this offline at the same moment, last-writer-wins applies and undo repairs it.
@@ -28,7 +28,7 @@ Seven record types, all in one CloudKit zone: `Home`, `Member`, `Store`, `Catego
 - **One local file** holds the records, their server tags and the engine's saved state, written atomically. It is not Core Data.
 - **Writes** change memory first, then the file, then queue for the engine.
 - **Merge rule:** when a save is rejected because the server's copy is newer, put my changed fields onto the server's copy and save again. Edits to different fields both survive, and on the same field the later arrival wins. One exception: an edit never puts a purchased item back on the list.
-- **Restore.** Each device keeps its last 20 actions in the same local file as the records, each with the before and after values of the records it touched. Undo writes the before-values back as a new edit. When a fetched change replaces a value I set in one of those actions, the app shows a notice that stays until dismissed: "Alex changed Milk; your quantity wasn't kept · Restore". Restore applies mine again. The comparison is needed because a rejected save reaches only the device that uploads second. If my edit uploads first and Alex's overwrites it later, my device gets no error, only a changed record.
+- **Restore.** Each device keeps its last 20 actions in the same local file as the records, each with the before and after values of the records it touched. Undo writes the before-values back as a new edit; the app offers it only for a checkout, in the cart, until the next change or until the shopper leaves the cart (SHOPPING-568). The list is kept for every change because Restore and the rollback of a failed save read it. When a fetched change replaces a value I set in one of those actions, the app shows a notice that stays until dismissed: "Alex changed Milk; your quantity wasn't kept · Restore". Restore applies mine again. The comparison is needed because a rejected save reaches only the device that uploads second. If my edit uploads first and Alex's overwrites it later, my device gets no error, only a changed record.
 - **Pull-to-refresh** and every return to the foreground call the engine's fetch.
 - **Budget:** the sync target stays under 1,000 lines. Going over triggers the escalation rule in `AGENTS.md`.
 
@@ -164,7 +164,7 @@ Sizes are estimates.
 | Home | name |
 | Member | name (typed), participantID, joinedAt |
 | Store, Category, Person | name, order |
-| Item | name, categoryRef, storeRule (any, only, can), storeRefs, note, oneTime, onList, listingID, quantity, urgent, listNote, personRef, addedAt, purchasedAt, purchasedBy |
+| Item | name, categoryRef, storeRule (any, only, can), storeRefs, note, oneTime, onList, listingID, quantity, listNote, personRef, addedAt, purchasedAt, purchasedBy |
 | CartEntry | itemRef, memberRef, listingID, cartedAt |
 
 Per device, outside the zone: the undo list (in the same file as the records), the selected store, the engine state.
