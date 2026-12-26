@@ -1,12 +1,72 @@
+import ShoppingCore
 import ShoppingStore
 import SwiftUI
 
-/// The catalog. A placeholder until the catalog work lands.
+/// The catalog: every reusable item by category, searchable, with one tap to put an item on
+/// the list or take it off, and a form to create, edit or delete an item.
 struct CatalogView: View {
+    @Environment(HomeState.self) private var state
+    @State private var draft: ItemDraft?
+    @State private var deletion: ItemDeletion?
+    @State private var refusal: Refusal?
+
     var body: some View {
-        ContentUnavailableView("Catalog", systemImage: "books.vertical", description: Text("Not built yet."))
-            .navigationTitle("Catalog")
-            .undoToolbar()
+        @Bindable var state = state
+        List {
+            ForEach(state.catalog) { section in
+                Section(section.title) {
+                    ForEach(section.rows) { row in
+                        CatalogRow(row: row, toggle: { toggle(row) }, edit: { edit(row) })
+                            .swipeActions {
+                                Button("Delete", systemImage: "trash") {
+                                    deletion = ItemDeletion(item: row.id, name: row.name)
+                                }
+                                .tint(.red)
+                            }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if state.catalog.isEmpty {
+                if state.catalogSearch.isEmpty {
+                    ContentUnavailableView(
+                        "No items yet", systemImage: "books.vertical",
+                        description: Text("Items you add to the list are kept here.")
+                    )
+                } else {
+                    ContentUnavailableView.search(text: state.catalogSearch)
+                }
+            }
+        }
+        .searchable(
+            text: $state.catalogSearch, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search catalog"
+        )
+        .navigationTitle("Catalog")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("New Item", systemImage: "plus") {
+                    draft = ItemDraft(item: nil, edit: ItemEdit(name: ""))
+                }
+            }
+        }
+        .undoToolbar()
+        .sheet(item: $draft) { ItemForm(draft: $0) }
+        .deleteConfirmation($deletion)
+        .refusalAlert($refusal)
+    }
+
+    private func toggle(_ row: Row) {
+        do {
+            try state.run(row.onList ? .unlist(item: row.id) : .list(item: row.id))
+        } catch {
+            refusal = error
+        }
+    }
+
+    private func edit(_ row: Row) {
+        guard let item = state.home.items[row.id] else { return }
+        draft = ItemDraft(item: row.id, edit: ItemEdit(item))
     }
 }
 
