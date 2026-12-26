@@ -88,25 +88,20 @@ final class GroceryListTests: XCTestCase {
         XCTAssertFalse(app.buttons["Done"].isEnabled, "0 is refused.")
         XCTAssertTrue(app.staticTexts["Quantity is blank or a whole number from 1 to 99."].exists)
         quantity.typeText(XCUIKeyboardKey.delete.rawValue + "3")
-        app.switches["Urgent"].switches.firstMatch.tap()
         app.buttons["Item category"].tap()
         app.buttons["Dairy"].tap()
         app.buttons["Done"].tap()
 
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 2))
-        XCTAssertEqual(app.row("Paper towels").value as? String, "Urgent, Quantity 3, Costco")
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Quantity 3, Costco")
         XCTAssertFalse(app.buttons["Done"].exists, "The sheet closed and nothing else opened.")
         app.buttons["Category filter"].tap()
         app.buttons["Dairy"].tap()
         XCTAssertTrue(app.row("Paper towels").exists, "Paper towels are under Dairy.")
 
-        // One save is one undo step: the category goes back with the quantity and the marking.
-        XCTAssertEqual(app.buttons["Undo"].label, "Undo Edit Paper towels")
-        app.buttons["Undo"].tap()
-        XCTAssertFalse(app.row("Paper towels").exists)
         app.buttons["Category filter"].tap()
         app.buttons["All categories"].tap()
-        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Quantity 3, Costco")
 
         app.row("Paper towels").swipeLeft()
         app.buttons["Remove"].tap()
@@ -149,8 +144,7 @@ final class GroceryListTests: XCTestCase {
         XCTAssertEqual(app.row("Paper towels").value as? String, "Only at Costco")
 
         app.buttons["Category filter"].tap()
-        app.buttons["Produce"].tap()
-        app.descendants(matching: .any)["Urgent filter"].firstMatch.tap()
+        app.buttons["Dairy"].tap() // Milk, the only Dairy item listed, is in my cart.
         XCTAssertTrue(app.staticTexts["Nothing matches"].waitForExistence(timeout: 2))
         app.buttons["Show everything"].tap()
         XCTAssertTrue(app.row("Apples").exists)

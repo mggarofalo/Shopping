@@ -26,7 +26,7 @@ rules:
     - If the change adds anything the escalation rule in AGENTS.md names, quote the user's reply that allowed it.
   specs:
     - Use a flat layout, `specs/<capability>/spec.md`, named for a durable behaviour, never for a layer, PR or task.
-    - Reuse the words of docs/brief.md and the UI copy (Home, Any store, Only buy here, Can buy here, Urgent, In my cart, Already purchased, Restore) instead of coining new names.
+    - Reuse the words of docs/brief.md and the UI copy (Home, Any store, Only buy here, Can buy here, In my cart, Already purchased, Restore) instead of coining new names.
     - Quote user-visible text exactly.
     - Write each scenario so a test or a person with the app can check it.
     - Keep each requirement's text under 500 characters.

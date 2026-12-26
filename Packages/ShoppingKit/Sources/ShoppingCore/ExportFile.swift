@@ -57,14 +57,12 @@ public struct ExportItem: Codable, Equatable, Sendable {
 public struct ExportListing: Codable, Equatable, Sendable {
     public var quantity: Int?
     public var note: String?
-    public var urgent: Bool?
     /// A name from `people`.
     public var person: String?
 
-    public init(quantity: Int? = nil, note: String? = nil, urgent: Bool? = nil, person: String? = nil) {
+    public init(quantity: Int? = nil, note: String? = nil, person: String? = nil) {
         self.quantity = quantity
         self.note = note
-        self.urgent = urgent
         self.person = person
     }
 }
@@ -136,7 +134,6 @@ extension Home {
                 }
                 listing = Listing(
                     id: newID(), quantity: listed.quantity, note: Names.display(listed.note ?? ""),
-                    urgent: listed.urgent ?? false,
                     personRef: try listed.person.map { person throws(ImportError) in try id(.person, person, for: name) },
                     addedAt: now
                 )

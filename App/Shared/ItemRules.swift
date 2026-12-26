@@ -17,7 +17,7 @@ struct CategoryPicker: View {
     }
 }
 
-/// The stores an item may be bought at, as a form section with the rule they add up to.
+/// The stores an item may be bought at, as a form section headed by the rule they add up to.
 struct StoresSection: View {
     @Binding var stores: [String]
 
@@ -30,8 +30,6 @@ struct StoresSection: View {
                 Toggle("Unknown store", isOn: chosen(unknownStores))
             }
         } header: {
-            Text("Stores")
-        } footer: {
             Text(rule)
         }
     }
@@ -43,9 +41,9 @@ struct StoresSection: View {
 
     private var rule: String {
         switch stores.count {
-        case 0: "Any store: shown whichever store is selected."
-        case 1: "Only buy here: shown at this store, hidden at the others."
-        default: "Can buy here: shown at these stores, hidden at the others."
+        case 0: "Any store"
+        case 1: "Only buy here"
+        default: "Can buy here"
         }
     }
 

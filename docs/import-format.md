@@ -38,7 +38,7 @@ Every field is optional, so `"listed": {}` is an item on the list with no detail
 | --- | --- | --- |
 | `quantity` | integer | 1 to 99. Absent or `null` means no quantity. |
 | `note` | string | The note for this listing. |
-| `urgent` | boolean | `true` for Urgent. Default `false`. |
+| `urgent` | boolean | Ignored. The old app marked items Urgent; the new app has no urgency. A file may still carry it. |
 | `person` | string | A name from `people`. |
 
 ## What the old app writes

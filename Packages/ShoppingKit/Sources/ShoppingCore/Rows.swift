@@ -6,13 +6,11 @@ public struct Filter: Equatable, Sendable {
     public var search: String
     /// A category's record name, or `RowSection.uncategorizedID`.
     public var category: String?
-    public var urgentOnly: Bool
 
-    public init(store: String? = nil, search: String = "", category: String? = nil, urgentOnly: Bool = false) {
+    public init(store: String? = nil, search: String = "", category: String? = nil) {
         self.store = store
         self.search = search
         self.category = category
-        self.urgentOnly = urgentOnly
     }
 }
 
@@ -24,7 +22,6 @@ public struct Row: Identifiable, Equatable, Sendable {
     public let listingNote: String
     public let itemNote: String
     public let person: String?
-    public let urgent: Bool
     /// `Any store`, or the item's store names in Settings order.
     public let storeSummary: String
     /// The selected store is the only store this item may be bought at.
@@ -85,7 +82,7 @@ extension Home {
     /// Every catalog item by category, then by name. One-time items are left out.
     public func catalogSections(search: String = "", me: String = Member.localID, names: NameIndex? = nil) -> [RowSection] {
         let ids = items.filter { !$0.value.oneTime }.map(\.key)
-        return sections(ids, Filter(search: search), me, names, notices: false, urgentFirst: false)
+        return sections(ids, Filter(search: search), me, names, notices: false)
     }
 
     public func settingsRows(_ kind: SettingsKind) -> [SettingsRow] {
@@ -106,13 +103,13 @@ extension Home {
     }
 
     private func content(_ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, notices: Bool) -> ListContent {
-        let sections = sections(ids, filter, me, names, notices: notices, urgentFirst: true)
+        let sections = sections(ids, filter, me, names, notices: notices)
         let empty: ListContent.Empty? = ids.isEmpty ? .nothingHere : sections.isEmpty ? .nothingMatches : nil
         return ListContent(sections: sections, empty: empty, total: ids.count)
     }
 
     private func sections(
-        _ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, notices: Bool, urgentFirst: Bool
+        _ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, notices: Bool
     ) -> [RowSection] {
         let query = Names.searchKey(filter.search)
         var others: [String: [String]] = [:]
@@ -124,7 +121,6 @@ extension Home {
             guard let item = items[id], item.isEligible(at: filter.store) else { continue }
             let key = names?.key(id) ?? Names.searchKey(item.name)
             guard query.isEmpty || key.contains(query) else { continue }
-            if filter.urgentOnly, item.listing?.urgent != true { continue }
             let category = item.categoryRef.flatMap { categories[$0] == nil ? nil : $0 } ?? RowSection.uncategorizedID
             if let wanted = filter.category, wanted != category { continue }
             var purchasedBy: String?
@@ -135,7 +131,6 @@ extension Home {
                 id: id, name: item.name, quantity: item.listing?.quantity,
                 listingNote: item.listing?.note ?? "", itemNote: item.note,
                 person: item.listing?.personRef.flatMap { people[$0]?.name },
-                urgent: item.listing?.urgent ?? false,
                 storeSummary: storeSummary(item),
                 padlock: filter.store.map { item.storeRefs == [$0] } ?? false,
                 onList: item.listing != nil, oneTime: item.oneTime,
@@ -147,9 +142,7 @@ extension Home {
             + [(RowSection.uncategorizedID, RowSection.uncategorizedTitle)]
         return order.compactMap { id, title in
             guard let rows = groups[id] else { return nil }
-            let sorted = rows.sorted {
-                (urgentFirst && $0.row.urgent ? 0 : 1, $0.key, $0.row.id) < (urgentFirst && $1.row.urgent ? 0 : 1, $1.key, $1.row.id)
-            }
+            let sorted = rows.sorted { ($0.key, $0.row.id) < ($1.key, $1.row.id) }
             return RowSection(id: id, title: title, rows: sorted.map(\.row))
         }
     }

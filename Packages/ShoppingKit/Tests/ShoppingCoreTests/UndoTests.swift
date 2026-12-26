@@ -2,20 +2,22 @@ import Foundation
 import Testing
 @testable import ShoppingCore
 
+/// Only a checkout is undone by the shopper. The other undo tests cover the undo list itself,
+/// which Restore and the rollback of a failed save read.
 @Suite("undo-and-restore")
 struct UndoTests {
-    @Test("Undo my recent changes · Undo a removal")
+    @Test("The undo list: a removal is undone")
     func undoRemoval() throws {
         var world = try World.standard()
         let milk = try world.add("Milk")
-        try world.run(.editListing(item: milk, ListingEdit(quantity: 2, urgent: true)))
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 2)))
         try world.run(.unlist(item: milk))
         #expect(world.listed.isEmpty)
         world.undoLast()
-        #expect(world.listRow("Milk")?.quantity == 2 && world.listRow("Milk")?.urgent == true)
+        #expect(world.listRow("Milk")?.quantity == 2)
     }
 
-    @Test("Undo my recent changes · Step back twice")
+    @Test("The undo list: two steps back")
     func stepBackTwice() throws {
         var world = try World.standard()
         let milk = try world.add("Milk")
@@ -32,18 +34,48 @@ struct UndoTests {
         var world = try World.standard()
         let milk = try world.add("Milk")
         let eggs = try world.add("Eggs")
-        try world.run(.editListing(item: milk, ListingEdit(quantity: 2, note: "whole", urgent: true, person: World.sam)))
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 2, note: "whole", person: World.sam)))
         try world.run(.cart(item: milk))
         try world.run(.cart(item: eggs))
         let before = world.home
         try world.run(.checkout)
         world.undoLast()
         #expect(world.home == before)
-        #expect(world.myCart == ["Milk", "Eggs"] && world.cartRow("Milk")?.quantity == 2)
+        #expect(world.myCart == ["Eggs", "Milk"] && world.cartRow("Milk")?.quantity == 2)
         #expect(world.home.listContent(me: World.alex).sections.flatMap(\.rows).map(\.cartedBy) == [["Me"], ["Me"]])
     }
 
-    @Test("Undo survives relaunch · the undo list round-trips through its file form")
+    @Test("Undo keeps later changes · A newer listing is kept")
+    func newerListingKeptAfterCheckout() throws {
+        var world = try World.standard()
+        let milk = try world.add("Milk")
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 3)))
+        try world.run(.cart(item: milk))
+        try world.run(.checkout)
+        let mine = try #require(world.undo.entries.last)
+        try world.run(.list(item: milk), by: World.alex)
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 5)), by: World.alex)
+        world.home = world.home.undoing(mine)
+        #expect(world.home.items[milk]?.listing?.quantity == 5)
+    }
+
+    @Test("A Home and an undo list saved with the Urgent marking still open, and the undo still works")
+    func savedUrgentIsIgnored() throws {
+        let listing = #"{"id":"L1","addedAt":0,"quantity":2,"note":"","urgent":true}"#
+        let json = #"{"name":"Home","items":{"item-milk":{"name":"Milk","listing":\#(listing)}}}"#
+        var home = try JSONDecoder().decode(Home.self, from: Data(json.utf8))
+        #expect(home.listContent().sections.flatMap(\.rows).map(\.quantity) == [2])
+        let entry = #"{"id":"\#(UUID().uuidString)","title":"Remove Milk","changes":[{"kind":"item","id":"item-milk","#
+            + #""before":{"name":"Milk","listing":\#(listing)},"after":{"name":"Milk"}}]}"#
+        let removal = try JSONDecoder().decode(UndoEntry.self, from: Data(entry.utf8))
+        home = try home.applying(.unlist(item: "item-milk")).home
+        #expect(home.listContent().names.isEmpty)
+        home = home.undoing(removal)
+        #expect(home.listContent().sections.flatMap(\.rows).map(\.quantity) == [2])
+        #expect(!String(decoding: try JSONEncoder().encode(home), as: UTF8.self).contains("urgent"))
+    }
+
+    @Test("The undo list round-trips through its file form")
     func undoListRoundTrips() throws {
         var world = try World.standard()
         let milk = try world.add("Milk")
@@ -56,7 +88,7 @@ struct UndoTests {
         #expect(home.undoing(try #require(reloaded.entries.last)).cartContent().names == ["Milk"])
     }
 
-    @Test("Undo my recent changes · the list keeps the last 20")
+    @Test("The undo list keeps the last 20")
     func keepsTwenty() throws {
         var world = try World.standard()
         for number in 1...25 { try world.add("Item \(number)") }
@@ -66,7 +98,7 @@ struct UndoTests {
         #expect(world.listed.count == 5)
     }
 
-    @Test("Undo restores only what it changed · Later edit by someone else is kept")
+    @Test("The undo list: a later edit by someone else is kept")
     func laterEditKept() throws {
         var world = try World.standard()
         let milk = try world.add("Milk")
@@ -124,7 +156,7 @@ struct UndoTests {
                 .add(name: name), .add(name: name, category: World.dairy, stores: [store]), .add(name: name, oneTime: true),
                 .list(item: item), .unlist(item: item), .cart(item: item), .uncart(item: item), .buyAnyway(item: item),
                 .checkout, .promote(item: item), .deleteItem(item: item),
-                .editListing(item: item, ListingEdit(quantity: Int.random(in: 0...100, using: &random), note: name, urgent: .random(using: &random), person: World.sam)),
+                .editListing(item: item, ListingEdit(quantity: Int.random(in: 0...100, using: &random), note: name, person: World.sam)),
                 .editItem(item: item, ItemEdit(name: name + " 2", category: World.produce, stores: [store], note: name)),
                 .addEntry(.person, name: name), .renameEntry(.store, id: World.costco, name: name),
                 .reorder(.category, ids: [World.dairy, World.produce].shuffled(using: &random)),
@@ -148,7 +180,7 @@ struct UndoTests {
         let milk = try world.add("Milk")
         var edits: [UndoEntry] = []
         for quantity in 1...5 {
-            let outcome = try world.home.applying(.editListing(item: milk, ListingEdit(quantity: quantity, urgent: quantity.isMultiple(of: 2))))
+            let outcome = try world.home.applying(.editListing(item: milk, ListingEdit(quantity: quantity)))
             world.home = outcome.home
             edits.append(try #require(outcome.undo))
         }

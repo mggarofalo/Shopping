@@ -55,7 +55,6 @@ struct RestoreNotice: View {
         switch overwrite.path.last {
         case "quantity": "quantity"
         case "note": "note"
-        case "urgent": "Urgent marking"
         case "personRef": "person"
         case "name": "name"
         case "categoryRef": "category"

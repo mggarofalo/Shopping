@@ -2,7 +2,7 @@ import ShoppingCore
 import ShoppingStore
 import SwiftUI
 
-/// The one surface for changing a listed item: quantity, note, urgency and person for this
+/// The one surface for changing a listed item: quantity, note and person for this
 /// listing, the item's category and stores, and taking it off the list. Done saves all of
 /// it as one change. Nothing is presented from it; a quantity that cannot be saved is said
 /// under the field and Done stays off.
@@ -33,7 +33,6 @@ struct ListingEditor: View {
                             .multilineTextAlignment(.trailing)
                     }
                     TextField("Note for this trip", text: $edit.note)
-                    Toggle("Urgent", isOn: $edit.urgent)
                     if !state.people.isEmpty {
                         Picker("Person", selection: $edit.person) {
                             Text("Nobody").tag(String?.none)

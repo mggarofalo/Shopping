@@ -30,9 +30,6 @@ struct FilterBar: View {
                     Label(categoryTitle, systemImage: "tag")
                 }
                 .accessibilityIdentifier("Category filter")
-                Toggle("Urgent", systemImage: "exclamationmark.circle", isOn: $state.filter.urgentOnly)
-                    .toggleStyle(.button)
-                    .accessibilityIdentifier("Urgent filter")
             }
             .padding(.horizontal)
             .padding(.vertical, 6)

@@ -40,7 +40,7 @@ struct ItemForm: View {
                     CategoryPicker(selection: $edit.category)
                 }
                 StoresSection(stores: $edit.stores)
-                Section("Note") {
+                Section {
                     TextField("Note", text: $edit.note, axis: .vertical)
                 }
                 if let item {

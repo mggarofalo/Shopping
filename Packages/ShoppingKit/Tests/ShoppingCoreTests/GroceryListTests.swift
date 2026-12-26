@@ -4,7 +4,7 @@ import Testing
 
 @Suite("grocery-list")
 struct GroceryListTests {
-    @Test("Grouping by category · Category order")
+    @Test("Category and name order · Category order, Uncategorized last and Name order")
     func categoryOrder() throws {
         var world = try World.standard()
         try world.add("Butter", category: World.dairy)
@@ -14,26 +14,17 @@ struct GroceryListTests {
         #expect(world.listed == ["Apples", "Butter", "Tape"])
     }
 
-    @Test("Grouping by category · Urgent first")
-    func urgentFirst() throws {
-        var world = try World.standard()
-        try world.add("Butter", category: World.dairy)
-        let yogurt = try world.add("Yogurt", category: World.dairy)
-        try world.run(.editListing(item: yogurt, ListingEdit(urgent: true)))
-        #expect(world.listed == ["Yogurt", "Butter"])
-    }
-
     @Test("Row content · Full row and Bare row")
     func rows() throws {
         var world = try World.standard()
         let milk = try world.add("Milk")
         try world.add("Bread")
-        try world.run(.editListing(item: milk, ListingEdit(quantity: 2, note: "whole", urgent: true, person: World.sam)))
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 2, note: "whole", person: World.sam)))
         let full = try #require(world.listRow("Milk"))
-        #expect(full.quantity == 2 && full.listingNote == "whole" && full.person == "Sam" && full.urgent)
+        #expect(full.quantity == 2 && full.listingNote == "whole" && full.person == "Sam")
         #expect(full.storeSummary == "Any store")
         let bare = try #require(world.listRow("Bread"))
-        #expect(bare.quantity == nil && bare.listingNote.isEmpty && bare.person == nil && !bare.urgent)
+        #expect(bare.quantity == nil && bare.listingNote.isEmpty && bare.person == nil)
         #expect(bare.itemNote.isEmpty && bare.cartedBy.isEmpty && bare.alreadyPurchasedBy == nil)
     }
 
@@ -86,16 +77,16 @@ struct GroceryListTests {
         #expect(outcome.home == before && outcome.undo == nil && outcome.subject == milk)
     }
 
-    @Test("Listing details are fresh each time · Urgency is not remembered")
+    @Test("Listing details start blank · Quantity is not remembered")
     func freshListing() throws {
         var world = try World.standard()
         let milk = try world.add("Milk")
-        try world.run(.editListing(item: milk, ListingEdit(quantity: 3, note: "now", urgent: true, person: World.sam)))
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 3, note: "now", person: World.sam)))
         try world.run(.cart(item: milk))
         try world.run(.checkout)
         try world.add("Milk")
         let row = try #require(world.listRow("Milk"))
-        #expect(!row.urgent && row.quantity == nil && row.listingNote.isEmpty && row.person == nil)
+        #expect(row.quantity == nil && row.listingNote.isEmpty && row.person == nil)
     }
 
     @Test("Edit a listed item · Invalid quantity", arguments: ["0", "100", "-1", "1.5", "two"])
@@ -129,9 +120,9 @@ struct GroceryListTests {
         #expect(world.home.listContent().empty == .nothingHere)
         let milk = try world.add("Milk")
         #expect(world.home.listContent().empty == nil)
-        #expect(world.home.listContent(Filter(urgentOnly: true)).empty == .nothingMatches)
+        #expect(world.home.listContent(Filter(category: World.dairy)).empty == .nothingMatches)
         #expect(world.home.listContent(Filter()).names == ["Milk"])
         try world.run(.cart(item: milk))
-        #expect(world.home.listContent(Filter(urgentOnly: true)).empty == .nothingHere)
+        #expect(world.home.listContent(Filter(category: World.dairy)).empty == .nothingHere)
     }
 }

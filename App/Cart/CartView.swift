@@ -3,10 +3,14 @@ import ShoppingStore
 import SwiftUI
 
 /// In my cart: my carted items by category, under the list's store and search, with one
-/// `Check out` action for everything the cart holds.
+/// `Check out` action for everything the cart holds. Right after a checkout, and only then,
+/// the navigation bar offers to undo it.
 struct CartView: View {
     @Environment(HomeState.self) private var state
     @State private var refusal: Refusal?
+    /// The title of the checkout just made here. Undo is offered while it is still the newest
+    /// change and this view has stayed on screen.
+    @State private var checkedOut: String?
 
     var body: some View {
         List {
@@ -21,12 +25,9 @@ struct CartView: View {
         .overlay {
             switch state.cart.empty {
             case .nothingHere:
-                ContentUnavailableView(
-                    "Your cart is empty", systemImage: "cart",
-                    description: Text("Items you add to your cart on the list show here.")
-                )
+ContentUnavailableView("Your cart is empty", systemImage: "cart")
             case .nothingMatches:
-                NothingMatches(place: "in my cart")
+                NothingMatches()
             case nil:
                 EmptyView()
             }
@@ -45,12 +46,25 @@ struct CartView: View {
                 .padding()
             }
         }
+        .toolbar {
+            if let checkedOut, state.undoTitle == checkedOut {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Undo \(checkedOut)", systemImage: "arrow.uturn.backward") {
+                        state.undo()
+                        self.checkedOut = nil
+                    }
+                    .accessibilityIdentifier("Undo")
+                }
+            }
+        }
+        .onDisappear { checkedOut = nil }
         .refusalAlert($refusal)
     }
 
     private func checkOut() {
         do {
             try state.run(.checkout)
+            checkedOut = state.undoTitle
         } catch {
             refusal = error
         }

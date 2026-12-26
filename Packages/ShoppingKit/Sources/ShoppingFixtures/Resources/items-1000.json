@@ -27,7 +27,6 @@
    "note": "the usual",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam",
     "note": "check the date"
    }
@@ -223,9 +222,7 @@
   {
    "name": "Sliced quinoa",
    "category": "Produce",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Green mushrooms",
@@ -421,8 +418,7 @@
    "name": "Canned pretzels",
    "category": "Dairy",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -617,9 +613,7 @@
   {
    "name": "Dried cheese",
    "category": "Drinks",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Smoked lentils",
@@ -814,7 +808,6 @@
    "category": "Pantry",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -1009,7 +1002,6 @@
   {
    "name": "Sliced walnuts",
    "listed": {
-    "urgent": true,
     "note": "check the date"
    }
   },
@@ -1206,8 +1198,7 @@
    "name": "Whole waffles",
    "category": "Household",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -1403,9 +1394,7 @@
    "name": "Organic butter",
    "category": "Dairy",
    "note": "the usual",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Dried zucchini",
@@ -1600,7 +1589,6 @@
    "category": "Dairy",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -1796,9 +1784,7 @@
   {
    "name": "Sweet jam",
    "category": "Household",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Frozen carrots",
@@ -1993,7 +1979,6 @@
    "name": "Organic kale",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "note": "check the date"
    }
   },
@@ -2189,9 +2174,7 @@
   {
    "name": "Canned nectarines",
    "category": "Produce",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Baby eggs",
@@ -2387,7 +2370,6 @@
    "category": "Dairy",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -2582,9 +2564,7 @@
   {
    "name": "Sliced flour",
    "category": "Dairy",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Sweet peppers",
@@ -2780,8 +2760,7 @@
    "category": "Frozen",
    "note": "the usual",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -2976,7 +2955,6 @@
   {
    "name": "Golden vinegar",
    "listed": {
-    "urgent": true,
     "note": "check the date"
    }
   },
@@ -3173,7 +3151,6 @@
    "category": "Pantry",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -3368,9 +3345,7 @@
   {
    "name": "Large salsa",
    "category": "Drinks",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Small milk",
@@ -3565,8 +3540,7 @@
    "name": "Baby lentils",
    "category": "Dairy",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -3762,9 +3736,7 @@
   {
    "name": "Spicy bagels",
    "category": "Frozen",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Red quinoa",
@@ -3958,7 +3930,6 @@
    "name": "Whole bagels",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam",
     "note": "check the date"
    }
@@ -4155,9 +4126,7 @@
    "name": "Canned olives",
    "category": "Frozen",
    "note": "the usual",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Salted ham",
@@ -4353,8 +4322,7 @@
    "name": "Frozen peas",
    "category": "Frozen",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -4549,9 +4517,7 @@
   {
    "name": "Sliced jalapeños",
    "category": "Pantry",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Fresh nectarines",
@@ -4746,7 +4712,6 @@
    "category": "Produce",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -4941,7 +4906,6 @@
   {
    "name": "Spicy jalapeños",
    "listed": {
-    "urgent": true,
     "note": "check the date"
    }
   },
@@ -5138,8 +5102,7 @@
    "name": "Fresh hummus",
    "category": "Pantry",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -5334,9 +5297,7 @@
   {
    "name": "Fresh jam",
    "category": "Bakery",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Organic crackers",

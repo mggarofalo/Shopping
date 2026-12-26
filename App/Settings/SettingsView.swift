@@ -22,19 +22,12 @@ struct SettingsView: View {
             }
             Section {
                 ImportButton()
-            } footer: {
-                Text("Replaces this Home’s stores, categories, people, catalog and list with the old app’s export file.")
-            }
-            Section {
                 ShareLink(item: DiagnosticsLog(), preview: SharePreview(DiagnosticsLog.fileName)) {
                     Label("Send diagnostics", systemImage: "stethoscope")
                 }
-            } footer: {
-                Text("Shares this run’s log. Nothing is sent unless you share it.")
             }
         }
         .navigationTitle("Settings")
-        .undoToolbar()
     }
 }
 

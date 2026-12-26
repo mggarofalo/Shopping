@@ -2,7 +2,7 @@ import ShoppingCore
 import SwiftUI
 
 /// One item as the list, In my cart and the catalog show it: name, quantity, notes, person,
-/// an Urgent and a one-time marking, who else has it in their cart, and the store summary,
+/// a one-time marking, who else has it in their cart, and the store summary,
 /// trailing or, at accessibility text sizes, underneath.
 /// VoiceOver reads it as one element: the name as the label and everything else as the value.
 struct ItemRow: View {
@@ -19,9 +19,6 @@ struct ItemRow: View {
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if row.urgent {
-                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
-                    }
                     Text(row.name)
                     if let quantity = row.quantity {
                         Text("× \(quantity)").foregroundStyle(.secondary)
@@ -61,7 +58,6 @@ struct ItemRow: View {
 
     private var spoken: String {
         let parts = [
-            row.urgent ? "Urgent" : "",
             row.oneTime ? "One-time" : "",
             row.quantity.map { "Quantity \($0)" } ?? "",
             details,

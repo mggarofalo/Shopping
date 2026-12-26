@@ -55,18 +55,16 @@ public struct ItemEdit: Equatable, Sendable {
 public struct ListingEdit: Equatable, Sendable {
     public var quantity: Int?
     public var note: String
-    public var urgent: Bool
     public var person: String?
 
-    public init(quantity: Int? = nil, note: String = "", urgent: Bool = false, person: String? = nil) {
+    public init(quantity: Int? = nil, note: String = "", person: String? = nil) {
         self.quantity = quantity
         self.note = note
-        self.urgent = urgent
         self.person = person
     }
 
     public init(_ listing: Listing) {
-        self.init(quantity: listing.quantity, note: listing.note, urgent: listing.urgent, person: listing.personRef)
+        self.init(quantity: listing.quantity, note: listing.note, person: listing.personRef)
     }
 }
 
@@ -242,7 +240,7 @@ extension Home {
     private mutating func list(_ id: String, _ now: Date, _ newID: () -> String) throws(Refusal) {
         guard let item = items[id] else { throw .notFound }
         guard item.listing == nil else { return }
-        items[id]?.listing = Listing(id: newID(), quantity: nil, note: "", urgent: false, personRef: nil, addedAt: now)
+        items[id]?.listing = Listing(id: newID(), quantity: nil, note: "", personRef: nil, addedAt: now)
     }
 
     private mutating func editItem(_ id: String, _ edit: ItemEdit) throws(Refusal) {
@@ -261,7 +259,6 @@ extension Home {
         if let person = edit.person, people[person] == nil { throw .notFound }
         listing.quantity = edit.quantity
         listing.note = Names.display(edit.note)
-        listing.urgent = edit.urgent
         listing.personRef = edit.person
         items[id]?.listing = listing
     }

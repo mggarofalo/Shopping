@@ -13,12 +13,12 @@ The app's display name is **Milk & Bananas**.
 - **One Home,** joined by a link you can text. The inviter types the person's name and sees whether they joined.
 - **A catalog of reusable items,** each with a category and purchase rules: Any store (the default), or a set of stores marked *Only buy here* or *Can buy here*. Purchase rules say where the household chooses to buy an item. They are not retailer inventory.
 - **One-time items** that never enter the catalog unless promoted.
-- **Quantity, note, Normal or Urgent, and an optional person** on a listed item. None of these is remembered when the item is listed again.
+- **Quantity, note and an optional person** on a listed item. None of these is remembered when the item is listed again.
 - **The list and the cart grouped by category** in Settings order. A store view shows items that are Any store or whose rules include that store; other filters only narrow. Rows end with the store summary, with a padlock for *Only buy here*.
 - **"In my cart" per shopper** across that shopper's devices, visible to others, with no control to edit someone else's cart.
 - **An "Already purchased by…" notice** with Remove or Buy anyway.
-- **Checkout as "delete carted items",** undoable, including after relaunch.
-- **Undo,** and a notice with Restore when someone else's change replaced yours.
+- **Checkout as "delete carted items",** with an Undo icon in the cart right after it, and nowhere else.
+- **A notice with Restore** when someone else's change replaced yours.
 - **A Watch app,** two Home Screen quick actions and two Shortcuts actions (Add item, Search catalog).
 
 ## Not doing
@@ -27,7 +27,8 @@ The app's display name is **Milk & Bananas**.
 - More than one Home, Home switching, device-only Homes.
 - Siri spoken-item parsing, category suggestions, on-device models.
 - Protecting one member's cart from another member's device.
-- Conflict handling beyond last-writer-wins plus undo and Restore.
+- Conflict handling beyond last-writer-wins plus Restore.
+- Urgency, and an Undo control for anything but the checkout just made.
 - Carting part of a quantity. Carting is the whole listed item.
 - Adding items or managing the catalog on the Watch.
 - Per-store trip lists, a Finish/Reopen flow, pricing, recurring templates, automatic store assignment.

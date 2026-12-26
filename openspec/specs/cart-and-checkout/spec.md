@@ -42,8 +42,8 @@ In my cart SHALL list my carted items grouped by category in Settings order, wit
 - **THEN** In my cart shows `Apples` under `Produce` above `Butter` under `Dairy`
 
 #### Scenario: Filter shown in the cart
-- **WHEN** my cart holds only Normal items, I turn on the Urgent filter on the list and open In my cart
-- **THEN** In my cart shows the Urgent filter turned on, says nothing matches and offers a reset, and tapping reset shows my carted items
+- **WHEN** my cart holds only `Apples` (Produce), I set the category filter to `Dairy` on the list and open In my cart
+- **THEN** In my cart shows the category filter set to `Dairy`, says nothing matches and offers a reset, and tapping reset shows my carted items
 
 ### Requirement: Check out
 In my cart SHALL offer one `Check out` action showing the number of items it will take off the list, hidden when that number is 0. Entries showing the Already purchased notice, and entries whose item is off the list, SHALL NOT be counted. Checking out SHALL remove the counted items from the Home's list for every member and empty my cart, and SHALL keep their catalog items. Store selection and filters SHALL NOT limit what is checked out.
@@ -94,7 +94,7 @@ An entry still showing the Already purchased notice at checkout SHALL leave my c
 - **THEN** my cart is empty and `Milk` is still on the list
 
 ### Requirement: No purchase history
-The app SHALL NOT offer any list, count or log of past purchases. After a checkout, the only trace SHALL be the Already purchased notice for members who still hold the item, and undo on the device that checked out.
+The app SHALL NOT offer any list, count or log of past purchases. After a checkout, the only trace SHALL be the Already purchased notice for members who still hold the item, and the Undo offered in In my cart right after it.
 
 #### Scenario: Nothing to browse
 - **WHEN** I have checked out many times

@@ -10,7 +10,7 @@ struct ImportTests {
         let items = (1...200).map { number in
             ExportItem(
                 name: "Item \(number)", category: number.isMultiple(of: 2) ? "Dairy" : nil,
-                listed: number <= 12 ? ExportListing(quantity: number, note: "note \(number)", urgent: number == 1, person: "Sam") : nil
+                listed: number <= 12 ? ExportListing(quantity: number, note: "note \(number)", person: "Sam") : nil
             )
         }
         let file = ExportFile(stores: ["Costco"], categories: ["Produce", "Dairy"], people: ["Sam"], items: items)
@@ -20,10 +20,17 @@ struct ImportTests {
         let rows = home.listContent().sections.flatMap(\.rows)
         #expect(rows.count == 12)
         let first = try #require(rows.first { $0.name == "Item 1" })
-        #expect(first.urgent && first.person == "Sam" && first.quantity == 1)
+        #expect(first.person == "Sam" && first.quantity == 1)
         #expect(home.listContent().sections.map(\.title) == ["Dairy", "Uncategorized"])
         #expect(rows.allSatisfy { $0.quantity != nil && $0.listingNote.hasPrefix("note") })
         #expect(home.settingsRows(.category).map(\.name) == ["Produce", "Dairy"])
+    }
+
+    @Test("What is imported · Urgent in the file")
+    func urgentInTheFileIsLeftOut() throws {
+        let json = #"{"format":"shopping-export-1","stores":[],"categories":[],"people":[],"items":[{"name":"Milk","listed":{"quantity":2,"urgent":true}}]}"#
+        let home = try Home(name: "Our house").importing(try ExportFile.decode(Data(json.utf8)))
+        #expect(home.listContent().sections.flatMap(\.rows).map(\.quantity) == [2])
     }
 
     @Test("Restrictions stay restrictions · Archived store, and a restriction with no store named")

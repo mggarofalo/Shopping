@@ -8,7 +8,7 @@ struct ItemDeletion {
 }
 
 extension View {
-    /// Asks before deleting a catalog item, then deletes it. Undo brings it back.
+    /// Asks before deleting a catalog item, then deletes it.
     func deleteConfirmation(_ deletion: Binding<ItemDeletion?>, then done: @escaping () -> Void = {}) -> some View {
         modifier(DeleteConfirmation(deletion: deletion, done: done))
     }
