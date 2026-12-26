@@ -5,14 +5,13 @@ import Testing
 @Suite("store-views and household-settings")
 struct StoreViewsAndSettingsTests {
     /// Milk (Any store, Dairy), Paper towels (Costco), Coffee (Costco and Trader Joe's),
-    /// Fish (Whole Foods, Urgent), Apples (Produce).
+    /// Fish (Whole Foods), Apples (Produce).
     static func stocked() throws -> World {
         var world = try World.standard()
         try world.add("Milk", category: World.dairy)
         try world.add("Paper towels", stores: [World.costco])
         try world.add("Coffee", stores: [World.traderJoes, World.costco])
-        let fish = try world.add("Fish", stores: [World.wholeFoods])
-        try world.run(.editListing(item: fish, ListingEdit(urgent: true)))
+        try world.add("Fish", stores: [World.wholeFoods])
         try world.add("Apples", category: World.produce)
         return world
     }
@@ -26,14 +25,14 @@ struct StoreViewsAndSettingsTests {
         #expect(world.listRow(name, Filter()) != nil)
     }
 
-    @Test("Filters only narrow · Urgent elsewhere, and Category filter")
+    @Test("Search and the category filter only narrow · Search elsewhere, and Category filter")
     func filtersOnlyNarrow() throws {
         let world = try Self.stocked()
-        #expect(world.home.listContent(Filter(store: World.costco, urgentOnly: true)).names.isEmpty)
+        #expect(world.home.listContent(Filter(store: World.costco, search: "Fish")).names.isEmpty)
         #expect(world.home.listContent(Filter(store: World.costco, category: World.dairy)).names == ["Milk"])
-        #expect(world.home.listContent(Filter(category: RowSection.uncategorizedID)).names == ["Fish", "Coffee", "Paper towels"])
+        #expect(world.home.listContent(Filter(category: RowSection.uncategorizedID)).names == ["Coffee", "Fish", "Paper towels"])
         let all = Set(world.home.listContent(Filter(store: World.costco)).names)
-        for filter in [Filter(store: World.costco, search: "e"), Filter(store: World.costco, urgentOnly: true)] {
+        for filter in [Filter(store: World.costco, search: "e"), Filter(store: World.costco, category: World.dairy)] {
             #expect(Set(world.home.listContent(filter).names).isSubset(of: all))
         }
     }

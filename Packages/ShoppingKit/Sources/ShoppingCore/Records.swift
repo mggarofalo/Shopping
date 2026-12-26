@@ -79,7 +79,6 @@ public struct Listing: Codable, Equatable, Sendable {
     public internal(set) var id: String
     public internal(set) var quantity: Int?
     public internal(set) var note: String
-    public internal(set) var urgent: Bool
     public internal(set) var personRef: String?
     public internal(set) var addedAt: Date
 
@@ -152,7 +151,6 @@ extension Listing {
         id = try container.decode(String.self, forKey: .id)
         quantity = try container.decodeIfPresent(Int.self, forKey: .quantity)
         note = try container.value(.note, default: "")
-        urgent = try container.value(.urgent, default: false)
         personRef = try container.decodeIfPresent(String.self, forKey: .personRef)
         addedAt = try container.decode(Date.self, forKey: .addedAt)
     }

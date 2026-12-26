@@ -30,7 +30,7 @@ struct StoreTests {
         #expect(reopened.home == state.home && reopened.cart.total == 1 && reopened.undoTitle == "Cart Milk")
     }
 
-    @Test("undo-and-restore · Undo survives relaunch · Relaunch then undo")
+    @Test("The undo list is saved with the Home: a checkout is undone after a relaunch")
     func relaunchThenUndo() async throws {
         let state = try open()
         let milk = try #require(try state.run(.add(name: "Milk")))
@@ -46,7 +46,7 @@ struct StoreTests {
         #expect(try open().undoTitle == "Cart Milk")
     }
 
-    @Test("undo-and-restore · One undo step for one edit: a run of steps is one Undo")
+    @Test("The undo list: a run of steps is one entry")
     func stepperRunIsOneUndo() throws {
         let state = try open()
         let eggs = try #require(try state.run(.add(name: "Eggs")))

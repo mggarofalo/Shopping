@@ -71,8 +71,7 @@
    "category": "Dairy",
    "note": "whole",
    "listed": {
-    "quantity": 2,
-    "urgent": true
+    "quantity": 2
    }
   },
   {
@@ -257,9 +256,7 @@
   {
    "name": "Dish soap",
    "category": "Household",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Laundry detergent",

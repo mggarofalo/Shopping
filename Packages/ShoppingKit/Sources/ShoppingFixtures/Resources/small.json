@@ -26,7 +26,6 @@
    "listed": {
     "quantity": 2,
     "note": "the big one",
-    "urgent": true,
     "person": "Sam"
    }
   },

@@ -27,7 +27,6 @@
    "note": "the usual",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam",
     "note": "check the date"
    }
@@ -223,9 +222,7 @@
   {
    "name": "Sliced quinoa",
    "category": "Dairy",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Green mushrooms",
@@ -421,8 +418,7 @@
    "name": "Canned pretzels",
    "category": "Dairy",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -617,9 +613,7 @@
   {
    "name": "Dried cheese",
    "category": "Frozen",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Smoked lentils",
@@ -814,7 +808,6 @@
    "category": "Produce",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -1009,7 +1002,6 @@
   {
    "name": "Sliced walnuts",
    "listed": {
-    "urgent": true,
     "note": "check the date"
    }
   },
@@ -1206,8 +1198,7 @@
    "name": "Whole waffles",
    "category": "Dairy",
    "listed": {
-    "quantity": 1,
-    "urgent": true
+    "quantity": 1
    }
   },
   {
@@ -1403,9 +1394,7 @@
    "name": "Organic butter",
    "category": "Dairy",
    "note": "the usual",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Dried zucchini",
@@ -1600,7 +1589,6 @@
    "category": "Bakery",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -1796,9 +1784,7 @@
   {
    "name": "Sweet jam",
    "category": "Produce",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Frozen carrots",
@@ -1993,7 +1979,6 @@
    "name": "Organic kale",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "note": "check the date"
    }
   },
@@ -2189,9 +2174,7 @@
   {
    "name": "Canned nectarines",
    "category": "Pantry",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Baby eggs",
@@ -2387,7 +2370,6 @@
    "category": "Drinks",
    "listed": {
     "quantity": 1,
-    "urgent": true,
     "person": "Sam"
    }
   },
@@ -2582,9 +2564,7 @@
   {
    "name": "Sliced flour",
    "category": "Household",
-   "listed": {
-    "urgent": true
-   }
+   "listed": {}
   },
   {
    "name": "Sweet peppers",

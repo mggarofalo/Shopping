@@ -54,19 +54,19 @@ struct ReviewFindingsTests {
 
     // MARK: - Undo across a relisting
 
-    @Test("undo-and-restore · Undo restores only what it changed · A newer listing is kept")
+    @Test("undo-and-restore · The undo list: undoing an edit leaves a newer listing as it is")
     func newerListingKept() throws {
         var w = try World.standard()
         let milk = try w.add("Milk")
-        try w.run(.editListing(item: milk, ListingEdit(quantity: 3, urgent: true)))
+        try w.run(.editListing(item: milk, ListingEdit(quantity: 3)))
         let mine = try #require(w.undo.entries.last)
         try w.run(.cart(item: milk), by: World.alex)
         try w.run(.checkout, by: World.alex)
         try w.run(.list(item: milk), by: World.alex)
-        try w.run(.editListing(item: milk, ListingEdit(quantity: 5, urgent: true)), by: World.alex)
+        try w.run(.editListing(item: milk, ListingEdit(quantity: 5)), by: World.alex)
         let before = w.home
         w.home = w.home.undoing(mine)
-        #expect(w.home.items[milk]?.listing?.quantity == 5 && w.home.items[milk]?.listing?.urgent == true)
+        #expect(w.home.items[milk]?.listing?.quantity == 5)
         #expect(w.home == before)
     }
 
@@ -284,7 +284,7 @@ struct ReviewFindingsTests {
         let home = try JSONDecoder().decode(Home.self, from: Data(json.utf8))
         let milk = try #require(home.items["item-milk"])
         #expect(milk.storeRefs.isEmpty && milk.note.isEmpty && !milk.oneTime && milk.categoryRef == nil)
-        #expect(milk.listing?.note == "" && milk.listing?.urgent == false && milk.listing?.quantity == nil)
+        #expect(milk.listing?.note == "" && milk.listing?.quantity == nil)
         #expect(home.stores.isEmpty && home.cart.isEmpty && home.members.isEmpty)
         #expect(home.listContent().names == ["Milk"])
         #expect(try JSONDecoder().decode(Home.self, from: JSONEncoder().encode(home)) == home)
