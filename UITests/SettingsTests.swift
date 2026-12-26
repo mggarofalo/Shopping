@@ -46,7 +46,10 @@ final class SettingsTests: XCTestCase {
         // Aldi was added last; dragging its handle to the top makes it the first store.
         XCTAssertLessThan(app.buttons["Costco"].frame.minY, app.buttons["Aldi"].frame.minY)
         app.buttons["Edit"].tap()
-        app.buttons["Reorder Aldi"].press(forDuration: 0.5, thenDragTo: app.buttons["Reorder Costco"])
+        // Slowly, with a pause at each end: a quick drag is not picked up on a slow simulator.
+        let handle = app.buttons["Reorder Aldi"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        handle.press(forDuration: 1.5, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
         app.navigationBars.buttons["Done"].tap()
         XCTAssertLessThan(app.buttons["Aldi"].frame.minY, app.buttons["Costco"].frame.minY)
         XCTAssertTrue(app.buttons["Undo Reorder"].exists)
