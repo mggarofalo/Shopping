@@ -76,6 +76,19 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
 - Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000`, `empty` and `unreadable`.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every PR.
 
+## TestFlight
+
+Builds go to TestFlight from this Mac, not from CI. The app record is "Milk & Bananas 2" (`com.mggarofalo.milkandbananas`); its `Internal` group gets every build.
+
+```bash
+scripts/archive.sh                                                   # signed Release .ipa, build number <yyyymmddhhmm> UTC
+scripts/upload.sh build/testflight/<build>/export/MilkAndBananas.ipa
+```
+
+- `archive.sh` signs through `build-signing` (see that skill) with the App Store profile at `~/.config/milkandbananas/appstore.mobileprovision`, and refuses to export an app with the wrong bundle ID or with fixtures in it. Run it in the background; it takes a few minutes.
+- The builds are marked for internal TestFlight testing only. Bump `MARKETING_VERSION` in the project when the version changes; the build number needs no attention.
+- The profile is tied to one Apple Distribution certificate. If that certificate is replaced, create a new `IOS_APP_STORE` profile for the bundle ID and save it at the same path.
+
 ## Project layout
 
 - `Shopping.xcodeproj` has two targets, `MilkAndBananas` (the app, folder `App/`) and `UITests` (folder `UITests/`), and one scheme, `Shopping`. Both folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
