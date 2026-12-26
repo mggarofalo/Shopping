@@ -12,7 +12,6 @@ struct EntriesView: View {
     @State private var renaming: SettingsRow?
     @State private var renameText = ""
     @State private var refusal: Refusal?
-    @FocusState private var addFocused: Bool
 
     var body: some View {
         List {
@@ -38,10 +37,7 @@ struct EntriesView: View {
                     let rows = state[keyPath: kind.rows]
                     for offset in offsets { run(.deleteEntry(kind, id: rows[offset].id)) }
                 }
-                TextField(kind.addPrompt, text: $newName)
-                    .focused($addFocused)
-                    .submitLabel(.done)
-                    .onSubmit(add)
+                AddField(placeholder: kind.addPrompt, text: $newName, borderStyle: .none, submit: add)
             } footer: {
                 if kind == .category {
                     Text("Items with no category are shown last, under \(RowSection.uncategorizedTitle).")
@@ -65,11 +61,11 @@ struct EntriesView: View {
         itemCount == 1 ? "1 item" : "\(itemCount) items"
     }
 
-    /// Return in the add field. An empty field only puts the keyboard away.
-    private func add() {
-        guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    /// Return in the add field. An empty field puts the keyboard away; anything else keeps it.
+    private func add() -> Bool {
+        guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         if run(.addEntry(kind, name: newName)) { newName = "" }
-        addFocused = true
+        return true
     }
 
     @discardableResult

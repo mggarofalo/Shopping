@@ -28,6 +28,7 @@ final class SettingsTests: XCTestCase {
         add.typeText("Aldi\n")
         XCTAssertTrue(app.buttons["Aldi"].waitForExistence(timeout: 5))
         XCTAssertTrue(add.hasKeyboardFocus, "The add field keeps the keyboard for the next store.")
+        XCTAssertEqual(add.value as? String, "Add store", "The field is empty again.")
 
         add.typeText("costco\n")
         XCTAssertTrue(app.alerts["“Costco” already exists."].waitForExistence(timeout: 5))

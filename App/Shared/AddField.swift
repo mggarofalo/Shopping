@@ -1,21 +1,23 @@
 import SwiftUI
 import UIKit
 
-/// The add bar's text field. It is UIKit's because SwiftUI's `TextField` gives up focus on
+/// A text field that adds one thing per Return: the list's add bar and Settings' add rows.
+/// It is UIKit's because SwiftUI's `TextField` gives up focus on
 /// Return: setting focus again in `onSubmit` drops the keyboard and raises it a second time
 /// (seen on iOS 27.2), and the spec allows it to rise once. Here Return keeps the keyboard
 /// unless `submit` says to let it go. Replace this with `TextField` when SwiftUI can keep
 /// focus through a submit.
 struct AddField: UIViewRepresentable {
+    let placeholder: String
     @Binding var text: String
-    @Binding var isEditing: Bool
+    var borderStyle = UITextField.BorderStyle.roundedRect
     /// Called on Return. Returns whether the field keeps the keyboard.
     let submit: () -> Bool
 
     func makeUIView(context: Context) -> UITextField {
         let field = Field()
-        field.placeholder = "Add an item"
-        field.borderStyle = .roundedRect
+        field.placeholder = placeholder
+        field.borderStyle = borderStyle
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.autocapitalizationType = .sentences
@@ -67,15 +69,10 @@ struct AddField: UIViewRepresentable {
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             if !parent.submit() { field.resignFirstResponder() }
+            // Now, not at SwiftUI's next update: a key that arrives first would be appended to
+            // the name just added, and the two would be added as one.
+            field.text = parent.text
             return false
-        }
-
-        func textFieldDidBeginEditing(_ field: UITextField) {
-            parent.isEditing = true
-        }
-
-        func textFieldDidEndEditing(_ field: UITextField) {
-            parent.isEditing = false
         }
     }
 }
