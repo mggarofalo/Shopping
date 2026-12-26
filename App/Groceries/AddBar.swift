@@ -5,7 +5,8 @@ import SwiftUI
 /// The add field pinned under the list. Return lists the typed name, creating the item when
 /// the catalog has none, and the field keeps focus for the next one. Catalog matches show
 /// in a row above the field. The category, stores and one-time controls show once something
-/// is typed, apply to a new item and go back to their defaults after each add. An add that
+/// is typed, apply to a new item and go back to their defaults after each add; category and
+/// stores hide while the name is a catalog item's, which keeps its own. An add that
 /// puts no new row in view says why in one line above the field.
 struct AddBar: View {
     /// Called with the item that was listed, so the list can bring its row into view.
@@ -13,7 +14,6 @@ struct AddBar: View {
 
     @Environment(HomeState.self) private var state
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var focused = false
     @State private var category: String?
     @State private var stores: Set<String> = []
     @State private var oneTime = false
@@ -32,7 +32,7 @@ struct AddBar: View {
             if let notice {
                 line(notice)
             }
-            AddField(text: $state.addText, isEditing: $focused, submit: submit)
+            AddField(placeholder: "Add an item", text: $state.addText, submit: submit)
                 .padding(.horizontal)
         }
         .padding(.vertical, 8)
@@ -87,7 +87,7 @@ struct AddBar: View {
     private var options: some View {
         ScrollView(.horizontal) {
             HStack {
-                if !state.categories.isEmpty {
+                if !namesCatalogItem, !state.categories.isEmpty {
                     Menu {
                         Picker("Category", selection: $category) {
                             Text(RowSection.uncategorizedTitle).tag(String?.none)
@@ -98,7 +98,7 @@ struct AddBar: View {
                     }
                     .accessibilityIdentifier("New item category")
                 }
-                if !state.stores.isEmpty {
+                if !namesCatalogItem, !state.stores.isEmpty {
                     Menu {
                         ForEach(state.stores) { store in
                             Toggle(store.name, isOn: $stores.contains(store.id))
@@ -117,6 +117,14 @@ struct AddBar: View {
         .scrollIndicators(.hidden)
         .buttonStyle(.bordered)
         .controlSize(.small)
+    }
+
+    /// Whether Return would list a catalog item as it is saved, so a category or store chosen
+    /// here would be dropped. An exact match is always among the few matches shown.
+    private var namesCatalogItem: Bool {
+        guard !oneTime else { return false }
+        let key = Names.key(state.addText)
+        return state.addMatches.contains { Names.key($0.name) == key }
     }
 
     private var storesTitle: String {

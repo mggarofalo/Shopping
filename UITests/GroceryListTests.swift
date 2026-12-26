@@ -31,6 +31,17 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.row("Butter").exists)
         XCTAssertEqual(field.value as? String, "Add an item")
 
+        // Butter keeps its own category and stores, so none is offered for it.
+        field.typeText("butter")
+        XCTAssertTrue(app.descendants(matching: .any)["One-time"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["New item category"].exists)
+        XCTAssertFalse(app.buttons["New item stores"].exists)
+        field.typeText(" beans")
+        XCTAssertTrue(app.buttons["New item category"].exists)
+        XCTAssertTrue(app.buttons["New item stores"].exists)
+        field.typeText("\n")
+        XCTAssertTrue(app.row("butter beans").exists, "A new item, named as typed.")
+
         field.typeText("Kale")
         app.buttons["New item category"].tap()
         app.buttons["Produce"].tap()
@@ -46,6 +57,23 @@ final class GroceryListTests: XCTestCase {
         app.buttons["Produce"].tap()
         XCTAssertTrue(app.row("Kale").exists)
         XCTAssertFalse(app.row("Butter").exists)
+    }
+
+    /// Keys that arrive faster than the screen redraws, as from a hardware keyboard: each
+    /// Return empties the field before the next key lands, so no name runs into the next.
+    func testNamesTypedStraightThroughReturnAreAllAdded() {
+        let app = XCUIApplication.launched(fixture: "empty")
+        let field = app.textFields["Add an item"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let names = ["Oat milk", "Flour", "Eggs", "Kale", "Rice", "Soap", "Tea", "Yeast"]
+
+        field.tap()
+        // One burst; the last Return is on an empty field, which lets the keyboard go.
+        field.typeText(names.map { $0 + "\n" }.joined() + "\n")
+        for name in names {
+            XCTAssertTrue(app.row(name).waitForExistence(timeout: 2), "\(name) is on the list.")
+        }
+        XCTAssertEqual(field.value as? String, "Add an item", "The field is empty again.")
     }
 
     func testEditOnOneSheetAndRemove() {
