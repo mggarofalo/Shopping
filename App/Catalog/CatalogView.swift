@@ -9,6 +9,7 @@ struct CatalogView: View {
     @State private var draft: ItemDraft?
     @State private var deletion: ItemDeletion?
     @State private var refusal: Refusal?
+    @State private var searching = false
 
     var body: some View {
         @Bindable var state = state
@@ -40,7 +41,8 @@ struct CatalogView: View {
             }
         }
         .searchable(
-            text: $state.catalogSearch, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search catalog"
+            text: $state.catalogSearch, isPresented: $searching,
+            placement: .navigationBarDrawer(displayMode: .always), prompt: "Search the catalog"
         )
         .navigationTitle("Catalog")
         .toolbar {
@@ -51,7 +53,8 @@ struct CatalogView: View {
             }
         }
         .undoToolbar()
-        .sheet(item: $draft) { ItemForm(draft: $0) }
+        // An active search covers Undo and New Item, so a save from the form closes it.
+        .sheet(item: $draft) { ItemForm(draft: $0) { searching = false } }
         .deleteConfirmation($deletion)
         .refusalAlert($refusal)
     }
