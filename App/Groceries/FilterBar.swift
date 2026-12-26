@@ -2,8 +2,8 @@ import ShoppingCore
 import ShoppingStore
 import SwiftUI
 
-/// The store picker and the filters, above the list. They only narrow what the list shows;
-/// the search field is the navigation bar's.
+/// The store picker and the filters, above the list and In my cart. They only narrow what
+/// is shown; the search field is the navigation bar's.
 struct FilterBar: View {
     @Environment(HomeState.self) private var state
 

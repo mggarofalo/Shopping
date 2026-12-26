@@ -61,11 +61,24 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Quantity is blank or a whole number from 1 to 99."].exists)
         quantity.typeText(XCUIKeyboardKey.delete.rawValue + "3")
         app.switches["Urgent"].switches.firstMatch.tap()
+        app.buttons["Item category"].tap()
+        app.buttons["Dairy"].tap()
         app.buttons["Done"].tap()
 
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 2))
         XCTAssertEqual(app.row("Paper towels").value as? String, "Urgent, Quantity 3, Costco")
         XCTAssertFalse(app.buttons["Done"].exists, "The sheet closed and nothing else opened.")
+        app.buttons["Category filter"].tap()
+        app.buttons["Dairy"].tap()
+        XCTAssertTrue(app.row("Paper towels").exists, "Paper towels are under Dairy.")
+
+        // One save is one undo step: the category goes back with the quantity and the marking.
+        XCTAssertEqual(app.buttons["Undo"].label, "Undo Edit Paper towels")
+        app.buttons["Undo"].tap()
+        XCTAssertFalse(app.row("Paper towels").exists)
+        app.buttons["Category filter"].tap()
+        app.buttons["All categories"].tap()
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
 
         app.row("Paper towels").swipeLeft()
         app.buttons["Remove"].tap()
@@ -73,7 +86,7 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.row("Milk").exists)
     }
 
-    func testStoreNarrowsShowsThePadlockAndResets() {
+    func testStoreNarrowsShowsThePadlockSaysWhyAnAddIsHiddenAndResets() {
         let app = XCUIApplication.launched(fixture: "small")
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 10))
 
@@ -81,6 +94,27 @@ final class GroceryListTests: XCTestCase {
         app.buttons["Whole Foods"].tap()
         XCTAssertFalse(app.row("Paper towels").exists, "Paper towels are bought only at Costco.")
         XCTAssertTrue(app.row("Milk").exists)
+
+        // An add that shows no new row says why, on a line above the field, with no alert.
+        let field = app.textFields["Add an item"]
+        let notice = app.staticTexts["Add notice"]
+        field.tap()
+        field.typeText("paper towels\n")
+        XCTAssertTrue(notice.waitForExistence(timeout: 2))
+        XCTAssertEqual(notice.label, "Paper towels: already on the list, hidden at Whole Foods.")
+        XCTAssertEqual(app.sheets.count + app.alerts.count, 0)
+        app.buttons["Show all stores"].tap()
+        XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 2))
+        XCTAssertFalse(notice.exists)
+
+        app.buttons["Add Milk to my cart"].tap()
+        field.typeText("milk\n")
+        XCTAssertEqual(notice.label, "Milk: already in my cart.")
+        XCTAssertFalse(app.row("Milk").exists, "Milk stays in my cart.")
+        XCTAssertEqual(app.keyboards.count, 1, "The keyboard is still up.")
+        field.typeText("a")
+        XCTAssertFalse(notice.exists, "The line goes when the next add starts.")
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "\n") // An empty Return lets the keyboard go.
 
         app.buttons["Store filter"].tap()
         app.buttons["Costco"].tap()

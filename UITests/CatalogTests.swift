@@ -33,7 +33,7 @@ final class CatalogTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 2))
         name.typeText("Capers")
         app.switches["Costco"].switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Only buy here: on the list only when this store is selected."].exists)
+        XCTAssertTrue(app.staticTexts["Only buy here: shown at this store, hidden at the others."].exists)
         app.buttons["Save"].tap()
 
         let search = app.searchFields.firstMatch
@@ -50,10 +50,24 @@ final class CatalogTests: XCTestCase {
         XCTAssertFalse(app.row("Capers").exists)
     }
 
-    /// Unique names: a rename to a used name is refused with a message naming the existing
+    /// A save closes search. Unique names: a rename to a used name is refused with a message naming the existing
     /// item. Delete asks first, and undo puts the item back on the list as it was.
     func testRenameToAUsedNameIsRefusedAndDeleteIsUndone() {
         let app = launchedOnCatalog()
+
+        // A save from a search closes the search, so Undo can be reached.
+        let search = app.searchFields["Search the catalog"]
+        search.tap()
+        search.typeText("butt")
+        app.row("Butter").tap()
+        XCTAssertTrue(app.switches["Costco"].waitForExistence(timeout: 2))
+        app.switches["Costco"].switches.firstMatch.tap()
+        app.buttons["Save"].tap()
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 2))
+        XCTAssertTrue(undo.isHittable, "Search no longer covers the navigation bar.")
+        XCTAssertEqual(undo.label, "Undo Edit Butter")
+        XCTAssertTrue(app.buttons["New Item"].isHittable)
 
         app.row("Butter").tap()
         let name = app.textFields["Name"]

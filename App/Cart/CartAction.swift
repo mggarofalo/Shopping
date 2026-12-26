@@ -28,12 +28,12 @@ struct CartControl: ViewModifier {
                     .frame(minWidth: 32, minHeight: 44)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(inCart ? "Take \(row.name) out of my cart" : "Add \(row.name) to my cart")
+            .accessibilityLabel(inCart ? "Move \(row.name) back to the list" : "Add \(row.name) to my cart")
             content
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button(
-                inCart ? "Back to list" : "Add to cart",
+                inCart ? "Back to list" : "Add to my cart",
                 systemImage: inCart ? "cart.badge.minus" : "cart.badge.plus",
                 action: move
             )

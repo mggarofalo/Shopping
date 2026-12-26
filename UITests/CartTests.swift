@@ -7,8 +7,8 @@ final class CartTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Carting and uncarting by the leading control and by both swipes, and the quantity
-    /// stepper. The leading swipe comes from `cartAction(for:)` and the trailing one from the
+    /// Carting and uncarting by the leading control and by both swipes, the quantity stepper,
+    /// and the filters above the cart. The leading swipe comes from `cartAction(for:)` and the trailing one from the
     /// row's owner; both have to work on the same row.
     func testCartChangeQuantityAndUncart() {
         let app = XCUIApplication.launched(fixture: "small")
@@ -17,7 +17,7 @@ final class CartTests: XCTestCase {
         app.buttons["Add Milk to my cart"].tap()
         XCTAssertFalse(app.row("Milk").exists, "A carted item leaves my list.")
         app.row("Apples").swipeRight()
-        app.buttons["Add to cart"].tap()
+        app.buttons["Add to my cart"].tap()
         app.buttons["Add Paper towels to my cart"].tap()
 
         app.buttons["In my cart"].tap()
@@ -30,12 +30,22 @@ final class CartTests: XCTestCase {
         XCTAssertEqual(app.row("Milk").value as? String, "Urgent, Quantity 3, the big one · whole · Sam, Any store")
 
         app.row("Apples").swipeLeft()
-        app.buttons["Take out"].tap()
+        app.buttons["Back to list"].tap()
         XCTAssertFalse(app.row("Apples").exists)
         app.row("Paper towels").swipeRight()
         app.buttons["Back to list"].tap()
         XCTAssertFalse(app.row("Paper towels").exists)
-        app.buttons["Take Milk out of my cart"].tap()
+
+        // The filters show above the cart too, and say when they hide everything in it.
+        app.buttons["Category filter"].tap()
+        app.buttons["Produce"].tap()
+        XCTAssertEqual(app.buttons["Category filter"].label, "Produce")
+        XCTAssertTrue(app.staticTexts["Nothing matches"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Check out (1)"].exists, "Filters do not limit the checkout.")
+        app.buttons["Show everything"].tap()
+        XCTAssertTrue(app.row("Milk").waitForExistence(timeout: 2))
+
+        app.buttons["Move Milk back to the list"].tap()
         XCTAssertTrue(app.staticTexts["Your cart is empty"].exists)
         XCTAssertFalse(app.buttons["Check out (0)"].exists, "Check out is hidden when my cart is empty.")
 
