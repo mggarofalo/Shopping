@@ -6,7 +6,8 @@ import ShoppingStore
 /// Debug builds only: `-fixture <name>` starts the app on a fixture Home in a fresh temporary
 /// directory, with its own settings, so a run never touches the real Home. `<name>` is a
 /// `Fixture` raw value (`small`, `typical`, `items-500`, `items-1000`) or `unreadable`,
-/// a Home file that cannot be read.
+/// a Home file that cannot be read. With `-fixture-run <token>` as well, a later launch with the
+/// same token opens what the earlier one saved, so a test can quit and relaunch.
 struct FixtureLaunch {
     static let unreadable = "unreadable"
 
@@ -15,18 +16,22 @@ struct FixtureLaunch {
 
     init?() throws {
         guard let name = UserDefaults.standard.string(forKey: "fixture") else { return nil }
-        let data: Data
-        if name == Self.unreadable {
-            data = Data("not a Home".utf8)
-        } else if let fixture = Fixture(rawValue: name) {
-            data = try JSONEncoder().encode(HomeStore.Contents(home: fixture.home))
-        } else {
-            preconditionFailure("-fixture \(name): no such fixture.")
-        }
-        directory = FileManager.default.temporaryDirectory.appending(path: "fixture-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let run = UserDefaults.standard.string(forKey: "fixture-run")
+        directory = FileManager.default.temporaryDirectory.appending(path: "fixture-\(run ?? UUID().uuidString)")
         // `home.json` is the file HomeStore reads; see docs/design.md §9.
-        try data.write(to: directory.appending(path: "home.json"))
+        let file = directory.appending(path: "home.json")
+        if !FileManager.default.fileExists(atPath: file.path) {
+            let data: Data
+            if name == Self.unreadable {
+                data = Data("not a Home".utf8)
+            } else if let fixture = Fixture(rawValue: name) {
+                data = try JSONEncoder().encode(HomeStore.Contents(home: fixture.home))
+            } else {
+                preconditionFailure("-fixture \(name): no such fixture.")
+            }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: file)
+        }
         let suite = "fixture"
         UserDefaults.standard.removePersistentDomain(forName: suite)
         defaults = UserDefaults(suiteName: suite) ?? .standard
