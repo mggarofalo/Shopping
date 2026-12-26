@@ -26,8 +26,8 @@ struct RootView: View {
     }
 }
 
-/// The Groceries tab: the list, or In my cart, one tap apart. The store, the filters and the
-/// search narrow both, so their controls sit here, above whichever is showing.
+/// The Groceries tab: the list, or In my cart, one tap apart. The store, the category filter
+/// and the search narrow both, so their controls sit here, in the bar above whichever is showing.
 struct GroceriesTab: View {
     @Environment(HomeState.self) private var state
     @State private var showsCart = false
@@ -41,7 +41,6 @@ struct GroceriesTab: View {
                 GroceryListView()
             }
         }
-        .safeAreaBar(edge: .top, spacing: 0) { FilterBar() }
         .searchable(text: $state.filter.search, prompt: showsCart ? "Search my cart" : "Search the list")
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -52,6 +51,7 @@ struct GroceriesTab: View {
                 }
                 .pickerStyle(.segmented)
             }
+            ToolbarItem(placement: .topBarTrailing) { FilterMenu() }
         }
         .navigationBarTitleDisplayMode(.inline)
     }

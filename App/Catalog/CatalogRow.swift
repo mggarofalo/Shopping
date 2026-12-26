@@ -12,7 +12,7 @@ struct CatalogRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Button(action: toggle) {
-                RowControlIcon(systemName: row.onList ? "checkmark.circle.fill" : "plus.circle")
+                RowControlIcon(systemName: row.onList ? "checkmark.circle.fill" : "plus.circle", on: row.onList)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(row.onList ? "Remove \(row.name) from the list" : "Add \(row.name) to the list")

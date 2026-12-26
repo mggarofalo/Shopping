@@ -4,10 +4,11 @@ import SwiftUI
 
 /// The add field pinned under the list. Return lists the typed name, creating the item when
 /// the catalog has none, and the field keeps focus for the next one. Catalog matches show
-/// in a row above the field. The category, stores and one-time controls show once something
-/// is typed, apply to a new item and go back to their defaults after each add; category and
-/// stores hide while the name is a catalog item's, which keeps its own. An add that
-/// puts no new row in view says why in one line above the field.
+/// in a row above the field. Once something is typed, a menu at the field's end holds the
+/// category, stores and one-time options. They apply to a new item and go back to their
+/// defaults after each add; category and stores are left out while the name is a catalog
+/// item's, which keeps its own. An add that puts no new row in view says why in one line
+/// above the field.
 struct AddBar: View {
     /// Called with the item that was listed, so the list can bring its row into view.
     let added: (String) -> Void
@@ -15,7 +16,7 @@ struct AddBar: View {
     @Environment(HomeState.self) private var state
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var category: String?
-    @State private var stores: Set<String> = []
+    @State private var stores: [String] = []
     @State private var oneTime = false
     @State private var refusal: Refusal?
     @State private var notice: AddNotice?
@@ -26,19 +27,21 @@ struct AddBar: View {
             if !state.addMatches.isEmpty {
                 matches
             }
-            if !state.addText.isEmpty {
-                options
-            }
             if let notice {
                 line(notice)
             }
             // The system's glass, like the tab bar under it. The field fills it, so a tap anywhere takes focus.
-            AddField(
-                placeholder: "Add an item", text: $state.addText, borderStyle: .none, minHeight: 44, submit: submit
-            )
-                .padding(.horizontal)
-                .glassEffect(.regular, in: .capsule)
-                .padding(.horizontal)
+            HStack(spacing: 0) {
+                AddField(
+                    placeholder: "Add an item", text: $state.addText, borderStyle: .none, minHeight: 44, submit: submit
+                )
+                if !state.addText.isEmpty {
+                    options
+                }
+            }
+            .padding(.leading)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.horizontal)
         }
         .padding(.vertical, 8)
         .refusalAlert($refusal)
@@ -88,39 +91,29 @@ struct AddBar: View {
         .accessibilityIdentifier("Matches")
     }
 
+    /// The icon takes the accent once an option is off its default, so a set option shows before Return.
     private var options: some View {
-        ScrollView(.horizontal) {
-            HStack {
-                if !namesCatalogItem, !state.categories.isEmpty {
-                    Menu {
-                        Picker("Category", selection: $category) {
-                            Text(RowSection.uncategorizedTitle).tag(String?.none)
-                            ForEach(state.categories) { Text($0.name).tag(String?.some($0.id)) }
-                        }
-                    } label: {
-                        Label(name(of: category, in: state.categories) ?? "Category", systemImage: "tag")
-                    }
-                    .accessibilityIdentifier("New item category")
+        Menu {
+            if !namesCatalogItem, !state.categories.isEmpty {
+                Picker("Category", selection: $category) {
+                    Text(RowSection.uncategorizedTitle).tag(String?.none)
+                    ForEach(state.categories) { Text($0.name).tag(String?.some($0.id)) }
                 }
-                if !namesCatalogItem, !state.stores.isEmpty {
-                    Menu {
-                        ForEach(state.stores) { store in
-                            Toggle(store.name, isOn: $stores.contains(store.id))
-                        }
-                    } label: {
-                        Label(storesTitle, systemImage: "storefront")
-                    }
-                    .menuActionDismissBehavior(.disabled)
-                    .accessibilityIdentifier("New item stores")
-                }
-                Toggle("One-time", systemImage: "1.circle", isOn: $oneTime)
-                    .toggleStyle(.button)
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("New item category")
             }
-            .padding(.horizontal)
+            if !namesCatalogItem, !state.stores.isEmpty {
+                StoresMenu(stores: $stores)
+            }
+            Toggle("One-time", systemImage: "1.circle", isOn: $oneTime)
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
         }
-        .scrollIndicators(.hidden)
-        .buttonStyle(.glass)
-        .controlSize(.small)
+        .tint(category == nil && stores.isEmpty && !oneTime ? Color.secondary : Color.accentColor)
+        .accessibilityLabel("Options")
+        .accessibilityIdentifier("New item options")
     }
 
     /// Whether Return would list a catalog item as it is saved, so a category or store chosen
@@ -131,22 +124,13 @@ struct AddBar: View {
         return state.addMatches.contains { Names.key($0.name) == key }
     }
 
-    private var storesTitle: String {
-        let chosen = state.stores.filter { stores.contains($0.id) }.map(\.name)
-        return chosen.isEmpty ? "Any store" : chosen.joined(separator: ", ")
-    }
-
-    private func name(of id: String?, in rows: [SettingsRow]) -> String? {
-        rows.first { $0.id == id }?.name
-    }
-
     /// Return. An empty field lets the keyboard go; anything else is added and focus stays.
     private func submit() -> Bool {
         guard !state.addText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         Signpost.add.begin()
         add(.add(
             name: state.addText, category: category,
-            stores: state.stores.map(\.id).filter(stores.contains), oneTime: oneTime
+            stores: stores, oneTime: oneTime
         ))
         return true
     }
@@ -197,16 +181,6 @@ private struct AddNotice: Equatable {
     let text: String
     /// The added item, when the selected store hides it.
     let hiddenItem: String?
-}
-
-extension Binding {
-    /// Whether the set holds `element`; setting it inserts or removes the element.
-    func contains<Element: Hashable & Sendable>(_ element: Element) -> Binding<Bool> where Value == Set<Element> {
-        Binding<Bool>(
-            get: { wrappedValue.contains(element) },
-            set: { if $0 { wrappedValue.insert(element) } else { wrappedValue.remove(element) } }
-        )
-    }
 }
 
 #Preview {

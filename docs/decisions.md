@@ -61,3 +61,9 @@ After first using the rewritten app from TestFlight, the user said: "list/cart s
 Asked what "no eyebrows" meant: "by eyebrows, I mean the subheadings with AI slop. also the little hint text bits, like \"Type below to add something\" and \"Items you add to the list are kept here\" and \"Shares this run's log. Nothing is sent unless you share it.\""
 
 SHOPPING-568 makes the list and cart switch two icons, removes urgency, removes the Undo button and removes the explanatory text. Not the user's decisions, and changeable: the orchestrator chose to keep one Undo icon in the cart right after a checkout, because a checkout takes many items off the list in one tap with no confirmation, and to keep the undo list itself, which Restore and the rollback of a failed save read.
+
+## 2026-12-26 · Minimalism pass
+
+On the build with the look and feel pass, the user said: "this is *dramatically* better UX. UI is a bit clunky and dense. can we run a minimalism design pass with a few fable agents? I love the use of swift UI primitives and, again, UX speed and clarity is great." And: "small comment: notes appear to be doubled. I have an item with \"{note} - {note}\" underneath it in the list".
+
+SHOPPING-571 is that pass and the fix for the note. The user asked for the pass and chose none of its details. Three reviewers proposed changes independently and one worker combined them; every choice is theirs and changeable: rows print a store only for a restricted item, the store and category filters are one menu in the navigation bar, the add bar's options are one menu in the field, catalog rows leave out a listing's details, lists are plain, and stores are one menu row in the forms.

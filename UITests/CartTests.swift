@@ -37,9 +37,8 @@ final class CartTests: XCTestCase {
         XCTAssertFalse(app.row("Paper towels").exists)
 
         // The filters show above the cart too, and say when they hide everything in it.
-        app.buttons["Category filter"].tap()
-        app.buttons["Produce"].tap()
-        XCTAssertEqual(app.buttons["Category filter"].label, "Produce")
+        app.chooseCategory("Produce")
+        XCTAssertEqual(app.buttons["Filters"].label, "Produce", "The bar names the category filter in the cart too.")
         XCTAssertTrue(app.staticTexts["Nothing matches"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Check out (1)"].exists, "Filters do not limit the checkout.")
         app.buttons["Show everything"].tap()

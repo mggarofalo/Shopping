@@ -11,6 +11,21 @@ extension XCUIApplication {
         return app
     }
 
+    /// Selects a store in the filter menu of the list and In my cart. `All stores` clears it.
+    @MainActor
+    func chooseStore(_ name: String) {
+        buttons["Filters"].tap()
+        buttons[name].tap()
+    }
+
+    /// Sets the category filter in the same menu. `All categories` clears it.
+    @MainActor
+    func chooseCategory(_ name: String) {
+        buttons["Filters"].tap()
+        buttons["Category"].tap()
+        buttons[name].tap()
+    }
+
     /// A list, cart or catalog row, found by the item's name.
     @MainActor
     func row(_ name: String) -> XCUIElement {
