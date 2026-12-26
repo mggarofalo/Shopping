@@ -45,6 +45,19 @@ struct CatalogTests {
         #expect(rows.map(\.onList) == [true, true] && world.listed.contains("Bread"))
     }
 
+    @Test("Browse the catalog · Listing details stay on the list")
+    func catalogRowsCarryNoListingDetails() throws {
+        var world = try World.standard()
+        let milk = try world.run(.createItem(ItemEdit(name: "Milk", stores: [World.costco], note: "organic")))
+        try world.run(.list(item: milk))
+        try world.run(.editListing(item: milk, ListingEdit(quantity: 2, note: "whole", person: World.sam)))
+        try world.run(.cart(item: milk), by: World.alex)
+        #expect(world.listRow("Milk")?.cartedBy == ["Alex"] && world.listRow("Milk")?.quantity == 2)
+        let row = try #require(world.home.catalogSections().flatMap(\.rows).first)
+        #expect(row.onList && row.notes == ["organic"] && row.storeSummary == "Costco" && row.storeRestricted)
+        #expect(row.quantity == nil && row.person == nil && row.cartedBy.isEmpty)
+    }
+
     @Test("Edit a catalog item · Rename while listed")
     func renameWhileListed() throws {
         var world = try World.standard()

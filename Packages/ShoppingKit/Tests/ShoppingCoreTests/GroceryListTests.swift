@@ -22,10 +22,26 @@ struct GroceryListTests {
         try world.run(.editListing(item: milk, ListingEdit(quantity: 2, note: "whole", person: World.sam)))
         let full = try #require(world.listRow("Milk"))
         #expect(full.quantity == 2 && full.listingNote == "whole" && full.person == "Sam")
-        #expect(full.storeSummary == "Any store")
+        #expect(full.storeSummary == "Any store" && !full.storeRestricted)
         let bare = try #require(world.listRow("Bread"))
         #expect(bare.quantity == nil && bare.listingNote.isEmpty && bare.person == nil)
         #expect(bare.itemNote.isEmpty && bare.cartedBy.isEmpty && bare.alreadyPurchasedBy == nil)
+    }
+
+    @Test("Row content · The same note twice", arguments: [
+        ("whole", "whole", ["whole"]),
+        ("  Whole ", "whole", ["Whole"]),
+        ("whole", "organic", ["whole", "organic"]),
+        ("", "organic", ["organic"]),
+        ("whole", "", ["whole"]),
+        ("", "", []),
+    ])
+    func notesShownOnce(listingNote: String, itemNote: String, shown: [String]) throws {
+        var world = try World.standard()
+        let milk = try world.run(.createItem(ItemEdit(name: "Milk", note: itemNote)))
+        try world.run(.list(item: milk))
+        try world.run(.editListing(item: milk, ListingEdit(note: listingNote)))
+        #expect(world.listRow("Milk")?.notes == shown)
     }
 
     @Test("Add from the list · New item, and Several in a row")
