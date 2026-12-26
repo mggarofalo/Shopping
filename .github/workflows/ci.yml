@@ -45,16 +45,6 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
 
-      - name: Create and boot a simulator
-        run: |
-          type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] | first | .identifier')
-          # No runtime is named: simctl picks the newest one this device type can run. The image
-          # also holds a runtime built for one device, which other device types cannot boot.
-          simulator=$(xcrun simctl create ci-phone "$type")
-          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
-          # A cold boot takes minutes on this runner; it finishes while the next steps run.
-          xcrun simctl boot "$simulator"
-
       - name: Package tests
         run: swift test --package-path Packages/ShoppingKit
 
@@ -66,6 +56,15 @@ jobs:
             echo "::error::The Release app contains fixtures."
             exit 1
           fi
+
+      - name: Create a simulator
+        run: |
+          type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] | first | .identifier')
+          # No runtime is named: simctl picks the newest one this device type can run. The image
+          # also holds a runtime built for one device, which other device types cannot boot.
+          # It is not booted here: booting it while the package tests and builds ran made
+          # them take 10 minutes instead of 1. The UI test step boots it.
+          echo "SIMULATOR=$(xcrun simctl create ci-phone "$type")" >> "$GITHUB_ENV"
 
       - name: Build Debug and the UI tests
         run: xcodebuild build-for-testing $BUILD -destination "platform=iOS Simulator,id=$SIMULATOR"
