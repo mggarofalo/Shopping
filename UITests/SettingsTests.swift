@@ -50,10 +50,14 @@ final class SettingsTests: XCTestCase {
         // Aldi Nord was added last; dragging its handle to the top makes it the first store.
         XCTAssertLessThan(app.buttons["Costco"].frame.minY, app.buttons["Aldi Nord"].frame.minY)
         app.buttons["Edit"].tap()
-        // Slowly, with a pause at each end: a quick drag is not picked up on a slow simulator.
-        let handle = app.buttons["Reorder Aldi Nord"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-        handle.press(forDuration: 1.5, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
+        // Slowly, with a pause at each end. A slow simulator can still miss the long press that
+        // picks the row up, and the row then stays where it was, so the drag is tried again.
+        let moved = app.buttons["Reorder Aldi Nord"], first = app.buttons["Reorder Costco"]
+        for _ in 0..<4 where moved.frame.minY > first.frame.minY {
+            let handle = moved.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let top = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            handle.press(forDuration: 2, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
+        }
         app.navigationBars.buttons["Done"].tap()
         XCTAssertLessThan(app.buttons["Aldi Nord"].frame.minY, app.buttons["Costco"].frame.minY)
 
