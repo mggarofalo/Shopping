@@ -11,7 +11,6 @@ struct GroceryListView: View {
     @State private var refusal: Refusal?
 
     var body: some View {
-        @Bindable var state = state
         ScrollViewReader { proxy in
             List {
                 ForEach(state.list.sections) { section in
@@ -50,32 +49,26 @@ struct GroceryListView: View {
                     description: Text("Type below to add something.")
                 )
             case .nothingMatches:
-                ContentUnavailableView {
-                    Label("Nothing matches", systemImage: "line.3.horizontal.decrease")
-                } description: {
-                    Text("The store, search or filters hide everything on the list.")
-                } actions: {
-                    Button("Show everything") { state.filter = Filter() }
-                }
+                NothingMatches(place: "on the list")
             case nil:
                 EmptyView()
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { FilterBar() }
         .safeAreaInset(edge: .bottom, spacing: 0) { AddBar(added: reveal) }
-        .searchable(text: $state.filter.search, placement: .navigationBarDrawer, prompt: "Search the list")
         .sheet(item: $editing) { row in
-            if let listing = state.home.items[row.id]?.listing {
-                ListingEditor(row: row, listing: ListingEdit(listing))
+            if let item = state.home.items[row.id], let listing = item.listing {
+                ListingEditor(row: row, item: ItemEdit(item), listing: ListingEdit(listing))
             }
         }
         .refusalAlert($refusal)
     }
 
     /// Brings a row that was just added into view. Search and the filters are dropped when
-    /// they would hide it; the store stays, because it is where the shopper is.
+    /// they would hide it; the store stays, because it is where the shopper is. The add bar
+    /// says so when the store hides the row.
     private func reveal(_ item: String) {
-        if !shows(item), state.home.items[item]?.listing != nil {
+        if !shows(item), let record = state.home.items[item], record.listing != nil,
+           record.isEligible(at: state.filter.store) {
             state.filter = Filter(store: state.filter.store)
         }
         lastAdded = item

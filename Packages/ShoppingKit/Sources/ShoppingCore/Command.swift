@@ -332,6 +332,12 @@ extension Home {
         return items[entry.itemRef]?.listing?.id != listingID
     }
 
+    /// Whether the item is in `member`'s cart as an ordinary entry, not one showing the
+    /// Already purchased notice.
+    public func isInCart(_ item: String, of member: String = Member.localID) -> Bool {
+        cart[CartEntry.id(item: item, member: member)].map { !isStale($0) } ?? false
+    }
+
     /// The number for `Check out (n)`: the items `me`'s checkout will take off the list.
     /// Entries showing the Already purchased notice and entries whose item is off the list
     /// leave the cart at checkout and are not counted.

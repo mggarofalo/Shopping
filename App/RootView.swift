@@ -7,7 +7,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        @Bindable var state = state
         TabView {
             Tab("Groceries", systemImage: "list.bullet") {
                 NavigationStack { GroceriesTab() }
@@ -23,19 +22,18 @@ struct RootView: View {
             // Launch already discards expired one-time items; this covers a return from the background.
             if scenePhase == .active { state.discardExpiredOneTimeItems() }
         }
-        .alert("That change could not be saved", isPresented: $state.saveError.isPresent()) {
-            Button("OK") {}
-        } message: {
-            Text(state.saveError ?? "")
-        }
+        .saveErrorAlert()
     }
 }
 
-/// The Groceries tab: the list, or In my cart, one tap apart.
+/// The Groceries tab: the list, or In my cart, one tap apart. The store, the filters and the
+/// search narrow both, so their controls sit here, above whichever is showing.
 struct GroceriesTab: View {
+    @Environment(HomeState.self) private var state
     @State private var showsCart = false
 
     var body: some View {
+        @Bindable var state = state
         Group {
             if showsCart {
                 CartView()
@@ -43,6 +41,11 @@ struct GroceriesTab: View {
                 GroceryListView()
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { FilterBar() }
+        .searchable(
+            text: $state.filter.search, placement: .navigationBarDrawer,
+            prompt: showsCart ? "Search my cart" : "Search the list"
+        )
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $showsCart) {

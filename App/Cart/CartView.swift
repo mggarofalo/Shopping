@@ -9,7 +9,6 @@ struct CartView: View {
     @State private var refusal: Refusal?
 
     var body: some View {
-        @Bindable var state = state
         List {
             ForEach(state.cart.sections) { section in
                 Section(section.title) {
@@ -27,19 +26,21 @@ struct CartView: View {
                     description: Text("Items you add to your cart on the list show here.")
                 )
             case .nothingMatches:
-                ContentUnavailableView("Nothing matches", systemImage: "line.3.horizontal.decrease")
+                NothingMatches(place: "in my cart")
             case nil:
                 EmptyView()
             }
         }
-        .searchable(text: $state.filter.search)
         .safeAreaInset(edge: .bottom) {
-            // The store and the search narrow the rows above, never what is checked out.
-            if state.cart.total > 0 {
+            // The store, search and filters narrow the rows above, never what is checked out.
+            // With nothing to take off the list there is no checkout: notices leave by Remove.
+            if state.checkoutCount > 0 {
                 Button(action: checkOut) {
                     Text("Check out (\(state.checkoutCount))").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                // The accent is light in dark mode, for text and icons; a fill needs white text to read.
+                .tint(Color(.accentFill))
                 .controlSize(.large)
                 .padding()
             }

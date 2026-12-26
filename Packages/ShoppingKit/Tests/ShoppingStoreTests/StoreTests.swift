@@ -55,6 +55,11 @@ struct StoreTests {
         try state.run(.editListing(item: eggs, ListingEdit(quantity: 15)), extendingUndo: true)
         state.undo()
         #expect(state.list.sections.flatMap(\.rows).map(\.quantity) == [nil] && state.undoTitle == "Add Eggs")
+        // After an undo there is no run to join: the step is its own entry, not part of the add.
+        try state.run(.editListing(item: eggs, ListingEdit(quantity: 2)), extendingUndo: true)
+        state.undo()
+        #expect(state.list.sections.flatMap(\.rows).map(\.name) == ["Eggs"] && state.undoTitle == "Add Eggs")
+        #expect(state.home.isInCart(eggs) == false)
     }
 
     @Test("A failed save rolls the change back and says so")

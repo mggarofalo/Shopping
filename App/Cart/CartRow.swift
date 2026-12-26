@@ -10,6 +10,9 @@ struct CartRow: View {
     @Environment(HomeState.self) private var state
     @State private var refusal: Refusal?
     @State private var showsQuantity = false
+    /// Whether the quantity has been stepped since the control was shown: the later steps
+    /// of that run join the first one's undo step.
+    @State private var stepped = false
 
     var body: some View {
         if let buyer = row.alreadyPurchasedBy {
@@ -19,6 +22,7 @@ struct CartRow: View {
                 // A tap on the row shows its quantity control in place; a row has no room to keep one out.
                 Button {
                     showsQuantity.toggle()
+                    stepped = false
                 } label: {
                     ItemRow(row: row).contentShape(.rect)
                 }
@@ -33,7 +37,7 @@ struct CartRow: View {
             .modifier(CartControl(row: row, inCart: true))
             // The edge a list row uses for removing: here that is leaving the cart.
             .swipeActions(edge: .trailing) {
-                Button("Take out", systemImage: "cart.badge.minus") { run(.uncart(item: row.id)) }
+                Button("Back to list", systemImage: "cart.badge.minus") { run(.uncart(item: row.id)) }
             }
             .refusalAlert($refusal)
         }
@@ -64,13 +68,14 @@ struct CartRow: View {
             guard let listing = state.home.items[row.id]?.listing else { return }
             var edit = ListingEdit(listing)
             edit.quantity = new
-            run(.editListing(item: row.id, edit))
+            run(.editListing(item: row.id, edit), extendingUndo: stepped)
+            stepped = true
         }
     }
 
-    private func run(_ command: Command) {
+    private func run(_ command: Command, extendingUndo: Bool = false) {
         do {
-            try state.run(command)
+            try state.run(command, extendingUndo: extendingUndo)
         } catch {
             refusal = error
         }

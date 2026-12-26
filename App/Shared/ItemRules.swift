@@ -13,6 +13,7 @@ struct CategoryPicker: View {
             Text(RowSection.uncategorizedTitle).tag(String?.none)
             ForEach(state.categories) { Text($0.name).tag(String?.some($0.id)) }
         }
+        .accessibilityIdentifier("Item category")
     }
 }
 
@@ -42,9 +43,9 @@ struct StoresSection: View {
 
     private var rule: String {
         switch stores.count {
-        case 0: "Any store: on the list whichever store is selected."
-        case 1: "Only buy here: on the list only when this store is selected."
-        default: "Can buy here: on the list when any of these stores is selected."
+        case 0: "Any store: shown whichever store is selected."
+        case 1: "Only buy here: shown at this store, hidden at the others."
+        default: "Can buy here: shown at these stores, hidden at the others."
         }
     }
 

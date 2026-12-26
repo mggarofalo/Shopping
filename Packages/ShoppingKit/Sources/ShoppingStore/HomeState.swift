@@ -53,6 +53,8 @@ public final class HomeState {
     private var saved: HomeStore.Contents
     private var needsSave = false
     private var saveTask: Task<Void, Never>?
+    /// The undo entry the last `run` made, while it is still the newest. Only it can be extended.
+    private var extendable: UUID?
 
     /// The app's state, from what the store read at launch.
     public convenience init(store: HomeStore, defaults: UserDefaults = .standard, now: Date = Date()) {
@@ -88,13 +90,18 @@ public final class HomeState {
 
     /// Carries out a command. The change is in every value above when this returns.
     /// Returns the record the command acted on or created. With `extendingUndo`, the change
-    /// joins the previous undo step when both changed the same record, as the steps of one
-    /// run of a stepper do.
+    /// joins the undo step of the command run just before it when both changed the same
+    /// record, as the steps of one run of a stepper do.
     @discardableResult
     public func run(_ command: Command, extendingUndo: Bool = false) throws(Refusal) -> String? {
         let outcome = try home.applying(command, by: me)
         guard let entry = outcome.undo else { return outcome.subject }
-        if extendingUndo { undoList.extend(with: entry) } else { undoList.push(entry) }
+        if extendingUndo, let extendable, undoList.entries.last?.id == extendable {
+            undoList.extend(with: entry)
+        } else {
+            undoList.push(entry)
+        }
+        extendable = undoList.entries.last?.id == entry.id ? entry.id : nil
         commit(outcome.home, entry.changes)
         return outcome.subject
     }
@@ -102,6 +109,7 @@ public final class HomeState {
     /// Reverses the most recent change still in the undo list.
     public func undo() {
         guard let entry = undoList.pop() else { return }
+        extendable = nil
         commit(home.undoing(entry), entry.changes)
     }
 

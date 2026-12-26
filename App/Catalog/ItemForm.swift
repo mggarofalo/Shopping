@@ -16,13 +16,16 @@ struct ItemForm: View {
     @Environment(HomeState.self) private var state
     @Environment(\.dismiss) private var dismiss
     private let item: String?
+    private let saved: () -> Void
     @State private var edit: ItemEdit
     @State private var deletion: ItemDeletion?
     @State private var refusal: Refusal?
     @FocusState private var nameFocused: Bool
 
-    init(draft: ItemDraft) {
+    /// `saved` is called after Save changes the catalog, before the form goes.
+    init(draft: ItemDraft, saved: @escaping () -> Void = {}) {
         item = draft.item
+        self.saved = saved
         _edit = State(initialValue: draft.edit)
     }
 
@@ -60,6 +63,7 @@ struct ItemForm: View {
             }
             .deleteConfirmation($deletion) { dismiss() }
             .refusalAlert($refusal)
+            .saveErrorAlertInSheet()
             .onAppear { nameFocused = item == nil }
         }
     }
@@ -76,6 +80,7 @@ struct ItemForm: View {
             } else {
                 try state.run(.createItem(edit))
             }
+            saved()
             dismiss()
         } catch {
             refusal = error

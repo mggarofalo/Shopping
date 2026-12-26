@@ -19,6 +19,8 @@ struct AddField: UIViewRepresentable {
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.autocapitalizationType = .sentences
+        // Return would accept a pending correction and change a brand or produce name as it is added.
+        field.autocorrectionType = .no
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
         field.setContentHuggingPriority(.defaultHigh, for: .vertical)

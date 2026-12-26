@@ -2,8 +2,9 @@ import ShoppingCore
 import ShoppingStore
 import SwiftUI
 
-/// The one surface for changing a listed item: quantity, note, urgency, person, and taking
-/// it off the list. Nothing is presented from it; a quantity that cannot be saved is said
+/// The one surface for changing a listed item: quantity, note, urgency and person for this
+/// listing, the item's category and stores, and taking it off the list. Done saves all of
+/// it as one change. Nothing is presented from it; a quantity that cannot be saved is said
 /// under the field and Done stays off.
 struct ListingEditor: View {
     let row: Row
@@ -12,10 +13,12 @@ struct ListingEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var quantity: String
     @State private var edit: ListingEdit
+    @State private var item: ItemEdit
     @State private var failure: Refusal?
 
-    init(row: Row, listing: ListingEdit) {
+    init(row: Row, item: ItemEdit, listing: ListingEdit) {
         self.row = row
+        _item = State(initialValue: item)
         _quantity = State(initialValue: listing.quantity.map(String.init) ?? "")
         _edit = State(initialValue: listing)
     }
@@ -43,6 +46,10 @@ struct ListingEditor: View {
                     }
                 }
                 Section {
+                    CategoryPicker(selection: $item.category)
+                }
+                StoresSection(stores: $item.stores)
+                Section {
                     if row.oneTime {
                         Button("Keep in the catalog") { run(.promote(item: row.id)) }
                     }
@@ -59,7 +66,9 @@ struct ListingEditor: View {
                     Button("Done", action: save).disabled(quantityRefusal != nil)
                 }
             }
+            .saveErrorAlertInSheet()
         }
+        .presentationDetents([.medium, .large])
     }
 
     /// Why the typed quantity cannot be saved, or `nil` when it can.
@@ -76,7 +85,7 @@ struct ListingEditor: View {
         do {
             var edit = edit
             edit.quantity = try Listing.quantity(fromText: quantity)
-            try state.run(.editListing(item: row.id, edit))
+            try state.run(.editListed(item: row.id, item, edit))
             dismiss()
         } catch {
             failure = error
@@ -98,8 +107,9 @@ private struct EditorPreview: View {
     @Environment(HomeState.self) private var state
 
     var body: some View {
-        if let row = state.list.sections.first?.rows.first, let listing = state.home.items[row.id]?.listing {
-            ListingEditor(row: row, listing: ListingEdit(listing))
+        if let row = state.list.sections.first?.rows.first, let item = state.home.items[row.id],
+           let listing = item.listing {
+            ListingEditor(row: row, item: ItemEdit(item), listing: ListingEdit(listing))
         }
     }
 }
