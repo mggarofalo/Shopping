@@ -14,12 +14,12 @@ final class GroceryListTests: XCTestCase {
         let field = app.textFields["Add an item"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
 
-        // One tap, then both names typed straight through their Returns: typing only works if
-        // the field kept focus. That the keyboard never dropped and rose again is checked in
-        // ResponsivenessTests, which counts the keyboard's rises.
         field.tap()
-        field.typeText("Oat milk\nFlour\n")
+        field.typeText("Oat milk\n")
         XCTAssertEqual(app.row("Oat milk").value as? String, "Any store")
+        // No second tap: typing only works if the field kept focus. That the keyboard never
+        // dropped and rose again is checked in ResponsivenessTests, which counts its rises.
+        field.typeText("Flour\n")
         XCTAssertTrue(app.row("Flour").exists)
         XCTAssertEqual(field.value as? String, "Add an item", "The field is empty again.")
         XCTAssertEqual(app.keyboards.count, 1, "The keyboard is still up.")
