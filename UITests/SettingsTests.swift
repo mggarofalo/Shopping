@@ -37,7 +37,7 @@ final class SettingsTests: XCTestCase {
         // away, so it is not over the list for the reorder below.
         XCTAssertEqual(add.value as? String, "costco")
         add.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "\n")
-        XCTAssertEqual(app.keyboards.count, 0)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
         app.buttons["Aldi"].tap()
         let name = app.alerts.textFields["Name"]
