@@ -55,6 +55,8 @@ struct ListingEditor: View {
                     Button("Remove from the list", role: .destructive) { run(.unlist(item: row.id)) }
                 }
             }
+            .listSectionSpacing(.compact)
+            .contentMargins(.top, 8, for: .scrollContent)
             .navigationTitle(row.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -23,14 +23,13 @@ struct CartControl: ViewModifier {
     func body(content: Content) -> some View {
         HStack(spacing: 12) {
             Button(action: move) {
-                Image(systemName: inCart ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .frame(minWidth: 32, minHeight: 44)
+                RowControlIcon(systemName: inCart ? "checkmark.circle.fill" : "circle")
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(inCart ? "Move \(row.name) back to the list" : "Add \(row.name) to my cart")
             content
         }
+        .listRowInsets(.vertical, 0)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button(
                 inCart ? "Back to list" : "Add to my cart",

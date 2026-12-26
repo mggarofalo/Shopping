@@ -22,28 +22,30 @@ struct CartView: View {
                 }
             }
         }
+        .itemListStyle()
         .overlay {
             switch state.cart.empty {
             case .nothingHere:
-ContentUnavailableView("Your cart is empty", systemImage: "cart")
+                ContentUnavailableView("Your cart is empty", systemImage: "cart")
             case .nothingMatches:
                 NothingMatches()
             case nil:
                 EmptyView()
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             // The store, search and filters narrow the rows above, never what is checked out.
             // With nothing to take off the list there is no checkout: notices leave by Remove.
             if state.checkoutCount > 0 {
                 Button(action: checkOut) {
                     Text("Check out (\(state.checkoutCount))").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 // The accent is light in dark mode, for text and icons; a fill needs white text to read.
                 .tint(Color(.accentFill))
                 .controlSize(.large)
-                .padding()
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
         }
         .toolbar {

@@ -28,6 +28,7 @@ struct CatalogView: View {
                 }
             }
         }
+        .itemListStyle()
         .overlay {
             if state.catalog.isEmpty {
                 if state.catalogSearch.isEmpty {
@@ -38,10 +39,10 @@ struct CatalogView: View {
             }
         }
         .searchable(
-            text: $state.catalogSearch, isPresented: $searching,
-            placement: .navigationBarDrawer(displayMode: .always), prompt: "Search the catalog"
+            text: $state.catalogSearch, isPresented: $searching, prompt: "Search the catalog"
         )
         .navigationTitle("Catalog")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Item", systemImage: "plus") {
