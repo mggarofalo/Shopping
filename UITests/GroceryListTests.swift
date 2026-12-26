@@ -131,7 +131,7 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.buttons["Filters"].isHittable)
     }
 
-    func testStoreNarrowsShowsThePadlockSaysWhyAnAddIsHiddenAndResets() {
+    func testStoreNarrowsSaysWhyAnAddIsHiddenAndResets() {
         let app = XCUIApplication.launched(fixture: "small")
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 10))
 
@@ -162,12 +162,12 @@ final class GroceryListTests: XCTestCase {
         field.typeText(XCUIKeyboardKey.delete.rawValue + "\n") // An empty Return lets the keyboard go.
 
         app.chooseStore("Costco")
-        XCTAssertEqual(app.row("Paper towels").value as? String, "Only at Costco")
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
 
         app.chooseCategory("Dairy") // Milk, the only Dairy item listed, is in my cart.
         XCTAssertTrue(app.staticTexts["Nothing matches"].waitForExistence(timeout: 2))
         app.buttons["Show everything"].tap()
         XCTAssertTrue(app.row("Apples").exists)
-        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco", "No store is selected, so no padlock.")
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
     }
 }

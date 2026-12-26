@@ -154,7 +154,6 @@ struct StoreTests {
         let state = HomeState(home: Fixture.small.home, store: try HomeStore(directory: directory), defaults: defaults)
         let costco = try #require(state.stores.first { $0.name == "Costco" }?.id)
         state.filter.store = costco
-        #expect(state.list.sections.flatMap(\.rows).first { $0.name == "Paper towels" }?.padlock == true)
         try state.run(.add(name: "Fish"))
         #expect(state.list.sections.flatMap(\.rows).map(\.name) == ["Apples", "Milk", "Paper towels"])
         await state.waitForSave()
@@ -162,7 +161,6 @@ struct StoreTests {
         #expect(reopened.filter.store == costco && reopened.list.total == 4)
         reopened.filter.store = nil
         #expect(reopened.list.sections.flatMap(\.rows).count == 4)
-        #expect(reopened.list.sections.flatMap(\.rows).allSatisfy { !$0.padlock })
         #expect(try open().filter.store == nil)
     }
 

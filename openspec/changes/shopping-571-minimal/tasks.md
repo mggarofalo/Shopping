@@ -3,6 +3,8 @@
 - [x] 1.1 ShoppingKit: `Row.notes` gives a shared note once, `Row.storeRestricted`, catalog rows without listing details, with package tests
 - [x] 1.2 `ItemRow` draws the store summary for restricted items only and reads `Any store` to VoiceOver; update the UI tests
 
+- [x] 1.3 Remove the padlock from rows and `Row.padlock` from ShoppingKit; update the package and UI tests
+
 ## 2. Fewer bands
 
 - [x] 2.1 The store selection and category filter become one navigation-bar menu on the list and In my cart; update the UI tests

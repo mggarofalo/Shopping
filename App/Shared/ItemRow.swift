@@ -35,14 +35,10 @@ struct ItemRow: View {
                 Spacer(minLength: 12)
             }
             if row.storeRestricted {
-                HStack(spacing: 4) {
-                    if row.padlock {
-                        Image(systemName: "lock.fill")
-                    }
-                    Text(row.storeSummary).lineLimit(stacked ? 2 : 1)
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                Text(row.storeSummary)
+                    .lineLimit(stacked ? 2 : 1)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,7 +60,7 @@ struct ItemRow: View {
             row.oneTime ? "One-time" : "",
             row.quantity.map { "Quantity \($0)" } ?? "",
             details,
-            row.padlock ? "Only at \(row.storeSummary)" : row.storeSummary,
+            row.storeSummary,
         ]
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }

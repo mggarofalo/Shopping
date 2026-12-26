@@ -26,8 +26,6 @@ public struct Row: Identifiable, Equatable, Sendable {
     public let storeSummary: String
     /// Whether the item names stores. A row shows the summary only then; `Any store` is spoken, not drawn.
     public let storeRestricted: Bool
-    /// The selected store is the only store this item may be bought at.
-    public let padlock: Bool
     public let onList: Bool
     public let oneTime: Bool
     /// Names of the other members who have it in their carts.
@@ -155,7 +153,6 @@ extension Home {
                 listingNote: listing?.note ?? "", itemNote: item.note,
                 person: listing?.personRef.flatMap { people[$0]?.name },
                 storeSummary: storeSummary(item), storeRestricted: !item.storeRefs.isEmpty,
-                padlock: filter.store.map { item.storeRefs == [$0] } ?? false,
                 onList: item.listing != nil, oneTime: item.oneTime,
                 cartedBy: (others[id] ?? []).sorted(), alreadyPurchasedBy: purchasedBy
             )

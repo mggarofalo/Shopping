@@ -49,14 +49,14 @@ struct StoreViewsAndSettingsTests {
         #expect(world.home.listContent(Filter(search: text)).names.map { Names.searchKey($0) } == expected.map { Names.searchKey($0) })
     }
 
-    @Test("Store summary · Unrestricted item, and Two stores; Only buy here padlock", arguments: [
-        ("Milk", "Any store", false), ("Paper towels", "Costco", true), ("Coffee", "Costco, Trader Joe's", false),
+    @Test("Store summary · Unrestricted item, and Two stores", arguments: [
+        ("Milk", "Any store", false), ("Paper towels", "Costco", true), ("Coffee", "Costco, Trader Joe's", true),
     ])
-    func summaryAndPadlock(name: String, summary: String, padlock: Bool) throws {
+    func summary(name: String, summary: String, restricted: Bool) throws {
         let world = try Self.stocked()
         let selected = try #require(world.listRow(name, Filter(store: World.costco)))
-        #expect(selected.storeSummary == summary && selected.padlock == padlock)
-        #expect(world.listRow(name)?.padlock == false)
+        #expect(selected.storeSummary == summary && selected.storeRestricted == restricted)
+        #expect(world.listRow(name) == selected, "Selecting a store changes which rows show, not what a row says.")
     }
 
     @Test("A missing store stays a restriction · Only store is missing")

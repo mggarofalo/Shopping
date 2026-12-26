@@ -11,7 +11,9 @@ Three reviewers each proposed a pass without seeing the others'. All three found
 - **BREAKING** A catalog row shows the catalog item: name, item note, a store summary when restricted, and whether it is on the list. It no longer shows a listing's quantity, note, person or whose cart it is in.
 - The store selection and the category filter move from a row of chips into one menu in the navigation bar of the list and In my cart. The menu's button names what is selected. No requirement changes for this: the specs already ask only that both are shown and can be set.
 
-None of this is the user's decision in his words; he asked for the pass. The choices are the reviewers' and the implementing worker's, and each can be reversed.
+- **BREAKING** The padlock on a row whose item may be bought only at the selected store goes. The user, shown the pass in progress: "also we don't need a lock icon with what we're showing for the store list now".
+
+Apart from the padlock and the doubled note, none of this is the user's decision in his words; he asked for the pass. The choices are the reviewers' and the implementing worker's, and each can be reversed.
 
 ## Capabilities
 
@@ -21,15 +23,15 @@ None.
 
 ### Modified Capabilities
 
-- `store-views`: the store summary is shown for restricted items only.
+- `store-views`: the store summary is shown for restricted items only; the padlock requirement is removed.
 - `grocery-list`: row content without `Any store`; a shared note is shown once; the accessibility-size scenario uses a restricted item.
 - `catalog`: what a catalog row shows.
 
 ## Impact
 
 - `App/Shared` (`ItemRow`, `ItemRules`), `App/Groceries`, `App/Cart`, `App/Catalog`, `App/RootView.swift`, the UI tests.
-- `Packages/ShoppingKit`: `Row.storeRestricted` and `Row.notes` are added; catalog rows carry no listing details.
-- The Watch app is not built yet and the shortcuts show no rows; neither is affected.
+- `Packages/ShoppingKit`: `Row.storeRestricted` and `Row.notes` are added, `Row.padlock` is removed; catalog rows carry no listing details.
+- The Watch app is not built yet and the shortcuts show no rows; neither is affected. The `watch` spec still asks for a padlock on a Watch row, which shows no store names; that is left for the Watch milestone.
 - Adds nothing the escalation rule names.
 
 ## Out of scope

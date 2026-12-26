@@ -67,3 +67,7 @@ SHOPPING-568 makes the list and cart switch two icons, removes urgency, removes 
 On the build with the look and feel pass, the user said: "this is *dramatically* better UX. UI is a bit clunky and dense. can we run a minimalism design pass with a few fable agents? I love the use of swift UI primitives and, again, UX speed and clarity is great." And: "small comment: notes appear to be doubled. I have an item with \"{note} - {note}\" underneath it in the list".
 
 SHOPPING-571 is that pass and the fix for the note. The user asked for the pass and chose none of its details. Three reviewers proposed changes independently and one worker combined them; every choice is theirs and changeable: rows print a store only for a restricted item, the store and category filters are one menu in the navigation bar, the add bar's options are one menu in the field, catalog rows leave out a listing's details, lists are plain, and stores are one menu row in the forms.
+
+## 2026-12-26 · No padlock on rows
+
+Shown the minimalism pass in progress, where a row prints a store only for a restricted item, the user said: "also we don't need a lock icon with what we're showing for the store list now". SHOPPING-571 removes the padlock from list, cart and catalog rows. The orchestrator read this as every row of the iPhone app; the Watch row's padlock, in a spec for an app not built yet, is left as it is.

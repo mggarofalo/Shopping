@@ -14,7 +14,7 @@ The app's display name is **Milk & Bananas**.
 - **A catalog of reusable items,** each with a category and purchase rules: Any store (the default), or a set of stores marked *Only buy here* or *Can buy here*. Purchase rules say where the household chooses to buy an item. They are not retailer inventory.
 - **One-time items** that never enter the catalog unless promoted.
 - **Quantity, note and an optional person** on a listed item. None of these is remembered when the item is listed again.
-- **The list and the cart grouped by category** in Settings order. A store view shows items that are Any store or whose rules include that store; other filters only narrow. A row for an item restricted to stores ends with the store summary, with a padlock for *Only buy here*; an Any store row shows no store.
+- **The list and the cart grouped by category** in Settings order. A store view shows items that are Any store or whose rules include that store; other filters only narrow. A row for an item restricted to stores ends with the store summary; an Any store row shows no store.
 - **"In my cart" per shopper** across that shopper's devices, visible to others, with no control to edit someone else's cart.
 - **An "Already purchased by…" notice** with Remove or Buy anyway.
 - **Checkout as "delete carted items",** with an Undo icon in the cart right after it, and nowhere else.
