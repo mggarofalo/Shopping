@@ -87,12 +87,14 @@ public final class HomeState {
     }
 
     /// Carries out a command. The change is in every value above when this returns.
-    /// Returns the record the command acted on or created.
+    /// Returns the record the command acted on or created. With `extendingUndo`, the change
+    /// joins the previous undo step when both changed the same record, as the steps of one
+    /// run of a stepper do.
     @discardableResult
-    public func run(_ command: Command) throws(Refusal) -> String? {
+    public func run(_ command: Command, extendingUndo: Bool = false) throws(Refusal) -> String? {
         let outcome = try home.applying(command, by: me)
         guard let entry = outcome.undo else { return outcome.subject }
-        undoList.push(entry)
+        if extendingUndo { undoList.extend(with: entry) } else { undoList.push(entry) }
         commit(outcome.home, entry.changes)
         return outcome.subject
     }

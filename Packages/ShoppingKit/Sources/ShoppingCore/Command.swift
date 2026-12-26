@@ -10,6 +10,8 @@ public enum Command: Equatable, Sendable {
     /// Takes an item off the list and out of every cart. A one-time item is discarded.
     case unlist(item: String)
     case editListing(item: String, ListingEdit)
+    /// The listed item's editor: the item's own values and its listing's, as one undo step.
+    case editListed(item: String, ItemEdit, ListingEdit)
     /// Creates a catalog item without listing it.
     case createItem(ItemEdit)
     case editItem(item: String, ItemEdit)
@@ -123,30 +125,21 @@ extension Home {
             return ("Remove \(item.name)", id)
 
         case let .editListing(id, edit):
-            let item = try item(id)
-            guard var listing = item.listing else { throw .notListed }
-            if let quantity = edit.quantity, !Listing.quantityRange.contains(quantity) { throw .invalidQuantity }
-            if let person = edit.person, people[person] == nil { throw .notFound }
-            listing.quantity = edit.quantity
-            listing.note = Names.display(edit.note)
-            listing.urgent = edit.urgent
-            listing.personRef = edit.person
-            items[id]?.listing = listing
-            return ("Edit \(item.name)", id)
+            try editListing(id, edit)
+            return ("Edit \(items[id]?.name ?? "")", id)
+
+        case let .editListed(id, item, listing):
+            try editItem(id, item)
+            try editListing(id, listing)
+            return ("Edit \(items[id]?.name ?? "")", id)
 
         case let .createItem(edit):
             let id = try create(edit, oneTime: false, newID)
             return ("Create \(items[id]?.name ?? "")", id)
 
         case let .editItem(id, edit):
-            var item = try item(id)
-            let edit = try validated(edit, for: id, oneTime: item.oneTime)
-            item.name = edit.name
-            item.categoryRef = edit.category
-            item.storeRefs = edit.stores
-            item.note = edit.note
-            items[id] = item
-            return ("Edit \(item.name)", id)
+            try editItem(id, edit)
+            return ("Edit \(items[id]?.name ?? "")", id)
 
         case let .deleteItem(id):
             let item = try item(id)
@@ -250,6 +243,27 @@ extension Home {
         guard let item = items[id] else { throw .notFound }
         guard item.listing == nil else { return }
         items[id]?.listing = Listing(id: newID(), quantity: nil, note: "", urgent: false, personRef: nil, addedAt: now)
+    }
+
+    private mutating func editItem(_ id: String, _ edit: ItemEdit) throws(Refusal) {
+        var item = try item(id)
+        let edit = try validated(edit, for: id, oneTime: item.oneTime)
+        item.name = edit.name
+        item.categoryRef = edit.category
+        item.storeRefs = edit.stores
+        item.note = edit.note
+        items[id] = item
+    }
+
+    private mutating func editListing(_ id: String, _ edit: ListingEdit) throws(Refusal) {
+        guard var listing = try item(id).listing else { throw .notListed }
+        if let quantity = edit.quantity, !Listing.quantityRange.contains(quantity) { throw .invalidQuantity }
+        if let person = edit.person, people[person] == nil { throw .notFound }
+        listing.quantity = edit.quantity
+        listing.note = Names.display(edit.note)
+        listing.urgent = edit.urgent
+        listing.personRef = edit.person
+        items[id]?.listing = listing
     }
 
     private mutating func create(_ edit: ItemEdit, oneTime: Bool, _ newID: () -> String) throws(Refusal) -> String {

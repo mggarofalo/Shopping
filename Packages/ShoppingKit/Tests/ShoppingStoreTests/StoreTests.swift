@@ -46,6 +46,17 @@ struct StoreTests {
         #expect(try open().undoTitle == "Cart Milk")
     }
 
+    @Test("undo-and-restore · One undo step for one edit: a run of steps is one Undo")
+    func stepperRunIsOneUndo() throws {
+        let state = try open()
+        let eggs = try #require(try state.run(.add(name: "Eggs")))
+        try state.run(.editListing(item: eggs, ListingEdit(quantity: 13)))
+        try state.run(.editListing(item: eggs, ListingEdit(quantity: 14)), extendingUndo: true)
+        try state.run(.editListing(item: eggs, ListingEdit(quantity: 15)), extendingUndo: true)
+        state.undo()
+        #expect(state.list.sections.flatMap(\.rows).map(\.quantity) == [nil] && state.undoTitle == "Add Eggs")
+    }
+
     @Test("A failed save rolls the change back and says so")
     func failedSaveRollsBack() async throws {
         let state = try open()

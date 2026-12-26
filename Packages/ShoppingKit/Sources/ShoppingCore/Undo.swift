@@ -14,6 +14,15 @@ public struct UndoEntry: Codable, Equatable, Identifiable, Sendable {
     /// What the change was, for the Undo control: `Remove Milk`.
     public let title: String
     public let changes: [RecordChange]
+
+    /// This change and the one made right after it as one step, when each changed the same
+    /// single record and nothing changed it in between.
+    func followed(by later: UndoEntry) -> UndoEntry? {
+        guard changes.count == 1, later.changes.count == 1, let first = changes.first, let second = later.changes.first,
+              first.kind == second.kind, first.id == second.id, first.after == second.before else { return nil }
+        let change = RecordChange(kind: first.kind, id: first.id, before: first.before, after: second.after)
+        return UndoEntry(id: later.id, title: later.title, changes: [change])
+    }
 }
 
 /// This device's most recent changes, oldest first.
@@ -26,6 +35,15 @@ public struct UndoList: Codable, Equatable, Sendable {
     public mutating func push(_ entry: UndoEntry) {
         entries.append(entry)
         entries.removeFirst(max(0, entries.count - Self.limit))
+    }
+
+    /// Folds `entry` into the newest entry, so one Undo reverses both. Falls back to `push`
+    /// when the two did not change the same record one after the other. Two changes that
+    /// cancel out leave no entry.
+    public mutating func extend(with entry: UndoEntry) {
+        guard let merged = entries.last?.followed(by: entry) else { return push(entry) }
+        entries.removeLast()
+        if merged.changes.contains(where: { $0.before != $0.after }) { entries.append(merged) }
     }
 
     public mutating func pop() -> UndoEntry? {
