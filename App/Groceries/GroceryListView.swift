@@ -45,10 +45,14 @@ struct GroceryListView: View {
         .overlay {
             switch state.list.empty {
             case .nothingHere:
-                ContentUnavailableView(
-                    "The list is empty", systemImage: "checklist",
-                    description: Text("Type below to add something.")
-                )
+                ContentUnavailableView {
+                    Label("The list is empty", systemImage: "checklist")
+                } description: {
+                    Text("Type below to add something.")
+                } actions: {
+                    // A Home with nothing in it yet: the old app's export is the quick way to fill it.
+                    if state.home.items.isEmpty { ImportButton() }
+                }
             case .nothingMatches:
                 ContentUnavailableView {
                     Label("Nothing matches", systemImage: "line.3.horizontal.decrease")
@@ -70,6 +74,7 @@ struct GroceryListView: View {
             }
         }
         .refusalAlert($refusal)
+        .onAppear { Signpost.launch.end() }
     }
 
     /// Brings a row that was just added into view. Search and the filters are dropped when
@@ -79,6 +84,7 @@ struct GroceryListView: View {
             state.filter = Filter(store: state.filter.store)
         }
         lastAdded = item
+        Signpost.add.end()
     }
 
     private func shows(_ item: String) -> Bool {

@@ -8,6 +8,7 @@ struct MilkAndBananasApp: App {
     private let launch: Launch
 
     init() {
+        Signpost.launch.begin()
         launch = Launch()
     }
 

@@ -5,11 +5,12 @@ import ShoppingStore
 
 /// Debug builds only: `-fixture <name>` starts the app on a fixture Home in a fresh temporary
 /// directory, with its own settings, so a run never touches the real Home. `<name>` is a
-/// `Fixture` raw value (`small`, `typical`, `items-500`, `items-1000`) or `unreadable`,
-/// a Home file that cannot be read. With `-fixture-run <token>` as well, a later launch with the
+/// `Fixture` raw value (`small`, `typical`, `items-500`, `items-1000`), `empty` for a Home
+/// with nothing in it, or `unreadable`, a Home file that cannot be read. With `-fixture-run <token>` as well, a later launch with the
 /// same token opens what the earlier one saved, so a test can quit and relaunch.
 struct FixtureLaunch {
     static let unreadable = "unreadable"
+    static let empty = "empty"
 
     let directory: URL
     let defaults: UserDefaults
@@ -20,7 +21,8 @@ struct FixtureLaunch {
         directory = FileManager.default.temporaryDirectory.appending(path: "fixture-\(run ?? UUID().uuidString)")
         // `home.json` is the file HomeStore reads; see docs/design.md §9.
         let file = directory.appending(path: "home.json")
-        if !FileManager.default.fileExists(atPath: file.path) {
+        // With no file there, HomeStore starts an empty Home.
+        if name != Self.empty, !FileManager.default.fileExists(atPath: file.path) {
             let data: Data
             if name == Self.unreadable {
                 data = Data("not a Home".utf8)

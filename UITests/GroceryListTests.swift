@@ -8,41 +8,34 @@ final class GroceryListTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testSeveralNewItemsInARowWithoutLeavingTheList() {
+    /// New items, a catalog match and a category, all from the add field with one tap on it.
+    func testAddNewItemsAndAMatchWithoutLeavingTheList() {
         let app = XCUIApplication.launched(fixture: "small")
         let field = app.textFields["Add an item"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
 
+        // One tap, then both names typed straight through their Returns: typing only works if
+        // the field kept focus. That the keyboard never dropped and rose again is checked in
+        // ResponsivenessTests, which counts the keyboard's rises.
         field.tap()
-        field.typeText("Oat milk\n")
-        XCTAssertTrue(app.row("Oat milk").waitForExistence(timeout: 2))
+        field.typeText("Oat milk\nFlour\n")
         XCTAssertEqual(app.row("Oat milk").value as? String, "Any store")
+        XCTAssertTrue(app.row("Flour").exists)
         XCTAssertEqual(field.value as? String, "Add an item", "The field is empty again.")
-
-        // No second tap: typing only works if the field kept focus.
-        field.typeText("Flour\n")
-        XCTAssertTrue(app.row("Flour").waitForExistence(timeout: 2))
         XCTAssertEqual(app.keyboards.count, 1, "The keyboard is still up.")
         XCTAssertEqual(app.sheets.count + app.alerts.count, 0)
         XCTAssertTrue(app.buttons["In my cart"].exists, "Still on the list.")
-    }
 
-    func testMatchListsTheCatalogItemAndCategoryAppliesToANewOne() {
-        let app = XCUIApplication.launched(fixture: "small")
-        let field = app.textFields["Add an item"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-
-        field.tap()
         field.typeText("but")
         app.buttons["Butter"].tap()
-        XCTAssertTrue(app.row("Butter").waitForExistence(timeout: 2))
+        XCTAssertTrue(app.row("Butter").exists)
         XCTAssertEqual(field.value as? String, "Add an item")
 
         field.typeText("Kale")
         app.buttons["New item category"].tap()
         app.buttons["Produce"].tap()
         field.typeText("\n")
-        XCTAssertTrue(app.row("Kale").waitForExistence(timeout: 2))
+        XCTAssertTrue(app.row("Kale").exists)
 
         // Kale went under Produce: the Dairy filter hides it and the Produce filter shows it.
         app.buttons["Category filter"].tap()

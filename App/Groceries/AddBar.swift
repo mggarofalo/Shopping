@@ -98,6 +98,7 @@ struct AddBar: View {
     /// Return. An empty field lets the keyboard go; anything else is added and focus stays.
     private func submit() -> Bool {
         guard !state.addText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        Signpost.add.begin()
         add(.add(
             name: state.addText, category: category,
             stores: state.stores.map(\.id).filter(stores.contains), oneTime: oneTime
