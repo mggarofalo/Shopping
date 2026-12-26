@@ -183,10 +183,13 @@ module TestFlight
       unless groups.map { |group| group.dig("attributes", "name") }.sort == EXPECTED_GROUPS.sort
         raise "Source tester groups differ from the approved Garofalo Home audience"
       end
+      # TestFlight expires every build 90 days after upload. The expired baseline
+      # still names the approved audience; any other unavailable state fails.
+      accepted = source.dig("attributes", "expired") == true ? READY_STATES + ["EXPIRED"] : READY_STATES
       detail = client.request("/v1/builds/#{source.fetch('id')}/buildBetaDetail").fetch("data").fetch("attributes")
       groups.each do |group|
         state = detail.fetch(group.dig("attributes", "isInternalGroup") ? "internalBuildState" : "externalBuildState")
-        raise "Source build is not available to its tester groups" unless READY_STATES.include?(state)
+        raise "Source build is not available to its tester groups" unless accepted.include?(state)
       end
       groups
     end

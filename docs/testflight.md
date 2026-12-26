@@ -119,7 +119,9 @@ After the workflow reaches `main`:
    enter a number to check that the marketing-version/build pair is unused.
    This mode uses only App Store Connect GET requests and receives no signing
    secrets. It checks the existing Garofalo Home audience against baseline
-   build 6. It does not reserve a build number or distribute anything.
+   build 6. Build 6 passed TestFlight's 90-day expiry on December 21, 2026; an
+   expired baseline still identifies the audience, and any other unavailable
+   state fails. It does not reserve a build number or distribute anything.
    For `all_testers`, it also verifies the recorded group identities and exact
    tester membership, disables publication if public-link access is enabled,
    checks that existing Apple review metadata is complete, and rejects a new
