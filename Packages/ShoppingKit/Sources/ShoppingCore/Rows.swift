@@ -24,14 +24,22 @@ public struct Row: Identifiable, Equatable, Sendable {
     public let person: String?
     /// `Any store`, or the item's store names in Settings order.
     public let storeSummary: String
-    /// The selected store is the only store this item may be bought at.
-    public let padlock: Bool
+    /// Whether the item names stores. A row shows the summary only then; `Any store` is spoken, not drawn.
+    public let storeRestricted: Bool
     public let onList: Bool
     public let oneTime: Bool
     /// Names of the other members who have it in their carts.
     public let cartedBy: [String]
     /// Set on a cart row whose item was checked out since I carted it.
     public let alreadyPurchasedBy: String?
+
+    /// The listing's note, then the item's. A note both hold, ignoring case and surrounding
+    /// spaces, is given once: an import writes the same text to both.
+    public var notes: [String] {
+        let listing = Names.display(listingNote)
+        let item = Names.display(itemNote)
+        return [listing, Names.key(item) == Names.key(listing) ? "" : item].filter { !$0.isEmpty }
+    }
 }
 
 public struct RowSection: Identifiable, Equatable, Sendable {
@@ -65,24 +73,31 @@ public struct SettingsRow: Identifiable, Equatable, Sendable {
     public let itemCount: Int
 }
 
+/// Where a row is shown. A cart row can carry the Already purchased notice. A catalog row says
+/// whether its item is listed and nothing else about the listing.
+private enum RowKind {
+    case list, cart, catalog
+}
+
 extension Home {
     /// Every listed item that is not in `me`'s cart.
     public func listContent(_ filter: Filter = Filter(), me: String = Member.localID, names: NameIndex? = nil) -> ListContent {
         let mine = Set(cart.values.filter { $0.memberRef == me && !isStale($0) }.map(\.itemRef))
         let ids = items.filter { $0.value.listing != nil && !mine.contains($0.key) }.map(\.key)
-        return content(ids, filter, me, names, notices: false)
+        return content(ids, filter, me, names, .list)
     }
 
     /// The items in `me`'s cart, including entries showing the Already purchased notice.
     public func cartContent(_ filter: Filter = Filter(), me: String = Member.localID, names: NameIndex? = nil) -> ListContent {
         let ids = cart.values.filter { $0.memberRef == me && items[$0.itemRef] != nil }.map(\.itemRef)
-        return content(ids, filter, me, names, notices: true)
+        return content(ids, filter, me, names, .cart)
     }
 
-    /// Every catalog item by category, then by name. One-time items are left out.
-    public func catalogSections(search: String = "", me: String = Member.localID, names: NameIndex? = nil) -> [RowSection] {
+    /// Every catalog item by category, then by name. One-time items are left out. A row carries
+    /// no quantity, listing note, person or carts.
+    public func catalogSections(search: String = "", names: NameIndex? = nil) -> [RowSection] {
         let ids = items.filter { !$0.value.oneTime }.map(\.key)
-        return sections(ids, Filter(search: search), me, names, notices: false)
+        return sections(ids, Filter(search: search), Member.localID, names, .catalog)
     }
 
     public func settingsRows(_ kind: SettingsKind) -> [SettingsRow] {
@@ -96,24 +111,29 @@ extension Home {
     }
 
     public func storeSummary(_ item: Item) -> String {
-        guard !item.storeRefs.isEmpty else { return "Any store" }
-        let known = item.storeRefs.compactMap { stores[$0] }.sorted { $0.order < $1.order }.map(\.name)
-        let missing = known.count < item.storeRefs.count ? ["Unknown store"] : []
+        storeSummary(of: item.storeRefs)
+    }
+
+    /// `Any store` for no stores, otherwise their names in Settings order.
+    public func storeSummary(of storeRefs: [String]) -> String {
+        guard !storeRefs.isEmpty else { return "Any store" }
+        let known = storeRefs.compactMap { stores[$0] }.sorted { $0.order < $1.order }.map(\.name)
+        let missing = known.count < storeRefs.count ? ["Unknown store"] : []
         return (known + missing).joined(separator: ", ")
     }
 
-    private func content(_ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, notices: Bool) -> ListContent {
-        let sections = sections(ids, filter, me, names, notices: notices)
+    private func content(_ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, _ kind: RowKind) -> ListContent {
+        let sections = sections(ids, filter, me, names, kind)
         let empty: ListContent.Empty? = ids.isEmpty ? .nothingHere : sections.isEmpty ? .nothingMatches : nil
         return ListContent(sections: sections, empty: empty, total: ids.count)
     }
 
     private func sections(
-        _ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, notices: Bool
+        _ ids: [String], _ filter: Filter, _ me: String, _ names: NameIndex?, _ kind: RowKind
     ) -> [RowSection] {
         let query = Names.searchKey(filter.search)
         var others: [String: [String]] = [:]
-        for entry in cart.values where entry.memberRef != me && !isStale(entry) {
+        for entry in cart.values where kind != .catalog && entry.memberRef != me && !isStale(entry) {
             others[entry.itemRef, default: []].append(members[entry.memberRef]?.name ?? "Someone")
         }
         var groups: [String: [(key: String, row: Row)]] = [:]
@@ -124,15 +144,15 @@ extension Home {
             let category = item.categoryRef.flatMap { categories[$0] == nil ? nil : $0 } ?? RowSection.uncategorizedID
             if let wanted = filter.category, wanted != category { continue }
             var purchasedBy: String?
-            if notices, let entry = cart[CartEntry.id(item: id, member: me)], isStale(entry) {
+            if kind == .cart, let entry = cart[CartEntry.id(item: id, member: me)], isStale(entry) {
                 purchasedBy = item.purchasedBy.flatMap { members[$0]?.name } ?? "someone"
             }
+            let listing = kind == .catalog ? nil : item.listing
             let row = Row(
-                id: id, name: item.name, quantity: item.listing?.quantity,
-                listingNote: item.listing?.note ?? "", itemNote: item.note,
-                person: item.listing?.personRef.flatMap { people[$0]?.name },
-                storeSummary: storeSummary(item),
-                padlock: filter.store.map { item.storeRefs == [$0] } ?? false,
+                id: id, name: item.name, quantity: listing?.quantity,
+                listingNote: listing?.note ?? "", itemNote: item.note,
+                person: listing?.personRef.flatMap { people[$0]?.name },
+                storeSummary: storeSummary(item), storeRestricted: !item.storeRefs.isEmpty,
                 onList: item.listing != nil, oneTime: item.oneTime,
                 cartedBy: (others[id] ?? []).sorted(), alreadyPurchasedBy: purchasedBy
             )

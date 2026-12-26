@@ -170,7 +170,7 @@ public final class HomeState {
 
     /// What `catalogSearch` narrows.
     private func refreshCatalog() {
-        assign(\.catalog, home.catalogSections(search: catalogSearch, me: me, names: names))
+        assign(\.catalog, home.catalogSections(search: catalogSearch, names: names))
     }
 
     /// What `addText` narrows.

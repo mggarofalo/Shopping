@@ -46,8 +46,8 @@ struct ListingEditor: View {
                 }
                 Section {
                     CategoryPicker(selection: $item.category)
+                    StoresMenu(stores: $item.stores)
                 }
-                StoresSection(stores: $item.stores)
                 Section {
                     if row.oneTime {
                         Button("Keep in the catalog") { run(.promote(item: row.id)) }
@@ -61,10 +61,10 @@ struct ListingEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(role: .close) { dismiss() }.accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: save).disabled(quantityRefusal != nil)
+                    Button(role: .confirm, action: save).disabled(quantityRefusal != nil).accessibilityLabel("Done")
                 }
             }
             .saveErrorAlertInSheet()

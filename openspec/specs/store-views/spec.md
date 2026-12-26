@@ -33,30 +33,15 @@ Search SHALL match an item's name as a substring, ignoring case, accents and rep
 - **THEN** `Milk` does not match
 
 ### Requirement: Store summary
-Every list, cart and catalog row SHALL end with a store summary: `Any store` for an item with no store restriction, otherwise the names of its stores. VoiceOver SHALL read the complete summary even when the visible text is shortened to fit.
+A list, cart or catalog row for an item restricted to stores SHALL end with a store summary: the names of its stores. A row for an item with no store restriction SHALL show no store summary. VoiceOver SHALL read `Any store` for an item with no store restriction, and SHALL read the complete summary even when the visible text is shortened to fit.
 
 #### Scenario: Unrestricted item
 - **WHEN** `Milk` has no store restriction
-- **THEN** its row ends with `Any store`
+- **THEN** its row shows no store summary and VoiceOver reads `Any store`
 
 #### Scenario: Two stores
 - **WHEN** `Coffee` is restricted to `Costco` and `Trader Joe's`
 - **THEN** its row ends with both store names
-
-### Requirement: Only buy here padlock
-In a selected-store view, a row SHALL show a padlock before its store summary when the selected store is the only store the item may be bought at. Rows for items that may also be bought elsewhere SHALL show no padlock. With no store selected, no row SHALL show a padlock. VoiceOver SHALL convey the padlock's meaning.
-
-#### Scenario: Only buy here
-- **WHEN** `Costco` is selected and `Paper towels` is restricted to `Costco` alone
-- **THEN** its row shows a padlock before `Costco`
-
-#### Scenario: Can buy here
-- **WHEN** `Costco` is selected and `Coffee` is restricted to `Costco` and `Trader Joe's`
-- **THEN** its row shows no padlock
-
-#### Scenario: Any store
-- **WHEN** `Costco` is selected and `Milk` is `Any store`
-- **THEN** its row shows no padlock
 
 ### Requirement: A missing store stays a restriction
 When an item's rules name a store the app cannot find, the summary SHALL show `Unknown store` in its place and the item SHALL stay restricted. It SHALL NOT be treated as `Any store`.
@@ -74,7 +59,7 @@ The selected store SHALL be remembered on the device across launches and SHALL N
 
 #### Scenario: Cleared
 - **WHEN** I clear the store selection
-- **THEN** every listed item is shown and no row shows a padlock
+- **THEN** every listed item is shown
 
 #### Scenario: Selected store deleted
 - **WHEN** `Aldi` is selected and I delete `Aldi` in Settings

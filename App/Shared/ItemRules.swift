@@ -17,34 +17,34 @@ struct CategoryPicker: View {
     }
 }
 
-/// The stores an item may be bought at, as a form section headed by the rule they add up to.
-struct StoresSection: View {
+/// The stores an item may be bought at: a menu of the Home's stores, any number of them
+/// chosen, labelled with what they add up to (`Any store`, or the chosen names). A form row
+/// and the add bar's options both hold one.
+struct StoresMenu: View {
     @Binding var stores: [String]
 
     @Environment(HomeState.self) private var state
 
     var body: some View {
-        Section {
+        Menu {
             ForEach(state.stores) { Toggle($0.name, isOn: chosen([$0.id])) }
             if !unknownStores.isEmpty {
                 Toggle("Unknown store", isOn: chosen(unknownStores))
             }
-        } header: {
-            Text(rule)
+        } label: {
+            LabeledContent("Stores", value: state.home.storeSummary(of: stores))
         }
+        // Choosing several stores is one visit to the menu.
+        .menuActionDismissBehavior(.disabled)
+        .tint(.primary)
+        .accessibilityLabel("Stores")
+        .accessibilityValue(state.home.storeSummary(of: stores))
+        .accessibilityIdentifier("Item stores")
     }
 
     /// Stores the item names that Settings no longer has, as an import can leave behind.
     private var unknownStores: [String] {
         stores.filter { id in !state.stores.contains { $0.id == id } }
-    }
-
-    private var rule: String {
-        switch stores.count {
-        case 0: "Any store"
-        case 1: "Only buy here"
-        default: "Can buy here"
-        }
     }
 
     private func chosen(_ ids: [String]) -> Binding<Bool> {
@@ -62,7 +62,7 @@ struct StoresSection: View {
     @Previewable @State var stores: [String] = []
     Form {
         CategoryPicker(selection: $category)
-        StoresSection(stores: $stores)
+        StoresMenu(stores: $stores)
     }
     .previewHome()
 }

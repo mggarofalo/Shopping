@@ -57,7 +57,7 @@ The five interaction rules are in `AGENTS.md`. The budgets:
 
 | Flow | Old app | Design | Budget |
 | --- | --- | --- | --- |
-| Add an item that doesn't exist | 4 sheet transitions, 2 keyboard raises, 3 writer trips | A field pinned on the list. Type, press Return: created and listed under Uncategorized. An optional chip row sets category and store. The field keeps focus. | 0 presentations, 1 keyboard raise, row visible within 100 ms of Return |
+| Add an item that doesn't exist | 4 sheet transitions, 2 keyboard raises, 3 writer trips | A field pinned on the list. Type, press Return: created and listed under Uncategorized. An optional menu at the end of the field sets category and store. The field keeps focus. | 0 presentations, 1 keyboard raise, row visible within 100 ms of Return |
 | Tap Add to keyboard | 7 whole-table fetches and 2 renders before focus | Tap the field. Matches fill in after. | Keyboard starts within 100 ms |
 | Cold launch | Serial bootstrap, three history-sized reads | Read the file in `App.init`; rows in the first frame; sync patches them in place. | Rows within 400 ms of process start, Release build, the user's phone, imported real data |
 

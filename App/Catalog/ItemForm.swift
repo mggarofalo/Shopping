@@ -38,9 +38,7 @@ struct ItemForm: View {
                         .submitLabel(.done)
                         .onSubmit(save)
                     CategoryPicker(selection: $edit.category)
-                }
-                StoresSection(stores: $edit.stores)
-                Section {
+                    StoresMenu(stores: $edit.stores)
                     TextField("Note", text: $edit.note, axis: .vertical)
                 }
                 if let item {
@@ -57,10 +55,10 @@ struct ItemForm: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button(role: .close) { dismiss() }.accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(!canSave)
+                    Button(role: .confirm, action: save).disabled(!canSave).accessibilityLabel("Save")
                 }
             }
             .deleteConfirmation($deletion) { dismiss() }

@@ -14,6 +14,18 @@ final class CatalogTests: XCTestCase {
         return app
     }
 
+    /// Restricts the item in the open form to Costco. The stores menu stays open for more
+    /// stores, so a tap outside it puts it away.
+    private func chooseCostco(in app: XCUIApplication) {
+        let stores = app.buttons["Item stores"]
+        XCTAssertTrue(stores.waitForExistence(timeout: 2))
+        XCTAssertEqual(stores.value as? String, "Any store")
+        stores.tap()
+        app.buttons["Costco"].tap()
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(stores.value as? String, "Costco")
+    }
+
     /// Browse the catalog (on-list marking), add to and remove from the list on a row, and
     /// create an item restricted to one store, found by search.
     func testListFromARowAndCreateAnItemRestrictedToAStore() {
@@ -32,8 +44,7 @@ final class CatalogTests: XCTestCase {
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 2))
         name.typeText("Capers")
-        app.switches["Costco"].switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Only buy here"].exists)
+        chooseCostco(in: app)
         app.buttons["Save"].tap()
 
         let search = app.searchFields.firstMatch
@@ -78,8 +89,7 @@ final class CatalogTests: XCTestCase {
         search.tap()
         search.typeText("butt")
         app.row("Butter").tap()
-        XCTAssertTrue(app.switches["Costco"].waitForExistence(timeout: 2))
-        app.switches["Costco"].switches.firstMatch.tap()
+        chooseCostco(in: app)
         app.buttons["Save"].tap()
         XCTAssertTrue(app.row("Butter").waitForExistence(timeout: 2))
         XCTAssertEqual(app.row("Butter").value as? String, "Costco")

@@ -31,30 +31,36 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.row("Butter").exists)
         XCTAssertEqual(field.value as? String, "Add an item")
 
-        // Butter keeps its own category and stores, so none is offered for it.
+        // The options sit in one menu at the field's end. Butter keeps its own category and
+        // stores, so none is offered for it.
+        let options = app.buttons["New item options"]
+        XCTAssertFalse(options.exists, "Nothing is typed, so there is nothing to set.")
         field.typeText("butter")
-        XCTAssertTrue(app.descendants(matching: .any)["One-time"].firstMatch.exists)
+        options.tap()
+        XCTAssertTrue(app.buttons["One-time"].waitForExistence(timeout: 2))
         XCTAssertFalse(app.buttons["New item category"].exists)
-        XCTAssertFalse(app.buttons["New item stores"].exists)
-        field.typeText(" beans")
-        XCTAssertTrue(app.buttons["New item category"].exists)
-        XCTAssertTrue(app.buttons["New item stores"].exists)
-        field.typeText("\n")
+        XCTAssertFalse(app.buttons["Item stores"].exists)
+        app.buttons["One-time"].tap() // A one-time item is always new, so it takes a category and stores.
+        options.tap()
+        XCTAssertTrue(app.buttons["New item category"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Item stores"].exists)
+        app.buttons["One-time"].tap()
+        field.typeText(" beans\n")
         XCTAssertTrue(app.row("butter beans").exists, "A new item, named as typed.")
 
         field.typeText("Kale")
+        options.tap()
         app.buttons["New item category"].tap()
         app.buttons["Produce"].tap()
         field.typeText("\n")
         XCTAssertTrue(app.row("Kale").exists)
+        XCTAssertEqual(app.keyboards.count, 1, "The menu did not take the keyboard.")
 
         // Kale went under Produce: the Dairy filter hides it and the Produce filter shows it.
-        app.buttons["Category filter"].tap()
-        app.buttons["Dairy"].tap()
+        app.chooseCategory("Dairy")
         XCTAssertTrue(app.row("Butter").exists)
         XCTAssertFalse(app.row("Kale").exists)
-        app.buttons["Category filter"].tap()
-        app.buttons["Produce"].tap()
+        app.chooseCategory("Produce")
         XCTAssertTrue(app.row("Kale").exists)
         XCTAssertFalse(app.row("Butter").exists)
     }
@@ -95,12 +101,10 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 2))
         XCTAssertEqual(app.row("Paper towels").value as? String, "Quantity 3, Costco")
         XCTAssertFalse(app.buttons["Done"].exists, "The sheet closed and nothing else opened.")
-        app.buttons["Category filter"].tap()
-        app.buttons["Dairy"].tap()
+        app.chooseCategory("Dairy")
         XCTAssertTrue(app.row("Paper towels").exists, "Paper towels are under Dairy.")
 
-        app.buttons["Category filter"].tap()
-        app.buttons["All categories"].tap()
+        app.chooseCategory("All categories")
         XCTAssertEqual(app.row("Paper towels").value as? String, "Quantity 3, Costco")
 
         app.row("Paper towels").swipeLeft()
@@ -109,12 +113,30 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.row("Milk").exists)
     }
 
-    func testStoreNarrowsShowsThePadlockSaysWhyAnAddIsHiddenAndResets() {
+    /// Search narrows by name, and closing it gives the bar back: the list and cart switch
+    /// and the filter menu sit where the open search field does.
+    func testSearchNarrowsAndCloses() {
         let app = XCUIApplication.launched(fixture: "small")
         XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 10))
 
-        app.buttons["Store filter"].tap()
-        app.buttons["Whole Foods"].tap()
+        let search = app.searchFields["Search the list"]
+        search.tap()
+        search.typeText("mil")
+        XCTAssertTrue(app.row("Milk").exists)
+        XCTAssertFalse(app.row("Paper towels").exists)
+
+        app.navigationBars.buttons["Close"].tap()
+        XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 2), "Closing the search clears it.")
+        XCTAssertTrue(app.buttons["In my cart"].isHittable)
+        XCTAssertTrue(app.buttons["Filters"].isHittable)
+    }
+
+    func testStoreNarrowsSaysWhyAnAddIsHiddenAndResets() {
+        let app = XCUIApplication.launched(fixture: "small")
+        XCTAssertTrue(app.row("Paper towels").waitForExistence(timeout: 10))
+
+        app.chooseStore("Whole Foods")
+        XCTAssertEqual(app.buttons["Filters"].label, "Whole Foods", "The bar names the selected store.")
         XCTAssertFalse(app.row("Paper towels").exists, "Paper towels are bought only at Costco.")
         XCTAssertTrue(app.row("Milk").exists)
 
@@ -139,15 +161,13 @@ final class GroceryListTests: XCTestCase {
         XCTAssertFalse(notice.exists, "The line goes when the next add starts.")
         field.typeText(XCUIKeyboardKey.delete.rawValue + "\n") // An empty Return lets the keyboard go.
 
-        app.buttons["Store filter"].tap()
-        app.buttons["Costco"].tap()
-        XCTAssertEqual(app.row("Paper towels").value as? String, "Only at Costco")
+        app.chooseStore("Costco")
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
 
-        app.buttons["Category filter"].tap()
-        app.buttons["Dairy"].tap() // Milk, the only Dairy item listed, is in my cart.
+        app.chooseCategory("Dairy") // Milk, the only Dairy item listed, is in my cart.
         XCTAssertTrue(app.staticTexts["Nothing matches"].waitForExistence(timeout: 2))
         app.buttons["Show everything"].tap()
         XCTAssertTrue(app.row("Apples").exists)
-        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco", "No store is selected, so no padlock.")
+        XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
     }
 }

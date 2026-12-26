@@ -2,8 +2,8 @@ import ShoppingCore
 import SwiftUI
 
 /// One item as the list, In my cart and the catalog show it: name, quantity, notes, person,
-/// a one-time marking, who else has it in their cart, and the store summary,
-/// trailing or, at accessibility text sizes, underneath.
+/// a one-time marking, who else has it in their cart, and, for an item that names stores,
+/// the store summary, trailing or, at accessibility text sizes, underneath.
 /// VoiceOver reads it as one element: the name as the label and everything else as the value.
 struct ItemRow: View {
     let row: Row
@@ -34,14 +34,12 @@ struct ItemRow: View {
             if !stacked {
                 Spacer(minLength: 12)
             }
-            HStack(spacing: 4) {
-                if row.padlock {
-                    Image(systemName: "lock.fill")
-                }
-                Text(row.storeSummary).lineLimit(stacked ? 2 : 1)
+            if row.storeRestricted {
+                Text(row.storeSummary)
+                    .lineLimit(stacked ? 2 : 1)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 6)
@@ -50,9 +48,9 @@ struct ItemRow: View {
         .accessibilityValue(spoken)
     }
 
-    /// The second line: this listing's note, the item's note, the person, other members' carts.
+    /// The second line: the notes, the person, other members' carts.
     private var details: String {
-        ([row.listingNote, row.itemNote, row.person ?? ""] + row.cartedBy.map { "In \($0)’s cart" })
+        (row.notes + [row.person ?? ""] + row.cartedBy.map { "In \($0)’s cart" })
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
     }
@@ -62,30 +60,40 @@ struct ItemRow: View {
             row.oneTime ? "One-time" : "",
             row.quantity.map { "Quantity \($0)" } ?? "",
             details,
-            row.padlock ? "Only at \(row.storeSummary)" : row.storeSummary,
+            row.storeSummary,
         ]
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
 /// The icon of the button that leads a row. Its frame is the row's height, so the row is
-/// no taller than a finger needs; the row itself has no vertical insets.
+/// no taller than a finger needs; the row itself has no vertical insets. Only an icon that
+/// is `on` takes the accent: an empty circle is furniture, a filled one is the signal. Off is
+/// the label grey itself, not a shade of the button's tint, which all but vanishes in dark mode.
 struct RowControlIcon: View {
     let systemName: String
+    let on: Bool
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.title2)
+            .font(.title3)
+            .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
             .frame(minWidth: 32, minHeight: 44)
     }
 }
 
 extension View {
-    /// How the list, In my cart and the catalog show their rows: close together, under bars with a firm edge.
+    /// How the list, In my cart and the catalog show their rows: full width on one left edge,
+    /// with no card around a category. The style is `grouped` on a ground the colour of its
+    /// rows, not `plain`: a plain list took about 9 ms longer to show an added row (Debug,
+    /// simulator; SHOPPING-571).
     func itemListStyle() -> some View {
-        listSectionSpacing(.compact)
+        listStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(Color(.secondarySystemGroupedBackground))
+            .listSectionSpacing(.compact)
+            .scrollEdgeEffectStyle(.hard, for: .bottom)
             .environment(\.defaultMinListRowHeight, 44)
-            .scrollEdgeEffectStyle(.hard, for: .all)
     }
 }
 
