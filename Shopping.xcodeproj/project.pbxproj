@@ -1,0 +1,394 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5560000000000000000000A1 /* ShoppingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B1 /* ShoppingCore */; };
+		5560000000000000000000A2 /* ShoppingStore in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B2 /* ShoppingStore */; };
+		5560000000000000000000A3 /* ShoppingFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B3 /* ShoppingFixtures */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		556000000000000000000071 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 556000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 556000000000000000000021;
+			remoteInfo = MilkAndBananas;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		556000000000000000000011 /* MilkAndBananas.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MilkAndBananas.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		556000000000000000000012 /* UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		556000000000000000000013 /* ShoppingKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = ShoppingKit; path = Packages/ShoppingKit; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		556000000000000000000014 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		556000000000000000000015 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		556000000000000000000032 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5560000000000000000000A1 /* ShoppingCore in Frameworks */,
+				5560000000000000000000A2 /* ShoppingStore in Frameworks */,
+				5560000000000000000000A3 /* ShoppingFixtures in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		556000000000000000000042 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		556000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				556000000000000000000014 /* App */,
+				556000000000000000000015 /* UITests */,
+				556000000000000000000013 /* ShoppingKit */,
+				556000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		556000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				556000000000000000000011 /* MilkAndBananas.app */,
+				556000000000000000000012 /* UITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		556000000000000000000021 /* MilkAndBananas */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 556000000000000000000061 /* Build configuration list for PBXNativeTarget "MilkAndBananas" */;
+			buildPhases = (
+				556000000000000000000031 /* Sources */,
+				556000000000000000000032 /* Frameworks */,
+				556000000000000000000033 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				556000000000000000000014 /* App */,
+			);
+			name = MilkAndBananas;
+			packageProductDependencies = (
+				5560000000000000000000B1 /* ShoppingCore */,
+				5560000000000000000000B2 /* ShoppingStore */,
+				5560000000000000000000B3 /* ShoppingFixtures */,
+			);
+			productName = MilkAndBananas;
+			productReference = 556000000000000000000011 /* MilkAndBananas.app */;
+			productType = "com.apple.product-type.application";
+		};
+		556000000000000000000022 /* UITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 556000000000000000000062 /* Build configuration list for PBXNativeTarget "UITests" */;
+			buildPhases = (
+				556000000000000000000041 /* Sources */,
+				556000000000000000000042 /* Frameworks */,
+				556000000000000000000043 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				556000000000000000000072 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				556000000000000000000015 /* UITests */,
+			);
+			name = UITests;
+			productName = UITests;
+			productReference = 556000000000000000000012 /* UITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		556000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					556000000000000000000021 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					556000000000000000000022 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 556000000000000000000021;
+					};
+				};
+			};
+			buildConfigurationList = 556000000000000000000060 /* Build configuration list for PBXProject "Shopping" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 556000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5560000000000000000000C1 /* XCLocalSwiftPackageReference "Packages/ShoppingKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 556000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				556000000000000000000021 /* MilkAndBananas */,
+				556000000000000000000022 /* UITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		556000000000000000000033 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		556000000000000000000043 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		556000000000000000000031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		556000000000000000000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		556000000000000000000072 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 556000000000000000000021 /* MilkAndBananas */;
+			targetProxy = 556000000000000000000071 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		556000000000000000000051 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		556000000000000000000052 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		556000000000000000000053 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		556000000000000000000054 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = "ShoppingFixtures*";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		556000000000000000000055 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = MilkAndBananas;
+			};
+			name = Debug;
+		};
+		556000000000000000000056 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = MilkAndBananas;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		556000000000000000000060 /* Build configuration list for PBXProject "Shopping" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				556000000000000000000051 /* Debug */,
+				556000000000000000000052 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		556000000000000000000061 /* Build configuration list for PBXNativeTarget "MilkAndBananas" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				556000000000000000000053 /* Debug */,
+				556000000000000000000054 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		556000000000000000000062 /* Build configuration list for PBXNativeTarget "UITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				556000000000000000000055 /* Debug */,
+				556000000000000000000056 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5560000000000000000000C1 /* XCLocalSwiftPackageReference "Packages/ShoppingKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/ShoppingKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5560000000000000000000B1 /* ShoppingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingCore;
+		};
+		5560000000000000000000B2 /* ShoppingStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingStore;
+		};
+		5560000000000000000000B3 /* ShoppingFixtures */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingFixtures;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 556000000000000000000001 /* Project object */;
+}

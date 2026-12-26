@@ -61,5 +61,23 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
 - `swift test --package-path Packages/ShoppingKit` runs the package tests on this Mac in seconds. They need no simulator.
 - `swift test --package-path Packages/ShoppingKit -c release -Xswiftc -enable-testing` prints the launch-read, write and keystroke times at 500 and 1,000 items (lines starting `MEASURE`).
 - `openspec validate --all --strict`.
+- Build the app for the simulator, Debug then Release. Release must build without fixtures:
+  ```bash
+  xcodebuild build -project Shopping.xcodeproj -scheme Shopping -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+  xcodebuild build -project Shopping.xcodeproj -scheme Shopping -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+  ```
+- Run the UI tests on a simulator of your own (create one, use its id, delete it afterwards):
+  ```bash
+  xcrun simctl create Shopping-<issue> "iPhone 18 Pro"
+  xcodebuild test -project Shopping.xcodeproj -scheme Shopping -destination 'platform=iOS Simulator,id=<id>' CODE_SIGNING_ALLOWED=NO
+  xcrun simctl delete <id>
+  ```
+  Add `-only-testing:UITests/<Class>` to run one class.
+- Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000` and `unreadable`.
+- CI (`.github/workflows/ci.yml`) runs all of the above on every PR.
 
-There is no app target on this branch yet. Its build and test commands arrive with the first app milestone and will be written here then.
+## Project layout
+
+- `Shopping.xcodeproj` has two targets, `MilkAndBananas` (the app, folder `App/`) and `UITests` (folder `UITests/`), and one scheme, `Shopping`. Both folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
+- One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Shared` holds what more than one area uses: `ItemRow`, `UndoButton` and `undoToolbar()`, `refusalAlert(_:)`, `previewHome()`.
+- Fixtures exist only in Debug. Put any use of `ShoppingFixtures` inside `#if DEBUG`; previews call `.previewHome()` instead.

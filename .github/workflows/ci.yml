@@ -1,0 +1,88 @@
+name: CI
+
+# The one workflow (docs/design.md §10). No path filter: a filtered workflow reports
+# nothing on PRs it skips, which would leave a required check pending.
+on:
+  pull_request:
+  push:
+    branches: [main, restart]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  openspec:
+    name: OpenSpec strict validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Turn off the CLI's telemetry and version check.
+      OPENSPEC_TELEMETRY: "0"
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Pinned to the version the specs were last checked with; bump deliberately.
+      - run: npx -y @fission-ai/openspec@2.2.0 validate --all --strict --no-interactive
+
+  app:
+    name: Package tests, builds and UI tests
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Toolchain
+        run: |
+          echo "BUILD=-project Shopping.xcodeproj -scheme Shopping -derivedDataPath $RUNNER_TEMP/DerivedData CODE_SIGNING_ALLOWED=NO" >> "$GITHUB_ENV"
+          sw_vers
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Package tests
+        run: swift test --package-path Packages/ShoppingKit
+
+      - name: Build Release (no fixtures)
+        run: |
+          xcodebuild build $BUILD -configuration Release -destination 'generic/platform=iOS Simulator'
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/MilkAndBananas.app"
+          if [ -e "$app/ShoppingKit_ShoppingFixtures.bundle" ] || nm "$app/MilkAndBananas" | grep -qi fixture; then
+            echo "::error::The Release app contains fixtures."
+            exit 1
+          fi
+
+      - name: Create a simulator
+        run: |
+          type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] | first | .identifier')
+          # No runtime is named: simctl picks the newest one this device type can run. The image
+          # also holds a runtime built for one device, which other device types cannot boot.
+          # It is not booted here: booting it while the package tests and builds ran made
+          # them take 10 minutes instead of 1. The UI test step boots it.
+          echo "SIMULATOR=$(xcrun simctl create ci-phone "$type")" >> "$GITHUB_ENV"
+
+      - name: Build Debug and the UI tests
+        run: xcodebuild build-for-testing $BUILD -destination "platform=iOS Simulator,id=$SIMULATOR"
+
+      - name: UI tests
+        run: >-
+          xcodebuild test-without-building $BUILD
+          -destination "platform=iOS Simulator,id=$SIMULATOR"
+          -resultBundlePath "$RUNNER_TEMP/UITests.xcresult"
+
+      - name: Keep the result bundle of a failed run
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: UITests.xcresult
+          path: ${{ runner.temp }}/UITests.xcresult
+          retention-days: 7
+
+      - name: Delete the simulator
+        if: always()
+        run: if [ -n "$SIMULATOR" ]; then xcrun simctl delete "$SIMULATOR"; fi

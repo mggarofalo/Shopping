@@ -79,7 +79,7 @@ Packages/ShoppingKit
   ShoppingStore     the files (one actor HomeStore) and the main-actor HomeState snapshot
   ShoppingFixtures  fixture Homes as export files, with loaders
   ShoppingSync      record mapping and the engine delegate; arrives with M2
-App/             iOS views, App Intents
+App/             iOS views, App Intents: Groceries, Catalog, Cart, Settings, Shared
 Watch/           watchOS views
 UITests/
 ```
@@ -89,7 +89,8 @@ UITests/
 - M1 is local only: one `Member`, `member-local`, stands for this device's shopper, and `HomeStore` writes one file, `home.json`, holding the Home and the undo list together (`{"home": …, "undo": …}`). It is replaced whole and atomically, so the two cannot disagree after a save that fails; a failed save puts memory back to what the file holds. What M2 keeps on the device beside them, such as the Restore notices, becomes another field of that file. A field added to a record or to the file later is optional or read with a default, so an older file still opens; a file that cannot be read is never replaced by an empty Home. The selected store is in UserDefaults. The import format is in [import-format.md](import-format.md).
 - Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
 - Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
-- Fixtures are JSON files that only Debug builds include. CI builds Release to prove the app builds without them.
+- Fixtures are JSON files that only Debug builds include: the Release configuration leaves the `ShoppingFixtures` product out of the app (`EXCLUDED_SOURCE_FILE_NAMES`), and code that uses it sits inside `#if DEBUG`. CI builds Release and fails if the app holds a fixture.
+- `Shopping.xcodeproj` holds the `MilkAndBananas` app target and the `UITests` target as folder-synchronized groups, so adding a file never edits the project file. A Debug launch with `-fixture <name>` starts on a fixture Home in a temporary directory.
 - Target: about 8,000 lines of app and tests at switchover, against roughly 100,000 in the old app. Reported in each milestone PR.
 
 ## 10. Tests and CI
@@ -98,7 +99,7 @@ UITests/
 - **Sync:** record mapping and conflict cases, using server-returned records as fixtures.
 - **About 10 UI tests** and the 3 performance tests.
 - **CloudKit is not automated.** A one-page two-phone checklist is run before each TestFlight build that touches sync.
-- **CI:** one workflow on the self-hosted runner labelled `xcode-27`, under 10 minutes. No hosted macOS, no coverage ratchet, no receipts. Today the only workflow is OpenSpec validation; the app workflow arrives with the first app milestone.
+- **CI:** one workflow, `.github/workflows/ci.yml`, under 10 minutes. No coverage ratchet, no receipts. It validates OpenSpec on a Linux runner, then on the runner labelled `xcode-27` runs the package tests, builds Release and Debug for the simulator, and runs the UI tests. `xcode-27` is a GitHub-hosted macOS image, not a self-hosted machine: the repository has no self-hosted runner.
 - **Release:** a tag archives and uploads from that runner.
 - **Diagnostics:** OSLog, a "Send diagnostics" button, and TestFlight crash reports in Xcode Organizer. Known limit: the button can send only the current run's log.
 
