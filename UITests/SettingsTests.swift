@@ -33,6 +33,11 @@ final class SettingsTests: XCTestCase {
         add.typeText("costco\n")
         XCTAssertTrue(app.alerts["“Costco” already exists."].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
+        // The refused name is still there to correct. Clearing it and Return puts the keyboard
+        // away, so it is not over the list for the reorder below.
+        XCTAssertEqual(add.value as? String, "costco")
+        add.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "\n")
+        XCTAssertEqual(app.keyboards.count, 0)
 
         app.buttons["Aldi"].tap()
         let name = app.alerts.textFields["Name"]
@@ -49,7 +54,7 @@ final class SettingsTests: XCTestCase {
         app.buttons["Edit"].tap()
         // Slowly, with a pause at each end: a quick drag is not picked up on a slow simulator.
         let handle = app.buttons["Reorder Aldi"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+let top = app.buttons["Reorder Costco"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
         handle.press(forDuration: 1.5, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
         app.navigationBars.buttons["Done"].tap()
         XCTAssertLessThan(app.buttons["Aldi"].frame.minY, app.buttons["Costco"].frame.minY)
