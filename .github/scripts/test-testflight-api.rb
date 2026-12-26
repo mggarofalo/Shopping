@@ -105,6 +105,14 @@ class APITests < Minitest::Test
     @api.detail["internalBuildState"] = "EXPIRED"
     assert_raises(RuntimeError) { preflight }
   end
+  def test_baseline_past_its_ninety_day_expiry_still_names_the_audience
+    @api.inventory.first["attributes"]["expired"] = true
+    @api.detail["internalBuildState"] = "EXPIRED"
+    assert_equal ["Garofalo Home"], preflight[:tester_groups]
+    @api.detail["internalBuildState"] = "PROCESSING_EXCEPTION"
+    assert_raises(RuntimeError) { preflight }
+    assert @api.requests.all? { |request| request.first == :get }
+  end
   def test_invalid_numbers_and_source_project_versions
     ["0", "-1", "1.2", "1\n", "$(id)"].each { |number| assert_raises(RuntimeError) { preflight(number) } }
     assert_raises(RuntimeError) { preflight("28", "1.4.0\ninjected=true") }
