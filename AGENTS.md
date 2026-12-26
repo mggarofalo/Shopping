@@ -72,8 +72,8 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
   xcodebuild test -project Shopping.xcodeproj -scheme Shopping -destination 'platform=iOS Simulator,id=<id>' CODE_SIGNING_ALLOWED=NO
   xcrun simctl delete <id>
   ```
-  Add `-only-testing:UITests/<Class>` to run one class.
-- Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000` and `unreadable`.
+  Add `-only-testing:UITests/<Class>` to run one class. `UITests/ResponsivenessTests` prints the launch, keyboard and add times it read from the app's signposts (lines starting `MEASURE`); they are a Debug build on a simulator under the test runner, not the phone's.
+- Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000`, `empty` and `unreadable`.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every PR.
 
 ## Project layout

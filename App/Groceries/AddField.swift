@@ -13,7 +13,7 @@ struct AddField: UIViewRepresentable {
     let submit: () -> Bool
 
     func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
+        let field = Field()
         field.placeholder = "Add an item"
         field.borderStyle = .roundedRect
         field.font = .preferredFont(forTextStyle: .body)
@@ -37,11 +37,28 @@ struct AddField: UIViewRepresentable {
         Coordinator(self)
     }
 
+    /// Marks the moment the field is asked to take the keyboard, which a tap does at once.
+    /// (`textFieldShouldBeginEditing` is no use for this: UIKit also calls it with no tap.)
+    private final class Field: UITextField {
+        override func becomeFirstResponder() -> Bool {
+            if !isFirstResponder { Signpost.keyboard.begin() }
+            return super.becomeFirstResponder()
+        }
+    }
+
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: AddField
 
         init(_ parent: AddField) {
             self.parent = parent
+            super.init()
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil
+            )
+        }
+
+        @objc func keyboardWillShow() {
+            Signpost.keyboard.end()
         }
 
         @objc func changed(_ field: UITextField) {

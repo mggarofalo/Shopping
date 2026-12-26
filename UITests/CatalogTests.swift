@@ -14,28 +14,19 @@ final class CatalogTests: XCTestCase {
         return app
     }
 
-    /// Browse the catalog (on-list marking) and Add to the list from the catalog.
-    func testAddAndRemoveFromARow() {
+    /// Browse the catalog (on-list marking), add to and remove from the list on a row, and
+    /// create an item restricted to one store, found by search.
+    func testListFromARowAndCreateAnItemRestrictedToAStore() {
         let app = launchedOnCatalog()
 
         XCTAssertTrue(app.buttons["Remove Milk from the list"].exists, "Milk is on the list.")
         XCTAssertEqual(app.row("Coffee").value as? String, "whole bean, Costco, Whole Foods")
 
         app.buttons["Add Butter to the list"].tap()
-        XCTAssertTrue(app.buttons["Remove Butter from the list"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Remove Butter from the list"].exists)
         XCTAssertTrue(app.navigationBars["Catalog"].exists, "Adding does not leave the catalog.")
-
         app.buttons["Remove Milk from the list"].tap()
-        XCTAssertTrue(app.buttons["Add Milk to the list"].waitForExistence(timeout: 2))
-
-        app.tabBars.buttons["Groceries"].tap()
-        XCTAssertTrue(app.row("Butter").waitForExistence(timeout: 2))
-        XCTAssertFalse(app.row("Milk").exists)
-    }
-
-    /// Purchase rules: a new item restricted to one store, found by search.
-    func testCreateAnItemRestrictedToAStore() {
-        let app = launchedOnCatalog()
+        XCTAssertTrue(app.buttons["Add Milk to the list"].exists)
 
         app.buttons["New Item"].tap()
         let name = app.textFields["Name"]
@@ -47,15 +38,22 @@ final class CatalogTests: XCTestCase {
 
         let search = app.searchFields.firstMatch
         search.tap()
-        search.typeText("cap")
+        search.typeText("cap\n") // Return puts the keyboard away, which covers the tabs.
         XCTAssertTrue(app.row("Capers").waitForExistence(timeout: 2))
         XCTAssertEqual(app.row("Capers").value as? String, "Costco")
         XCTAssertFalse(app.row("Butter").exists)
         XCTAssertTrue(app.buttons["Add Capers to the list"].exists, "Creating does not list the item.")
+
+        app.tabBars.buttons["Groceries"].tap()
+        XCTAssertTrue(app.row("Butter").waitForExistence(timeout: 2))
+        XCTAssertFalse(app.row("Milk").exists)
+        XCTAssertFalse(app.row("Capers").exists)
     }
 
-    /// Unique names: the rename is refused with a message naming the existing item.
-    func testRenameToAUsedNameIsRefused() {
+    /// Unique names: a rename to a used name is refused with a message naming the existing
+    /// item. Delete asks first, and undo puts the item back on the list as it was. A save made
+    /// from a search closes the search.
+    func testRenameToAUsedNameIsRefusedAndDeleteIsUndone() {
         let app = launchedOnCatalog()
 
         app.row("Butter").tap()
@@ -64,16 +62,10 @@ final class CatalogTests: XCTestCase {
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "milk")
         app.buttons["Save"].tap()
-
         XCTAssertTrue(app.alerts["“Milk” already exists."].waitForExistence(timeout: 2))
         app.alerts.buttons["OK"].tap()
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.row("Butter").waitForExistence(timeout: 2))
-    }
-
-    /// Delete a catalog item: it asks first, and undo puts the item back on the list as it was.
-    func testDeleteAsksAndUndoRestores() {
-        let app = launchedOnCatalog()
 
         app.row("Milk").swipeLeft()
         app.buttons["Delete"].tap()
@@ -83,6 +75,20 @@ final class CatalogTests: XCTestCase {
 
         app.buttons["Undo Delete Milk"].tap()
         XCTAssertTrue(app.buttons["Remove Milk from the list"].waitForExistence(timeout: 2))
+
+        // A save from a search closes the search, so Undo can be reached.
+        let search = app.searchFields["Search the catalog"]
+        search.tap()
+        search.typeText("butt")
+        app.row("Butter").tap()
+        XCTAssertTrue(app.switches["Costco"].waitForExistence(timeout: 2))
+        app.switches["Costco"].switches.firstMatch.tap()
+        app.buttons["Save"].tap()
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 2))
+        XCTAssertTrue(undo.isHittable, "Search no longer covers the navigation bar.")
+        XCTAssertEqual(undo.label, "Undo Edit Butter")
+        XCTAssertTrue(app.buttons["New Item"].isHittable)
 
         app.tabBars.buttons["Groceries"].tap()
         XCTAssertEqual(app.row("Milk").value as? String, "Urgent, Quantity 2, the big one · whole · Sam, Any store")
