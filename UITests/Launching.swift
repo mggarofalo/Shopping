@@ -15,7 +15,13 @@ extension XCUIApplication {
     @MainActor
     func chooseStore(_ name: String) {
         buttons["Filters"].tap()
-        buttons[name].tap()
+        store(name).tap()
+    }
+
+    /// A store's row in the open filter menu. Its label is the name, then what is still to buy there.
+    @MainActor
+    func store(_ name: String) -> XCUIElement {
+        buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch
     }
 
     /// Sets the category filter in the same menu. `All categories` clears it.

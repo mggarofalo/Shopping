@@ -170,4 +170,24 @@ final class GroceryListTests: XCTestCase {
         XCTAssertTrue(app.row("Apples").exists)
         XCTAssertEqual(app.row("Paper towels").value as? String, "Costco")
     }
+
+    func testStoresSayWhatIsStillToBuyThere() {
+        let app = XCUIApplication.launched(fixture: "typical")
+        XCTAssertTrue(app.row("Salmon").waitForExistence(timeout: 10))
+
+        app.buttons["Filters"].tap()
+        XCTAssertEqual(app.store("Costco").label, "Costco, 1 only here 1 here or elsewhere")
+        XCTAssertEqual(app.store("Trader Joe's").label, "Trader Joe's, 1 here or elsewhere")
+        XCTAssertEqual(app.store("Whole Foods").label, "Whole Foods, 1 only here")
+        XCTAssertEqual(app.store("Target").label, "Target", "Nothing still to buy names Target.")
+        XCTAssertLessThan(app.store("Costco").frame.minY, app.store("Trader Joe's").frame.minY)
+        app.store("Whole Foods").tap()
+
+        // The figures describe the stores, not the view: a selected store changes none of them.
+        app.buttons["Add Salmon to my cart"].tap()
+        app.buttons["Filters"].tap()
+        XCTAssertEqual(app.store("Whole Foods").label, "Whole Foods", "Salmon is in my cart.")
+        XCTAssertEqual(app.store("Costco").label, "Costco, 1 only here 1 here or elsewhere")
+        XCTAssertLessThan(app.store("Costco").frame.minY, app.store("Trader Joe's").frame.minY)
+    }
 }

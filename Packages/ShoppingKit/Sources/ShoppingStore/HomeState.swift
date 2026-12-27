@@ -16,6 +16,8 @@ public final class HomeState {
     public private(set) var checkoutCount: Int
     public private(set) var catalog: [RowSection]
     public private(set) var stores: [SettingsRow]
+    /// Why each store is worth a visit, by store. A store with no reason has no entry.
+    public private(set) var storeNeeds: [String: StoreNeed]
     public private(set) var categories: [SettingsRow]
     public private(set) var people: [SettingsRow]
     /// Catalog items matching `addText`.
@@ -82,6 +84,7 @@ public final class HomeState {
         checkoutCount = current.checkoutCount(me: Member.localID)
         catalog = current.catalogSections(names: index)
         stores = current.settingsRows(.store)
+        storeNeeds = current.storeNeeds()
         categories = current.settingsRows(.category)
         people = current.settingsRows(.person)
         undoTitle = undo.entries.last?.title
@@ -153,6 +156,7 @@ public final class HomeState {
         refreshCatalog()
         refreshMatches()
         assign(\.stores, home.settingsRows(.store))
+        assign(\.storeNeeds, home.storeNeeds())
         assign(\.categories, home.settingsRows(.category))
         assign(\.people, home.settingsRows(.person))
         assign(\.undoTitle, undoList.entries.last?.title)
