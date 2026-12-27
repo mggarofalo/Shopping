@@ -77,19 +77,19 @@ Search text and the category filter SHALL only remove items from the store-eligi
 - **THEN** only `Milk` is shown
 
 ### Requirement: Store needs in the store picker
-Each store in the store picker of the list and In my cart SHALL show how many items still to buy name it: those that name it and no other store as `<n> only here`, and those that name it and at least one other store as `<n> here or elsewhere`. An `Any store` item SHALL count at no store. A store that no item still to buy names SHALL show its name alone. VoiceOver SHALL read the figures with the store's name.
+Each store in the store picker of the list and In my cart SHALL show, under its name and without words, how many items still to buy name it: those that name it and no other store as a filled circle and their number (`● 3`), and those that name it and at least one other store as a hollow circle and their number (`○ 1`), both on one line. A figure of zero SHALL be left out. An `Any store` item SHALL count at no store. A store that no item still to buy names SHALL show its name alone.
 
 #### Scenario: Only here
 - **WHEN** `Paper towels` is on the list, restricted to `Costco`, and in nobody's cart
-- **THEN** `Costco` shows `1 only here`
+- **THEN** `Costco` shows `● 1`
 
 #### Scenario: Here or elsewhere
 - **WHEN** `Coffee` is on the list, restricted to `Costco` and `Trader Joe's`, and in nobody's cart
-- **THEN** `Costco` and `Trader Joe's` each show `1 here or elsewhere`
+- **THEN** `Costco` and `Trader Joe's` each show `○ 1`
 
 #### Scenario: Both figures
 - **WHEN** `Paper towels` (`Costco`) and `Coffee` (`Costco` and `Trader Joe's`) are still to buy
-- **THEN** `Costco` shows `1 only here` and `1 here or elsewhere`
+- **THEN** `Costco` shows `● 1` and `○ 1` on one line
 
 #### Scenario: Any store
 - **WHEN** `Milk` is on the list and is `Any store`
@@ -119,5 +119,12 @@ An item SHALL count toward a store's figures only while it is on the list and in
 - **THEN** `Costco` counts `Coffee` as only here
 
 #### Scenario: Search and filters
-- **WHEN** `Costco` shows `1 only here` and I select `Whole Foods`, search for `Milk` or set the category filter
-- **THEN** `Costco` still shows `1 only here`
+- **WHEN** `Costco` shows `● 1` and I select `Whole Foods`, search for `Milk` or set the category filter
+- **THEN** `Costco` still shows `● 1`
+
+### Requirement: Store needs in words for VoiceOver
+VoiceOver SHALL read a store's figures in words after its name: `<n> only here` and `<n> here or elsewhere`.
+
+#### Scenario: VoiceOver
+- **WHEN** `Costco` shows `● 1` and `○ 1` and VoiceOver reads its row
+- **THEN** it reads `Costco, 1 only here, 1 here or elsewhere`
