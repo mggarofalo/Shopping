@@ -1,5 +1,8 @@
 import ShoppingCore
 import SwiftUI
+#if DEBUG
+import ShoppingFixtures
+#endif
 
 /// One item as the list, In my cart and the catalog show it: name, quantity, notes, person,
 /// a one-time marking, who else has it in their cart, and, for an item that names stores,
@@ -94,6 +97,15 @@ extension View {
             .listSectionSpacing(.compact)
             .scrollEdgeEffectStyle(.hard, for: .bottom)
             .environment(\.defaultMinListRowHeight, 44)
+    }
+}
+
+extension ItemRow {
+    /// Every listed row of the preview Home, for previewing row layouts.
+    @ViewBuilder static var previewRows: some View {
+        #if DEBUG
+        ForEach(Fixture.typical.home.listContent().sections.flatMap(\.rows)) { ItemRow(row: $0) }
+        #endif
     }
 }
 

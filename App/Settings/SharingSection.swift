@@ -159,5 +159,5 @@ private struct LeaveRow: View {
 }
 
 #Preview("No Home in iCloud") {
-    NavigationStack { Form { SharingSection() } }.previewHome()
+    NavigationStack { Form { SharingSection() } }.previewHome().environment(Invitations())
 }

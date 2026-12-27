@@ -40,7 +40,7 @@ enum Launch {
             #if DEBUG
             if let fixture = try FixtureLaunch() {
                 let state = HomeState(store: try HomeStore(directory: fixture.directory), defaults: fixture.defaults)
-                let invitations = Invitations(state: state, cloud: FixtureCloud(state: state, mode: fixture.cloud))
+                let invitations = Invitations(state: state, cloud: FixtureCloud(state: state, mode: fixture.cloud.flatMap(FixtureCloud.Mode.init) ?? .works))
                 if let link = fixture.invitation { invitations.open(.link(link)) }
                 self = .ready(state, invitations)
                 return

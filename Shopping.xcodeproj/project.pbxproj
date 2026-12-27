@@ -11,6 +11,14 @@
 		5560000000000000000000A2 /* ShoppingStore in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B2 /* ShoppingStore */; };
 		5560000000000000000000A3 /* ShoppingFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B3 /* ShoppingFixtures */; };
 		5560000000000000000000A4 /* ShoppingSync in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B4 /* ShoppingSync */; };
+		5760000000000000000000A1 /* ShoppingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B1 /* ShoppingCore */; };
+		5760000000000000000000A2 /* ShoppingStore in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B2 /* ShoppingStore */; };
+		5760000000000000000000A3 /* ShoppingFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B3 /* ShoppingFixtures */; };
+		5760000000000000000000E1 /* FixtureLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F1 /* FixtureLaunch.swift */; };
+		5760000000000000000000E2 /* PreviewHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F2 /* PreviewHome.swift */; };
+		5760000000000000000000E3 /* RefusalAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F3 /* RefusalAlert.swift */; };
+		5760000000000000000000E4 /* SaveErrorAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F4 /* SaveErrorAlert.swift */; };
+		5760000000000000000000E5 /* CartPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F5 /* CartPreview.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -21,12 +29,26 @@
 			remoteGlobalIDString = 556000000000000000000021;
 			remoteInfo = MilkAndBananas;
 		};
+		576000000000000000000071 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 556000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 576000000000000000000021;
+			remoteInfo = MilkAndBananasWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		556000000000000000000011 /* MilkAndBananas.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MilkAndBananas.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		556000000000000000000012 /* UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		556000000000000000000013 /* ShoppingKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = ShoppingKit; path = Packages/ShoppingKit; sourceTree = "<group>"; };
+		576000000000000000000011 /* MilkAndBananasWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MilkAndBananasWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		576000000000000000000012 /* WatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5760000000000000000000F1 /* FixtureLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FixtureLaunch.swift; path = App/FixtureLaunch.swift; sourceTree = "<group>"; };
+		5760000000000000000000F2 /* PreviewHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PreviewHome.swift; path = App/Shared/PreviewHome.swift; sourceTree = "<group>"; };
+		5760000000000000000000F3 /* RefusalAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RefusalAlert.swift; path = App/Shared/RefusalAlert.swift; sourceTree = "<group>"; };
+		5760000000000000000000F4 /* SaveErrorAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SaveErrorAlert.swift; path = App/Shared/SaveErrorAlert.swift; sourceTree = "<group>"; };
+		5760000000000000000000F5 /* CartPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CartPreview.swift; path = App/Cart/CartPreview.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,6 +60,16 @@
 		556000000000000000000015 /* UITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = UITests;
+			sourceTree = "<group>";
+		};
+		576000000000000000000014 /* Watch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		576000000000000000000015 /* WatchUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WatchUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -61,6 +93,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		576000000000000000000032 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5760000000000000000000A1 /* ShoppingCore in Frameworks */,
+				5760000000000000000000A2 /* ShoppingStore in Frameworks */,
+				5760000000000000000000A3 /* ShoppingFixtures in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		576000000000000000000042 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -69,6 +118,9 @@
 			children = (
 				556000000000000000000014 /* App */,
 				556000000000000000000015 /* UITests */,
+				576000000000000000000014 /* Watch */,
+				576000000000000000000015 /* WatchUITests */,
+				576000000000000000000004 /* Shared with the Watch */,
 				556000000000000000000013 /* ShoppingKit */,
 				556000000000000000000003 /* Products */,
 			);
@@ -79,8 +131,22 @@
 			children = (
 				556000000000000000000011 /* MilkAndBananas.app */,
 				556000000000000000000012 /* UITests.xctest */,
+				576000000000000000000011 /* MilkAndBananasWatch.app */,
+				576000000000000000000012 /* WatchUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		576000000000000000000004 /* Shared with the Watch */ = {
+			isa = PBXGroup;
+			children = (
+				5760000000000000000000F1 /* FixtureLaunch.swift */,
+				5760000000000000000000F2 /* PreviewHome.swift */,
+				5760000000000000000000F3 /* RefusalAlert.swift */,
+				5760000000000000000000F4 /* SaveErrorAlert.swift */,
+				5760000000000000000000F5 /* CartPreview.swift */,
+			);
+			name = "Shared with the Watch";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -133,6 +199,52 @@
 			productReference = 556000000000000000000012 /* UITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		576000000000000000000021 /* MilkAndBananasWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 576000000000000000000061 /* Build configuration list for PBXNativeTarget "MilkAndBananasWatch" */;
+			buildPhases = (
+				576000000000000000000031 /* Sources */,
+				576000000000000000000032 /* Frameworks */,
+				576000000000000000000033 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				576000000000000000000014 /* Watch */,
+			);
+			name = MilkAndBananasWatch;
+			packageProductDependencies = (
+				5760000000000000000000B1 /* ShoppingCore */,
+				5760000000000000000000B2 /* ShoppingStore */,
+				5760000000000000000000B3 /* ShoppingFixtures */,
+			);
+			productName = MilkAndBananasWatch;
+			productReference = 576000000000000000000011 /* MilkAndBananasWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		576000000000000000000022 /* WatchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 576000000000000000000062 /* Build configuration list for PBXNativeTarget "WatchUITests" */;
+			buildPhases = (
+				576000000000000000000041 /* Sources */,
+				576000000000000000000042 /* Frameworks */,
+				576000000000000000000043 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				576000000000000000000072 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				576000000000000000000015 /* WatchUITests */,
+			);
+			name = WatchUITests;
+			productName = WatchUITests;
+			productReference = 576000000000000000000012 /* WatchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -149,6 +261,13 @@
 					556000000000000000000022 = {
 						CreatedOnToolsVersion = 27.0;
 						TestTargetID = 556000000000000000000021;
+					};
+					576000000000000000000021 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					576000000000000000000022 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 576000000000000000000021;
 					};
 				};
 			};
@@ -171,6 +290,8 @@
 			targets = (
 				556000000000000000000021 /* MilkAndBananas */,
 				556000000000000000000022 /* UITests */,
+				576000000000000000000021 /* MilkAndBananasWatch */,
+				576000000000000000000022 /* WatchUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -184,6 +305,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		556000000000000000000043 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		576000000000000000000033 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		576000000000000000000043 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -207,6 +342,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		576000000000000000000031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5760000000000000000000E1 /* FixtureLaunch.swift in Sources */,
+				5760000000000000000000E2 /* PreviewHome.swift in Sources */,
+				5760000000000000000000E3 /* RefusalAlert.swift in Sources */,
+				5760000000000000000000E4 /* SaveErrorAlert.swift in Sources */,
+				5760000000000000000000E5 /* CartPreview.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		576000000000000000000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -214,6 +368,11 @@
 			isa = PBXTargetDependency;
 			target = 556000000000000000000021 /* MilkAndBananas */;
 			targetProxy = 556000000000000000000071 /* PBXContainerItemProxy */;
+		};
+		576000000000000000000072 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 576000000000000000000021 /* MilkAndBananasWatch */;
+			targetProxy = 576000000000000000000071 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -346,6 +505,95 @@
 			};
 			name = Release;
 		};
+		576000000000000000000053 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mggarofalo.milkandbananas;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		576000000000000000000054 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = "ShoppingFixtures*";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mggarofalo.milkandbananas;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+		576000000000000000000055 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = MilkAndBananasWatch;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		576000000000000000000056 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = MilkAndBananasWatch;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -376,6 +624,24 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		576000000000000000000061 /* Build configuration list for PBXNativeTarget "MilkAndBananasWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				576000000000000000000053 /* Debug */,
+				576000000000000000000054 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		576000000000000000000062 /* Build configuration list for PBXNativeTarget "WatchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				576000000000000000000055 /* Debug */,
+				576000000000000000000056 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -401,6 +667,18 @@
 		5560000000000000000000B4 /* ShoppingSync */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShoppingSync;
+		};
+		5760000000000000000000B1 /* ShoppingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingCore;
+		};
+		5760000000000000000000B2 /* ShoppingStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingStore;
+		};
+		5760000000000000000000B3 /* ShoppingFixtures */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingFixtures;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

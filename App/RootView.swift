@@ -64,5 +64,5 @@ struct GroceriesTab: View {
 }
 
 #Preview {
-    RootView().previewHome()
+    RootView().previewHome().environment(Invitations())
 }

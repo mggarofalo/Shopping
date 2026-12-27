@@ -62,5 +62,5 @@ extension SettingsKind {
 }
 
 #Preview {
-    NavigationStack { SettingsView() }.previewHome()
+    NavigationStack { SettingsView() }.previewHome().environment(Invitations())
 }

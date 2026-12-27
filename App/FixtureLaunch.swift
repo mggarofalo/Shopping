@@ -14,15 +14,15 @@ struct FixtureLaunch {
 
     let directory: URL
     let defaults: UserDefaults
-    /// `-cloud <mode>`: how the stand-in for iCloud behaves. See `FixtureCloud.Mode`.
-    let cloud: FixtureCloud.Mode
+    /// `-cloud <mode>`: how the iPhone app's stand-in for iCloud behaves. See `FixtureCloud.Mode`.
+    let cloud: String?
     /// `-invitation <link>`: an invitation link opened as the app launches.
     let invitation: URL?
 
     init?() throws {
         guard let name = UserDefaults.standard.string(forKey: "fixture") else { return nil }
         let run = UserDefaults.standard.string(forKey: "fixture-run")
-        cloud = UserDefaults.standard.string(forKey: "cloud").flatMap(FixtureCloud.Mode.init) ?? .works
+        cloud = UserDefaults.standard.string(forKey: "cloud")
         invitation = UserDefaults.standard.string(forKey: "invitation").flatMap(URL.init)
         directory = FileManager.default.temporaryDirectory.appending(path: "fixture-\(run ?? UUID().uuidString)")
         // `home.json` is the file HomeStore reads; see docs/design.md §9.
