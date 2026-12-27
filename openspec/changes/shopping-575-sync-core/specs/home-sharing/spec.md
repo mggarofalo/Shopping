@@ -19,3 +19,14 @@ Creating a Home SHALL need only a name and SHALL make the creator its owner. Onc
 #### Scenario: Create from the list on the phone
 - **WHEN** my phone lists `Milk` and has `Eggs` in my cart, and I create a Home named `Our house`
 - **THEN** `Milk` is on the Home's list and `Eggs` is in my cart, and a member who joins sees both
+
+### Requirement: Invite by name and link
+The owner SHALL invite someone by typing that person's name. The app SHALL then present the system share sheet with an invitation link, and the member list SHALL show the typed name as not yet joined. The app SHALL offer inviting to the owner only.
+
+#### Scenario: Invite Alex
+- **WHEN** I, the owner, type `Alex` and send the link by Messages
+- **THEN** the member list shows `Alex` as invited and not yet joined
+
+#### Scenario: A member who is not the owner
+- **WHEN** Alex, who joined my Home, opens the member list
+- **THEN** Alex is offered no way to invite

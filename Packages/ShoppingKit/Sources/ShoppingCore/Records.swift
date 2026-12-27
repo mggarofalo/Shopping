@@ -24,7 +24,8 @@ public struct Home: Codable, Equatable, Sendable {
 
     /// The Home under the name given when it is created in iCloud, with the name its
     /// creator goes by. Only the stand-in member of a device-only Home is renamed.
-    public func named(_ name: String, creator: String) -> Home {
+    public func named(_ name: String, creator: String) throws(Refusal) -> Home {
+        guard !Names.display(name).isEmpty, !Names.display(creator).isEmpty else { throw .emptyName }
         var home = self
         home.name = Names.display(name)
         home.members[Member.localID]?.name = Names.display(creator)

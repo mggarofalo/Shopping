@@ -15,6 +15,9 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
     private(set) lazy var container = CKContainer(identifier: Schema.containerID)
     private(set) var engine: CKSyncEngine?
     private(set) var sync: SyncState?
+    /// Set while the device is signed in to an account that is not the Home's. The engine
+    /// is kept, to hear the account change back, and nothing it fetches or asks for is used.
+    private var otherAccount = false
 
     public init(state: HomeState) {
         self.state = state
@@ -39,6 +42,7 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
         let saved = sync.engine.flatMap { try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0) }
         let engine = CKSyncEngine(CKSyncEngine.Configuration(database: database, stateSerialization: saved, delegate: self))
         self.engine = engine
+        otherAccount = false
         log("start: \(sync.role.rawValue) zoneOwner=\(sync.zoneOwner) user=\(sync.userID) me=\(sync.me ?? "nil") savedState=\(saved != nil)")
         await enqueue(state.pending())
         Task {
@@ -73,7 +77,7 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
     public func nextRecordZoneChangeBatch(
         _ context: CKSyncEngine.SendChangesContext, syncEngine: CKSyncEngine
     ) async -> CKSyncEngine.RecordZoneChangeBatch? {
-        guard syncEngine === engine else { return nil }
+        guard syncEngine === engine, !otherAccount else { return nil }
         let scope = context.options.scope
         let pending = syncEngine.state.pendingRecordZoneChanges.filter { scope.contains($0) }
         let outgoing = Dictionary(uniqueKeysWithValues: await state.outgoing(pending.map(\.recordID.recordName)).map { ($0.name, $0) })
@@ -95,6 +99,7 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
 
     public func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
         guard syncEngine === engine, let sync else { return }
+        if otherAccount, case .accountChange = event {} else if otherAccount { return }
         switch event {
         case .stateUpdate(let update):
             await state.engineState(try? JSONEncoder().encode(update.stateSerialization))
@@ -106,16 +111,16 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
             // where the Home's `userID` came from.
             let user = try? await container.userRecordID().recordName
             log("accountChange: the container's user is \(user ?? "unknown"), the Home's is \(sync.userID)")
-            if user == sync.userID {
-                // The engine forgot its queue when the account went away. The file did not.
-                await state.report(.ok)
-                await enqueue(state.pending())
-            } else {
-                // Another account, or one that cannot be told: its database is not this
-                // Home's. Nothing is fetched, sent or deleted until the Home's account is back.
-                await state.report(.otherAccount)
-                halt()
+            let engineUser: String? = switch change.changeType {
+            case .signIn(let current), .switchAccounts(_, let current): current.recordName
+            default: nil
             }
+            // Another account's database is not this Home's. Nothing is fetched, sent or
+            // deleted until the Home's account is back. Offline, the engine's word is taken.
+            otherAccount = (user ?? engineUser) != sync.userID
+            await state.report(otherAccount ? .otherAccount : .ok)
+            // The engine forgot its queue when the account went away. The file did not.
+            if !otherAccount { await enqueue(state.pending()) }
 
         case .fetchedDatabaseChanges(let changes):
             for deletion in changes.deletions {
@@ -132,15 +137,15 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
             let modified = records.compactMap { Schema.serverRecord($0) }
             let deleted = changes.deletions.filter { $0.recordID.zoneID == zoneID }.compactMap { Schema.deletion($0.recordID) }
             log("fetched modifications=\(modified.count) deletions=\(deleted.count): \(Self.names(modified + deleted))")
-            await state.receive(modified + deleted)
+            await save(modified + deleted)
 
         case .sentRecordZoneChanges(let sent):
-            await handle(sent, me: sync.userID)
+            await handle(sent)
 
         case .didFetchRecordZoneChanges(let fetch):
             if let error = fetch.error {
-                log("fetch of zone \(fetch.zoneID.zoneName) FAILED: \(error.code.rawValue) \(error.localizedDescription)")
-                if error.code == .zoneNotFound || error.code == .userDeletedZone { await homeGone() }
+                log("fetch of zone \(fetch.zoneID.zoneName)/\(fetch.zoneID.ownerName) FAILED: \(error.code.rawValue) \(error.localizedDescription)")
+                if fetch.zoneID == zoneID, error.code == .zoneNotFound || error.code == .userDeletedZone { await homeGone() }
             }
 
         case .didFetchChanges:
@@ -158,9 +163,9 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
     /// Every outcome of a send goes back as a server copy: a saved record as the server
     /// now has it, a refused one as the newer copy the server holds, a deleted or missing
     /// one as no record. The merge rule decides what is still unsent, and `enqueue` sends that.
-    private func handle(_ sent: CKSyncEngine.Event.SentRecordZoneChanges, me: String) async {
-        var records = sent.savedRecords.compactMap { Schema.serverRecord($0, modifiedBy: me) }
-        records += sent.deletedRecordIDs.compactMap { Schema.deletion($0) }
+    private func handle(_ sent: CKSyncEngine.Event.SentRecordZoneChanges) async {
+        var records = sent.savedRecords.compactMap { Schema.serverRecord($0, acknowledged: true) }
+        records += sent.deletedRecordIDs.compactMap { Schema.deletion($0, acknowledged: true) }
         var status: SyncStatus? = sent.savedRecords.isEmpty ? nil : .ok
         for failure in sent.failedRecordSaves {
             let name = failure.record.recordID.recordName
@@ -183,11 +188,21 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
         }
         for (id, error) in sent.failedRecordDeletes {
             log("delete FAILED \(id.recordName): \(error.code.rawValue) \(error.localizedDescription)")
-            if error.code == .unknownItem, let record = Schema.deletion(id) { records.append(record) }
+            if error.code == .unknownItem, let record = Schema.deletion(id, acknowledged: true) { records.append(record) }
         }
         log("sent saved=\(sent.savedRecords.count) deleted=\(sent.deletedRecordIDs.count) failedSaves=\(sent.failedRecordSaves.count) failedDeletes=\(sent.failedRecordDeletes.count): \(Self.names(records))")
-        await state.receive(records)
+        await save(records)
         if let status { await state.report(status) }
+        // The engine does not try a refused save again by itself.
+        if !sent.failedRecordSaves.isEmpty || !sent.failedRecordDeletes.isEmpty { await enqueue(state.pending()) }
+    }
+
+    /// Hands server copies to the Home. If they cannot be saved the engine stops, so its
+    /// state is not saved past them; the next launch fetches them again.
+    private func save(_ records: [ServerRecord]) async {
+        guard await !state.receive(records) else { return }
+        log("the fetched records could not be saved: syncing stops until the next launch")
+        halt()
     }
 
     private func homeGone() async {

@@ -10,16 +10,27 @@ final class Server {
 
     /// Sends what the device has unsent, then fetches everything.
     func sync(_ device: inout Device) {
-        for _ in 0..<5 where !device.sync.unsent.isEmpty {
-            for (id, unsent) in device.sync.unsent.sorted(by: { $0.key < $1.key }) {
-                guard records[id]?.fields == unsent.base else {
-                    device.receive([ServerRecord(kind: unsent.kind, id: id, fields: records[id]?.fields, tag: Data(), modifiedBy: records[id]?.by)])
-                    continue
-                }
-                records[id] = device.home.record(unsent.kind, id).map { (unsent.kind, Self.rounded($0), device.user) }
-                device.receive([ServerRecord(kind: unsent.kind, id: id, fields: records[id]?.fields, tag: Data(), modifiedBy: device.user)])
+        for _ in 0..<5 where !device.sync.unsent.isEmpty { send(&device) { _ in } }
+        fetch(&device)
+    }
+
+    /// One round of sends. `meanwhile` runs after the server has taken them and before the
+    /// device hears so: a change made while a save is on its way.
+    func send(_ device: inout Device, meanwhile: (inout Device) throws -> Void) rethrows {
+        var answers: [ServerRecord] = []
+        for (id, unsent) in device.sync.unsent.sorted(by: { $0.key < $1.key }) {
+            guard records[id]?.fields == unsent.base else {
+                answers.append(ServerRecord(kind: unsent.kind, id: id, fields: records[id]?.fields, tag: Data(), modifiedBy: records[id]?.by))
+                continue
             }
+            records[id] = device.home.record(unsent.kind, id).map { (unsent.kind, Self.rounded($0), device.user) }
+            answers.append(ServerRecord(kind: unsent.kind, id: id, fields: records[id]?.fields, tag: Data(), acknowledged: true))
         }
+        try meanwhile(&device)
+        device.receive(answers)
+    }
+
+    func fetch(_ device: inout Device) {
         let gone = device.sync.tags.keys.filter { records[$0] == nil }
         device.receive(
             records.sorted { $0.key < $1.key }.map { ServerRecord(kind: $1.kind, id: $0, fields: $1.fields, tag: Data(), modifiedBy: $1.by) }
@@ -364,6 +375,72 @@ struct SyncTests {
         #expect(house.alex.cartRow("Brown eggs")?.alreadyPurchasedBy != nil && house.alex.home.checkoutCount(me: house.alex.me) == 0)
     }
 
+    @Test("sync · A deleted item is not brought back by a stale edit: whichever phone syncs first")
+    func deletionAgainstListingEitherOrder() throws {
+        var house = try Household {
+            try $0.run(.createItem(ItemEdit(name: "Tea")))
+            try $0.run(.add(name: "Milk"))
+            try $0.run(.createItem(ItemEdit(name: "Jam")))
+        }
+        try house.sam.run(.deleteItem(item: "item-tea"))
+        try house.sam.run(.deleteItem(item: "item-milk"))
+        try house.sam.run(.deleteItem(item: "item-jam"))
+        try house.alex.run(.list(item: "item-tea"))
+        try house.alex.run(.editListing(item: "item-milk", ListingEdit(quantity: 2)))
+        try house.alex.run(.editItem(item: "item-jam", ItemEdit(name: "Plum jam")))
+        house.server.sync(&house.alex)
+        house.syncAll()
+        #expect(house.sam.home.items == house.alex.home.items && house.sam.home.items.keys.sorted() == ["item-jam", "item-tea"])
+        #expect(house.sam.listed == ["Tea"] && house.alex.listed == ["Tea"] && house.sam.item("Plum jam") != nil)
+    }
+
+    @Test("A change taken back while its save is on the way stays taken back")
+    func changedWhileInFlight() throws {
+        var house = try Household { try $0.run(.add(name: "Milk")) }
+        try house.sam.run(.cart(item: "item-milk"))
+        try house.server.send(&house.sam) { try $0.run(.uncart(item: "item-milk")) }
+        #expect(house.sam.cart.isEmpty && !house.sam.sync.unsent.isEmpty)
+        house.syncAll()
+        #expect(house.sam.cart.isEmpty && house.alex.home.cart.isEmpty)
+
+        try house.sam.run(.cart(item: "item-milk"))
+        house.syncAll()
+        try house.sam.run(.uncart(item: "item-milk"))
+        try house.server.send(&house.sam) { try $0.run(.cart(item: "item-milk")) }
+        house.syncAll()
+        #expect(house.sam.cart == ["Milk"] && house.alex.home.cart.count == 1)
+
+        try house.sam.run(.editListing(item: "item-milk", ListingEdit(quantity: 3)))
+        try house.server.send(&house.sam) { try $0.run(.editListing(item: "item-milk", ListingEdit(note: "whole"))) }
+        house.syncAll()
+        for device in [house.sam, house.alex] {
+            #expect(device.item("Milk")?.listing?.quantity == nil && device.item("Milk")?.listing?.note == "whole")
+        }
+    }
+
+    @Test("A cart entry that arrives before its item is not taken for one whose item is gone")
+    func cartBeforeItsItem() throws {
+        var house = try Household { try $0.run(.add(name: "Eggs")) }
+        try house.sam.run(.cart(item: "item-eggs"))
+        house.server.sync(&house.sam)
+        var watch = Device.member(user: "_alex", participantID: nil)
+        let entry = try #require(house.sam.home.cart.first)
+        watch.receive([ServerRecord(kind: .cart, id: entry.key, fields: house.sam.home.record(.cart, entry.key), tag: Data(), modifiedBy: "_sam")])
+        #expect(watch.home.cart.count == 1 && watch.sync.unsent.isEmpty)
+        house.server.sync(&watch)
+        house.syncAll()
+        #expect(house.sam.cart == ["Eggs"] && watch.sync.unsent.isEmpty)
+    }
+
+    @Test("A save refused with the copy it was made against is still to send")
+    func refusedWithTheSameCopy() throws {
+        var house = try Household { try $0.run(.add(name: "Milk")) }
+        try house.sam.run(.editListing(item: "item-milk", ListingEdit(quantity: 3)))
+        let base = try #require(house.sam.sync.unsent["item-milk"]?.base)
+        house.sam.receive([ServerRecord(kind: .item, id: "item-milk", fields: base, tag: Data(), modifiedBy: "_alex")])
+        #expect(house.sam.sync.unsent["item-milk"] != nil && house.sam.item("Milk")?.listing?.quantity == 3)
+    }
+
     @Test("My deletion wins over an edit I had not seen")
     func deletionWins() throws {
         var house = try Household { try $0.run(.add(name: "Milk")) }
@@ -405,7 +482,7 @@ struct SyncTests {
         #expect(house.sam.sync.unsent.isEmpty)
     }
 
-    @Test("A cart entry is never left holding an item that is gone")
+    @Test("My cart lets go of an item that is gone; another member's entry is theirs to drop")
     func danglingCart() throws {
         var house = try Household { try $0.run(.add(name: "Milk")) }
         try house.sam.run(.deleteItem(item: "item-milk"))

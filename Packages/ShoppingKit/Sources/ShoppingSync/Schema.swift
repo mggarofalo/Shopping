@@ -151,31 +151,31 @@ extension Schema {
 
     /// A record the server holds, for the merge rule. `nil` for a record that is not one
     /// of the app's, such as the zone's share.
-    static func serverRecord(_ record: CKRecord, modifiedBy: String? = nil) -> ServerRecord? {
+    /// `acknowledged`: the record is one this device just saved.
+    static func serverRecord(_ record: CKRecord, acknowledged: Bool = false) -> ServerRecord? {
         guard let kind = kind(recordType: record.recordType) else { return nil }
         return ServerRecord(
             kind: kind, id: record.recordID.recordName, fields: json(from: record, as: kind),
-            tag: systemFields(of: record), modifiedBy: modifiedBy ?? record.lastModifiedUserRecordID?.recordName
+            tag: systemFields(of: record), modifiedBy: record.lastModifiedUserRecordID?.recordName,
+            acknowledged: acknowledged
         )
     }
 
     /// A record the server no longer holds.
-    static func deletion(_ id: CKRecord.ID) -> ServerRecord? {
-        id.recordName == CKRecordNameZoneWideShare
-            ? nil : ServerRecord(kind: kind(recordName: id.recordName), id: id.recordName, fields: nil)
+    static func deletion(_ id: CKRecord.ID, acknowledged: Bool = false) -> ServerRecord? {
+        id.recordName == CKRecordNameZoneWideShare ? nil : ServerRecord(
+            kind: kind(recordName: id.recordName), id: id.recordName, fields: nil, acknowledged: acknowledged
+        )
     }
 
-    /// The record to save. With the server's last copy in hand only the fields changed
-    /// since are written, so the save says exactly what this device changed. `nil` when
-    /// the record is to be deleted.
+    /// The record to save: the server's last copy when there is one, with every field
+    /// written as this device has it, the empty ones cleared. So the record that comes
+    /// back acknowledged is whole. `nil` when the record is to be deleted.
     static func record(for outgoing: Outgoing, _ id: CKRecord.ID) -> CKRecord? {
         guard let fields = outgoing.fields else { return nil }
         let record = record(outgoing.kind, id, systemFields: outgoing.tag)
         for field in Self.fields(outgoing.kind) {
-            let value = fields.value(at: field.path)
-            if outgoing.tag == nil || outgoing.base?.value(at: field.path) != value {
-                record[field.key] = recordValue(value, field.type)
-            }
+            record[field.key] = recordValue(fields.value(at: field.path), field.type)
         }
         return record
     }

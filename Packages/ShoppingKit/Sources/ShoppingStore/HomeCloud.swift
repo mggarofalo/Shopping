@@ -64,15 +64,12 @@ public struct Outgoing: Sendable {
     public let kind: RecordKind
     /// `nil`: delete it.
     public let fields: JSONValue?
-    /// The server's copy the changes were made against, to send only what changed.
-    public let base: JSONValue?
     public let tag: Data?
 
-    public init(name: String, kind: RecordKind, fields: JSONValue?, base: JSONValue?, tag: Data?) {
+    public init(name: String, kind: RecordKind, fields: JSONValue?, tag: Data?) {
         self.name = name
         self.kind = kind
         self.fields = fields
-        self.base = base
         self.tag = tag
     }
 }
@@ -82,10 +79,11 @@ extension HomeState {
 
     /// Puts the Home on this device in iCloud under `name`, or joins the one this account
     /// already has. `creator` is the name the other members will see for me.
-    public func createHome(named name: String, creator: String) async throws(CloudFailure) {
-        guard sync == nil, let cloud else { throw .notAllowed }
-        guard let location = try await cloud.locate(creating: true) else { throw .failed("No Home was made.") }
-        show(home.named(name, creator: creator), nil)
+    public func createHome(named name: String, creator: String) async throws {
+        guard sync == nil, let cloud else { throw CloudFailure.notAllowed }
+        let named = try home.named(name, creator: creator)
+        guard let location = try await cloud.locate(creating: true) else { throw CloudFailure.failed("No Home was made.") }
+        show(named, nil)
         await adopt(location)
     }
 
@@ -106,17 +104,20 @@ extension HomeState {
     }
 
     /// Invites someone under the name typed for them. The link goes in the share sheet.
+    /// Only the owner can: CloudKit lets no other participant change who is on the share.
     public func invite(name: String) async throws -> URL {
-        guard sync != nil, let cloud else { throw CloudFailure.notAllowed }
+        guard sync?.role == .owner, let cloud else { throw CloudFailure.notAllowed }
         _ = try home.applying(.addMember(name: name, participantID: ""), by: me)
         let invitation = try await cloud.invite()
         try run(.addMember(name: name, participantID: invitation.participantID))
         return invitation.url
     }
 
-    /// Removes a member, or cancels an invitation not yet used.
+    /// Removes a member, or cancels an invitation not yet used. Only the owner can.
     public func remove(member: String) async throws {
-        guard sync != nil, let cloud, let record = home.members[member] else { throw CloudFailure.notAllowed }
+        guard sync?.role == .owner, member != me, let cloud, let record = home.members[member] else {
+            throw CloudFailure.notAllowed
+        }
         try await cloud.removeParticipant(participantID: record.participantID, userID: record.userID)
         try run(.removeMember(member: member))
     }
@@ -124,6 +125,8 @@ extension HomeState {
     /// Takes me out of the Home. My cart goes with me; the Home's list stays for the others.
     public func leave() async throws(CloudFailure) {
         guard let sync, sync.role == .member, let cloud else { throw .notAllowed }
+        // Reach iCloud before changing anything, so leaving offline changes nothing.
+        try await cloud.refresh()
         if let me = sync.me { _ = try? run(.removeMember(member: me)) }
         await waitForSave()
         try await cloud.leave()
@@ -175,15 +178,17 @@ extension HomeState {
         guard let sync = saved.sync else { return [] }
         return names.compactMap { name in
             sync.unsent[name].map {
-                Outgoing(name: name, kind: $0.kind, fields: saved.home.record($0.kind, name), base: $0.base, tag: sync.tags[name])
+                Outgoing(name: name, kind: $0.kind, fields: saved.home.record($0.kind, name), tag: sync.tags[name])
             }
         }
     }
 
     /// Server copies arrived: fetched, acknowledged, or returned with a refused save.
-    /// Returns once they are on disk, so the engine's state is never saved ahead of them.
-    public func receive(_ records: [ServerRecord]) async {
-        guard let current = sync else { return }
+    /// Returns once they are on disk, so the engine's state is never saved ahead of them;
+    /// `false` when they could not be saved, and so are not in the Home.
+    @discardableResult
+    public func receive(_ records: [ServerRecord]) async -> Bool {
+        guard let current = sync else { return true }
         let merged = home.merging(records, sync: current, undo: undoList.entries)
         sync = merged.sync
         for notice in merged.notices {
@@ -193,6 +198,7 @@ extension HomeState {
         show(merged.home, nil)
         save()
         await waitForSave()
+        return saved.sync == sync
     }
 
     /// A fetch brought everything the server holds: work out which member I am.

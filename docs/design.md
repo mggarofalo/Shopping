@@ -45,7 +45,7 @@ Seven record types, all in one CloudKit zone: `Home`, `Member`, `Store`, `Catego
 ## 5. Sharing
 
 - **Create Home:** make the zone, then send the Home on the device into it: every record is queued, and the device's stand-in member becomes the owner's `Member`. The zone-wide share, with public permission none, is made the first time someone is invited.
-- **Invite:** type a name. The app adds a one-time-link participant, writes a pending `Member` with that name and the participant ID, and opens the share sheet with the link.
+- **Invite,** by the owner only, because CloudKit lets only the owner or an administrator change a share's participants: type a name. The app adds a one-time-link participant, writes a pending `Member` with that name and the participant ID, and opens the share sheet with the link.
 - **Join:** the system hands the app the share; the app accepts it, fetches, and claims the pending `Member` whose participant ID it joined as, or the only one pending. Otherwise the joiner picks from "Which one are you?". Claiming writes the joiner's iCloud user ID on the `Member`; that field is how each of a person's devices finds its member. What the joiner's phone already held is merged into the Home.
 - **Members:** the `Member` records. Names are the typed ones; a pending one-time participant has no name of its own, and Apple's entitlement terms say the app "may not store end user information".
 - **Leave:** a member deletes their `Member` and cart, then deletes the share from their shared database, which removes only them. The owner can remove a member. There is no Delete Home. When the zone disappears from a member's device the Home goes from that device; on the owner's it stays, on the device only.

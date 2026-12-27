@@ -41,23 +41,23 @@ struct SchemaTests {
         #expect(all(home).count == 11)
         for (kind, name) in all(home) {
             let fields = try #require(home.record(kind, name))
-            let outgoing = Outgoing(name: name, kind: kind, fields: fields, base: nil, tag: nil)
+            let outgoing = Outgoing(name: name, kind: kind, fields: fields, tag: nil)
             let record = try #require(Schema.record(for: outgoing, id(name)))
             #expect(record.recordType == Schema.recordType(kind) && Schema.kind(recordName: name) == kind)
-            let back = try #require(Schema.serverRecord(record, modifiedBy: "_sam"))
+            let back = try #require(Schema.serverRecord(record, acknowledged: true))
             #expect(back.kind == kind && back.id == name && back.fields == fields, "\(name)")
-            #expect(back.modifiedBy == "_sam" && back.tag != nil)
+            #expect(back.acknowledged && back.tag != nil)
         }
     }
 
     @Test("An item is stored flat: its listing is five fields, and an item off the list has none of them")
     func itemFields() throws {
         let home = try home()
-        let milk = try #require(Schema.record(for: Outgoing(name: "item-milk", kind: .item, fields: home.record(.item, "item-milk"), base: nil, tag: nil), id("item-milk")))
+        let milk = try #require(Schema.record(for: Outgoing(name: "item-milk", kind: .item, fields: home.record(.item, "item-milk"), tag: nil), id("item-milk")))
         #expect(Set(milk.allKeys()) == ["name", "categoryRef", "storeRefs", "oneTime", "listingID", "addedAt", "purchasedAt", "purchasedBy", "note"])
         #expect(milk["oneTime"] as? Int == 0 && milk["storeRefs"] as? [String] == ["store-costco", "store-whole%20foods"])
         #expect(milk["addedAt"] as? Date == Date(timeIntervalSinceReferenceDate: 800_000_000.5))
-        let tea = try #require(Schema.record(for: Outgoing(name: "item-tea", kind: .item, fields: home.record(.item, "item-tea"), base: nil, tag: nil), id("item-tea")))
+        let tea = try #require(Schema.record(for: Outgoing(name: "item-tea", kind: .item, fields: home.record(.item, "item-tea"), tag: nil), id("item-tea")))
         #expect(Set(tea.allKeys()) == ["name", "oneTime"])
 
         // Listing details that arrive without a listing are not a listing.
@@ -68,25 +68,23 @@ struct SchemaTests {
         #expect(jam == .object(["name": .string("Jam"), "storeRefs": .array([]), "note": .string(""), "oneTime": .bool(false)]))
     }
 
-    @Test("With the server's copy in hand, a save writes only the fields changed since")
-    func changedFieldsOnly() throws {
+    @Test("A save writes the whole record onto the server's last copy, clearing what is empty")
+    func wholeRecord() throws {
         var home = try home()
         let name = "item-milk"
-        let base = try #require(home.record(.item, name))
-        let saved = try #require(Schema.record(for: Outgoing(name: name, kind: .item, fields: base, base: nil, tag: nil), id(name)))
+        let saved = try #require(Schema.record(for: Outgoing(name: name, kind: .item, fields: home.record(.item, name), tag: nil), id(name)))
+        saved["quantity"] = 9
         let tag = Schema.systemFields(of: saved)
 
-        home = try home.applying(.editListing(item: name, ListingEdit(quantity: 5))).home
-        let edit = try #require(Schema.record(for: Outgoing(name: name, kind: .item, fields: home.record(.item, name), base: base, tag: tag), id(name)))
-        #expect(edit.changedKeys() == ["quantity"] && edit["quantity"] as? Int == 5 && edit.recordID == saved.recordID)
-
-        // Checking out clears the listing's fields and stamps the purchase.
         home = try home.applying(.checkout).home
-        let bought = try #require(Schema.record(for: Outgoing(name: name, kind: .item, fields: home.record(.item, name), base: base, tag: tag), id(name)))
-        #expect(Set(bought.changedKeys()) == ["listingID", "addedAt", "listNote", "purchasedAt"])
-        #expect(bought["listingID"] == nil)
+        let fields = try #require(home.record(.item, name))
+        let bought = try #require(Schema.record(for: Outgoing(name: name, kind: .item, fields: fields, tag: tag), id(name)))
+        #expect(bought.recordID == saved.recordID && bought["listingID"] == nil && bought["name"] as? String == "Milk")
+        #expect(Set(bought.changedKeys()).isSuperset(of: ["listingID", "addedAt", "quantity", "purchasedAt", "name"]))
+        // What comes back acknowledged is the whole record, not only what changed.
+        #expect(Schema.serverRecord(bought, acknowledged: true)?.fields == fields)
 
-        #expect(Schema.record(for: Outgoing(name: name, kind: .item, fields: nil, base: base, tag: tag), id(name)) == nil)
+        #expect(Schema.record(for: Outgoing(name: name, kind: .item, fields: nil, tag: tag), id(name)) == nil)
     }
 
     @Test("A deletion says its kind by its name, and the zone's share is not a record of the app's")

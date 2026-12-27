@@ -27,13 +27,20 @@ extension Home {
     /// holds. In order: the member that already carries my iCloud user; for the owner, a
     /// member made now; the invited member whose participant I joined as; the only member
     /// still invited. Otherwise `ask` lists the members still invited, for "Which one are
-    /// you?". The owner also sends the Home's name when the server has none.
+    /// you?". The owner also sends the Home's name when the server has none. Once I am
+    /// known, my cart lets go of any item that is no longer in the Home.
     public func settling(_ sync: SyncState) -> (home: Home, sync: SyncState, ask: [String]) {
         var state = sync
         if sync.role == .owner, state.tags[Self.recordID] == nil, state.unsent[Self.recordID] == nil {
             state.unsent[Self.recordID] = Unsent(kind: .home, base: nil)
         }
-        guard state.me == nil else { return (self, state, []) }
+        if let me = state.me {
+            // The fetch is complete, so an item my cart holds that is not here is gone.
+            var home = self
+            for (key, entry) in cart where entry.memberRef == me && items[entry.itemRef] == nil { home.cart[key] = nil }
+            state.note(changes(to: home))
+            return (home, state, [])
+        }
         let invited = members.filter { $0.key != Member.localID && $0.value.userID == nil }.keys.sorted()
         let mine: String? = if let known = members.filter({ $0.value.userID == sync.userID }).keys.min() {
             known

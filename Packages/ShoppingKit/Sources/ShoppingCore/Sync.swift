@@ -68,15 +68,22 @@ public struct ServerRecord: Sendable {
     public let tag: Data?
     /// The user record name of whoever changed it last, when known.
     public let modifiedBy: String?
+    /// The record is what this device itself just sent, as the server took it. It says
+    /// what the server holds and is never put in place of a newer change of mine.
+    public let acknowledged: Bool
     let value: Value?
     /// The server has a record that this build cannot read as one of its kind.
     let unreadable: Bool
 
-    public init(kind: RecordKind, id: String, fields: JSONValue?, tag: Data? = nil, modifiedBy: String? = nil) {
+    public init(
+        kind: RecordKind, id: String, fields: JSONValue?, tag: Data? = nil, modifiedBy: String? = nil,
+        acknowledged: Bool = false
+    ) {
         self.kind = kind
         self.id = id
         self.tag = tag
         self.modifiedBy = modifiedBy
+        self.acknowledged = acknowledged
         value = fields.flatMap { Value(kind, $0) }
         self.fields = value?.fields
         unreadable = fields != nil && value == nil
@@ -145,7 +152,17 @@ extension Home {
         for incoming in records where !incoming.unreadable {
             // A record this build cannot read is left alone, not treated as deleted.
             let (kind, id, server) = (incoming.kind, incoming.id, incoming.fields)
-            if let unsent = state.unsent[id] {
+            if incoming.acknowledged {
+                // What I sent is what the server has. Anything I changed while it was on
+                // its way, even back to what it was before, is still to send.
+                let mine = home.record(kind, id)
+                if mine?.adopting(server ?? .null) == server {
+                    home.set(kind, id, incoming.value)
+                    state.unsent[id] = nil
+                } else {
+                    state.unsent[id] = Unsent(kind: kind, base: server)
+                }
+            } else if let unsent = state.unsent[id] {
                 let mine = home.record(kind, id)
                 if mine != server {
                     let merged = JSONValue.merged(kind, base: unsent.base, mine: mine, server: server)
@@ -157,14 +174,9 @@ extension Home {
                 home.set(kind, id, incoming.value)
             }
             state.tags[id] = server == nil ? nil : incoming.tag ?? state.tags[id]
-            if incoming.modifiedBy != state.userID, incoming.modifiedBy != SyncState.currentUser {
+            if !incoming.acknowledged, incoming.modifiedBy != state.userID, incoming.modifiedBy != SyncState.currentUser {
                 others[id] = incoming.modifiedBy
             }
-        }
-        // No cart is left holding an item that is gone.
-        for (key, entry) in home.cart where home.items[entry.itemRef] == nil {
-            state.note([RecordChange(kind: .cart, id: key, before: home.record(.cart, key), after: nil)])
-            home.cart[key] = nil
         }
         let notices = overwrites(of: undo, by: home).compactMap { overwrite -> Notice? in
             guard let by = others[overwrite.recordID] else { return nil }
@@ -216,23 +228,31 @@ extension JSONValue {
     /// - my new listing applies unless the server has another new one. Then the server's
     ///   stays, and `relisted` says which listing replaced mine.
     ///
-    /// My deletion stays a deletion. A record deleted on the server stays deleted, unless
-    /// it is a catalog item I renamed, recategorised or listed since: that one is made again.
+    /// A deletion, mine or the server's, stands, unless the record is a catalog item that
+    /// the other side renamed, recategorised or listed since: that item is kept, or made again.
     /// When both phones made the record, an item keeps the server's values wherever mine
     /// are the defaults, a cart entry is mine, and anything else is the server's.
     static func merged(
         _ kind: RecordKind, base: JSONValue?, mine: JSONValue?, server: JSONValue?
     ) -> (record: JSONValue?, relisted: (from: String, to: String)?) {
-        guard let mine else { return (nil, nil) }
-        guard let server else {
-            guard let base else { return (mine, nil) }
-            guard kind == .item, mine.value(at: ["oneTime"]) != .bool(true) else { return (nil, nil) }
-            let listed = mine.listingID != nil && mine.listingID != base.listingID
-            let edited = fieldChanges(from: base, to: mine).contains {
+        /// Whether `copy` is a catalog item that was listed, or changed outside its listing, since `base`.
+        func survivesDeletion(_ copy: JSONValue, since base: JSONValue) -> (listed: Bool, kept: Bool) {
+            guard kind == .item, copy.value(at: ["oneTime"]) != .bool(true) else { return (false, false) }
+            let listed = copy.listingID != nil && copy.listingID != base.listingID
+            let edited = fieldChanges(from: base, to: copy).contains {
                 !["listing", "purchasedAt", "purchasedBy"].contains($0.path.first ?? "")
             }
-            guard listed || edited else { return (nil, nil) }
-            return (listed ? mine : mine.setting(nil, at: ["listing"]), nil)
+            return (listed, listed || edited)
+        }
+        guard let mine else {
+            guard let base, let server, survivesDeletion(server, since: base).kept else { return (nil, nil) }
+            return (server, nil)
+        }
+        guard let server else {
+            guard let base else { return (mine, nil) }
+            let survives = survivesDeletion(mine, since: base)
+            guard survives.kept else { return (nil, nil) }
+            return (survives.listed ? mine : mine.setting(nil, at: ["listing"]), nil)
         }
         var base = base
         if base == nil {

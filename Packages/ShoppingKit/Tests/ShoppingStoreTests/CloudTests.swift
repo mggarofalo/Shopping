@@ -92,7 +92,7 @@ struct CloudTests {
         await state.waitForSave()
         let sent = state.outgoing(Array(state.pending().keys))
         await state.receive(sent.map {
-            ServerRecord(kind: $0.kind, id: $0.name, fields: $0.fields, tag: Data(count: tagSize), modifiedBy: user)
+            ServerRecord(kind: $0.kind, id: $0.name, fields: $0.fields, tag: Data(count: tagSize), acknowledged: true)
         })
     }
 
@@ -217,6 +217,19 @@ struct CloudTests {
         #expect(state.members.count == 2)
     }
 
+    @Test("Only the owner changes who is in the Home, and a Home needs its names")
+    func ownerOnly() async throws {
+        let member = try await member()
+        await #expect(throws: CloudFailure.notAllowed) { try await member.invite(name: "Robin") }
+        await #expect(throws: CloudFailure.notAllowed) { try await member.remove(member: "member-_sam") }
+        #expect(member.members.count == 2)
+        let fresh = HomeState(home: Home(name: "Home"), defaults: defaults)
+        await fresh.attach(FakeCloud())
+        await #expect(throws: Refusal.emptyName) { try await fresh.createHome(named: " ", creator: "Sam") }
+        await #expect(throws: Refusal.emptyName) { try await fresh.createHome(named: "Ours", creator: "") }
+        #expect(fresh.syncStatus == .local)
+    }
+
     @Test("home-sharing · Cancel an invitation and Remove a member: the participant goes first, then the member")
     func remove() async throws {
         let state = try await owner()
@@ -265,7 +278,7 @@ struct CloudTests {
         try state.run(.cart(item: "item-milk"))
         await cloud.fail(.unreachable)
         await #expect(throws: CloudFailure.unreachable) { try await state.leave() }
-        #expect(state.syncStatus == .ok && state.list.total + state.cart.total == 1)
+        #expect(state.syncStatus == .ok && state.cart.total == 1 && state.members.count == 2 && state.pending().count == 1)
         await cloud.fail(nil)
         try await state.leave()
         #expect(state.syncStatus == .local && state.home == Home(name: "Home") && state.pending().isEmpty)
@@ -335,7 +348,7 @@ struct CloudTests {
         }
         let sent = state.outgoing(Array(state.pending().keys))
         // 1,700 bytes is what one record's system fields archive to.
-        let records = sent.map { ServerRecord(kind: $0.kind, id: $0.name, fields: $0.fields, tag: Data(count: 1_700), modifiedBy: "_alex") }
+        let records = sent.map { ServerRecord(kind: $0.kind, id: $0.name, fields: $0.fields, tag: Data(count: 1_700), acknowledged: true) }
         let pure = clock.measure { _ = state.home.merging(records, sync: state.sync!, undo: []) }
         let merge = await clock.measure { await state.receive(records) }
         #expect(state.pending().isEmpty)
