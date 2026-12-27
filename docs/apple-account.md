@@ -1,0 +1,101 @@
+# Apple account: what is registered, how builds are signed, how the schema reaches Production
+
+Set up in SHOPPING-574 for sync, sharing and the Watch app. No secrets are in this file.
+
+## What is registered
+
+| Thing | Identifier | How |
+| --- | --- | --- |
+| App ID | `com.mggarofalo.milkandbananas` (`8XBAU2CU95`) | API, SHOPPING-564 |
+| Watch App ID | `com.mggarofalo.milkandbananas.watchkitapp` (`3778DZL9B6`) | API |
+| iCloud container | `iCloud.com.mggarofalo.milkandbananas` | by hand in the developer portal |
+| iCloud (CloudKit) on both App IDs, with that container | `ICLOUD`, `ICLOUD_VERSION` = `XCODE_6` | capability by API, container by hand |
+| Push Notifications on both App IDs | `PUSH_NOTIFICATIONS` | API |
+| iCloud Extended Share Access on both App IDs | `ICLOUD_EXTENDED_SHARE_ACCESS` | by hand |
+
+The App Store Connect API (`python3 ~/Source/plumb/scripts/asc.py METHOD PATH [JSON]`) cannot create a container, cannot attach one to an App ID, and refuses to add `ICLOUD_EXTENDED_SHARE_ACCESS` (409, "not a valid value"), although it lists that capability when reading. Those three are done at developer.apple.com → Certificates, Identifiers & Profiles → Identifiers.
+
+Treat the container and both App IDs as permanent: the portal offers no way to delete a container (not rechecked here), and an App ID that has been uploaded in a build cannot be deleted.
+
+## Profiles
+
+All three are `IOS_APP_STORE` profiles for the one Apple Distribution certificate in the build-signing keychain, kept in `~/.config/milkandbananas/` (mode 600).
+
+| File | Profile name | For |
+| --- | --- | --- |
+| `appstore.mobileprovision` | `milkandbananas App Store Local` | the app without entitlements (made before the capabilities existed) |
+| `appstore-app.mobileprovision` | `milkandbananas App Store Sync` | the app with iCloud, push and share links |
+| `appstore-watch.mobileprovision` | `milkandbananas Watch App Store` | the Watch app |
+
+A profile records the App ID's capabilities at the moment it is created. After any change to an App ID's capabilities or containers, create a new profile and save it over the old file. If the Distribution certificate is replaced, all three need recreating.
+
+To see what a profile allows:
+
+```bash
+openssl smime -inform der -verify -noverify -in ~/.config/milkandbananas/appstore-app.mobileprovision 2>/dev/null |
+    plutil -extract Entitlements xml1 -o - -
+```
+
+## How `scripts/archive.sh` chooses
+
+The script reads the project file, so nobody has to switch it:
+
+- **App profile.** `appstore.mobileprovision` until `project.pbxproj` contains `CODE_SIGN_ENTITLEMENTS`; from then on `appstore-app.mobileprovision`.
+- **Watch profile.** When `project.pbxproj` contains `WATCH_PROVISIONING_PROFILE`, the script installs `appstore-watch.mobileprovision`, passes its name as that build setting, and lists the Watch bundle ID in the export options.
+
+What the issue that adds the entitlements does:
+
+1. Add an entitlements file for the app target and set `CODE_SIGN_ENTITLEMENTS` to it. Its keys:
+   - `com.apple.developer.icloud-container-identifiers`: `iCloud.com.mggarofalo.milkandbananas`
+   - `com.apple.developer.icloud-services`: `CloudKit`
+   - `aps-environment`: `development` (the App Store export signs it as `production`)
+   - `com.apple.developer.icloud-extended-share-access`: `InProcessOneTimeLinks`
+2. Change the profile path in the TestFlight section of `AGENTS.md`.
+
+What the issue that adds the Watch app does:
+
+1. Give the Watch target the bundle ID `com.mggarofalo.milkandbananas.watchkitapp`, the same entitlements in its own file, and embed it in the app.
+2. Set the Watch target's Release `PROVISIONING_PROFILE_SPECIFIER` to `$(WATCH_PROVISIONING_PROFILE)`, the same way the app target uses `$(APP_PROVISIONING_PROFILE)`. A profile passed on the command line under the plain setting name reaches every target and fails the archive.
+3. Check the exported app: `codesign -d --entitlements - <app>` on the app and on `Watch/*.app` inside it should show the container, `aps-environment` `production` and the share-access key.
+
+Not yet verified: an archive with an embedded Watch app has not been built with this script, because the app has no Watch target yet.
+
+## From schema to CloudKit Production, without a cabled device
+
+TestFlight builds use the Production environment. Production has only the record types and fields that were deployed to it; an app cannot add them by saving a record, as it can in Development. So the schema must be in Production before a TestFlight build can sync.
+
+Production accepts additions only. Apple: "you can't delete record types or fields that are already in production." A wrong name or type stays forever.
+
+The path, with who does each step:
+
+1. **Write the schema as a text file in the repository** (a `.ckdb` file in CloudKit's schema language), from the fields in `docs/design.md`. The sync issue does this.
+2. **Management token (the user, once a year).** Sign in at `https://icloud.developer.apple.com/dashboard/account/tokens`, create a Management Token, and save it in a terminal on this Mac:
+
+   ```bash
+   xcrun cktool save-token --type management --method file
+   ```
+
+   With no token argument the tool asks for it with a hidden prompt, so it is never on screen or in shell history. `--method file` puts it under `~/.config/cktool`; the default is the login keychain, which an agent shell on this Mac may not be able to read. Apple says the token lasts one year by default and can be revoked in the Console's settings. Nobody pastes it into a chat, a script or the repository.
+3. **Validate and import into Development (an agent).**
+
+   ```bash
+   xcrun cktool validate-schema --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --file <schema.ckdb>
+   xcrun cktool import-schema   --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --validate --file <schema.ckdb>
+   xcrun cktool export-schema   --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development
+   ```
+
+   Development can be reset (`cktool reset-schema`), so mistakes here cost nothing.
+4. **Deploy to Production (the user, in the browser).** CloudKit Console → the container → **Deploy Schema Changes** → review the list → **Deploy**. Apple's pages name the Console as the thing that promotes a schema; this is the step that cannot be undone, so it stays a person's click after reading the list.
+5. **Check (an agent).** `xcrun cktool export-schema … --environment production` and compare with the file in the repository.
+
+Checked in the tool (cktool 1.0.23001) and Apple's pages (`developer.apple.com/icloud/ck-tool/`, `/icloud/cloudkit/automating/`, "Deploying an iCloud container's schema", "Integrating a text-based schema into your workflow"):
+
+- The token is read from `--token`, the `CLOUDKIT_MANAGEMENT_TOKEN` environment variable, or what `save-token` stored. Use only the last.
+- Apple describes `import-schema` as applying a schema "against the development database", and says the command line tools install to the sandbox "while the CloudKit dashboard promotes a schema to the production environment."
+
+Not verified, because no token exists yet and nothing was to be deployed in SHOPPING-574:
+
+- Whether the server refuses `import-schema --environment production`. The tool's option parser accepts the word `production` for `--environment`; Apple's pages only show `development`. Do not try it: if it worked it would skip the review in step 4.
+- Whether a container that no app has ever opened already has a Development environment that `import-schema` can write to. The first import in step 3 will show it.
+- Whether a token saved with `--method file` or in the keychain can be read from a Rex agent shell.
+- Whether Production allows changing a field's type or indexes later. Assume it does not.
