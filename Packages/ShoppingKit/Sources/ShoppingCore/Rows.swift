@@ -73,6 +73,19 @@ public struct SettingsRow: Identifiable, Equatable, Sendable {
     public let itemCount: Int
 }
 
+/// Why a store is worth a visit: the listed items in nobody's cart that name it.
+public struct StoreNeed: Equatable, Sendable {
+    /// Items that name this store and no other the Home has.
+    public internal(set) var only: Int
+    /// Items that name this store and at least one other.
+    public internal(set) var shared: Int
+
+    public init(only: Int = 0, shared: Int = 0) {
+        self.only = only
+        self.shared = shared
+    }
+}
+
 /// Where a row is shown. A cart row can carry the Already purchased notice. A catalog row says
 /// whether its item is listed and nothing else about the listing.
 private enum RowKind {
@@ -108,6 +121,19 @@ extension Home {
         return self[keyPath: kind.table]
             .sorted { ($0.value.order, $0.key) < ($1.value.order, $1.key) }
             .map { SettingsRow(id: $0.key, name: $0.value.name, itemCount: counts[$0.key] ?? 0) }
+    }
+
+    /// For each store, the listed items in nobody's cart that name it. A store with none has
+    /// no entry. `Any store` items count nowhere, and neither does a store the Home lacks.
+    public func storeNeeds() -> [String: StoreNeed] {
+        let carted = Set(cart.values.filter { !isStale($0) }.map(\.itemRef))
+        var needs: [String: StoreNeed] = [:]
+        for (id, item) in items where item.listing != nil && !carted.contains(id) {
+            let known = Set(item.storeRefs.filter { stores[$0] != nil })
+            let figure = known.count == 1 ? \StoreNeed.only : \StoreNeed.shared
+            for ref in known { needs[ref, default: StoreNeed()][keyPath: figure] += 1 }
+        }
+        return needs
     }
 
     public func storeSummary(_ item: Item) -> String {

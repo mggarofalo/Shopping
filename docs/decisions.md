@@ -71,3 +71,9 @@ SHOPPING-571 is that pass and the fix for the note. The user asked for the pass 
 ## 2026-12-26 · No padlock on rows
 
 Shown the minimalism pass in progress, where a row prints a store only for a restricted item, the user said: "also we don't need a lock icon with what we're showing for the store list now". SHOPPING-571 removes the padlock from list, cart and catalog rows. The orchestrator read this as every row of the iPhone app; the Watch row's padlock, in a spec for an app not built yet, is left as it is.
+
+## 2026-12-27 · Whether a store needs a visit
+
+The user said: "one thing that was helpful in the previous app version was having a count of exclusive/available items at each store. helped me to see at a glance whether I needed to go to a certain store. can you send a couple of agents to redesign that given the outcome I'm looking for (a way to know whether I need to go to a store)?"
+
+SHOPPING-572 is that redesign. The user asked for the outcome and chose none of its details. Two designers proposed designs independently and one worker combined them; every choice is theirs and changeable: the figures sit under each store's name in the filter menu and nowhere else, as `3 only here` and `1 here or elsewhere`; `Any store` items count at no store, which drops the old app's second figure; an item in anyone's cart does not count, where the old app left out only the shopper's own cart; a store with nothing to buy is a bare name.

@@ -12,7 +12,12 @@ struct FilterMenu: View {
         Menu {
             Picker("Store", selection: $state.filter.store) {
                 Text("All stores").tag(String?.none)
-                ForEach(state.stores) { Text($0.name).tag(String?.some($0.id)) }
+                ForEach(state.stores) { store in
+                    // A menu draws the value under the name, and nothing when it is empty. It reads
+                    // both to VoiceOver and ignores an accessibility label set here.
+                    LabeledContent(store.name, value: need(state.storeNeeds[store.id]))
+                        .tag(String?.some(store.id))
+                }
             }
             Picker("Category", selection: $state.filter.category) {
                 Text("All categories").tag(String?.none)
@@ -30,6 +35,13 @@ struct FilterMenu: View {
         }
         .accessibilityLabel(selected.isEmpty ? "All stores" : selected.joined(separator: ", "))
         .accessibilityIdentifier("Filters")
+    }
+
+    /// What is still to buy that names the store: `3 only here`, `1 here or elsewhere`, both on a line each, or nothing.
+    private func need(_ need: StoreNeed?) -> String {
+        guard let need else { return "" }
+        return [need.only > 0 ? "\(need.only) only here" : nil, need.shared > 0 ? "\(need.shared) here or elsewhere" : nil]
+            .compactMap(\.self).joined(separator: "\n")
     }
 
     /// The selected store's name and the category filter's, whichever are set.

@@ -71,6 +71,52 @@ struct StoreViewsAndSettingsTests {
         #expect(throws: Refusal.notFound) { try world.run(.editItem(item: fish, ItemEdit(name: "Fish", stores: ["store-nowhere"]))) }
     }
 
+    @Test("Store needs · Only here, Here or elsewhere, Any store, and Nothing to buy there")
+    func storeNeeds() throws {
+        var world = try Self.stocked()
+        try world.add("Salmon", stores: [World.wholeFoods])
+        #expect(world.home.storeNeeds() == [
+            World.costco: StoreNeed(only: 1, shared: 1),
+            World.traderJoes: StoreNeed(shared: 1),
+            World.wholeFoods: StoreNeed(only: 2),
+        ])
+        let fish = try #require(world.home.catalogID(named: "Fish"))
+        try world.run(.unlist(item: fish))
+        #expect(world.home.storeNeeds()[World.wholeFoods] == StoreNeed(only: 1), "An item off the list is no reason to go.")
+        #expect(try World.standard().home.storeNeeds().isEmpty)
+    }
+
+    @Test("Store needs · In my cart, In another member's cart, and Listed again after a checkout", arguments: [
+        Member.localID, World.alex,
+    ])
+    func storeNeedsAndCarts(member: String) throws {
+        var world = try Self.stocked()
+        let coffee = try #require(world.home.catalogID(named: "Coffee"))
+        let fish = try #require(world.home.catalogID(named: "Fish"))
+        try world.run(.cart(item: coffee), by: member)
+        try world.run(.cart(item: fish), by: member)
+        #expect(world.home.storeNeeds() == [World.costco: StoreNeed(only: 1)])
+        try world.run(.uncart(item: coffee), by: member)
+        #expect(world.home.storeNeeds()[World.traderJoes] == StoreNeed(shared: 1))
+
+        // Someone else checks Fish out and lists it again: the first cart entry is stale and hides nothing.
+        let other = member == World.alex ? Member.localID : World.alex
+        try world.run(.cart(item: fish), by: other)
+        try world.run(.checkout, by: other)
+        #expect(world.home.storeNeeds()[World.wholeFoods] == nil)
+        try world.run(.list(item: fish), by: other)
+        #expect(world.home.isStale(try #require(world.home.cart[CartEntry.id(item: fish, member: member)])))
+        #expect(world.home.storeNeeds()[World.wholeFoods] == StoreNeed(only: 1))
+    }
+
+    @Test("Store needs · A missing store")
+    func storeNeedsMissingStore() throws {
+        var world = try Self.stocked()
+        world.home.stores[World.traderJoes] = nil
+        world.home.stores[World.wholeFoods] = nil
+        #expect(world.home.storeNeeds() == [World.costco: StoreNeed(only: 2)], "Coffee has one store left that can be visited; Fish has none.")
+    }
+
     // MARK: household-settings
 
     @Test("Stores · Rename")

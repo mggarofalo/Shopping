@@ -140,6 +140,23 @@ struct StoreTests {
         #expect(state.filter.store != nil)
     }
 
+    @Test("store-views · Store needs count what is still to buy · In my cart, and Search and filters")
+    func storeNeeds() throws {
+        let state = HomeState(home: Fixture.typical.home, defaults: defaults)
+        let id = { (name: String) in state.stores.first { $0.name == name }?.id ?? "" }
+        let needs = [
+            id("Costco"): StoreNeed(only: 1, shared: 1), id("Trader Joe's"): StoreNeed(shared: 1),
+            id("Whole Foods"): StoreNeed(only: 1), id("Harbor Market"): StoreNeed(only: 1),
+        ]
+        #expect(state.storeNeeds == needs)
+        state.filter = Filter(store: id("Whole Foods"), search: "milk", category: RowSection.uncategorizedID)
+        #expect(state.storeNeeds == needs)
+        try state.run(.cart(item: try #require(state.home.catalogID(named: "Coffee"))))
+        #expect(state.storeNeeds[id("Trader Joe's")] == nil && state.storeNeeds[id("Costco")] == StoreNeed(only: 1))
+        state.undo()
+        #expect(state.storeNeeds == needs)
+    }
+
     @Test("A Home file that cannot be read is an error and is left alone")
     func unreadableHomeFile() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
