@@ -13,10 +13,19 @@ struct FilterMenu: View {
             Picker("Store", selection: $state.filter.store) {
                 Text("All stores").tag(String?.none)
                 ForEach(state.stores) { store in
-                    // A menu draws the value under the name, and nothing when it is empty. It reads
-                    // both to VoiceOver and ignores an accessibility label set here.
-                    LabeledContent(store.name, value: need(state.storeNeeds[store.id]))
-                        .tag(String?.some(store.id))
+                    // A menu draws the value under the name, and nothing when it is empty. It drops a
+                    // symbol placed there, so the marks are characters; the label's own text is what
+                    // VoiceOver reads.
+                    let need = state.storeNeeds[store.id]
+                    LabeledContent {
+                        Text(figures(need, only: { "● \($0)" }, shared: { "○ \($0)" }).joined(separator: "   "))
+                    } label: {
+                        Text(store.name).accessibilityLabel(
+                            ([store.name] + figures(need, only: { "\($0) only here" }, shared: { "\($0) here or elsewhere" }))
+                                .joined(separator: ", ")
+                        )
+                    }
+                    .tag(String?.some(store.id))
                 }
             }
             Picker("Category", selection: $state.filter.category) {
@@ -37,11 +46,11 @@ struct FilterMenu: View {
         .accessibilityIdentifier("Filters")
     }
 
-    /// What is still to buy that names the store: `3 only here`, `1 here or elsewhere`, both on a line each, or nothing.
-    private func need(_ need: StoreNeed?) -> String {
-        guard let need else { return "" }
-        return [need.only > 0 ? "\(need.only) only here" : nil, need.shared > 0 ? "\(need.shared) here or elsewhere" : nil]
-            .compactMap(\.self).joined(separator: "\n")
+    /// What is still to buy that names the store, a figure of zero left out: `● 3` and `○ 1` to
+    /// see, `3 only here` and `1 here or elsewhere` to hear, or nothing.
+    private func figures(_ need: StoreNeed?, only: (Int) -> String, shared: (Int) -> String) -> [String] {
+        guard let need else { return [] }
+        return [need.only > 0 ? only(need.only) : nil, need.shared > 0 ? shared(need.shared) : nil].compactMap(\.self)
     }
 
     /// The selected store's name and the category filter's, whichever are set.
