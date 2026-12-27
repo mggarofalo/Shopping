@@ -73,7 +73,7 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
   xcrun simctl delete <id>
   ```
   Add `-only-testing:UITests/<Class>` to run one class. `UITests/ResponsivenessTests` prints the launch, keyboard and add times it read from the app's signposts (lines starting `MEASURE`); they are a Debug build on a simulator under the test runner, not the phone's.
-- Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000`, `empty` and `unreadable`.
+- Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000`, `empty` and `unreadable`. A fixture launch uses a stand-in for iCloud (`App/Sharing/FixtureCloud.swift`): add `-cloud offline` or `-cloud signedOut` to make it fail, and `-invitation https://www.icloud.com/share/x` to open an invitation at launch.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every PR.
 
 ## TestFlight
@@ -92,5 +92,6 @@ scripts/upload.sh build/testflight/<build>/export/MilkAndBananas.ipa
 ## Project layout
 
 - `Shopping.xcodeproj` has two targets, `MilkAndBananas` (the app, folder `App/`) and `UITests` (folder `UITests/`), and one scheme, `Shopping`. Both folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
-- One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Shared` holds what more than one area uses: `ItemRow`, `AddField` (a field that adds on Return and keeps the keyboard), `refusalAlert(_:)`, `saveErrorAlert()` (a sheet's content calls `saveErrorAlertInSheet()`), `CategoryPicker` and `StoresMenu`, `NothingMatches`, `previewHome()`.
+- One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Sharing` holds what ties the app to iCloud: the delegates, `Invitations`, `SharingFailure` and its alert, `refreshesHome()`, and `FixtureCloud`. `App/Shared` holds what more than one area uses: `ItemRow`, `AddField` (a field that adds on Return and keeps the keyboard), `refusalAlert(_:)`, `saveErrorAlert()` (a sheet's content calls `saveErrorAlertInSheet()`), `CategoryPicker` and `StoresMenu`, `NothingMatches`, `previewHome()`.
+- `Config/` holds the app's entitlements and `App-Info.plist`, which carries only the keys Xcode cannot generate. They sit outside `App/` so the synchronized folder does not copy them into the app.
 - Fixtures exist only in Debug. Put any use of `ShoppingFixtures` inside `#if DEBUG`; previews call `.previewHome()` instead.

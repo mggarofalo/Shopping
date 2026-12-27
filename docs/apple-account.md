@@ -41,9 +41,9 @@ openssl smime -inform der -verify -noverify -in ~/.config/milkandbananas/appstor
 
 When `project.pbxproj` contains `WATCH_PROVISIONING_PROFILE`, the script installs `appstore-watch.mobileprovision`, passes its name as that build setting, and lists the Watch bundle ID in the export options. Until then it behaves as before.
 
-What the issue that adds the entitlements does:
+What SHOPPING-578 did, which added the entitlements:
 
-1. Add an entitlements file for the app target and set `CODE_SIGN_ENTITLEMENTS` to it. Its keys:
+1. The app target has an entitlements file, `Config/App.entitlements`, named by `CODE_SIGN_ENTITLEMENTS`. Its keys:
    - `com.apple.developer.icloud-container-identifiers`: `iCloud.com.mggarofalo.milkandbananas`
    - `com.apple.developer.icloud-services`: `CloudKit`
    - `aps-environment`: `development` (the App Store export signs it as `production`)
@@ -75,17 +75,19 @@ The path, with who does each step:
    ```
 
    With no token argument the tool asks for it with a hidden prompt, so it is never on screen or in shell history. `--method file` puts it under `~/.config/cktool`; the default is the login keychain, which an agent shell on this Mac may not be able to read. Apple says the token lasts one year by default and can be revoked in the Console's settings. Nobody pastes it into a chat, a script or the repository.
-3. **Validate and import into Development (an agent).**
+3. **Validate and import into Development (an agent).** Export first, to see whether the container already has a `Users` type that the file must carry:
 
    ```bash
-   xcrun cktool validate-schema --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --file <schema.ckdb>
-   xcrun cktool import-schema   --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --validate --file <schema.ckdb>
    xcrun cktool export-schema   --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development
+   xcrun cktool validate-schema --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --file cloudkit/schema.ckdb
+   xcrun cktool import-schema   --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --validate --file cloudkit/schema.ckdb
    ```
 
    Development can be reset (`cktool reset-schema`), so mistakes here cost nothing.
-4. **Deploy to Production (the user, in the browser).** CloudKit Console → the container → **Deploy Schema Changes** → review the list → **Deploy**. Apple's pages name the Console as the thing that promotes a schema; this is the step that cannot be undone, so it stays a person's click after reading the list.
-5. **Check (an agent).** `xcrun cktool export-schema … --environment production` and compare with the file in the repository.
+4. **Run the app once against Development (the owner signs a simulator in to iCloud; an agent does the rest).** The app creates the Home and makes one invitation, so the share's own record type exists before the deploy. The steps are in [sync-schema.md](sync-schema.md), "The run against Development".
+5. **Export Development and compare it with the file (an agent).** This is the only check that what the app writes matches the file.
+6. **Deploy to Production (the owner, in the browser).** CloudKit Console → the container → **Deploy Schema Changes** → review the list → **Deploy**. Apple's pages name the Console as the thing that promotes a schema; this is the step that cannot be undone, so it stays a person's click after reading the list.
+7. **Check (an agent).** `xcrun cktool export-schema … --environment production` and compare with the export of step 5.
 
 Checked in the tool (cktool 1.0.23001) and Apple's pages (`developer.apple.com/icloud/ck-tool/`, `/icloud/cloudkit/automating/`, "Deploying an iCloud container's schema", "Integrating a text-based schema into your workflow"):
 

@@ -96,6 +96,35 @@ struct CloudTests {
         })
     }
 
+    /// `Resources/home-before-sync.json` is the small fixture after three changes, exactly as
+    /// the build before the sync core wrote it (commit 0a50530): no `sync`, no `notices`, and
+    /// the two dates that have since been removed from a listing and a cart entry.
+    @Test("A Home file written before the app could share opens as it was, and nothing is sent")
+    func fileFromBeforeSync() async throws {
+        let old = try #require(Bundle.module.url(forResource: "home-before-sync", withExtension: "json", subdirectory: "Resources"))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: old, to: directory.appending(path: "home.json"))
+        let state = try await open()
+        #expect(state.syncStatus == .local && state.role == nil && state.pending().isEmpty)
+        #expect(state.home.name == "Our house" && state.home.items.count == 7)
+        #expect(state.cart.sections.flatMap(\.rows).map(\.name) == ["Milk"])
+        #expect(state.home.items["item-apples"]?.listing?.quantity == 4)
+        #expect(state.undoTitle == "Edit Apples")
+
+        // The undo list it carried still works, old fields and all.
+        state.undo()
+        state.undo()
+        state.undo()
+        #expect(state.home.items["item-apples"]?.listing?.quantity == 6)
+        #expect(state.home.items["item-oat%20milk"] == nil && state.cart.total == 0)
+        try state.run(.add(name: "Tea"))
+        await state.waitForSave()
+        #expect(await cloud.log.isEmpty, "Nothing reaches iCloud until the shopper creates or joins a Home.")
+
+        let reopened = try await open(attached: false)
+        #expect(reopened.home == state.home && reopened.syncStatus == .local)
+    }
+
     @Test("Without iCloud attached the app is as before: nothing is tracked and nothing can be shared")
     func localOnly() async throws {
         let state = try await open(attached: false)
@@ -270,6 +299,43 @@ struct CloudTests {
         state.claim(member: "member-2")
         #expect(state.unclaimed.isEmpty && state.me == "member-2" && state.cart.total == 1)
         #expect(state.members.map(\.isMe) == [false, false, true] && state.undoTitle == nil)
+    }
+
+    /// The owner: "merge (deduplicate names and merge store arrays, drop their category)".
+    @Test("home-sharing · Joining keeps what the phone held: one item per name, both sides' stores, the Home's category")
+    func joinerWithAList() async throws {
+        let state = try await open()
+        for store in ["Aldi", "Costco"] { try state.run(.addEntry(.store, name: store)) }
+        try state.run(.addEntry(.category, name: "Fridge"))
+        try state.run(.add(name: "Milk", category: "category-fridge", stores: ["store-aldi", "store-costco"]))
+        try state.run(.add(name: "Tea", category: "category-fridge", stores: ["store-aldi"]))
+        try state.run(.cart(item: "item-tea"))
+        try await state.joined(SyncState(role: .member, zoneOwner: "_sam", userID: "_alex"))
+        #expect(state.home.categories.isEmpty && state.undoTitle == nil, "The joiner's categories stay behind.")
+        await state.receive([
+            server(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
+            server(.member, "member-1", ["name": .string("Alex")]),
+            server(.category, "category-dairy", ["name": .string("Dairy"), "order": .number(0)]),
+            server(.store, "store-costco", ["name": .string("Costco"), "order": .number(0)]),
+            server(.store, "store-whole%20foods", ["name": .string("Whole Foods"), "order": .number(1)]),
+            server(.item, "item-milk", [
+                "name": .string("Milk"), "categoryRef": .string("category-dairy"),
+                "storeRefs": .array([.string("store-costco"), .string("store-whole%20foods")]),
+            ]),
+        ])
+        await state.fetchFinished()
+        let milk = try #require(state.home.items["item-milk"])
+        #expect(state.home.items.count == 2, "Milk is one item.")
+        #expect(milk.categoryRef == "category-dairy", "The Home's category stays.")
+        #expect(milk.storeRefs == ["store-costco", "store-whole%20foods", "store-aldi"], "The stores of both.")
+        #expect(milk.listing != nil, "The joiner had it listed.")
+        #expect(state.home.items["item-tea"]?.categoryRef == nil && state.home.items["item-tea"]?.storeRefs == ["store-aldi"])
+        #expect(state.home.stores.keys.sorted() == ["store-aldi", "store-costco", "store-whole%20foods"], "Costco is one store.")
+        #expect(state.home.categories.keys.sorted() == ["category-dairy"])
+        #expect(state.me == "member-1" && state.cart.total == 1, "Tea is still in my cart.")
+        // What goes to the Home: the joiner's store and item, and Milk with its added store. No category.
+        #expect(!state.pending().keys.contains { $0.hasPrefix("category-") })
+        #expect(Set(state.pending().keys).isSuperset(of: ["store-aldi", "item-tea", "item-milk"]))
     }
 
     @Test("home-sharing · Leave: my app is back to no Home, and a failure leaves me in it")

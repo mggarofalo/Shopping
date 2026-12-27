@@ -136,7 +136,10 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
             for case let share as CKShare in records { log("fetched \(Self.describe(share))") }
             let modified = records.compactMap { Schema.serverRecord($0) }
             let deleted = changes.deletions.filter { $0.recordID.zoneID == zoneID }.compactMap { Schema.deletion($0.recordID) }
-            log("fetched modifications=\(modified.count) deletions=\(deleted.count): \(Self.names(modified + deleted))")
+            // Whose changes these are, as CloudKit names them: a member's `userID` should be among them.
+            let modifiers = Set(records.compactMap(\.lastModifiedUserRecordID?.recordName)).sorted()
+            log("fetched modifications=\(modified.count) deletions=\(deleted.count) by=\(modifiers): \(Self.names(modified + deleted))")
+            logUnreadable(records, "fetched")
             await save(modified + deleted)
 
         case .sentRecordZoneChanges(let sent):
@@ -165,6 +168,7 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
     /// one as no record. The merge rule decides what is still unsent, and `enqueue` sends that.
     private func handle(_ sent: CKSyncEngine.Event.SentRecordZoneChanges) async {
         var records = sent.savedRecords.compactMap { Schema.serverRecord($0, acknowledged: true) }
+        logUnreadable(sent.savedRecords, "acknowledged")
         records += sent.deletedRecordIDs.compactMap { Schema.deletion($0, acknowledged: true) }
         var status: SyncStatus? = sent.savedRecords.isEmpty ? nil : .ok
         for failure in sent.failedRecordSaves {
@@ -216,6 +220,14 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
         guard let engine else { return }
         self.engine = nil
         Task { [engine] in await engine.cancelOperations() }
+    }
+
+    /// A record of the app's that came back without the fields its kind needs. It is left
+    /// alone, and stays unsent if it was mine; its keys say what the server returned.
+    private func logUnreadable(_ records: [CKRecord], _ how: String) {
+        for record in records where Schema.serverRecord(record).map({ $0.fields == nil }) ?? false {
+            log("UNREADABLE \(how) \(record.recordID.recordName): keys=\(record.allKeys().sorted())")
+        }
     }
 
     private static func names(_ records: [ServerRecord]) -> String {

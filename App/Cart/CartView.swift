@@ -23,6 +23,7 @@ struct CartView: View {
             }
         }
         .itemListStyle()
+        .refreshesHome()
         .overlay {
             switch state.cart.empty {
             case .nothingHere:

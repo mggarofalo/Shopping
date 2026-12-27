@@ -5,7 +5,7 @@ This is every record type and field the app writes to iCloud, for review before 
 - **Container:** `iCloud.com.mggarofalo.milkandbananas`.
 - **Where the records live:** one zone, `Home`, in the owner's private database. The zone is shared whole with one zone-wide share. A member reads and writes the same records through their shared database.
 - **The schema file:** [`cloudkit/schema.ckdb`](../cloudkit/schema.ckdb). It is generated from the field table in `Packages/ShoppingKit/Sources/ShoppingSync/Schema.swift`. A package test fails if the file, this document and the code disagree.
-- **Not deployed.** Nobody has imported this schema into any environment, and no code here has talked to iCloud.
+- **Not deployed.** Nobody has imported this schema into any environment, and no code here has talked to iCloud. "Before deploying" below is the sequence.
 
 ## Rules the schema follows
 
@@ -74,11 +74,35 @@ Each device keeps these in its own `home.json`: its last 20 changes (for Undo an
 
 ## Before deploying
 
-1. Check the file against the container: `xcrun cktool validate-schema --team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas --environment development --file cloudkit/schema.ckdb`. This has not been run; it needs a CloudKit management token.
-2. Import it into Development with `cktool import-schema` and the same arguments.
-3. Promote Development to Production in the CloudKit console ("Deploy Schema Changes"). Apple's page on the schema language says the command-line tools install to the development environment and the console promotes to Production.
+Six steps, from the schema review (SHOPPING-577). The order matters: the file is imported before any app runs, so that saving a record does not create a field with a type CloudKit guessed. The app then runs once against Development, because the system record type of a share, `cloudkit.share`, is reported to appear in a schema only after a share has been saved there; a deploy made before that would leave Production unable to take an invitation. That report is from Apple's developer forum (thread 841618) by way of the review, and is not verified.
 
-The file leaves out the system fields and the default `Users` type. Apple's page says the system fields "are always present" and need not be listed. It does not mention `Users`; if `validate-schema` objects, export the container's current schema and add these seven types to it.
+`cktool` is `xcrun cktool`, and every command takes `--team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas`.
+
+1. **The owner saves a management token** ([apple-account.md](apple-account.md), step 2). Nothing below works without it.
+2. **An agent exports, validates and imports.** `cktool export-schema --environment development` first: if it shows a `Users` type, add that block to the schema file as the export prints it, and make `Schema.schemaFile` emit it, so the test that ties the file to the code still passes. Then `cktool validate-schema --environment development --file cloudkit/schema.ckdb` and `cktool import-schema --environment development --validate --file cloudkit/schema.ckdb`.
+3. **One run of the app against Development,** on a simulator signed in to the owner's iCloud account. It creates the Home and invites once, which saves the zone-wide share. The steps are below.
+4. **An agent exports Development again and compares it with the file.** Expected: the file's seven types, `cloudkit.share` and `Users`, and nothing else. A field the file does not have means the app writes something the schema does not describe: stop.
+5. **The owner deploys.** CloudKit Console → the container → Deploy Schema Changes → read the list → Deploy. This is the step that cannot be undone.
+6. **An agent checks Production.** `cktool export-schema --environment production`, compared with the export of step 4.
+
+### The run against Development
+
+A Debug build run from Xcode or `xcodebuild` uses the Development environment; only the App Store export moves an app to Production. A simulator build needs no provisioning profile: Xcode signs it for local running and puts the entitlements of `Config/App.entitlements` in the binary. The usual test command passes `CODE_SIGNING_ALLOWED=NO`, which leaves them out, so this run does not pass it.
+
+1. An agent makes a simulator and opens it: `xcrun simctl create Shopping-schema "iPhone 18 Pro"`, `xcrun simctl boot <id>`, `open -a Simulator`.
+2. The owner signs that simulator in to iCloud: Settings → Apple Account. Apple's page "Enabling CloudKit in your app" says to "enter your iCloud account credentials on a simulator" before running the app. Two-factor sign-in needs a person.
+3. An agent runs the app's own screens against iCloud, with the real `CloudHome`:
+
+   ```bash
+   TEST_RUNNER_CLOUDKIT_DEVELOPMENT=1 xcodebuild test -project Shopping.xcodeproj -scheme Shopping \
+       -destination 'platform=iOS Simulator,id=<id>' -only-testing:UITests/DevelopmentCloudRun
+   ```
+
+   `UITests/DevelopmentCloudRun.swift` adds an item, creates the Home as `Owner`, invites a guest and waits for the share sheet with the link. Without the variable it is skipped, so CI never runs it. If it fails it prints what the app said.
+4. The agent saves the app's log for the report: `xcrun simctl spawn <id> log show --last 10m --predicate 'subsystem == "com.mggarofalo.milkandbananas"'`. The lines of category `sync` show the zone, the share and each record sent.
+5. Afterwards the owner may sign the simulator out, and the agent deletes it. The Development data can be cleared in the Console with Reset Environment; before the first deploy that also deletes the record types, so do it only before step 2 or after step 5.
+
+Checked for this section: the simulator build without `CODE_SIGNING_ALLOWED=NO` carries the four entitlements (`codesign -d --entitlements -` on the built app), and on a simulator with no iCloud account the run reaches CloudKit and fails with the app's "This iPhone is not signed in to iCloud." Not checked: the run itself with an account, and that a simulator build's records land in Development and not Production.
 
 ## Checked and not checked
 

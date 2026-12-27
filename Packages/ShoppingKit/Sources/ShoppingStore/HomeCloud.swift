@@ -168,6 +168,9 @@ extension HomeState {
     /// This account accepted an invitation to the Home at `location`.
     public func joined(_ location: SyncState) async throws(CloudFailure) {
         guard sync == nil else { throw .notAllowed }
+        // The undo list names the categories that stay behind.
+        undoList = UndoList()
+        show(home.leavingCategoriesBehind(), nil)
         await adopt(location)
     }
 

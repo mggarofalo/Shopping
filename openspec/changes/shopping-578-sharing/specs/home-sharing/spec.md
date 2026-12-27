@@ -36,3 +36,18 @@ Opening an invitation link on a phone with the app installed SHALL bring the per
 #### Scenario: The app cannot tell who joined
 - **WHEN** `Alex` and `Robin` are both invited and not yet joined, and the app cannot tell which of them opened the link
 - **THEN** the list shows `Which one are you?` with `Alex` and `Robin`, and choosing `Alex` makes the joiner `Alex`
+
+### Requirement: Joining keeps what the phone held
+When a person joins from a phone that holds a list of its own, its items, stores and people SHALL be added to the Home. An item or store with the same name as one in the Home, ignoring case and surrounding spaces, SHALL become that one; such an item SHALL keep the Home's category and gain the stores of both. The joiner's categories SHALL NOT be added. The joiner's listed items and cart SHALL stay listed and carted. Joining SHALL NOT delete an item, a store or a person.
+
+#### Scenario: A joiner with a list
+- **WHEN** Robin's phone lists `Milk` and has `Tea` in the cart, the Home lists `Milk`, and Robin joins
+- **THEN** the Home has one `Milk`, on the list, and `Tea`, in Robin's cart, on every member's phone
+
+#### Scenario: Stores are merged and the joiner's category is dropped
+- **WHEN** Robin's phone has `Milk` in category `Fridge` at `Aldi` and `Costco`, the Home has `Milk` in `Dairy` at `Costco` and `Whole Foods`, and Robin joins
+- **THEN** the Home has one `Milk`, in `Dairy`, at `Costco`, `Whole Foods` and `Aldi`, one store named `Costco`, and no category `Fridge`
+
+#### Scenario: An item only the joiner had
+- **WHEN** Robin's phone has `Tea` in category `Fridge` at `Aldi`, the Home has no `Tea`, and Robin joins
+- **THEN** the Home has `Tea`, uncategorized, at `Aldi`

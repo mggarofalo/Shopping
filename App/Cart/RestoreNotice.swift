@@ -1,15 +1,14 @@
 import ShoppingCore
+#if DEBUG
+import ShoppingFixtures
+#endif
 import ShoppingStore
 import SwiftUI
 
 /// Says that another member's change replaced a value I set, and offers to put mine back.
-/// It stays until `Restore` or `Dismiss`; whoever shows it owns the list of notices and
-/// removes this one in `onClose`. Nothing produces these until sync does.
+/// It stays until `Restore` or `Dismiss`.
 struct RestoreNotice: View {
-    let overwrite: Overwrite
-    /// The typed name of the member whose change won.
-    let changedBy: String
-    let onClose: () -> Void
+    let notice: Notice
 
     @Environment(HomeState.self) private var state
     @State private var refusal: Refusal?
@@ -19,7 +18,7 @@ struct RestoreNotice: View {
             Label("\(changedBy) changed \(subject); your \(detail) wasn’t kept", systemImage: "arrow.triangle.2.circlepath")
             HStack(spacing: 12) {
                 Button("Restore", action: restore)
-                Button("Dismiss", action: onClose)
+                Button("Dismiss") { state.dismiss(notice) }
             }
             .buttonStyle(.bordered)
         }
@@ -28,11 +27,17 @@ struct RestoreNotice: View {
 
     private func restore() {
         do {
-            try state.run(.restore(overwrite))
-            onClose()
+            try state.restore(notice)
         } catch {
             refusal = error
         }
+    }
+
+    private var overwrite: Overwrite { notice.overwrite }
+
+    /// The typed name of the member whose change won, when iCloud said who it was.
+    private var changedBy: String {
+        notice.by.flatMap { state.home.members[$0]?.name } ?? "Someone"
     }
 
     /// The name of the record the change was to, as it is now.
@@ -69,7 +74,7 @@ struct RestoreNotice: View {
 #Preview {
     List {
         ForEach(CartPreview.overwrites, id: \.path) { overwrite in
-            RestoreNotice(overwrite: overwrite, changedBy: "Alex") {}
+            RestoreNotice(notice: Notice(overwrite: overwrite, by: Fixture.alexID))
         }
     }
     .environment(CartPreview.overwritten)

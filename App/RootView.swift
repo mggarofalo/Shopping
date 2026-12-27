@@ -4,9 +4,11 @@ import SwiftUI
 /// The three tabs. Each feature view is the content of a navigation stack this view owns.
 struct RootView: View {
     @Environment(HomeState.self) private var state
+    @Environment(Invitations.self) private var invitations
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        @Bindable var invitations = invitations
         TabView {
             Tab("Groceries", systemImage: "list.bullet") {
                 NavigationStack { GroceriesTab() }
@@ -20,8 +22,12 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) {
             // Launch already discards expired one-time items; this covers a return from the background.
-            if scenePhase == .active { state.discardExpiredOneTimeItems() }
+            guard scenePhase == .active else { return }
+            state.discardExpiredOneTimeItems()
+            // The other members' changes. A failure is in the log; pull to refresh says it.
+            Task { try? await state.refresh() }
         }
+        .sharingFailureAlert($invitations.failure)
         .saveErrorAlert()
     }
 }

@@ -10,9 +10,9 @@ extension View {
     /// Release builds hold no fixtures, so there it is an empty Home.
     func previewHome() -> some View {
         #if DEBUG
-        environment(HomeState(home: Fixture.typical.home))
+        environment(HomeState(home: Fixture.typical.home)).environment(Invitations())
         #else
-        environment(HomeState(home: Home(name: "Home")))
+        environment(HomeState(home: Home(name: "Home"))).environment(Invitations())
         #endif
     }
 }
