@@ -19,14 +19,14 @@ Treat the container and both App IDs as permanent: the portal offers no way to d
 
 ## Profiles
 
-Both are `IOS_APP_STORE` profiles for the one Apple Distribution certificate in the build-signing keychain, kept in `~/.config/milkandbananas/` (mode 600).
+Both are `IOS_APP_STORE` profiles for the one Apple Distribution certificate in the build-signing keychain (`H9TT2TW6B6`), expire on 2027-12-06 with it, and are kept in `~/.config/milkandbananas/` (mode 600).
 
 | File | Profile name | For |
 | --- | --- | --- |
-| `appstore.mobileprovision` | `milkandbananas App Store Sync` | the app |
-| `appstore-watch.mobileprovision` | `milkandbananas Watch App Store` | the Watch app |
+| `appstore.mobileprovision` | `milkandbananas App Store Sync` (`SM2B63QKXF`) | the app |
+| `appstore-watch.mobileprovision` | `milkandbananas Watch App Store` (`27A57987X3`) | the Watch app |
 
-The app's profile allows iCloud, push and share links. A profile is a list of what an app may claim, so it also signs today's app, which claims none of them. That is why it sits at the path the first profile had and `archive.sh` needed no switch for the app.
+Both profiles name the container, set `aps-environment` to `production`, and allow three share-access values (`InProcessShareAccessRequests`, `InProcessShareOwnerParticipantInfo`, `InProcessOneTimeLinks`); the app is to claim only the last. A profile is a list of what an app may claim, so it also signs today's app, which claims none of them. That is why it sits at the path the first profile had and `archive.sh` needed no switch for the app.
 
 **Changing an App ID's capabilities or containers makes every existing profile for it `INVALID`.** It happened to the first profile (`milkandbananas App Store Local`, kept as `appstore-564-invalid.mobileprovision`) the moment iCloud and push were enabled. After any such change, create a new profile and save it over the file. The same goes when the Distribution certificate is replaced.
 
