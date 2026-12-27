@@ -7,9 +7,13 @@ import UIKit
 /// when SwiftUI can present one from state.
 struct ShareSheet: UIViewControllerRepresentable {
     let url: URL
+    /// Called when the sheet is finished with, whichever way: it can dismiss itself.
+    let done: () -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in done() }
+        return controller
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

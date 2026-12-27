@@ -139,7 +139,7 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
             // Whose changes these are, as CloudKit names them: a member's `userID` should be among them.
             let modifiers = Set(records.compactMap(\.lastModifiedUserRecordID?.recordName)).sorted()
             log("fetched modifications=\(modified.count) deletions=\(deleted.count) by=\(modifiers): \(Self.names(modified + deleted))")
-            logUnreadable(records, "fetched")
+            for record in modified where record.fields == nil { log("UNREADABLE fetched \(record.id)") }
             await save(modified + deleted)
 
         case .sentRecordZoneChanges(let sent):
@@ -167,8 +167,14 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
     /// now has it, a refused one as the newer copy the server holds, a deleted or missing
     /// one as no record. The merge rule decides what is still unsent, and `enqueue` sends that.
     private func handle(_ sent: CKSyncEngine.Event.SentRecordZoneChanges) async {
-        var records = sent.savedRecords.compactMap { Schema.serverRecord($0, acknowledged: true) }
-        logUnreadable(sent.savedRecords, "acknowledged")
+        var records: [ServerRecord] = []
+        for saved in sent.savedRecords {
+            guard let record = Schema.serverRecord(saved, acknowledged: true) else { continue }
+            records.append(record)
+            // An acknowledgement without the fields its kind needs is left alone, so the
+            // record stays unsent; its keys say what the server returned.
+            if record.fields == nil { log("UNREADABLE acknowledged \(record.id): keys=\(saved.allKeys().sorted())") }
+        }
         records += sent.deletedRecordIDs.compactMap { Schema.deletion($0, acknowledged: true) }
         var status: SyncStatus? = sent.savedRecords.isEmpty ? nil : .ok
         for failure in sent.failedRecordSaves {
@@ -220,14 +226,6 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
         guard let engine else { return }
         self.engine = nil
         Task { [engine] in await engine.cancelOperations() }
-    }
-
-    /// A record of the app's that came back without the fields its kind needs. It is left
-    /// alone, and stays unsent if it was mine; its keys say what the server returned.
-    private func logUnreadable(_ records: [CKRecord], _ how: String) {
-        for record in records where Schema.serverRecord(record).map({ $0.fields == nil }) ?? false {
-            log("UNREADABLE \(how) \(record.recordID.recordName): keys=\(record.allKeys().sorted())")
-        }
     }
 
     private static func names(_ records: [ServerRecord]) -> String {

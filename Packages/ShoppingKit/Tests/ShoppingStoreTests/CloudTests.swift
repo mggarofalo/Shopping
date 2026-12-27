@@ -338,6 +338,18 @@ struct CloudTests {
         #expect(Set(state.pending().keys).isSuperset(of: ["store-aldi", "item-tea", "item-milk"]))
     }
 
+    @Test("home-sharing · Joining keeps what the phone held: the categories stay behind however the phone comes to the Home")
+    func createFindsAJoinedHome() async throws {
+        let state = try await open()
+        try state.run(.addEntry(.category, name: "Fridge"))
+        try state.run(.add(name: "Milk", category: "category-fridge"))
+        // The invitation was accepted in iCloud and the app never heard: Create finds that Home.
+        await cloud.find(SyncState(role: .member, zoneOwner: "_sam", userID: "_alex"))
+        try await state.createHome(named: "Ours", creator: "Alex")
+        #expect(state.role == .member && state.home.categories.isEmpty && state.home.items["item-milk"]?.categoryRef == nil)
+        #expect(!state.pending().keys.contains { $0.hasPrefix("category-") })
+    }
+
     @Test("home-sharing · Leave: my app is back to no Home, and a failure leaves me in it")
     func leave() async throws {
         let state = try await member()

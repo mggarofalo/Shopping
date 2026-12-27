@@ -95,14 +95,16 @@ A Debug build run from Xcode or `xcodebuild` uses the Development environment; o
 
    ```bash
    TEST_RUNNER_CLOUDKIT_DEVELOPMENT=1 xcodebuild test -project Shopping.xcodeproj -scheme Shopping \
-       -destination 'platform=iOS Simulator,id=<id>' -only-testing:UITests/DevelopmentCloudRun
+       -destination 'platform=iOS Simulator,id=<id>' -only-testing:UITests/DevelopmentCloudRun DEVELOPMENT_TEAM=649367BDD4
    ```
 
    `UITests/DevelopmentCloudRun.swift` adds an item, creates the Home as `Owner`, invites a guest and waits for the share sheet with the link. Without the variable it is skipped, so CI never runs it. If it fails it prints what the app said.
 4. The agent saves the app's log for the report: `xcrun simctl spawn <id> log show --last 10m --predicate 'subsystem == "com.mggarofalo.milkandbananas"'`. The lines of category `sync` show the zone, the share and each record sent.
 5. Afterwards the owner may sign the simulator out, and the agent deletes it. The Development data can be cleared in the Console with Reset Environment; before the first deploy that also deletes the record types, so do it only before step 2 or after step 5.
 
-Checked for this section: the simulator build without `CODE_SIGNING_ALLOWED=NO` carries the four entitlements (`codesign -d --entitlements -` on the built app), and on a simulator with no iCloud account the run reaches CloudKit and fails with the app's "This iPhone is not signed in to iCloud." Not checked: the run itself with an account, and that a simulator build's records land in Development and not Production.
+`DEVELOPMENT_TEAM` puts the team in the app's identifier; without it a simulator build is signed as `FAKETEAMID.com.mggarofalo.milkandbananas`.
+
+Checked for this section, on a simulator with no iCloud account (SHOPPING-578): the build is signed "to run locally" with no profile and carries the container, CloudKit, `aps-environment` and one-time-link entitlements; the app registers for remote notifications, which a build made with `CODE_SIGNING_ALLOWED=NO` cannot; and the run reaches CloudKit, which answers "No iCloud account is configured", shown by the app as "This iPhone is not signed in to iCloud." Not checked: the run with an account, and that a simulator build's records land in Development and not Production.
 
 ## Checked and not checked
 

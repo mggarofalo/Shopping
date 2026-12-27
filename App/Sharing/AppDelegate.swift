@@ -38,6 +38,8 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // Its absence from the log means the system reused a scene made by a build without this delegate.
+        Logger.sync.notice("the scene delegate is connected")
         guard let metadata = connectionOptions.cloudKitShareMetadata else { return }
         Logger.sync.notice("invitation opened at launch")
         Self.opened(metadata)

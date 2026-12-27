@@ -20,12 +20,18 @@ struct SharingSection: View {
                 } label: {
                     Label("Create Home", systemImage: "house")
                 }
+                .disabled(invitations.isJoining)
                 LabeledContent {
                     if invitations.isJoining {
                         ProgressView()
                     } else {
-                        PasteButton(payloadType: URL.self) { links in
-                            if let link = links.first { invitations.open(.link(link)) }
+                        // A copied link is a URL from some apps and plain text from others.
+                        PasteButton(supportedContentTypes: [.url, .plainText]) { items in
+                            guard let item = items.first else { return }
+                            _ = item.loadObject(ofClass: String.self) { text, _ in
+                                guard let link = text.flatMap({ URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }) else { return }
+                                Task { @MainActor in invitations.open(.link(link)) }
+                            }
                         }
                         .labelStyle(.iconOnly)
                         .buttonBorderShape(.capsule)
@@ -105,7 +111,7 @@ private struct InviteRow: View {
             if isInviting { ProgressView() }
         }
         .sheet(isPresented: $link.isPresent()) {
-            if let link { ShareSheet(url: link).presentationDetents([.medium, .large]) }
+            if let link { ShareSheet(url: link) { self.link = nil }.presentationDetents([.medium, .large]) }
         }
         .sharingFailureAlert($failure)
     }

@@ -8,7 +8,7 @@ import XCTest
 /// simulator signed in to iCloud and an app built with its entitlements:
 ///
 ///     TEST_RUNNER_CLOUDKIT_DEVELOPMENT=1 xcodebuild test -project Shopping.xcodeproj -scheme Shopping \
-///         -destination 'platform=iOS Simulator,id=<id>' -only-testing:UITests/DevelopmentCloudRun
+///         -destination 'platform=iOS Simulator,id=<id>' -only-testing:UITests/DevelopmentCloudRun DEVELOPMENT_TEAM=649367BDD4
 @MainActor
 final class DevelopmentCloudRun: XCTestCase {
     func testCreateHomeAndInvite() throws {
@@ -21,7 +21,7 @@ final class DevelopmentCloudRun: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        // One record of each kind the screens can make here: an item, on the list and in my cart.
+        // Something for the Home to hold besides its name and its owner: an item, on the list.
         if !app.row("Development milk").waitForExistence(timeout: 5) {
             let add = app.textFields["Add an item"]
             add.tap()
@@ -29,7 +29,7 @@ final class DevelopmentCloudRun: XCTestCase {
         }
 
         app.tabBars.buttons["Settings"].tap()
-        if app.buttons["Create Home"].exists {
+        if app.buttons["Create Home"].waitForExistence(timeout: 5) {
             app.buttons["Create Home"].tap()
             let myName = app.textFields["Your name"]
             myName.tap()
