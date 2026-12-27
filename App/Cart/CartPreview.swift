@@ -11,6 +11,7 @@ enum CartPreview {
     static var alreadyPurchased: HomeState {
         HomeState(home: build { home in
             let milk = try milkID(in: home)
+            home = try home.applying(.cart(item: milk)).home
             home = try home.applying(.cart(item: milk), by: Fixture.alexID).home
             home = try home.applying(.checkout, by: Fixture.alexID).home
         })

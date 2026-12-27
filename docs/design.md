@@ -65,7 +65,9 @@ Measured by signposts read by three XCTest performance tests, with loose bounds 
 
 ## 7. Watch
 
-An independent watchOS app with its own engine and file, using the same core and sync packages. It shows the list for a chosen store, carts, uncarts, checks out and undoes. With no Home it says to set up on the iPhone. No WatchConnectivity. It fetches when it becomes active.
+An independent watchOS app with its own engine and file, using the same core and sync packages. It shows the list for a chosen store, carts and uncarts with one tap on a row, checks out, and offers Undo right after a checkout as the iPhone does. With no Home it says to set up on the iPhone. No WatchConnectivity. It fetches when it becomes active.
+
+Built so far (SHOPPING-576): the screens, on the Watch's own `home.json`. `WatchLaunch` in `Watch/WatchApp.swift` is the one place that decides where the Home comes from: the file when it is there, otherwise the state with no Home. Sync replaces that and nothing else. The target `MilkAndBananasWatch` (bundle ID `com.mggarofalo.milkandbananas.watchkitapp`, companion `com.mggarofalo.milkandbananas`, runs independently) has its own scheme, `Watch`, and is not embedded in the iPhone app. Embedding needs an `Embed Watch Content` phase and a target dependency in the iPhone target, an App Store profile for the Watch bundle ID, and in `scripts/archive.sh` that profile on the Watch target and in the export options.
 
 ## 8. Shortcuts
 
@@ -82,6 +84,7 @@ Packages/ShoppingKit
 App/             iOS views, App Intents: Groceries, Catalog, Cart, Settings, Shared
 Watch/           watchOS views
 UITests/
+WatchUITests/
 ```
 
 - Every change is a `Command` run through `Home.applying`, which returns the new `Home` and an undo entry or throws a typed `Refusal`. Views call `HomeState.run` and read its ready values (`list`, `cart`, `catalog`, `addMatches`, settings rows, `storeNeeds`); they never group, filter or sort. One command is one undo step, so the listed item's editor saves the item's category and stores and its listing details with one command (`editListed`). The exception is a run of quantity steps in the cart: `HomeState.run(_:extendingUndo:)` folds each later step into the undo entry of the step just before it.
@@ -90,7 +93,7 @@ UITests/
 - Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
 - Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
 - Fixtures are JSON files that only Debug builds include: the Release configuration leaves the `ShoppingFixtures` product out of the app (`EXCLUDED_SOURCE_FILE_NAMES`), and code that uses it sits inside `#if DEBUG`. CI builds Release and fails if the app holds a fixture.
-- `Shopping.xcodeproj` holds the `MilkAndBananas` app target and the `UITests` target as folder-synchronized groups, so adding a file never edits the project file. A Debug launch with `-fixture <name>` starts on a fixture Home in a temporary directory.
+- `Shopping.xcodeproj` holds the `MilkAndBananas` app target and the `UITests` target, and for the Watch `MilkAndBananasWatch` and `WatchUITests`, as folder-synchronized groups, so adding a file never edits the project file. The Watch target also compiles a few files of `App/` by reference. A Debug launch with `-fixture <name>` starts on a fixture Home in a temporary directory.
 - Target: about 8,000 lines of app and tests at switchover, against roughly 100,000 in the old app. Reported in each milestone PR.
 
 ## 10. Tests and CI
