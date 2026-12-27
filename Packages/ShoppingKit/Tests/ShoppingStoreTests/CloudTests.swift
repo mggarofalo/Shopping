@@ -278,6 +278,7 @@ struct CloudTests {
         try state.run(.cart(item: "item-milk"))
         await cloud.fail(.unreachable)
         await #expect(throws: CloudFailure.unreachable) { try await state.leave() }
+        await state.waitForSave()
         #expect(state.syncStatus == .ok && state.cart.total == 1 && state.members.count == 2 && state.pending().count == 1)
         await cloud.fail(nil)
         try await state.leave()
