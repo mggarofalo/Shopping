@@ -77,3 +77,9 @@ Shown the minimalism pass in progress, where a row prints a store only for a res
 The user said: "one thing that was helpful in the previous app version was having a count of exclusive/available items at each store. helped me to see at a glance whether I needed to go to a certain store. can you send a couple of agents to redesign that given the outcome I'm looking for (a way to know whether I need to go to a store)?"
 
 SHOPPING-572 is that redesign. The user asked for the outcome and chose none of its details. Two designers proposed designs independently and one worker combined them; every choice is theirs and changeable: the figures sit under each store's name in the filter menu and nowhere else, as `3 only here` and `1 here or elsewhere`; `Any store` items count at no store, which drops the old app's second figure; an item in anyone's cart does not count, where the old app left out only the shopper's own cart; a store with nothing to buy is a bare name.
+
+## 2026-12-27 · Store figures: icons, not words
+
+On the build that shows `1 only here` and `1 here or elsewhere` under each store in the filter menu, the user said: "I don't like how many words you've added. can we do this with icons? I didn't love the locked/unlocked padlock for this, but icons > words."
+
+SHOPPING-573 draws each figure as a mark and its number. The user asked for icons in place of words and chose none of the details. The orchestrator chose the circle pair, filled for only here and hollow for here or elsewhere (`● 3   ○ 1`), on one line, with what is counted left as it was and the words kept for VoiceOver. The worker found that the system's menu drops an SF Symbol placed under a row's name and does not draw a row's one symbol at the accessibility text sizes, so the marks are characters.
