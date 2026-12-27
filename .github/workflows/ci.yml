@@ -41,6 +41,7 @@ jobs:
       - name: Toolchain
         run: |
           echo "BUILD=-project Shopping.xcodeproj -scheme Shopping -derivedDataPath $RUNNER_TEMP/DerivedData CODE_SIGNING_ALLOWED=NO" >> "$GITHUB_ENV"
+          echo "WATCH=-project Shopping.xcodeproj -scheme Watch -derivedDataPath $RUNNER_TEMP/DerivedData CODE_SIGNING_ALLOWED=NO" >> "$GITHUB_ENV"
           sw_vers
           xcodebuild -version
           xcrun simctl list runtimes
@@ -83,6 +84,35 @@ jobs:
           path: ${{ runner.temp }}/UITests.xcresult
           retention-days: 7
 
-      - name: Delete the simulator
+      # The Watch app has its own scheme and is not part of the iPhone app yet. It comes after
+      # the iPhone's UI tests so that its simulator is not booting while they run.
+      - name: Build the Watch app, Release (no fixtures)
+        run: |
+          xcodebuild build $WATCH -configuration Release -destination 'generic/platform=watchOS Simulator'
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-watchsimulator/MilkAndBananasWatch.app"
+          if [ -e "$app/ShoppingKit_ShoppingFixtures.bundle" ] || nm "$app/MilkAndBananasWatch" | grep -qi fixture; then
+            echo "::error::The Release Watch app contains fixtures."
+            exit 1
+          fi
+
+      - name: Watch UI tests
+        run: |
+          type=$(xcrun simctl list devicetypes --json | jq -r '[.devicetypes[] | select(.productFamily == "Apple Watch")] | first | .identifier')
+          WATCH_SIMULATOR=$(xcrun simctl create ci-watch "$type")
+          echo "WATCH_SIMULATOR=$WATCH_SIMULATOR" >> "$GITHUB_ENV"
+          xcodebuild test $WATCH -destination "platform=watchOS Simulator,id=$WATCH_SIMULATOR" -resultBundlePath "$RUNNER_TEMP/WatchUITests.xcresult"
+
+      - name: Keep the Watch result bundle of a failed run
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: WatchUITests.xcresult
+          path: ${{ runner.temp }}/WatchUITests.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Delete the simulators
         if: always()
-        run: if [ -n "$SIMULATOR" ]; then xcrun simctl delete "$SIMULATOR"; fi
+        run: |
+          if [ -n "$SIMULATOR" ]; then xcrun simctl delete "$SIMULATOR"; fi
+          if [ -n "$WATCH_SIMULATOR" ]; then xcrun simctl delete "$WATCH_SIMULATOR"; fi

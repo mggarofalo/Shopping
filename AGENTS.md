@@ -73,6 +73,14 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
   xcrun simctl delete <id>
   ```
   Add `-only-testing:UITests/<Class>` to run one class. `UITests/ResponsivenessTests` prints the launch, keyboard and add times it read from the app's signposts (lines starting `MEASURE`); they are a Debug build on a simulator under the test runner, not the phone's.
+- Build the Watch app for the Watch simulator, Debug then Release, and run its UI tests on a Watch simulator of your own:
+  ```bash
+  xcodebuild build -project Shopping.xcodeproj -scheme Watch -configuration Debug -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO
+  xcodebuild build -project Shopping.xcodeproj -scheme Watch -configuration Release -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO
+  xcrun simctl create Shopping-<issue>-watch "Apple Watch Series 11 (46mm)"
+  xcodebuild test -project Shopping.xcodeproj -scheme Watch -destination 'platform=watchOS Simulator,id=<id>' CODE_SIGNING_ALLOWED=NO
+  ```
+  The Watch app takes `-fixture` too (bundle ID `com.mggarofalo.milkandbananas.watchkitapp`); there `empty` is a Watch with no Home.
 - Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000`, `empty` and `unreadable`.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every PR.
 
@@ -91,6 +99,7 @@ scripts/upload.sh build/testflight/<build>/export/MilkAndBananas.ipa
 
 ## Project layout
 
-- `Shopping.xcodeproj` has two targets, `MilkAndBananas` (the app, folder `App/`) and `UITests` (folder `UITests/`), and one scheme, `Shopping`. Both folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
+- `Shopping.xcodeproj` has four targets and two schemes. Scheme `Shopping`: `MilkAndBananas` (the iPhone app, folder `App/`) and `UITests` (folder `UITests/`). Scheme `Watch`: `MilkAndBananasWatch` (the Watch app, folder `Watch/`) and `WatchUITests` (folder `WatchUITests/`). All four folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
+- The Watch target also compiles five files of `App/`, listed in the project's `Shared with the Watch` group: `FixtureLaunch`, `Shared/PreviewHome`, `Shared/RefusalAlert`, `Shared/SaveErrorAlert` and `Cart/CartPreview`. Keep them free of iOS-only API. The Watch app is not embedded in the iPhone app yet, so the `Shopping` scheme and `scripts/archive.sh` do not build it.
 - One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Shared` holds what more than one area uses: `ItemRow`, `AddField` (a field that adds on Return and keeps the keyboard), `refusalAlert(_:)`, `saveErrorAlert()` (a sheet's content calls `saveErrorAlertInSheet()`), `CategoryPicker` and `StoresMenu`, `NothingMatches`, `previewHome()`.
 - Fixtures exist only in Debug. Put any use of `ShoppingFixtures` inside `#if DEBUG`; previews call `.previewHome()` instead.

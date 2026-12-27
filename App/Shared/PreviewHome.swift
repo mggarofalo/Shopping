@@ -16,12 +16,3 @@ extension View {
         #endif
     }
 }
-
-extension ItemRow {
-    /// Every listed row of the preview Home, for previewing row layouts.
-    @ViewBuilder static var previewRows: some View {
-        #if DEBUG
-        ForEach(Fixture.typical.home.listContent().sections.flatMap(\.rows)) { ItemRow(row: $0) }
-        #endif
-    }
-}
