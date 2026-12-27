@@ -1,0 +1,354 @@
+import Foundation
+import ShoppingCore
+import ShoppingFixtures
+import Testing
+@testable import ShoppingStore
+
+/// iCloud, as far as `HomeState` can tell: it records what it was asked and fails on demand.
+actor FakeCloud: HomeCloud {
+    private(set) var log: [String] = []
+    private(set) var queued: [String: Bool] = [:]
+    private var found: SyncState?
+    private var failure: CloudFailure?
+
+    func find(_ location: SyncState?) { found = location }
+    func fail(_ failure: CloudFailure?) { self.failure = failure }
+
+    private func step(_ name: String) throws(CloudFailure) {
+        if let failure { throw failure }
+        log.append(name)
+    }
+
+    func locate(creating: Bool) throws(CloudFailure) -> SyncState? {
+        try step("locate")
+        return found ?? (creating ? SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam") : nil)
+    }
+
+    func start(_ sync: SyncState) { log.append("start") }
+    func stop() { log.append("stop") }
+
+    func enqueue(_ records: [String: Bool]) {
+        queued = records
+        log.append("enqueue")
+    }
+
+    func refresh() throws(CloudFailure) { try step("refresh") }
+
+    func invite() throws(CloudFailure) -> Invitation {
+        try step("invite")
+        return Invitation(participantID: "p-alex", url: URL(string: "https://example.com/invitation")!)
+    }
+
+    func removeParticipant(participantID: String?, userID: String?) throws(CloudFailure) {
+        try step("remove \(participantID ?? "nil") \(userID ?? "nil")")
+    }
+
+    func leave() throws(CloudFailure) { try step("leave") }
+}
+
+@MainActor @Suite("ShoppingStore with iCloud")
+struct CloudTests {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "shoppingkit-\(UUID().uuidString)")
+    let defaults = UserDefaults(suiteName: "shoppingkit-\(UUID().uuidString)")!
+    let cloud = FakeCloud()
+
+    func open(attached: Bool = true) async throws -> HomeState {
+        let state = HomeState(store: try HomeStore(directory: directory), defaults: defaults)
+        if attached { await state.attach(cloud) }
+        return state
+    }
+
+    /// The owner's phone with the small fixture in iCloud and everything acknowledged.
+    func owner() async throws -> HomeState {
+        try await HomeStore(directory: directory).save(HomeStore.Contents(home: Fixture.small.home))
+        let state = try await open()
+        try await state.createHome(named: "Our house", creator: "Sam")
+        await state.fetchFinished()
+        await acknowledge(state)
+        return state
+    }
+
+    /// A member's phone that joined as the invited `Alex`.
+    func member() async throws -> HomeState {
+        let state = try await open()
+        try await state.joined(SyncState(role: .member, zoneOwner: "_sam", userID: "_alex", participantID: "p-alex"))
+        await state.receive([
+            server(.home, Home.recordID, ["name": .string("Our house")]),
+            server(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
+            server(.member, "member-1", ["name": .string("Alex"), "participantID": .string("p-alex")]),
+            server(.item, "item-milk", ["name": .string("Milk"), "listing": .object(["id": .string("l1"), "addedAt": .number(1)])]),
+        ])
+        await state.fetchFinished()
+        await acknowledge(state, as: "_alex")
+        return state
+    }
+
+    func server(_ kind: RecordKind, _ id: String, _ fields: [String: JSONValue], by user: String = "_sam") -> ServerRecord {
+        ServerRecord(kind: kind, id: id, fields: .object(fields), tag: Data(), modifiedBy: user)
+    }
+
+    /// The server takes everything unsent as it is.
+    func acknowledge(_ state: HomeState, as user: String = "_sam", tagSize: Int = 0) async {
+        await state.waitForSave()
+        let sent = state.outgoing(Array(state.pending().keys))
+        await state.receive(sent.map {
+            ServerRecord(kind: $0.kind, id: $0.name, fields: $0.fields, tag: Data(count: tagSize), modifiedBy: user)
+        })
+    }
+
+    @Test("Without iCloud attached the app is as before: nothing is tracked and nothing can be shared")
+    func localOnly() async throws {
+        let state = try await open(attached: false)
+        try state.run(.add(name: "Milk"))
+        await state.waitForSave()
+        #expect(state.syncStatus == .local && state.pending().isEmpty && state.me == Member.localID)
+        #expect(state.members.map(\.isMe) == [true])
+        await #expect(throws: CloudFailure.notAllowed) { try await state.createHome(named: "Ours", creator: "Sam") }
+        #expect(try await state.findHome() == false)
+        try await state.refresh()
+    }
+
+    @Test("home-sharing · Create a Home: the list already on the phone becomes the Home's, and is sent")
+    func create() async throws {
+        let local = Fixture.small.home
+        try await HomeStore(directory: directory).save(HomeStore.Contents(home: local))
+        let state = try await open()
+        try state.run(.add(name: "Brand new"))
+        try await state.createHome(named: "Our house", creator: "Sam")
+        #expect(state.home.name == "Our house" && state.home.items.count == local.items.count + 1)
+        #expect(state.syncStatus == .ok && state.list.sections.flatMap(\.rows).contains { $0.name == "Brand new" })
+        await state.fetchFinished()
+        await state.waitForSave()
+        #expect(state.me == "member-_sam" && state.members.first.map { $0.isOwner && $0.isMe && $0.name == "Sam" } == true)
+        #expect(state.cart.total == Fixture.small.home.cartContent().total)
+        let queued = await cloud.queued
+        #expect(queued.count == state.pending().count && queued["item-brand%20new"] == false && queued[Home.recordID] == false)
+        let log = await cloud.log
+        #expect(log.first == "locate" && log.contains("start"))
+
+        // Force-quit before anything is sent: the next launch still knows what to send.
+        let reopened = try await open()
+        #expect(reopened.home == state.home && reopened.pending() == state.pending() && reopened.me == "member-_sam")
+        #expect(await cloud.log.last == "start")
+    }
+
+    @Test("home-sharing · Failures can be retried: creating with no connection leaves the Home on the phone as it was")
+    func createFails() async throws {
+        let state = try await open()
+        try state.run(.add(name: "Milk"))
+        await cloud.fail(.unreachable)
+        await #expect(throws: CloudFailure.unreachable) { try await state.createHome(named: "Ours", creator: "Sam") }
+        #expect(state.syncStatus == .local && state.home.name == "Home" && state.list.total == 1)
+        await cloud.fail(nil)
+        try await state.createHome(named: "Ours", creator: "Sam")
+        #expect(state.syncStatus == .ok && state.list.total == 1)
+    }
+
+    @Test("sync · Offline changes are kept and sent: a change is queued once it is on disk, and survives a relaunch")
+    func offlineChange() async throws {
+        let state = try await owner()
+        #expect(state.pending().isEmpty)
+        try state.run(.add(name: "Oat milk"))
+        #expect(state.pending().isEmpty)
+        await state.waitForSave()
+        #expect(await cloud.queued == ["item-oat%20milk": false])
+        let reopened = try await open()
+        #expect(reopened.pending() == ["item-oat%20milk": false])
+        #expect(reopened.outgoing(["item-oat%20milk", "item-nothing"]).map(\.name) == ["item-oat%20milk"])
+
+        try reopened.run(.deleteItem(item: "item-oat%20milk"))
+        await reopened.waitForSave()
+        #expect(reopened.pending().isEmpty)
+    }
+
+    @Test("undo-and-restore · A change that cannot be saved is undone, and is never sent")
+    func rolledBackChangeIsNotSent() async throws {
+        let state = try await owner()
+        let before = await cloud.log.count
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        try state.run(.add(name: "Oat milk"))
+        await state.waitForSave()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        #expect(state.saveError != nil && state.pending().isEmpty && state.outgoing(["item-oat%20milk"]).isEmpty)
+        #expect(await cloud.log.count == before)
+    }
+
+    @Test("undo-and-restore · Notice when my change was replaced: it stays through a relaunch, and Restore applies mine again")
+    func notice() async throws {
+        let state = try await owner()
+        let milk = try #require(try state.run(.add(name: "Milk")))
+        try state.run(.editListing(item: milk, ListingEdit(quantity: 3)))
+        await acknowledge(state)
+        var theirs = try #require(state.home.record(.item, milk))
+        if case .object(var fields) = theirs, case .object(var listing)? = fields["listing"] {
+            listing["quantity"] = .number(1)
+            fields["listing"] = .object(listing)
+            theirs = .object(fields)
+        }
+        await state.receive([ServerRecord(kind: .item, id: milk, fields: theirs, tag: Data(), modifiedBy: "_alex")])
+        #expect(state.home.items[milk]?.listing?.quantity == 1 && state.notices.count == 1)
+
+        let reopened = try await open()
+        let notice = try #require(reopened.notices.first)
+        #expect(notice.overwrite.path == ["listing", "quantity"])
+        try reopened.restore(notice)
+        await reopened.waitForSave()
+        #expect(reopened.home.items[milk]?.listing?.quantity == 3 && reopened.notices.isEmpty)
+        #expect(reopened.pending() == [milk: false])
+        #expect(try await open().notices.isEmpty)
+    }
+
+    @Test("home-sharing · Invite by name and link: the typed name is listed as not yet joined")
+    func invite() async throws {
+        let state = try await owner()
+        let url = try await state.invite(name: "Alex")
+        #expect(url.absoluteString == "https://example.com/invitation")
+        #expect(state.members.map(\.name) == ["Sam", "Alex"] && state.members.map(\.joined) == [true, false])
+        await state.waitForSave()
+        #expect(state.pending().count == 1)
+
+        // A name that cannot be used is refused before iCloud is asked for a link.
+        let asked = await cloud.log.count { $0 == "invite" }
+        await #expect(throws: Refusal.nameTaken(existing: "Alex")) { try await state.invite(name: "alex") }
+        #expect(await cloud.log.count { $0 == "invite" } == asked)
+
+        await cloud.fail(.unreachable)
+        await #expect(throws: CloudFailure.unreachable) { try await state.invite(name: "Robin") }
+        #expect(state.members.count == 2)
+    }
+
+    @Test("home-sharing · Cancel an invitation and Remove a member: the participant goes first, then the member")
+    func remove() async throws {
+        let state = try await owner()
+        _ = try await state.invite(name: "Alex")
+        let alex = try #require(state.members.last?.id)
+        await cloud.fail(.unreachable)
+        await #expect(throws: CloudFailure.unreachable) { try await state.remove(member: alex) }
+        #expect(state.members.count == 2)
+        await cloud.fail(nil)
+        try await state.remove(member: alex)
+        #expect(state.members.map(\.name) == ["Sam"])
+        #expect(await cloud.log.contains("remove p-alex nil"))
+    }
+
+    @Test("home-sharing · Join from a link: the joiner is the invited name and sees the Home's list")
+    func join() async throws {
+        let state = try await member()
+        #expect(state.home.name == "Our house" && state.me == "member-1" && state.unclaimed.isEmpty)
+        #expect(state.members.map(\.name) == ["Sam", "Alex"] && state.members.map(\.isOwner) == [true, false])
+        #expect(state.members.map(\.joined) == [true, true] && state.list.total == 1)
+        try state.run(.cart(item: "item-milk"))
+        #expect(state.cart.total == 1 && state.home.cart.keys.first == "cart-item-milk-member-1")
+    }
+
+    @Test("home-sharing · Join from a link: with no match the joiner picks from the names still not joined")
+    func ask() async throws {
+        let state = try await open()
+        try state.run(.add(name: "Tea"))
+        try state.run(.cart(item: "item-tea"))
+        try await state.joined(SyncState(role: .member, zoneOwner: "_sam", userID: "_alex"))
+        await state.receive([
+            server(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
+            server(.member, "member-1", ["name": .string("Alex"), "participantID": .string("p-alex")]),
+            server(.member, "member-2", ["name": .string("Robin"), "participantID": .string("p-robin")]),
+        ])
+        await state.fetchFinished()
+        #expect(state.unclaimed.map(\.name) == ["Alex", "Robin"] && state.me == Member.localID && state.cart.total == 1)
+        state.claim(member: "member-2")
+        #expect(state.unclaimed.isEmpty && state.me == "member-2" && state.cart.total == 1)
+        #expect(state.members.map(\.isMe) == [false, false, true] && state.undoTitle == nil)
+    }
+
+    @Test("home-sharing · Leave: my app is back to no Home, and a failure leaves me in it")
+    func leave() async throws {
+        let state = try await member()
+        try state.run(.cart(item: "item-milk"))
+        await cloud.fail(.unreachable)
+        await #expect(throws: CloudFailure.unreachable) { try await state.leave() }
+        #expect(state.syncStatus == .ok && state.list.total + state.cart.total == 1)
+        await cloud.fail(nil)
+        try await state.leave()
+        #expect(state.syncStatus == .local && state.home == Home(name: "Home") && state.pending().isEmpty)
+        #expect(await cloud.log.suffix(2) == ["leave", "stop"])
+        #expect(try await open().home == Home(name: "Home"))
+    }
+
+    @Test("home-sharing · Leave is for members: the owner cannot leave")
+    func ownerCannotLeave() async throws {
+        let state = try await owner()
+        await #expect(throws: CloudFailure.notAllowed) { try await state.leave() }
+        #expect(state.syncStatus == .ok)
+    }
+
+    @Test("home-sharing · Remove a member: the removed member's app stops showing the Home's list")
+    func removed() async throws {
+        let state = try await member()
+        await state.homeGone()
+        #expect(state.syncStatus == .accessLost && state.home == Home(name: "Home") && state.notices.isEmpty)
+    }
+
+    @Test("When the Home's zone is gone on the owner's phone, the list stays on the phone and is not sent again")
+    func ownerZoneGone() async throws {
+        let state = try await owner()
+        let (items, cart) = (state.home.items.keys.sorted(), state.cart)
+        await state.homeGone()
+        #expect(state.syncStatus == .local && state.home.items.keys.sorted() == items && state.pending().isEmpty)
+        #expect(state.me == Member.localID && state.cart == cart && state.members.contains { $0.isMe && $0.name == "Sam" })
+        try state.run(.add(name: "Oat milk"))
+        await state.waitForSave()
+        #expect(state.pending().isEmpty)
+        // It can be put in iCloud again, and everything is sent again.
+        try await state.createHome(named: "Our house", creator: "Sam")
+        await state.fetchFinished()
+        #expect(state.me == "member-_sam" && state.cart == cart && state.pending().count > items.count)
+    }
+
+    @Test("sync · Sync trouble is stated plainly: the status follows what iCloud reports, and the data stays")
+    func status() async throws {
+        let state = try await owner()
+        let home = state.home
+        for status in [SyncStatus.signedOut, .otherAccount, .storageFull, .ok] {
+            state.report(status)
+            #expect(state.syncStatus == status && state.home == home)
+        }
+        await cloud.fail(.unreachable)
+        await #expect(throws: CloudFailure.unreachable) { try await state.refresh() }
+        #expect(state.home == home)
+    }
+
+    @Test("The engine's state is saved with the Home, and comes back at launch")
+    func engineState() async throws {
+        let state = try await owner()
+        await state.engineState(Data([1, 2, 3]))
+        #expect(try HomeStore(directory: directory).initial.sync?.engine == Data([1, 2, 3]))
+    }
+
+    @Test("responsiveness · Cold launch with a Home in iCloud: the server's bookkeeping for 1,000 items stays cheap")
+    func launchCostWithSync() async throws {
+        try await HomeStore(directory: directory).save(HomeStore.Contents(home: Fixture.items1000.home))
+        let state = try await open()
+        try await state.createHome(named: "Our house", creator: "Sam")
+        await state.fetchFinished()
+        let clock = ContinuousClock()
+        func milliseconds(_ duration: Duration) -> Double {
+            Double(duration.components.attoseconds) / 1e15 + Double(duration.components.seconds) * 1000
+        }
+        let sent = state.outgoing(Array(state.pending().keys))
+        // 1,700 bytes is what one record's system fields archive to.
+        let records = sent.map { ServerRecord(kind: $0.kind, id: $0.name, fields: $0.fields, tag: Data(count: 1_700), modifiedBy: "_alex") }
+        let pure = clock.measure { _ = state.home.merging(records, sync: state.sync!, undo: []) }
+        let merge = await clock.measure { await state.receive(records) }
+        #expect(state.pending().isEmpty)
+        var reopened = try await open()
+        let launch = try (0..<9).map { _ in try clock.measure { reopened = HomeState(store: try HomeStore(directory: directory), defaults: defaults) } }.sorted()[4]
+        var number = 0
+        let write = try (0..<9).map { _ in
+            number += 1
+            return try clock.measure { try reopened.run(.add(name: "Brand new item \(number)")) }
+        }.sorted()[4]
+        let size = try Data(contentsOf: directory.appending(path: "home.json")).count
+        print(String(format: "MEASURE items-1000 in iCloud: file %d KB, launch read %.2f ms, write %.2f ms, merging %d fetched records %.2f ms on the main actor, %.2f ms until saved",
+                     size / 1024, milliseconds(launch), milliseconds(write), records.count, milliseconds(pure), milliseconds(merge)))
+        #expect(milliseconds(launch) < 400)
+    }
+}

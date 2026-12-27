@@ -30,6 +30,10 @@ public enum Command: Equatable, Sendable {
     case deleteEntry(SettingsKind, id: String)
     /// Applies my replaced value again.
     case restore(Overwrite)
+    /// Adds a member who is invited and has not joined, under the name typed for them.
+    case addMember(name: String, participantID: String)
+    /// Takes a member, joined or only invited, out of the Home with their cart.
+    case removeMember(member: String)
 }
 
 /// What a catalog item remembers.
@@ -220,6 +224,22 @@ extension Home {
                 return current?.setting(overwrite.mine, at: overwrite.path[...])
             }
             return ("Restore", overwrite.recordID)
+
+        case let .addMember(name, participantID):
+            let name = Names.display(name)
+            guard !name.isEmpty else { throw .emptyName }
+            if let other = members.values.first(where: { Names.key($0.name) == Names.key(name) }) {
+                throw .nameTaken(existing: other.name)
+            }
+            let id = "member-\(newID().prefix(8))"
+            members[id] = Member(name: name, participantID: participantID)
+            return ("Invite \(name)", id)
+
+        case let .removeMember(id):
+            guard let member = members[id] else { throw .notFound }
+            members[id] = nil
+            cart = cart.filter { $0.value.memberRef != id }
+            return ("Remove \(member.name)", id)
         }
     }
 
