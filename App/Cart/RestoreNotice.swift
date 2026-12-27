@@ -45,7 +45,7 @@ struct RestoreNotice: View {
         case .category: home.categories[id]?.name
         case .person: home.people[id]?.name
         case .member: home.members[id]?.name
-        case .cart: nil
+        case .cart, .home: nil
         }
         return name ?? "an item"
     }

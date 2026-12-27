@@ -1,0 +1,48 @@
+DEFINE SCHEMA
+
+    RECORD TYPE Home (
+        name STRING
+    );
+
+    RECORD TYPE Member (
+        name STRING,
+        participantID STRING,
+        userID STRING
+    );
+
+    RECORD TYPE Store (
+        name STRING,
+        order INT64
+    );
+
+    RECORD TYPE Category (
+        name STRING,
+        order INT64
+    );
+
+    RECORD TYPE Person (
+        name STRING,
+        order INT64
+    );
+
+    RECORD TYPE Item (
+        name STRING,
+        categoryRef STRING,
+        storeRefs LIST<STRING>,
+        note STRING,
+        oneTime INT64,
+        listingID STRING,
+        quantity INT64,
+        listNote STRING,
+        personRef STRING,
+        addedAt TIMESTAMP,
+        purchasedAt TIMESTAMP,
+        purchasedBy STRING
+    );
+
+    RECORD TYPE CartEntry (
+        itemRef STRING,
+        memberRef STRING,
+        listingID STRING,
+        cartedAt TIMESTAMP
+    );
