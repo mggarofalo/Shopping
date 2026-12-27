@@ -102,7 +102,6 @@ public struct Listing: Codable, Equatable, Sendable {
     public internal(set) var quantity: Int?
     public internal(set) var note: String
     public internal(set) var personRef: String?
-    public internal(set) var addedAt: Date
 
     public static let quantityRange = 1...99
 
@@ -123,7 +122,6 @@ public struct CartEntry: Codable, Equatable, Sendable {
     /// Buy anyway. `nil` after Buy anyway on an item that was off the list: the entry then
     /// takes whatever listing exists at checkout and never shows the Already purchased notice.
     public internal(set) var listingID: String?
-    public internal(set) var cartedAt: Date
 
     /// CloudKit allows a record name 255 characters. A very long item name passes that, so
     /// its entry is named by a hash of the item instead.
@@ -179,7 +177,6 @@ extension Listing {
         quantity = try container.decodeIfPresent(Int.self, forKey: .quantity)
         note = try container.value(.note, default: "")
         personRef = try container.decodeIfPresent(String.self, forKey: .personRef)
-        addedAt = try container.decode(Date.self, forKey: .addedAt)
     }
 }
 

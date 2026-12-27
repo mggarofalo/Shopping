@@ -155,6 +155,10 @@ extension HomeState {
     /// Whether the Home on this device is one in iCloud.
     public var isInCloud: Bool { sync != nil }
 
+    /// My part in the Home in iCloud: only the owner invites and removes, only a member
+    /// leaves. `nil` while the Home is on this device only.
+    public var role: SyncState.Role? { sync?.role }
+
     /// Called once, where the app is put together. Syncing starts if the Home is in iCloud.
     public func attach(_ cloud: any HomeCloud) async {
         self.cloud = cloud

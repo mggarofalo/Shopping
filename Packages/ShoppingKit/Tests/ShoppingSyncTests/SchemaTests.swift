@@ -50,13 +50,12 @@ struct SchemaTests {
         }
     }
 
-    @Test("An item is stored flat: its listing is five fields, and an item off the list has none of them")
+    @Test("An item is stored flat: its listing is four fields, and an item off the list has none of them")
     func itemFields() throws {
         let home = try home()
         let milk = try #require(Schema.record(for: Outgoing(name: "item-milk", kind: .item, fields: home.record(.item, "item-milk"), tag: nil), id("item-milk")))
-        #expect(Set(milk.allKeys()) == ["name", "categoryRef", "storeRefs", "oneTime", "listingID", "addedAt", "purchasedAt", "purchasedBy", "note"])
+        #expect(Set(milk.allKeys()) == ["name", "categoryRef", "storeRefs", "oneTime", "listingID", "purchasedAt", "purchasedBy", "note"])
         #expect(milk["oneTime"] as? Int == 0 && milk["storeRefs"] as? [String] == ["store-costco", "store-whole%20foods"])
-        #expect(milk["addedAt"] as? Date == Date(timeIntervalSinceReferenceDate: 800_000_000.5))
         let tea = try #require(Schema.record(for: Outgoing(name: "item-tea", kind: .item, fields: home.record(.item, "item-tea"), tag: nil), id("item-tea")))
         #expect(Set(tea.allKeys()) == ["name", "oneTime"])
 
@@ -80,7 +79,7 @@ struct SchemaTests {
         let fields = try #require(home.record(.item, name))
         let bought = try #require(Schema.record(for: Outgoing(name: name, kind: .item, fields: fields, tag: tag), id(name)))
         #expect(bought.recordID == saved.recordID && bought["listingID"] == nil && bought["name"] as? String == "Milk")
-        #expect(Set(bought.changedKeys()).isSuperset(of: ["listingID", "addedAt", "quantity", "purchasedAt", "name"]))
+        #expect(Set(bought.changedKeys()).isSuperset(of: ["listingID", "quantity", "purchasedAt", "name"]))
         // What comes back acknowledged is the whole record, not only what changed.
         #expect(Schema.serverRecord(bought, acknowledged: true)?.fields == fields)
 

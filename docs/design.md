@@ -165,10 +165,10 @@ Sizes are estimates.
 | Home | name |
 | Member | name (typed), participantID, userID |
 | Store, Category, Person | name, order |
-| Item | name, categoryRef, storeRefs, note, oneTime, listingID, quantity, listNote, personRef, addedAt, purchasedAt, purchasedBy |
-| CartEntry | itemRef, memberRef, listingID, cartedAt |
+| Item | name, categoryRef, storeRefs, note, oneTime, listingID, quantity, listNote, personRef, purchasedAt, purchasedBy |
+| CartEntry | itemRef, memberRef, listingID |
 
-Per device, outside the zone: the undo list, the Restore notices, what is unsent and the engine state (all in the same file as the records), and the selected store. `onList`, `storeRule` and `joinedAt`, which an earlier draft listed, are left out; [sync-schema.md](sync-schema.md) says why.
+Per device, outside the zone: the undo list, the Restore notices, what is unsent and the engine state (all in the same file as the records), and the selected store. `onList`, `storeRule`, `joinedAt`, `addedAt` and `cartedAt`, which an earlier draft listed, are left out; [sync-schema.md](sync-schema.md) says why.
 
 ## Appendix: what was checked in Apple's documentation
 

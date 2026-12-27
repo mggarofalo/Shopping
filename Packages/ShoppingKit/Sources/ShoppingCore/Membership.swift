@@ -86,7 +86,7 @@ extension Home {
             home.cart[key] = nil
             let moved = CartEntry.id(item: entry.itemRef, member: new)
             if home.cart[moved] == nil {
-                home.cart[moved] = CartEntry(itemRef: entry.itemRef, memberRef: new, listingID: entry.listingID, cartedAt: entry.cartedAt)
+                home.cart[moved] = CartEntry(itemRef: entry.itemRef, memberRef: new, listingID: entry.listingID)
             }
         }
         for (key, item) in items where item.purchasedBy == old { home.items[key]?.purchasedBy = new }

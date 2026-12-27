@@ -52,19 +52,18 @@ A name already taken on the device gets a random suffix. A name is cut at 200 ch
 | `Item.quantity` | INT64 | Editing the listed item. Cleared with the listing. | The quantity for this stay on the list, 1 to 99. |
 | `Item.listNote` | STRING | Editing the listed item. Cleared with the listing. | The note for this stay on the list. |
 | `Item.personRef` | STRING | Editing the listed item. Cleared with the listing. | The person this listing is for. |
-| `Item.addedAt` | TIMESTAMP | Listing the item. Cleared with the listing. | When it was listed. |
 | `Item.purchasedAt` | TIMESTAMP | Checkout. The next checkout overwrites it. | One-time items are deleted 7 days after this. |
 | `Item.purchasedBy` | STRING | Checkout: the buyer's member record name. The next checkout overwrites it. | The name in "Already purchased by…". Shown nowhere else. |
 | `CartEntry.itemRef` | STRING | Carting an item. | The item in the cart. |
 | `CartEntry.memberRef` | STRING | Carting an item. | Whose cart it is. |
 | `CartEntry.listingID` | STRING | Carting; "Buy anyway" rewrites it. | The listing that was carted. When the item's `listingID` differs, the entry shows "Already purchased by…". |
-| `CartEntry.cartedAt` | TIMESTAMP | Carting an item. | When it was carted. |
 
 ## What the design's appendix had that this leaves out
 
 - **`Item.onList`.** An item is on the list exactly when it has a `listingID`. A second field could disagree with the first.
 - **`Item.storeRule`.** `ShoppingCore` has no such value. The number of `storeRefs` says it: none, one, or several.
 - **`Member.joinedAt`.** Nothing shows when someone joined. "Joined" is "has a `userID`".
+- **`Item.addedAt` and `CartEntry.cartedAt`.** Nothing reads when an item was listed or carted, and no spec shows it. The schema review (SHOPPING-577) found them unused; SHOPPING-578 removed them from the records and from the phone's file before anything was deployed.
 - **A member named by iCloud user ID.** An invited member needs a record, and a cart, before they have joined, so only the owner's record is named that way. The user ID is the field `Member.userID`.
 
 Each of these can be added later if a need appears.

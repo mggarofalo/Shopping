@@ -35,7 +35,6 @@ DEFINE SCHEMA
         quantity INT64,
         listNote STRING,
         personRef STRING,
-        addedAt TIMESTAMP,
         purchasedAt TIMESTAMP,
         purchasedBy STRING
     );
@@ -43,6 +42,5 @@ DEFINE SCHEMA
     RECORD TYPE CartEntry (
         itemRef STRING,
         memberRef STRING,
-        listingID STRING,
-        cartedAt TIMESTAMP
+        listingID STRING
     );

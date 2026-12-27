@@ -131,6 +131,12 @@ public struct Notice: Codable, Equatable, Identifiable, Sendable {
     public let overwrite: Overwrite
     /// The member whose change it was. `nil` when that could not be told.
     public let by: String?
+
+    public init(id: UUID = UUID(), overwrite: Overwrite, by: String?) {
+        self.id = id
+        self.overwrite = overwrite
+        self.by = by
+    }
 }
 
 /// The Home after server records were merged into it.
