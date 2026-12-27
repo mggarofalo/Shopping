@@ -26,6 +26,16 @@ public final class HomeState {
     public private(set) var undoTitle: String?
     /// Set when a save failed and the unsaved changes were rolled back. The view clears it.
     public var saveError: String?
+    /// My member in the Home: whose cart is mine.
+    public private(set) var me: String
+    /// Whether the Home is in iCloud and, if it cannot sync, why.
+    public internal(set) var syncStatus: SyncStatus
+    public private(set) var members: [MemberRow]
+    /// The members still invited, when I joined and the app could not tell which one I am.
+    /// Not empty means: ask "Which one are you?" and call `claim(member:)`.
+    public internal(set) var unclaimed: [MemberRow] = []
+    /// Values of mine that someone else's change replaced, until dismissed or restored.
+    public internal(set) var notices: [Notice]
 
     /// The store, search and filters of the list and the cart. The store is remembered on this device.
     public var filter: Filter {
@@ -45,14 +55,17 @@ public final class HomeState {
         didSet { if catalogSearch != oldValue { refreshCatalog() } }
     }
 
-    public let me = Member.localID
-
     private static let storeKey = "selectedStore"
     private let store: HomeStore?
     private let defaults: UserDefaults
-    private var undoList: UndoList
+    var undoList: UndoList
     private var names: NameIndex
-    private var saved: HomeStore.Contents
+    /// Exactly what the file holds.
+    private(set) var saved: HomeStore.Contents
+    var sync: SyncState?
+    var cloud: (any HomeCloud)?
+    /// The unsent records last handed to `cloud`.
+    private var queued: [String: Unsent]?
     private var needsSave = false
     private var saveTask: Task<Void, Never>?
     /// The undo entry the last `run` made, while it is still the newest. Only it can be extended.
@@ -60,15 +73,19 @@ public final class HomeState {
 
     /// The app's state, from what the store read at launch.
     public convenience init(store: HomeStore, defaults: UserDefaults = .standard, now: Date = Date()) {
-        self.init(home: store.initial.home, undo: store.initial.undo, store: store, defaults: defaults, now: now)
+        self.init(
+            home: store.initial.home, undo: store.initial.undo, sync: store.initial.sync, notices: store.initial.notices,
+            store: store, defaults: defaults, now: now
+        )
     }
 
     /// State for previews and tests. Without a store nothing is saved.
     public init(
-        home: Home, undo: UndoList = UndoList(), store: HomeStore? = nil,
-        defaults: UserDefaults = .standard, now: Date = Date()
+        home: Home, undo: UndoList = UndoList(), sync: SyncState? = nil, notices: [Notice] = [],
+        store: HomeStore? = nil, defaults: UserDefaults = .standard, now: Date = Date()
     ) {
         let current = home.discardingExpiredOneTimeItems(at: now)
+        let me = sync?.me ?? Member.localID
         let selected = defaults.string(forKey: Self.storeKey).flatMap { current.stores[$0] == nil ? nil : $0 }
         let index = NameIndex(current)
         let initialFilter = Filter(store: selected)
@@ -77,11 +94,18 @@ public final class HomeState {
         self.defaults = defaults
         undoList = undo
         names = index
-        saved = HomeStore.Contents(home: home, undo: undo)
+        saved = HomeStore.Contents(home: home, undo: undo, sync: sync, notices: notices)
+        var noted = sync
+        if current != home { noted?.note(home.changes(to: current)) }
+        self.sync = noted
+        self.notices = notices
+        self.me = me
+        syncStatus = sync == nil ? .local : .ok
+        members = current.memberRows(sync)
         filter = initialFilter
-        list = current.listContent(initialFilter, me: Member.localID, names: index)
-        cart = current.cartContent(initialFilter, me: Member.localID, names: index)
-        checkoutCount = current.checkoutCount(me: Member.localID)
+        list = current.listContent(initialFilter, me: me, names: index)
+        cart = current.cartContent(initialFilter, me: me, names: index)
+        checkoutCount = current.checkoutCount(me: me)
         catalog = current.catalogSections(names: index)
         stores = current.settingsRows(.store)
         storeNeeds = current.storeNeeds()
@@ -105,7 +129,9 @@ public final class HomeState {
             undoList.push(entry)
         }
         extendable = undoList.entries.last?.id == entry.id ? entry.id : nil
-        commit(outcome.home, entry.changes)
+        sync?.note(entry.changes)
+        show(outcome.home, entry.changes)
+        save()
         return outcome.subject
     }
 
@@ -120,6 +146,7 @@ public final class HomeState {
     public func importFile(_ data: Data) throws(ImportError) {
         let imported = try home.importing(try ExportFile.decode(data))
         undoList = UndoList()
+        sync?.note(home.changes(to: imported))
         home = imported
         filter = Filter()
         commit(imported, nil)
@@ -137,15 +164,19 @@ public final class HomeState {
         await saveTask?.value
     }
 
-    private func commit(_ new: Home, _ changes: [RecordChange]?) {
+    /// Shows and saves a Home this device changed, and notes what is now unsent.
+    func commit(_ new: Home, _ changes: [RecordChange]?) {
+        if sync != nil { sync?.note(home.changes(to: new)) }
         show(new, changes)
         save()
     }
 
     /// Makes `new` the Home every value above is drawn from. `changes` is what differs from
     /// the Home shown before, or `nil` when anything may.
-    private func show(_ new: Home, _ changes: [RecordChange]?) {
+    func show(_ new: Home, _ changes: [RecordChange]?) {
         home = new
+        assign(\.me, sync?.me ?? Member.localID)
+        assign(\.members, new.memberRows(sync))
         if let changes { names.update(changes, in: new) } else { names = NameIndex(new) }
         // A store or category that is gone cannot stay selected: the picker no longer has it.
         if let selected = filter.store, new.stores[selected] == nil { filter.store = nil }
@@ -190,20 +221,27 @@ public final class HomeState {
     /// One save runs at a time and always writes the latest state. When a save fails, memory
     /// goes back to what is on disk, so the app never shows a change it could not keep. The
     /// file is written whole or not at all, so `saved` is always exactly what is on disk.
-    private func save() {
+    func save() {
         guard let store else { return }
         needsSave = true
         guard saveTask == nil else { return }
         saveTask = Task {
             while needsSave {
                 needsSave = false
-                let contents = HomeStore.Contents(home: home, undo: undoList)
+                let contents = HomeStore.Contents(home: home, undo: undoList, sync: sync, notices: notices)
                 do {
                     try await store.save(contents)
                     saved = contents
+                    // Only what is on disk is handed to iCloud, so nothing rolled back is sent.
+                    if let cloud, let unsent = contents.sync?.unsent, unsent != queued {
+                        queued = unsent
+                        await cloud.enqueue(pending())
+                    }
                 } catch {
                     needsSave = false
                     undoList = saved.undo
+                    sync = saved.sync
+                    notices = saved.notices
                     show(saved.home, nil)
                     saveError = "Your last change could not be saved and was undone. \(error.localizedDescription)"
                 }

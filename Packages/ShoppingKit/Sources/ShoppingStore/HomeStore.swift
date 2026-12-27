@@ -11,18 +11,29 @@ public actor HomeStore {
     public struct Contents: Codable, Equatable, Sendable {
         public var home: Home
         public var undo: UndoList
+        /// Where the Home lives in iCloud and what has not been sent there. `nil` while
+        /// the Home is on this device only.
+        public var sync: SyncState?
+        /// The Restore notices not yet dismissed.
+        public var notices: [Notice]
 
-        public init(home: Home, undo: UndoList = UndoList()) {
+        public init(home: Home, undo: UndoList = UndoList(), sync: SyncState? = nil, notices: [Notice] = []) {
             self.home = home
             self.undo = undo
+            self.sync = sync
+            self.notices = notices
         }
 
         /// The Home must be readable. An undo list that is absent or unreadable is empty:
-        /// losing Undo is better than refusing to open the Home.
+        /// losing Undo is better than refusing to open the Home. The same goes for the
+        /// notices, and for the sync state: without it the Home is on this device only
+        /// and can be put in iCloud again.
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             home = try container.decode(Home.self, forKey: .home)
             undo = (try? container.decodeIfPresent(UndoList.self, forKey: .undo)) ?? UndoList()
+            sync = try? container.decodeIfPresent(SyncState.self, forKey: .sync)
+            notices = (try? container.decodeIfPresent([Notice].self, forKey: .notices)) ?? []
         }
     }
 

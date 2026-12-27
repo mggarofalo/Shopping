@@ -31,8 +31,11 @@ public enum Names {
     static func recordName(_ prefix: String, _ name: String) -> String {
         let encoded = key(name).addingPercentEncoding(withAllowedCharacters: recordNameCharacters) ?? ""
         guard encoded.count > 200 else { return "\(prefix)-\(encoded)" }
-        // FNV-1a: the same on every device and every launch, unlike `Hasher`.
-        let hash = encoded.utf8.reduce(14_695_981_039_346_656_037 as UInt64) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
-        return "\(prefix)-\(encoded.prefix(183))-\(String(hash, radix: 16))"
+        return "\(prefix)-\(encoded.prefix(183))-\(hash(encoded))"
+    }
+
+    /// FNV-1a: the same on every device and every launch, unlike `Hasher`.
+    static func hash(_ text: String) -> String {
+        String(text.utf8.reduce(14_695_981_039_346_656_037 as UInt64) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }, radix: 16)
     }
 }

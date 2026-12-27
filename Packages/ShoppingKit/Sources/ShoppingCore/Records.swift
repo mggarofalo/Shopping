@@ -22,7 +22,17 @@ public struct Home: Codable, Equatable, Sendable {
         cart = [:]
     }
 
-    /// Adds or renames a member. Until sharing exists this is used only by fixtures and tests.
+    /// The Home under the name given when it is created in iCloud, with the name its
+    /// creator goes by. Only the stand-in member of a device-only Home is renamed.
+    public func named(_ name: String, creator: String) throws(Refusal) -> Home {
+        guard !Names.display(name).isEmpty, !Names.display(creator).isEmpty else { throw .emptyName }
+        var home = self
+        home.name = Names.display(name)
+        home.members[Member.localID]?.name = Names.display(creator)
+        return home
+    }
+
+    /// Adds or renames a member. Used only by fixtures and tests.
     public func addingMember(id: String, name: String) -> Home {
         var home = self
         home.members[id] = Member(name: name)
@@ -32,9 +42,21 @@ public struct Home: Codable, Equatable, Sendable {
 
 /// A shopper in the Home. A cart belongs to a member.
 public struct Member: Codable, Equatable, Sendable {
-    /// The record name of this device's shopper while the app is local only.
+    /// The record name of this device's shopper while the Home is on this device only.
     public static let localID = "member-local"
+    /// The name typed for this member by whoever invited them.
     public internal(set) var name: String
+    /// The share participant made for the invitation: how the joiner is matched to this
+    /// member, and how the participant is found again to cancel or remove.
+    public internal(set) var participantID: String?
+    /// The member's iCloud user record name, written when they join. Absent while invited.
+    public internal(set) var userID: String?
+
+    init(name: String, participantID: String? = nil, userID: String? = nil) {
+        self.name = name
+        self.participantID = participantID
+        self.userID = userID
+    }
 }
 
 /// A store, a category or a person: a name and its place in Settings order.
@@ -103,7 +125,12 @@ public struct CartEntry: Codable, Equatable, Sendable {
     public internal(set) var listingID: String?
     public internal(set) var cartedAt: Date
 
-    static func id(item: String, member: String) -> String { "cart-\(item)-\(member)" }
+    /// CloudKit allows a record name 255 characters. A very long item name passes that, so
+    /// its entry is named by a hash of the item instead.
+    static func id(item: String, member: String) -> String {
+        let name = "cart-\(item)-\(member)"
+        return name.count <= 255 ? name : "cart-\(member)-\(Names.hash(item))"
+    }
 }
 
 // MARK: - Reading saved records
@@ -158,11 +185,18 @@ extension Listing {
 
 public enum RecordKind: String, Codable, Sendable {
     case member, store, category, person, item, cart
+    /// The one record that holds the Home's name.
+    case home
 }
 
 extension Home {
-    func record(_ kind: RecordKind, _ id: String) -> JSONValue? {
+    /// The record name of the one `home` record.
+    public static let recordID = "home"
+
+    /// One record in its JSON form, or `nil` when the Home has no such record.
+    public func record(_ kind: RecordKind, _ id: String) -> JSONValue? {
         switch kind {
+        case .home: id == Self.recordID ? .object(["name": .string(name)]) : nil
         case .member: members[id].flatMap { JSONValue(record: $0) }
         case .store: stores[id].flatMap { JSONValue(record: $0) }
         case .category: categories[id].flatMap { JSONValue(record: $0) }
@@ -176,6 +210,10 @@ extension Home {
     /// is not a valid record is ignored.
     mutating func update(_ kind: RecordKind, _ id: String, _ transform: (JSONValue?) -> JSONValue?) {
         switch kind {
+        case .home:
+            if id == Self.recordID, case .string(let name)? = transform(record(.home, id))?.value(at: ["name"]) {
+                self.name = name
+            }
         case .member: Self.update(&members, id, transform)
         case .store: Self.update(&stores, id, transform)
         case .category: Self.update(&categories, id, transform)
@@ -196,8 +234,11 @@ extension Home {
     }
 
     /// Every record that differs between this Home and `new`, with both versions.
-    func changes(to new: Home) -> [RecordChange] {
-        Self.diff(.member, members, new.members) + Self.diff(.store, stores, new.stores)
+    public func changes(to new: Home) -> [RecordChange] {
+        let home = name == new.name ? [] : [
+            RecordChange(kind: .home, id: Self.recordID, before: record(.home, Self.recordID), after: new.record(.home, Self.recordID))
+        ]
+        return home + Self.diff(.member, members, new.members) + Self.diff(.store, stores, new.stores)
             + Self.diff(.category, categories, new.categories) + Self.diff(.person, people, new.people)
             + Self.diff(.item, items, new.items) + Self.diff(.cart, cart, new.cart)
     }

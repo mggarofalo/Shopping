@@ -83,3 +83,13 @@ SHOPPING-572 is that redesign. The user asked for the outcome and chose none of 
 On the build that shows `1 only here` and `1 here or elsewhere` under each store in the filter menu, the user said: "I don't like how many words you've added. can we do this with icons? I didn't love the locked/unlocked padlock for this, but icons > words."
 
 SHOPPING-573 draws each figure as a mark and its number. The user asked for icons in place of words and chose none of the details. The orchestrator chose the circle pair, filled for only here and hollow for here or elsewhere (`● 3   ○ 1`), on one line, with what is counted left as it was and the words kept for VoiceOver. The worker found that the system's menu drops an SF Symbol placed under a row's name and does not draw a row's one symbol at the accessibility text sizes, so the marks are characters.
+
+## 2026-12-27 · Sync and sharing, built straight into the app
+
+Shown the rewritten app, the user said: "looks good to me. watch app? home sharing".
+
+Asked how to get to sync, he picked the option worded: "Straight into the app: Skip the cabled probe. Build sync, sharing and the Watch app in the real app and test them through TestFlight, as you have been. [...] Cost: TestFlight uses CloudKit's Production environment, where record types and fields can be added but never removed, so a schema mistake stays forever."
+
+Asked whether three things may be registered on his Apple developer account, he picked: "Yes, with these names: Container iCloud.com.mggarofalo.milkandbananas, Watch bundle ID com.mggarofalo.milkandbananas.watchkitapp, and the capabilities [iCloud, push and share-link] on both."
+
+The spike of design.md §12 is therefore not run, and what it was to measure is first seen on the user's phone. SHOPPING-575 is the sync core. Because the schema is permanent, it is written out for review in [sync-schema.md](sync-schema.md) before anyone deploys it. Everything in that schema and in the merge rule is the worker's or the orchestrator's choice; the user chose the route and the names.
