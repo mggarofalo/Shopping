@@ -7,10 +7,8 @@
 #
 # Output: build/testflight/<build number>/{MilkAndBananas.xcarchive,export/MilkAndBananas.ipa}.
 # Needs: the Apple Distribution identity in the build-signing keychain (skill: build-signing) and the
-# App Store profiles in ~/.config/milkandbananas. Which ones depends on the project (docs/apple-account.md):
-#   appstore.mobileprovision        the app, while it declares no entitlements
-#   appstore-app.mobileprovision    the app, once a target sets CODE_SIGN_ENTITLEMENTS (iCloud, push, share links)
-#   appstore-watch.mobileprovision  the Watch app, once a target uses $(WATCH_PROVISIONING_PROFILE)
+# App Store profiles in ~/.config/milkandbananas (docs/apple-account.md): appstore.mobileprovision for the
+# app and, once a target uses $(WATCH_PROVISIONING_PROFILE), appstore-watch.mobileprovision for the Watch app.
 # Signing settings are passed here, not kept in the project file. The one exception: the app target's
 # Release PROVISIONING_PROFILE_SPECIFIER is $(APP_PROVISIONING_PROFILE), because a profile passed on the
 # command line reaches every target and a package's resource bundle refuses one.
@@ -26,7 +24,6 @@ watch_bundle_id=$bundle_id.watchkitapp
 profiles="$HOME/.config/milkandbananas"
 project=Shopping.xcodeproj/project.pbxproj
 profile="$profiles/appstore.mobileprovision"
-if grep -q CODE_SIGN_ENTITLEMENTS "$project"; then profile="$profiles/appstore-app.mobileprovision"; fi
 build="${BUILD_NUMBER:-$(date -u +%Y%m%d%H%M)}"
 work="$PWD/build/testflight/$build"
 archive="$work/MilkAndBananas.xcarchive"

@@ -19,29 +19,27 @@ Treat the container and both App IDs as permanent: the portal offers no way to d
 
 ## Profiles
 
-All three are `IOS_APP_STORE` profiles for the one Apple Distribution certificate in the build-signing keychain, kept in `~/.config/milkandbananas/` (mode 600).
+Both are `IOS_APP_STORE` profiles for the one Apple Distribution certificate in the build-signing keychain, kept in `~/.config/milkandbananas/` (mode 600).
 
 | File | Profile name | For |
 | --- | --- | --- |
-| `appstore.mobileprovision` | `milkandbananas App Store Local` | the app without entitlements (made before the capabilities existed) |
-| `appstore-app.mobileprovision` | `milkandbananas App Store Sync` | the app with iCloud, push and share links |
+| `appstore.mobileprovision` | `milkandbananas App Store Sync` | the app |
 | `appstore-watch.mobileprovision` | `milkandbananas Watch App Store` | the Watch app |
 
-A profile records the App ID's capabilities at the moment it is created. After any change to an App ID's capabilities or containers, create a new profile and save it over the old file. If the Distribution certificate is replaced, all three need recreating.
+The app's profile allows iCloud, push and share links. A profile is a list of what an app may claim, so it also signs today's app, which claims none of them. That is why it sits at the path the first profile had and `archive.sh` needed no switch for the app.
+
+**Changing an App ID's capabilities or containers makes every existing profile for it `INVALID`.** It happened to the first profile (`milkandbananas App Store Local`, kept as `appstore-564-invalid.mobileprovision`) the moment iCloud and push were enabled. After any such change, create a new profile and save it over the file. The same goes when the Distribution certificate is replaced.
 
 To see what a profile allows:
 
 ```bash
-openssl smime -inform der -verify -noverify -in ~/.config/milkandbananas/appstore-app.mobileprovision 2>/dev/null |
+openssl smime -inform der -verify -noverify -in ~/.config/milkandbananas/appstore.mobileprovision 2>/dev/null |
     plutil -extract Entitlements xml1 -o - -
 ```
 
-## How `scripts/archive.sh` chooses
+## The Watch app and `scripts/archive.sh`
 
-The script reads the project file, so nobody has to switch it:
-
-- **App profile.** `appstore.mobileprovision` until `project.pbxproj` contains `CODE_SIGN_ENTITLEMENTS`; from then on `appstore-app.mobileprovision`.
-- **Watch profile.** When `project.pbxproj` contains `WATCH_PROVISIONING_PROFILE`, the script installs `appstore-watch.mobileprovision`, passes its name as that build setting, and lists the Watch bundle ID in the export options.
+When `project.pbxproj` contains `WATCH_PROVISIONING_PROFILE`, the script installs `appstore-watch.mobileprovision`, passes its name as that build setting, and lists the Watch bundle ID in the export options. Until then it behaves as before.
 
 What the issue that adds the entitlements does:
 
@@ -50,7 +48,8 @@ What the issue that adds the entitlements does:
    - `com.apple.developer.icloud-services`: `CloudKit`
    - `aps-environment`: `development` (the App Store export signs it as `production`)
    - `com.apple.developer.icloud-extended-share-access`: `InProcessOneTimeLinks`
-2. Change the profile path in the TestFlight section of `AGENTS.md`.
+
+   Nothing in the script or `AGENTS.md` changes.
 
 What the issue that adds the Watch app does:
 
