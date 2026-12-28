@@ -23,6 +23,18 @@ extension Home {
         return state
     }
 
+    /// The Home on a phone that is about to join someone else's. The owner's rule for what
+    /// the joiner brings is "merge (deduplicate names and merge store arrays, drop their
+    /// category)": the joiner's categories stay behind, so an item the Home also has keeps
+    /// the Home's category and an item only the joiner has arrives uncategorized. The rest
+    /// of the rule is the merge of a record both sides made, in `JSONValue.merged`.
+    public func leavingCategoriesBehind() -> Home {
+        var home = self
+        home.categories = [:]
+        for id in items.keys { home.items[id]?.categoryRef = nil }
+        return home
+    }
+
     /// Works out who I am in the Home once a fetch has brought everything the server
     /// holds. In order: the member that already carries my iCloud user; for the owner, a
     /// member made now; the invited member whose participant I joined as; the only member
@@ -86,7 +98,7 @@ extension Home {
             home.cart[key] = nil
             let moved = CartEntry.id(item: entry.itemRef, member: new)
             if home.cart[moved] == nil {
-                home.cart[moved] = CartEntry(itemRef: entry.itemRef, memberRef: new, listingID: entry.listingID, cartedAt: entry.cartedAt)
+                home.cart[moved] = CartEntry(itemRef: entry.itemRef, memberRef: new, listingID: entry.listingID)
             }
         }
         for (key, item) in items where item.purchasedBy == old { home.items[key]?.purchasedBy = new }

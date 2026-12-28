@@ -159,9 +159,7 @@ extension Home {
         case let .cart(id):
             let item = try item(id)
             guard let listing = item.listing else { throw .notListed }
-            cart[CartEntry.id(item: id, member: member)] = CartEntry(
-                itemRef: id, memberRef: member, listingID: listing.id, cartedAt: now
-            )
+            cart[CartEntry.id(item: id, member: member)] = CartEntry(itemRef: id, memberRef: member, listingID: listing.id)
             return ("Cart \(item.name)", id)
 
         case let .uncart(id):
@@ -260,7 +258,7 @@ extension Home {
     private mutating func list(_ id: String, _ now: Date, _ newID: () -> String) throws(Refusal) {
         guard let item = items[id] else { throw .notFound }
         guard item.listing == nil else { return }
-        items[id]?.listing = Listing(id: newID(), quantity: nil, note: "", personRef: nil, addedAt: now)
+        items[id]?.listing = Listing(id: newID(), quantity: nil, note: "", personRef: nil)
     }
 
     private mutating func editItem(_ id: String, _ edit: ItemEdit) throws(Refusal) {

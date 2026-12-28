@@ -94,6 +94,14 @@ Asked whether three things may be registered on his Apple developer account, he 
 
 The spike of design.md §12 is therefore not run, and what it was to measure is first seen on the user's phone. SHOPPING-575 is the sync core. Because the schema is permanent, it is written out for review in [sync-schema.md](sync-schema.md) before anyone deploys it. Everything in that schema and in the merge rule is the worker's or the orchestrator's choice; the user chose the route and the names.
 
+## 2026-12-27 · What a joiner brings, encryption, and who invites
+
+Asked "When someone joins your Home and their copy of the new app already has items in it, what should happen to those items?", the user said: "merge (deduplicate names and merge store arrays, drop their category)".
+
+Asked whether the list's text should be end-to-end encrypted in iCloud, he chose: "No, plain". Asked who invites and removes, he chose: "Only you, the owner (as built)".
+
+SHOPPING-578 builds the merge. An item both sides have, by name, is one item: it keeps the Home's category and can be bought at the stores of both, and a store both sides have is one store. The orchestrator read "drop their category" to also mean that the joiner's categories are not added to the Home, so an item only the joiner had arrives uncategorized; that half is to be confirmed with him. The worker's limits, changeable: names match as record names do, by the name a thing was created under, so an item or store renamed on either side since does not match and arrives as a second one; and the stores of both are also what two phones get when each creates the same item offline.
+
 ## 2026-12-27 · Watch app
 
 After the store figures, the user said: "looks good to me. watch app? home sharing". Asked how to get to sync, he chose the option worded "Straight into the app: Skip the cabled probe. Build sync, sharing and the Watch app in the real app and test them through TestFlight, as you have been." Asked whether the Watch bundle ID may be registered, he chose "Yes, with these names", among them "Watch bundle ID com.mggarofalo.milkandbananas.watchkitapp".

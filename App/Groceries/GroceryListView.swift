@@ -13,6 +13,7 @@ struct GroceryListView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
+                HomeNotices()
                 ForEach(state.list.sections) { section in
                     Section(section.title) {
                         ForEach(section.rows) { row in
@@ -33,13 +34,14 @@ struct GroceryListView: View {
                 }
             }
             .itemListStyle()
+            .refreshesHome()
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: lastAdded) {
                 if let lastAdded { proxy.scrollTo(lastAdded, anchor: .center) }
             }
         }
         .overlay {
-            switch state.list.empty {
+            switch state.hasNotices ? nil : state.list.empty {
             case .nothingHere:
                 ContentUnavailableView {
                     Label("The list is empty", systemImage: "checklist")

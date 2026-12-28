@@ -136,7 +136,10 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
             for case let share as CKShare in records { log("fetched \(Self.describe(share))") }
             let modified = records.compactMap { Schema.serverRecord($0) }
             let deleted = changes.deletions.filter { $0.recordID.zoneID == zoneID }.compactMap { Schema.deletion($0.recordID) }
-            log("fetched modifications=\(modified.count) deletions=\(deleted.count): \(Self.names(modified + deleted))")
+            // Whose changes these are, as CloudKit names them: a member's `userID` should be among them.
+            let modifiers = Set(records.compactMap(\.lastModifiedUserRecordID?.recordName)).sorted()
+            log("fetched modifications=\(modified.count) deletions=\(deleted.count) by=\(modifiers): \(Self.names(modified + deleted))")
+            for record in modified where record.fields == nil { log("UNREADABLE fetched \(record.id)") }
             await save(modified + deleted)
 
         case .sentRecordZoneChanges(let sent):
@@ -164,7 +167,14 @@ public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
     /// now has it, a refused one as the newer copy the server holds, a deleted or missing
     /// one as no record. The merge rule decides what is still unsent, and `enqueue` sends that.
     private func handle(_ sent: CKSyncEngine.Event.SentRecordZoneChanges) async {
-        var records = sent.savedRecords.compactMap { Schema.serverRecord($0, acknowledged: true) }
+        var records: [ServerRecord] = []
+        for saved in sent.savedRecords {
+            guard let record = Schema.serverRecord(saved, acknowledged: true) else { continue }
+            records.append(record)
+            // An acknowledgement without the fields its kind needs is left alone, so the
+            // record stays unsent; its keys say what the server returned.
+            if record.fields == nil { log("UNREADABLE acknowledged \(record.id): keys=\(saved.allKeys().sorted())") }
+        }
         records += sent.deletedRecordIDs.compactMap { Schema.deletion($0, acknowledged: true) }
         var status: SyncStatus? = sent.savedRecords.isEmpty ? nil : .ok
         for failure in sent.failedRecordSaves {

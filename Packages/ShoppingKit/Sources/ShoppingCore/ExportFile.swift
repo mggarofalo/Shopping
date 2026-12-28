@@ -134,8 +134,7 @@ extension Home {
                 }
                 listing = Listing(
                     id: newID(), quantity: listed.quantity, note: Names.display(listed.note ?? ""),
-                    personRef: try listed.person.map { person throws(ImportError) in try id(.person, person, for: name) },
-                    addedAt: now
+                    personRef: try listed.person.map { person throws(ImportError) in try id(.person, person, for: name) }
                 )
             }
             guard !oneTime || listing != nil else { continue }

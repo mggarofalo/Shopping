@@ -131,6 +131,12 @@ public struct Notice: Codable, Equatable, Identifiable, Sendable {
     public let overwrite: Overwrite
     /// The member whose change it was. `nil` when that could not be told.
     public let by: String?
+
+    public init(id: UUID = UUID(), overwrite: Overwrite, by: String?) {
+        self.id = id
+        self.overwrite = overwrite
+        self.by = by
+    }
 }
 
 /// The Home after server records were merged into it.
@@ -231,7 +237,8 @@ extension JSONValue {
     /// A deletion, mine or the server's, stands, unless the record is a catalog item that
     /// the other side renamed, recategorised or listed since: that item is kept, or made again.
     /// When both phones made the record, an item keeps the server's values wherever mine
-    /// are the defaults, a cart entry is mine, and anything else is the server's.
+    /// are the defaults and can be bought at the stores of both, a cart entry is mine, and
+    /// anything else is the server's. A phone that joins a Home made all its records.
     static func merged(
         _ kind: RecordKind, base: JSONValue?, mine: JSONValue?, server: JSONValue?
     ) -> (record: JSONValue?, relisted: (from: String, to: String)?) {
@@ -254,6 +261,7 @@ extension JSONValue {
             guard survives.kept else { return (nil, nil) }
             return (survives.listed ? mine : mine.setting(nil, at: ["listing"]), nil)
         }
+        let madeByBoth = base == nil
         var base = base
         if base == nil {
             switch kind {
@@ -288,6 +296,9 @@ extension JSONValue {
             default: break
             }
             record = record.setting(change.after, at: change.path[...])
+        }
+        if madeByBoth, case .array(let theirs)? = server.value(at: ["storeRefs"]), case .array(let ours)? = mine.value(at: ["storeRefs"]) {
+            record = record.setting(.array(theirs + ours.filter { !theirs.contains($0) }), at: ["storeRefs"])
         }
         return (record.adopting(server), relisted)
     }

@@ -81,9 +81,12 @@ extension HomeState {
     /// already has. `creator` is the name the other members will see for me.
     public func createHome(named name: String, creator: String) async throws {
         guard sync == nil, let cloud else { throw CloudFailure.notAllowed }
-        let named = try home.named(name, creator: creator)
+        _ = try home.named(name, creator: creator)
         guard let location = try await cloud.locate(creating: true) else { throw CloudFailure.failed("No Home was made.") }
-        show(named, nil)
+        // iCloud took a while: an invitation may have been accepted meanwhile, and the
+        // names go onto the Home as it is now, with whatever was added while waiting.
+        guard sync == nil else { throw CloudFailure.notAllowed }
+        show(try home.named(name, creator: creator), nil)
         await adopt(location)
     }
 
@@ -154,6 +157,10 @@ extension HomeState {
 
     /// Whether the Home on this device is one in iCloud.
     public var isInCloud: Bool { sync != nil }
+
+    /// My part in the Home in iCloud: only the owner invites and removes, only a member
+    /// leaves. `nil` while the Home is on this device only.
+    public var role: SyncState.Role? { sync?.role }
 
     /// Called once, where the app is put together. Syncing starts if the Home is in iCloud.
     public func attach(_ cloud: any HomeCloud) async {
@@ -232,6 +239,12 @@ extension HomeState {
     // MARK: - Pieces
 
     private func adopt(_ location: SyncState) async {
+        if location.role == .member {
+            // Someone else's Home, however this device came to it: the owner's rule is
+            // that a joiner's categories stay behind. The undo list names them, so it goes.
+            undoList = UndoList()
+            show(home.leavingCategoriesBehind(), nil)
+        }
         sync = home.adopting(location)
         syncStatus = .ok
         show(home, nil)

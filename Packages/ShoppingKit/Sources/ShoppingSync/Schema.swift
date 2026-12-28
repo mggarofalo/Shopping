@@ -76,11 +76,10 @@ public enum Schema {
                 Field("quantity", .int, at: ["listing", "quantity"]),
                 Field("listNote", at: ["listing", "note"]),
                 Field("personRef", at: ["listing", "personRef"]),
-                Field("addedAt", .date, at: ["listing", "addedAt"]),
                 Field("purchasedAt", .date), Field("purchasedBy"),
             ]
         case .cart:
-            [Field("itemRef"), Field("memberRef"), Field("listingID"), Field("cartedAt", .date)]
+            [Field("itemRef"), Field("memberRef"), Field("listingID")]
         }
     }
 
@@ -110,7 +109,6 @@ extension Schema {
         }
         if listing["id"] != nil {
             if listing["note"] == nil { listing["note"] = .string("") }
-            if listing["addedAt"] == nil { listing["addedAt"] = .number(0) }
             top["listing"] = .object(listing)
         }
         return .object(top)

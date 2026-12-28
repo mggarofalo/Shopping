@@ -29,6 +29,7 @@ struct CatalogView: View {
             }
         }
         .itemListStyle()
+        .refreshesHome()
         .overlay {
             if state.catalog.isEmpty {
                 if state.catalogSearch.isEmpty {

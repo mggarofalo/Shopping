@@ -17,7 +17,9 @@ let package = Package(
         .target(name: "ShoppingSync", dependencies: ["ShoppingCore", "ShoppingStore"]),
         .testTarget(name: "ShoppingSyncTests", dependencies: ["ShoppingSync"]),
         .testTarget(name: "ShoppingCoreTests", dependencies: ["ShoppingCore", "ShoppingFixtures"]),
-        .testTarget(name: "ShoppingStoreTests", dependencies: ["ShoppingStore", "ShoppingFixtures"]),
+        .testTarget(
+            name: "ShoppingStoreTests", dependencies: ["ShoppingStore", "ShoppingFixtures"], resources: [.copy("Resources")]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

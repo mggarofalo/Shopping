@@ -10,6 +10,7 @@
 		5560000000000000000000A1 /* ShoppingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B1 /* ShoppingCore */; };
 		5560000000000000000000A2 /* ShoppingStore in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B2 /* ShoppingStore */; };
 		5560000000000000000000A3 /* ShoppingFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B3 /* ShoppingFixtures */; };
+		5560000000000000000000A4 /* ShoppingSync in Frameworks */ = {isa = PBXBuildFile; productRef = 5560000000000000000000B4 /* ShoppingSync */; };
 		5760000000000000000000A1 /* ShoppingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B1 /* ShoppingCore */; };
 		5760000000000000000000A2 /* ShoppingStore in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B2 /* ShoppingStore */; };
 		5760000000000000000000A3 /* ShoppingFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B3 /* ShoppingFixtures */; };
@@ -81,6 +82,7 @@
 				5560000000000000000000A1 /* ShoppingCore in Frameworks */,
 				5560000000000000000000A2 /* ShoppingStore in Frameworks */,
 				5560000000000000000000A3 /* ShoppingFixtures in Frameworks */,
+				5560000000000000000000A4 /* ShoppingSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -170,6 +172,7 @@
 				5560000000000000000000B1 /* ShoppingCore */,
 				5560000000000000000000B2 /* ShoppingStore */,
 				5560000000000000000000B3 /* ShoppingFixtures */,
+				5560000000000000000000B4 /* ShoppingSync */,
 			);
 			productName = MilkAndBananas;
 			productReference = 556000000000000000000011 /* MilkAndBananas.app */;
@@ -423,10 +426,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/App-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
@@ -451,11 +456,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = "ShoppingFixtures*";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/App-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
@@ -656,6 +663,10 @@
 		5560000000000000000000B3 /* ShoppingFixtures */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShoppingFixtures;
+		};
+		5560000000000000000000B4 /* ShoppingSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingSync;
 		};
 		5760000000000000000000B1 /* ShoppingCore */ = {
 			isa = XCSwiftPackageProductDependency;

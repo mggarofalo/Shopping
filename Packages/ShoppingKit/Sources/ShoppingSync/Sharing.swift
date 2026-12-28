@@ -72,8 +72,9 @@ extension CloudHome {
         let location = try await attempt("accept") {
             let zone = metadata.share.recordID.zoneID
             self.log("accepting: zone=\(zone.zoneName)/\(zone.ownerName) status=\(metadata.participantStatus.rawValue) permission=\(metadata.participantPermission.rawValue)")
-            let share = try await self.container.accept(metadata)
+            // Asked first: once the invitation is accepted the one-time link is spent.
             let user = try await self.container.userRecordID().recordName
+            let share = try await self.container.accept(metadata)
             self.log("accepted as \(share.currentUserParticipant?.participantID ?? "nil"): \(Self.describe(share))")
             return SyncState(
                 role: .member, zoneOwner: zone.ownerName, userID: user,

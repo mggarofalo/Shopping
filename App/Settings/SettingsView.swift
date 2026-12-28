@@ -2,8 +2,8 @@ import ShoppingCore
 import ShoppingStore
 import SwiftUI
 
-/// Settings: the Home's stores, categories and people, the import from the old app, and
-/// Send diagnostics.
+/// Settings: the Home's stores, categories and people, its members, the import from the old
+/// app, and Send diagnostics.
 struct SettingsView: View {
     @Environment(HomeState.self) private var state
 
@@ -20,6 +20,7 @@ struct SettingsView: View {
                     .accessibilityValue(Text(state[keyPath: kind.rows].count, format: .number))
                 }
             }
+            SharingSection()
             Section {
                 ImportButton()
                 ShareLink(item: DiagnosticsLog(), preview: SharePreview(DiagnosticsLog.fileName)) {
@@ -61,5 +62,5 @@ extension SettingsKind {
 }
 
 #Preview {
-    NavigationStack { SettingsView() }.previewHome()
+    NavigationStack { SettingsView() }.previewHome().environment(Invitations())
 }

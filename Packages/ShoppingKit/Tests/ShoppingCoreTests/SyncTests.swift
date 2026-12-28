@@ -466,10 +466,12 @@ struct SyncTests {
     @Test("A date the server rounds is not sent again for ever")
     func roundedDates() throws {
         var house = try Household()
-        try house.sam.run(.add(name: "Milk"), at: World.day0.addingTimeInterval(0.000_4))
+        try house.sam.run(.add(name: "Milk"))
+        try house.sam.run(.cart(item: "item-milk"))
+        try house.sam.run(.checkout, at: World.day0.addingTimeInterval(0.000_4))
         house.server.sync(&house.sam)
         #expect(house.sam.sync.unsent.isEmpty)
-        #expect(house.sam.item("Milk")?.listing?.addedAt == World.day0)
+        #expect(house.sam.item("Milk")?.purchasedAt == World.day0)
     }
 
     @Test("A change made and taken back leaves nothing to send")

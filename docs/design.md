@@ -46,9 +46,12 @@ Seven record types, all in one CloudKit zone: `Home`, `Member`, `Store`, `Catego
 
 - **Create Home:** make the zone, then send the Home on the device into it: every record is queued, and the device's stand-in member becomes the owner's `Member`. The zone-wide share, with public permission none, is made the first time someone is invited.
 - **Invite,** by the owner only, because CloudKit lets only the owner or an administrator change a share's participants: type a name. The app adds a one-time-link participant, writes a pending `Member` with that name and the participant ID, and opens the share sheet with the link.
-- **Join:** the system hands the app the share; the app accepts it, fetches, and claims the pending `Member` whose participant ID it joined as, or the only one pending. Otherwise the joiner picks from "Which one are you?". Claiming writes the joiner's iCloud user ID on the `Member`; that field is how each of a person's devices finds its member. What the joiner's phone already held is merged into the Home.
+- **Join:** the system hands the app the share; the app accepts it, fetches, and claims the pending `Member` whose participant ID it joined as, or the only one pending. Otherwise the joiner picks from "Which one are you?". Claiming writes the joiner's iCloud user ID on the `Member`; that field is how each of a person's devices finds its member. What the joiner's phone already held is merged into the Home by the owner's rule ("merge (deduplicate names and merge store arrays, drop their category)"): the phone drops its categories before it joins (`Home.leavingCategoriesBehind`), and a record both sides made keeps the Home's values, with an item's stores those of both (`JSONValue.merged`).
 - **Members:** the `Member` records. Names are the typed ones; a pending one-time participant has no name of its own, and Apple's entitlement terms say the app "may not store end user information".
 - **Leave:** a member deletes their `Member` and cart, then deletes the share from their shared database, which removes only them. The owner can remove a member. There is no Delete Home. When the zone disappears from a member's device the Home goes from that device; on the owner's it stays, on the device only.
+- **Screens.** All of it is in Settings (`App/Settings/SharingSection.swift`). With no Home in iCloud: Create Home, a pushed form with the Home's name and the creator's own, and Join with a link, a system paste button that reads an invitation link from the clipboard. With a Home: the members, an add field that invites by name (owner), a swipe to remove or cancel (owner), and Leave (member), each destructive one behind the system confirmation. Sync trouble is one row there. "Which one are you?" and the Restore notices are rows at the top of the list (`App/Groceries/HomeNotices.swift`), so nothing is presented for them.
+- **The share sheet** for an invitation is `UIActivityViewController` in a sheet, because SwiftUI's `ShareLink` presents only from a tap on itself and the link exists only after iCloud answers.
+- **An opened invitation** reaches the app's scene delegate (`App/Sharing/AppDelegate.swift`), at launch through the connection options and while running through `windowScene(_:userDidAcceptCloudKitShareWith:)`. The app's Info.plist has `CKSharingSupported`.
 - No journals. A failed step shows an error and the user taps again.
 
 ## 6. Interaction rules and budgets
@@ -81,7 +84,8 @@ Packages/ShoppingKit
   ShoppingStore     the files (one actor HomeStore), the main-actor HomeState snapshot, and HomeCloud, the protocol it asks iCloud through
   ShoppingFixtures  fixture Homes as export files, with loaders
   ShoppingSync      the CloudKit schema, the engine delegate and the sharing calls (CloudKit only here)
-App/             iOS views, App Intents: Groceries, Catalog, Cart, Settings, Shared
+App/             iOS views, App Intents: Groceries, Catalog, Cart, Settings, Sharing, Shared
+Config/          the app's entitlements and the Info.plist keys Xcode cannot generate
 Watch/           watchOS views
 UITests/
 WatchUITests/
@@ -91,7 +95,7 @@ WatchUITests/
 - In `ShoppingCore` an item's list fields are one optional `Listing`, so an item off the list cannot carry a quantity. No category means `Uncategorized`. A cart entry holds the id of the listing that was carted, or of the listing that was current when the shopper chose `Buy anyway`; it is empty only after `Buy anyway` on an item that was off the list. Undo and Restore compare and patch records field by field through their JSON form, and a listing detail is only ever written onto the listing it came from: a listing made since is a different listing.
 - M1 is local only: one `Member`, `member-local`, stands for this device's shopper, and `HomeStore` writes one file, `home.json`, holding the Home and the undo list together (`{"home": …, "undo": …}`). It is replaced whole and atomically, so the two cannot disagree after a save that fails; a failed save puts memory back to what the file holds. What M2 keeps on the device beside them, such as the Restore notices, becomes another field of that file. A field added to a record or to the file later is optional or read with a default, so an older file still opens; a file that cannot be read is never replaced by an empty Home. The selected store is in UserDefaults. The import format is in [import-format.md](import-format.md).
 - Sync, from M2: `HomeState` owns the Home in memory and is the only writer of the file. `ShoppingSync`'s `CloudHome` actor owns the `CKSyncEngine` and holds no records. It implements `HomeCloud`, hands every server copy to `HomeState.receive`, and asks `HomeState.outgoing` for the records to send. Every decision is a pure function in `ShoppingCore` (`merged`, `merging`, `adopting`, `settling`, `claiming`), tested without CloudKit; `CloudHome` logs every event and sharing step under the category `sync`. Views call `HomeState` (`createHome`, `findHome`, `invite`, `remove`, `leave`, `claim`, `refresh`, `restore`, and the values `syncStatus`, `members`, `unclaimed`, `notices`); the app hands an opened invitation to `CloudHome.accept`.
-- Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. Nothing else constructs services.
+- Composition root: `App.init` builds `HomeStore`, then the main-actor `HomeState` snapshot, and passes them through the environment. It then makes `CloudHome` and `Invitations`, which attaches the one to the other in a task, so the first frame waits for neither. Until the Home on the phone is one in iCloud, `CloudHome` makes no CloudKit call. Nothing else constructs services. A fixture launch gets `FixtureCloud` instead, a Debug-only stand-in, because a simulator has no iCloud account.
 - Swift 6 mode. The UI is main-actor. All I/O is in `HomeStore`. Values cross as `Sendable` structs.
 - Fixtures are JSON files that only Debug builds include: the Release configuration leaves the `ShoppingFixtures` product out of the app (`EXCLUDED_SOURCE_FILE_NAMES`), and code that uses it sits inside `#if DEBUG`. CI builds Release and fails if the app holds a fixture.
 - `Shopping.xcodeproj` holds the `MilkAndBananas` app target and the `UITests` target, and for the Watch `MilkAndBananasWatch` and `WatchUITests`, as folder-synchronized groups, so adding a file never edits the project file. The Watch target also compiles a few files of `App/` by reference. A Debug launch with `-fixture <name>` starts on a fixture Home in a temporary directory.
@@ -168,10 +172,10 @@ Sizes are estimates.
 | Home | name |
 | Member | name (typed), participantID, userID |
 | Store, Category, Person | name, order |
-| Item | name, categoryRef, storeRefs, note, oneTime, listingID, quantity, listNote, personRef, addedAt, purchasedAt, purchasedBy |
-| CartEntry | itemRef, memberRef, listingID, cartedAt |
+| Item | name, categoryRef, storeRefs, note, oneTime, listingID, quantity, listNote, personRef, purchasedAt, purchasedBy |
+| CartEntry | itemRef, memberRef, listingID |
 
-Per device, outside the zone: the undo list, the Restore notices, what is unsent and the engine state (all in the same file as the records), and the selected store. `onList`, `storeRule` and `joinedAt`, which an earlier draft listed, are left out; [sync-schema.md](sync-schema.md) says why.
+Per device, outside the zone: the undo list, the Restore notices, what is unsent and the engine state (all in the same file as the records), and the selected store. `onList`, `storeRule`, `joinedAt`, `addedAt` and `cartedAt`, which an earlier draft listed, are left out; [sync-schema.md](sync-schema.md) says why.
 
 ## Appendix: what was checked in Apple's documentation
 
