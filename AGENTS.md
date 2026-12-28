@@ -80,7 +80,7 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
   xcrun simctl create Shopping-<issue>-watch "Apple Watch Series 11 (46mm)"
   xcodebuild test -project Shopping.xcodeproj -scheme Watch -destination 'platform=watchOS Simulator,id=<id>' CODE_SIGNING_ALLOWED=NO
   ```
-  The Watch app takes `-fixture` too (bundle ID `com.mggarofalo.milkandbananas.watchkitapp`); there `empty` is a Watch with no Home.
+  The Watch app takes `-fixture` too (bundle ID `com.mggarofalo.milkandbananas.watchkitapp`); there `empty` is a Watch with no Home. A fixture launch of the Watch app has no iCloud at all. Any other launch looks for the Home in iCloud, which crashes a build made with `CODE_SIGNING_ALLOWED=NO`, because it has no iCloud entitlement: to run without a fixture, build without that setting and with `DEVELOPMENT_TEAM=649367BDD4`.
 - Run the app on a fixture Home (Debug only): `xcrun simctl launch <id> com.mggarofalo.milkandbananas -fixture typical`. Fixtures are `small`, `typical`, `items-500`, `items-1000`, `empty` and `unreadable`. A fixture launch uses a stand-in for iCloud (`App/Sharing/FixtureCloud.swift`): add `-cloud offline` or `-cloud signedOut` to make it fail, and `-invitation https://www.icloud.com/share/x` to open an invitation at launch.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every PR.
 
@@ -89,18 +89,18 @@ Before adding a persistent store or file, a log or journal, a persisted state ma
 Builds go to TestFlight from this Mac, not from CI. The app record is "Milk & Bananas 2" (`com.mggarofalo.milkandbananas`); its `Internal` group gets every build.
 
 ```bash
-scripts/archive.sh                                                   # signed Release .ipa, build number <yyyymmddhhmm> UTC
+scripts/archive.sh                                                   # signed Release .ipa with the Watch app inside, build number <yyyymmddhhmm> UTC
 scripts/upload.sh build/testflight/<build>/export/MilkAndBananas.ipa
 ```
 
-- `archive.sh` signs through `build-signing` (see that skill) with the App Store profile at `~/.config/milkandbananas/appstore.mobileprovision`, and refuses to export an app with the wrong bundle ID or with fixtures in it. Run it in the background; it takes a few minutes.
+- `archive.sh` signs through `build-signing` (see that skill) with the App Store profiles in `~/.config/milkandbananas/` (`appstore.mobileprovision` for the app, `appstore-watch.mobileprovision` for the Watch app), and refuses to export an app with the wrong bundle ID, with fixtures in it, or without a Watch app of the same version and build. Run it in the background; it takes a few minutes.
 - The builds are marked for internal TestFlight testing only. Bump `MARKETING_VERSION` in the project when the version changes; the build number needs no attention.
-- The profile is tied to one Apple Distribution certificate. If that certificate is replaced, create a new `IOS_APP_STORE` profile for the bundle ID and save it at the same path.
+- Both profiles are tied to one Apple Distribution certificate. If that certificate is replaced, create a new `IOS_APP_STORE` profile for each bundle ID and save it at the same path.
 
 ## Project layout
 
 - `Shopping.xcodeproj` has four targets and two schemes. Scheme `Shopping`: `MilkAndBananas` (the iPhone app, folder `App/`) and `UITests` (folder `UITests/`). Scheme `Watch`: `MilkAndBananasWatch` (the Watch app, folder `Watch/`) and `WatchUITests` (folder `WatchUITests/`). All four folders are synchronized: a file added under them is in its target. Do not edit `project.pbxproj` to add a file.
-- The Watch target also compiles five files of `App/`, listed in the project's `Shared with the Watch` group: `FixtureLaunch`, `Shared/PreviewHome`, `Shared/RefusalAlert`, `Shared/SaveErrorAlert` and `Cart/CartPreview`. Keep them free of iOS-only API. The Watch app is not embedded in the iPhone app yet, so the `Shopping` scheme and `scripts/archive.sh` do not build it.
+- The Watch target also compiles five files of `App/`, listed in the project's `Shared with the Watch` group: `FixtureLaunch`, `Shared/PreviewHome`, `Shared/RefusalAlert`, `Shared/SaveErrorAlert` and `Cart/CartPreview`. Keep them free of iOS-only API. The Watch app is embedded in the iPhone app (`Embed Watch Content`), so every build of the `Shopping` scheme builds it too and `scripts/archive.sh` exports both in one `.ipa`.
 - One folder per feature area: `App/Groceries`, `App/Catalog`, `App/Cart`, `App/Settings`. Work inside your area's folder. `App/Sharing` holds what ties the app to iCloud: the delegates, `Invitations`, `SharingFailure` and its alert, `refreshesHome()`, and `FixtureCloud`. `App/Shared` holds what more than one area uses: `ItemRow`, `AddField` (a field that adds on Return and keeps the keyboard), `refusalAlert(_:)`, `saveErrorAlert()` (a sheet's content calls `saveErrorAlertInSheet()`), `CategoryPicker` and `StoresMenu`, `NothingMatches`, `previewHome()`.
-- `Config/` holds the app's entitlements and `App-Info.plist`, which carries only the keys Xcode cannot generate. They sit outside `App/` so the synchronized folder does not copy them into the app.
+- `Config/` holds each app's entitlements and `App-Info.plist` and `Watch-Info.plist`, which carry only the keys Xcode cannot generate. They sit outside `App/` so the synchronized folder does not copy them into the app.
 - Fixtures exist only in Debug. Put any use of `ShoppingFixtures` inside `#if DEBUG`; previews call `.previewHome()` instead.

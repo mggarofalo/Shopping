@@ -14,6 +14,8 @@
 		5760000000000000000000A1 /* ShoppingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B1 /* ShoppingCore */; };
 		5760000000000000000000A2 /* ShoppingStore in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B2 /* ShoppingStore */; };
 		5760000000000000000000A3 /* ShoppingFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B3 /* ShoppingFixtures */; };
+		5760000000000000000000A4 /* ShoppingSync in Frameworks */ = {isa = PBXBuildFile; productRef = 5760000000000000000000B4 /* ShoppingSync */; };
+		5790000000000000000000A1 /* MilkAndBananasWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 576000000000000000000011 /* MilkAndBananasWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5760000000000000000000E1 /* FixtureLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F1 /* FixtureLaunch.swift */; };
 		5760000000000000000000E2 /* PreviewHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F2 /* PreviewHome.swift */; };
 		5760000000000000000000E3 /* RefusalAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5760000000000000000000F3 /* RefusalAlert.swift */; };
@@ -36,7 +38,28 @@
 			remoteGlobalIDString = 576000000000000000000021;
 			remoteInfo = MilkAndBananasWatch;
 		};
+		579000000000000000000071 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 556000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 576000000000000000000021;
+			remoteInfo = MilkAndBananasWatch;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		579000000000000000000034 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				5790000000000000000000A1 /* MilkAndBananasWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		556000000000000000000011 /* MilkAndBananas.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MilkAndBananas.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -100,6 +123,7 @@
 				5760000000000000000000A1 /* ShoppingCore in Frameworks */,
 				5760000000000000000000A2 /* ShoppingStore in Frameworks */,
 				5760000000000000000000A3 /* ShoppingFixtures in Frameworks */,
+				5760000000000000000000A4 /* ShoppingSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -159,10 +183,12 @@
 				556000000000000000000031 /* Sources */,
 				556000000000000000000032 /* Frameworks */,
 				556000000000000000000033 /* Resources */,
+				579000000000000000000034 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				579000000000000000000072 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				556000000000000000000014 /* App */,
@@ -219,6 +245,7 @@
 				5760000000000000000000B1 /* ShoppingCore */,
 				5760000000000000000000B2 /* ShoppingStore */,
 				5760000000000000000000B3 /* ShoppingFixtures */,
+				5760000000000000000000B4 /* ShoppingSync */,
 			);
 			productName = MilkAndBananasWatch;
 			productReference = 576000000000000000000011 /* MilkAndBananasWatch.app */;
@@ -374,6 +401,11 @@
 			target = 576000000000000000000021 /* MilkAndBananasWatch */;
 			targetProxy = 576000000000000000000071 /* PBXContainerItemProxy */;
 		};
+		579000000000000000000072 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 576000000000000000000021 /* MilkAndBananasWatch */;
+			targetProxy = 579000000000000000000071 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -510,10 +542,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Watch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mggarofalo.milkandbananas;
@@ -540,11 +574,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Watch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = "ShoppingFixtures*";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Milk & Bananas";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.mggarofalo.milkandbananas;
@@ -556,6 +592,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mggarofalo.milkandbananas.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(WATCH_PROVISIONING_PROFILE)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -679,6 +716,10 @@
 		5760000000000000000000B3 /* ShoppingFixtures */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShoppingFixtures;
+		};
+		5760000000000000000000B4 /* ShoppingSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShoppingSync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
