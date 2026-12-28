@@ -58,6 +58,8 @@ codesign -d --entitlements - Payload/MilkAndBananas.app/Watch/MilkAndBananasWatc
 ```
 
 
+Verified in SHOPPING-579 on an export of 1.0 (202612280353), which was then deleted and never uploaded: both apps are signed by the Apple Distribution certificate; both carry the container, `CloudKit`, `aps-environment` `production` and `icloud-container-environment` `Production`; only the iPhone app carries `InProcessOneTimeLinks`; the Watch app has the iPhone app's version and build number. Not verified: that App Store Connect accepts the upload, and that TestFlight installs the Watch app.
+
 ## From schema to CloudKit Production, without a cabled device
 
 TestFlight builds use the Production environment. Production has only the record types and fields that were deployed to it; an app cannot add them by saving a record, as it can in Development. So the schema must be in Production before a TestFlight build can sync.
