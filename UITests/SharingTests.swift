@@ -43,10 +43,12 @@ final class SharingTests: XCTestCase {
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The share sheet opens with the link.")
         snap("invite-share-sheet")
-        // The first share sheet on a new simulator is still settling when it first exists,
-        // and a tap that lands then is lost.
+        // The first share sheet on a new simulator is still settling when it first exists:
+        // its Close button may not be there yet, and a tap that lands then is lost.
+        let close = app.buttons["Close"].firstMatch
         for _ in 0..<4 where sheet.exists {
-            app.buttons["Close"].firstMatch.tap()
+            guard close.waitForExistence(timeout: 10), close.isHittable else { continue }
+            close.tap()
             if sheet.waitForNonExistence(timeout: 5) { break }
         }
         XCTAssertFalse(sheet.exists, "The share sheet closes.")
