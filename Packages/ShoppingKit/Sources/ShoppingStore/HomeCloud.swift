@@ -145,7 +145,7 @@ extension HomeState {
 
     /// Applies my replaced value again, as a new change, and drops the notice.
     public func restore(_ notice: Notice) throws(Refusal) {
-        try run(.restore(notice.overwrite))
+        if let overwrite = notice.overwrite { try run(.restore(overwrite)) }
         dismiss(notice)
     }
 
@@ -175,9 +175,10 @@ extension HomeState {
         await adopt(location)
     }
 
-    /// The unsent records on disk: the value says whether the record is to be deleted.
+    /// The unsent records on disk that may be sent: the value says whether the record is
+    /// to be deleted.
     public func pending() -> [String: Bool] {
-        let unsent = saved.sync?.unsent ?? [:]
+        let unsent = saved.sync?.sendable ?? [:]
         return Dictionary(uniqueKeysWithValues: unsent.map { ($0.key, saved.home.record($0.value.kind, $0.key) == nil) })
     }
 
@@ -185,7 +186,7 @@ extension HomeState {
     public func outgoing(_ names: [String]) -> [Outgoing] {
         guard let sync = saved.sync else { return [] }
         return names.compactMap { name in
-            sync.unsent[name].map {
+            sync.sendable[name].map {
                 Outgoing(name: name, kind: $0.kind, fields: saved.home.record($0.kind, name), tag: sync.tags[name])
             }
         }
@@ -200,7 +201,9 @@ extension HomeState {
         let merged = home.merging(records, sync: current, undo: undoList.entries)
         sync = merged.sync
         for notice in merged.notices {
-            notices.removeAll { $0.overwrite.recordID == notice.overwrite.recordID && $0.overwrite.path == notice.overwrite.path }
+            if let mine = notice.overwrite {
+                notices.removeAll { $0.overwrite?.recordID == mine.recordID && $0.overwrite?.path == mine.path }
+            }
             notices.append(notice)
         }
         show(merged.home, nil)
@@ -209,10 +212,13 @@ extension HomeState {
         return saved.sync == sync
     }
 
-    /// A fetch brought everything the server holds: work out which member I am.
+    /// A fetch brought everything the server holds: place what a joining phone brought,
+    /// and work out which member I am.
     public func fetchFinished() async {
         guard let sync else { return }
-        let settled = home.settling(sync)
+        let arrived = home.arrived(sync)
+        if !arrived.added.isEmpty { notices.append(Notice(addedCategories: arrived.added)) }
+        let settled = arrived.home.settling(arrived.sync)
         unclaimed = settled.home.memberRows(settled.sync).filter { settled.ask.contains($0.id) }
         settle((settled.home, settled.sync))
         await waitForSave()
@@ -240,12 +246,9 @@ extension HomeState {
     // MARK: - Pieces
 
     private func adopt(_ location: SyncState) async {
-        if location.role == .member {
-            // Someone else's Home, however this device came to it: the owner's rule is
-            // that a joiner's categories stay behind. The undo list names them, so it goes.
-            undoList = UndoList()
-            show(home.leavingCategoriesBehind(), nil)
-        }
+        // Someone else's Home, however this device came to it: nothing done on this phone
+        // before is undone there.
+        if location.role == .member { undoList = UndoList() }
         sync = home.adopting(location)
         syncStatus = .ok
         show(home, nil)

@@ -83,6 +83,23 @@ public enum Schema {
         }
     }
 
+    /// CloudKit's own record type for an iCloud user, exactly as the Development
+    /// environment exports it. The app never reads or writes it; an import must name it.
+    private static let usersType = """
+            RECORD TYPE Users (
+                "___createTime" TIMESTAMP,
+                "___createdBy"  REFERENCE,
+                "___etag"       STRING,
+                "___modTime"    TIMESTAMP,
+                "___modifiedBy" REFERENCE,
+                "___recordID"   REFERENCE,
+                roles           LIST<INT64>,
+                GRANT WRITE TO "_creator",
+                GRANT READ TO "_world"
+            );
+
+        """
+
     /// The schema in CloudKit's schema language: the text of `cloudkit/schema.ckdb`. No
     /// field is indexed, because the app never queries; it reads the zone's changes.
     static var schemaFile: String {
@@ -90,7 +107,7 @@ public enum Schema {
             let lines = fields(kind).map { "        \($0.key) \($0.type.schemaName)" }
             return "    RECORD TYPE \(recordType(kind)) (\n\(lines.joined(separator: ",\n"))\n    );\n"
         }
-        return "DEFINE SCHEMA\n\n" + types.joined(separator: "\n")
+        return "DEFINE SCHEMA\n\n" + ([usersType] + types).joined(separator: "\n")
     }
 }
 

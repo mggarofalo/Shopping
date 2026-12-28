@@ -265,10 +265,11 @@ struct SyncTests {
         #expect(house.sam.item("Milk")?.listing?.quantity == 1 && house.alex.item("Milk")?.listing?.quantity == 1)
         #expect(house.alex.notices.isEmpty)
         let notice = try #require(house.sam.notices.first)
-        #expect(house.sam.notices.count == 1 && notice.overwrite.path == ["listing", "quantity"])
+        let overwrite = try #require(notice.overwrite)
+        #expect(house.sam.notices.count == 1 && overwrite.path == ["listing", "quantity"])
         #expect(notice.by.flatMap { house.sam.home.members[$0]?.name } == "Alex")
 
-        try house.sam.run(.restore(notice.overwrite))
+        try house.sam.run(.restore(overwrite))
         house.syncAll()
         #expect(house.alex.item("Milk")?.listing?.quantity == 3)
     }

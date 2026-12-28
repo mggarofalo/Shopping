@@ -14,25 +14,33 @@ extension Home {
     /// Ties the Home on this device to a Home in iCloud. Nothing local is dropped: every
     /// record is queued to be sent, and where the server already has a record of that
     /// name the merge rule decides. The Home's own name is not queued; `settling` sends
-    /// it only when the server turns out to have none.
+    /// it only when the server turns out to have none. In someone else's Home the queue
+    /// waits for the first fetch (`arrived`).
     public func adopting(_ sync: SyncState) -> SyncState {
         var state = sync
         var blank = Home(name: name)
         blank.members = [:]
         state.note(blank.changes(to: self))
+        if sync.role == .member { state.joining = true }
         return state
     }
 
-    /// The Home on a phone that is about to join someone else's. The owner's rule for what
-    /// the joiner brings is "merge (deduplicate names and merge store arrays, drop their
-    /// category)": the joiner's categories stay behind, so an item the Home also has keeps
-    /// the Home's category and an item only the joiner has arrives uncategorized. The rest
-    /// of the rule is the merge of a record both sides made, in `JSONValue.merged`.
-    public func leavingCategoriesBehind() -> Home {
+    /// The Home once a joining phone's first fetch has brought everything the server
+    /// holds. Asked whether a joiner's categories are dropped, the owner said: "no, I meant
+    /// when merging items use the target category and ignore the source category. new
+    /// categories can be added (but with a warning)". A category still unsent is one the
+    /// Home lacked: it goes after the Home's own, and `added` names those for the warning.
+    /// The rest of the rule is the merge of a record both sides made, in `JSONValue.merged`.
+    public func arrived(_ sync: SyncState) -> (home: Home, sync: SyncState, added: [String]) {
+        guard sync.joining == true else { return (self, sync, []) }
         var home = self
-        home.categories = [:]
-        for id in items.keys { home.items[id]?.categoryRef = nil }
-        return home
+        var state = sync
+        state.joining = nil
+        let brought = categories.filter { sync.unsent[$0.key] != nil }.sorted { ($0.value.order, $0.key) < ($1.value.order, $1.key) }
+        let first = (categories.filter { sync.unsent[$0.key] == nil }.values.map(\.order).max() ?? -1) + 1
+        for (offset, category) in brought.enumerated() { home.categories[category.key]?.order = first + offset }
+        state.note(changes(to: home))
+        return (home, state, brought.map(\.value.name))
     }
 
     /// Works out who I am in the Home once a fetch has brought everything the server

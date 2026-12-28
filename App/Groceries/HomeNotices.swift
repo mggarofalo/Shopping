@@ -1,9 +1,11 @@
+import ShoppingCore
 import ShoppingStore
 import SwiftUI
 
 /// What the top of the list asks or says when the Home needs the shopper: which invited
-/// member they are, and values of theirs that someone else's change replaced. Both stay
-/// until answered. They are rows of the list, so nothing is presented.
+/// member they are, values of theirs that someone else's change replaced, and the
+/// categories their joining added to the Home. Each stays until answered or dismissed.
+/// They are rows of the list, so nothing is presented.
 struct HomeNotices: View {
     @Environment(HomeState.self) private var state
 
@@ -17,7 +19,17 @@ struct HomeNotices: View {
         }
         if !state.notices.isEmpty {
             Section {
-                ForEach(state.notices) { RestoreNotice(notice: $0) }
+                ForEach(state.notices) { notice in
+                    if let overwrite = notice.overwrite {
+                        RestoreNotice(notice: notice, overwrite: overwrite)
+                    } else if let names = notice.addedCategories {
+                        LabeledContent("Added categories: \(names.formatted(.list(type: .and, width: .narrow)))") {
+                            Button("Dismiss", systemImage: "xmark") { state.dismiss(notice) }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
             }
         }
     }
@@ -26,4 +38,9 @@ struct HomeNotices: View {
 extension HomeState {
     /// Whether the top of the list has something to say, so an empty list does not cover it.
     var hasNotices: Bool { !unclaimed.isEmpty || !notices.isEmpty }
+}
+
+#Preview {
+    List { HomeNotices() }
+        .environment(HomeState(home: Home(name: "Home"), notices: [Notice(addedCategories: ["Bakery", "Pets"])]))
 }
