@@ -85,8 +85,9 @@ jobs:
           path: ${{ runner.temp }}/UITests.xcresult
           retention-days: 7
 
-      # The Watch app has its own scheme and is not part of the iPhone app yet. It comes after
-      # the iPhone's UI tests so that its simulator is not booting while they run.
+      # The Watch app is embedded in the iPhone app, so the iPhone builds above built it too and
+      # this build has little left to do. Its own steps come after the iPhone's UI tests so that
+      # its simulator is not booting while they run.
       - name: Build the Watch app, Release (no fixtures)
         run: |
           xcodebuild build $WATCH -configuration Release -destination 'generic/platform=watchOS Simulator'

@@ -9,7 +9,7 @@ import ShoppingStore
 /// copy goes back to `HomeState`, where `ShoppingCore`'s merge rule runs. Each event and
 /// each sharing step is logged, so Send diagnostics carries what happened.
 public actor CloudHome: HomeCloud, CKSyncEngineDelegate {
-    static let logger = Logger(subsystem: "com.mggarofalo.milkandbananas", category: "sync")
+    public static let logger = Logger(subsystem: "com.mggarofalo.milkandbananas", category: "sync")
 
     let state: HomeState
     private(set) lazy var container = CKContainer(identifier: Schema.containerID)

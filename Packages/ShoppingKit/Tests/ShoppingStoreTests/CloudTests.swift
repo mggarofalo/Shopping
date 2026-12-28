@@ -137,6 +137,65 @@ struct CloudTests {
         try await state.refresh()
     }
 
+    @Test("watch · Needs a Home from the iPhone: the owner's Watch finds the Home, once, and its cart is the owner's")
+    func watchFindsTheOwnersHome() async throws {
+        let state = try await open()
+        #expect(try await state.findHome() == false && state.role == nil)
+        #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "home.json").path), "Looking writes nothing.")
+
+        // The Home is made on the iPhone. Two activations of the Watch app overlap.
+        await cloud.find(SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam"))
+        async let first = state.findHome()
+        async let second = state.findHome()
+        let found = try await (first, second)
+        #expect(found == (true, true))
+        #expect(state.role == .owner && state.syncStatus == .ok)
+        #expect(await cloud.log.filter { $0 == "start" }.count == 1, "The Home is adopted once.")
+
+        await state.receive([
+            server(.home, Home.recordID, ["name": .string("Our house")]),
+            server(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
+            server(.item, "item-milk", ["name": .string("Milk"), "listing": .object(["id": .string("l1")])]),
+            server(.cart, "cart-item-milk-member-_sam", [
+                "itemRef": .string("item-milk"), "memberRef": .string("member-_sam"), "listingID": .string("l1"),
+            ]),
+        ])
+        await state.fetchFinished()
+        #expect(state.me == "member-_sam" && state.unclaimed.isEmpty && state.home.name == "Our house")
+        #expect(state.cart.sections.flatMap(\.rows).map(\.name) == ["Milk"], "The cart made on the iPhone is mine on the Watch.")
+        #expect(state.pending().isEmpty, "A Watch with nothing of its own sends nothing.")
+
+        let reopened = try await open()
+        #expect(reopened.role == .owner && reopened.me == "member-_sam" && reopened.cart.total == 1)
+    }
+
+    @Test("watch · My cart on the Watch: a member's Watch is the member the iPhone settled on, and waits when it has not")
+    func watchOfAMember() async throws {
+        await cloud.find(SyncState(role: .member, zoneOwner: "_sam", userID: "_alex"))
+        let state = try await open()
+        #expect(try await state.findHome() && state.role == .member)
+        let home = [
+            server(.home, Home.recordID, ["name": .string("Our house")]),
+            server(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
+            server(.member, "member-1", ["name": .string("Alex"), "participantID": .string("p-alex")]),
+            server(.member, "member-2", ["name": .string("Robin"), "participantID": .string("p-robin")]),
+            server(.item, "item-milk", ["name": .string("Milk"), "listing": .object(["id": .string("l1")])]),
+        ]
+        await state.receive(home)
+        await state.fetchFinished()
+        // The iPhone is still asking "Which one are you?". The Watch shows the list and claims nobody.
+        #expect(state.me == Member.localID && state.unclaimed.count == 2 && state.pending().isEmpty)
+        #expect(state.list.sections.flatMap(\.rows).map(\.name) == ["Milk"])
+        try state.run(.cart(item: "item-milk"))
+
+        // Answered on the iPhone: the member now carries my iCloud user.
+        await state.receive([server(.member, "member-1", ["name": .string("Alex"), "participantID": .string("p-alex"), "userID": .string("_alex")], by: "_alex")])
+        await state.fetchFinished()
+        #expect(state.me == "member-1" && state.unclaimed.isEmpty)
+        #expect(state.cart.sections.flatMap(\.rows).map(\.name) == ["Milk"], "What I carted while waiting is mine.")
+        #expect(state.pending().keys.sorted() == ["cart-item-milk-member-1"])
+    }
+
     @Test("home-sharing · Create a Home: the list already on the phone becomes the Home's, and is sent")
     func create() async throws {
         let local = Fixture.small.home

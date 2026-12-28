@@ -39,25 +39,26 @@ openssl smime -inform der -verify -noverify -in ~/.config/milkandbananas/appstor
 
 ## The Watch app and `scripts/archive.sh`
 
-When `project.pbxproj` contains `WATCH_PROVISIONING_PROFILE`, the script installs `appstore-watch.mobileprovision`, passes its name as that build setting, and lists the Watch bundle ID in the export options. Until then it behaves as before.
+The Watch app is embedded in the iPhone app, and the script exports both in one `.ipa`. It installs both profiles, passes their names as the build settings `APP_PROVISIONING_PROFILE` and `WATCH_PROVISIONING_PROFILE`, and lists both bundle IDs in the export options. Each app target's Release `PROVISIONING_PROFILE_SPECIFIER` is its own setting. A profile passed on the command line under the plain setting name reaches every target and fails the archive.
 
-What SHOPPING-578 did, which added the entitlements:
+Each target has an entitlements file in `Config/`, named by `CODE_SIGN_ENTITLEMENTS`:
 
-1. The app target has an entitlements file, `Config/App.entitlements`, named by `CODE_SIGN_ENTITLEMENTS`. Its keys:
-   - `com.apple.developer.icloud-container-identifiers`: `iCloud.com.mggarofalo.milkandbananas`
-   - `com.apple.developer.icloud-services`: `CloudKit`
-   - `aps-environment`: `development` (the App Store export signs it as `production`)
-   - `com.apple.developer.icloud-extended-share-access`: `InProcessOneTimeLinks`
+| Key | `App.entitlements` | `Watch.entitlements` |
+| --- | --- | --- |
+| `com.apple.developer.icloud-container-identifiers` | `iCloud.com.mggarofalo.milkandbananas` | the same |
+| `com.apple.developer.icloud-services` | `CloudKit` | `CloudKit` |
+| `aps-environment` | `development` (the App Store export signs it as `production`) | the same |
+| `com.apple.developer.icloud-extended-share-access` | `InProcessOneTimeLinks` | absent: the Watch never invites |
 
-   Nothing in the script or `AGENTS.md` changes.
+To check an export, unzip the `.ipa` and read both:
 
-What the issue that adds the Watch app does:
+```bash
+codesign -d --entitlements - Payload/MilkAndBananas.app
+codesign -d --entitlements - Payload/MilkAndBananas.app/Watch/MilkAndBananasWatch.app
+```
 
-1. Give the Watch target the bundle ID `com.mggarofalo.milkandbananas.watchkitapp`, the same entitlements in its own file, and embed it in the app.
-2. Set the Watch target's Release `PROVISIONING_PROFILE_SPECIFIER` to `$(WATCH_PROVISIONING_PROFILE)`, the same way the app target uses `$(APP_PROVISIONING_PROFILE)`. A profile passed on the command line under the plain setting name reaches every target and fails the archive.
-3. Check the exported app: `codesign -d --entitlements - <app>` on the app and on `Watch/*.app` inside it should show the container, `aps-environment` `production` and the share-access key.
 
-Not yet verified: an archive with an embedded Watch app has not been built with this script, because the app has no Watch target yet.
+Verified in SHOPPING-579 on an export of 1.0 (202612280353), which was then deleted and never uploaded: both apps are signed by the Apple Distribution certificate; both carry the container, `CloudKit`, `aps-environment` `production` and `icloud-container-environment` `Production`; only the iPhone app carries `InProcessOneTimeLinks`; the Watch app has the iPhone app's version and build number. Not verified: that App Store Connect accepts the upload, and that TestFlight installs the Watch app.
 
 ## From schema to CloudKit Production, without a cabled device
 

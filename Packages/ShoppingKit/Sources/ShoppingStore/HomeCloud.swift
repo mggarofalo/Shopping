@@ -96,7 +96,8 @@ extension HomeState {
     public func findHome() async throws(CloudFailure) -> Bool {
         guard sync == nil, let cloud else { return false }
         guard let location = try await cloud.locate(creating: false) else { return false }
-        await adopt(location)
+        // iCloud took a while: another call, or an accepted invitation, may have got there first.
+        if sync == nil { await adopt(location) }
         return true
     }
 
