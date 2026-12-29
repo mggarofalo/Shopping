@@ -62,11 +62,15 @@ The app SHALL list the Home's members by the names typed for them, marking the o
 - **THEN** my list marks `Milk` as in Alex's cart
 
 ### Requirement: Cancel an invitation
-A pending invitation SHALL be cancellable from the member list. A cancelled invitation's link SHALL NOT admit anyone.
+The owner SHALL be able to cancel a pending invitation from the member list with one action, without confirming. A cancelled invitation's link SHALL NOT admit anyone.
 
 #### Scenario: Cancelled link
 - **WHEN** I cancel the invitation for `Alex` and Alex then opens the link
 - **THEN** Alex is not brought into the Home and is told the invitation is no longer valid
+
+#### Scenario: No confirmation
+- **WHEN** I cancel the invitation for `Alex`
+- **THEN** `Alex` leaves the member list and nothing is presented
 
 ### Requirement: Leave
 A member who is not the owner SHALL be able to leave the Home after confirming. After leaving, that person's app SHALL show the no-Home state, their cart SHALL be gone, and the Home's list SHALL be unchanged for the others.

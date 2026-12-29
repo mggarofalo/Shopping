@@ -51,7 +51,8 @@ struct SharingSection: View {
 }
 
 /// One member: the typed name, then whether it is me, the owner, or still only invited.
-/// The owner swipes to remove a member or cancel an invitation, and confirms.
+/// The owner swipes to cancel an invitation, which nobody has taken up, at once, or to
+/// remove a member, and confirms that.
 private struct MemberRowView: View {
     let member: MemberRow
     let canRemove: Bool
@@ -65,13 +66,15 @@ private struct MemberRowView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(member.name)
             .accessibilityValue(marks)
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                if canRemove {
-                    Button(removal, systemImage: "person.badge.minus") { isConfirming = true }.tint(.red)
+            .swipeActions(edge: .trailing, allowsFullSwipe: !member.joined) {
+                if canRemove, member.joined {
+                    Button("Remove \(member.name)", systemImage: "person.badge.minus") { isConfirming = true }.tint(.red)
+                } else if canRemove {
+                    Button("Cancel the invitation for \(member.name)", systemImage: "xmark", role: .destructive, action: remove)
                 }
             }
-            .confirmationDialog("\(removal)?", isPresented: $isConfirming, titleVisibility: .visible) {
-                Button(removal, role: .destructive, action: remove)
+            .confirmationDialog("", isPresented: $isConfirming) {
+                Button("Remove \(member.name)", role: .destructive, action: remove)
             }
             .sharingFailureAlert($failure)
     }
@@ -81,16 +84,15 @@ private struct MemberRowView: View {
             .compactMap(\.self).joined(separator: " · ")
     }
 
-    private var removal: String {
-        member.joined ? "Remove \(member.name)" : "Cancel the invitation for \(member.name)"
-    }
-
     private func remove() {
+        let trouble = member.joined
+            ? "\(member.name) could not be removed"
+            : "The invitation for \(member.name) could not be cancelled"
         Task {
             do {
                 try await state.remove(member: member.id)
             } catch {
-                failure = SharingFailure("\(member.name) could not be removed", error)
+                failure = SharingFailure(trouble, error)
             }
         }
     }
@@ -141,7 +143,7 @@ private struct LeaveRow: View {
 
     var body: some View {
         Button("Leave Home", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { isConfirming = true }
-            .confirmationDialog("Leave \(state.home.name)?", isPresented: $isConfirming, titleVisibility: .visible) {
+            .confirmationDialog("", isPresented: $isConfirming) {
                 Button("Leave Home", role: .destructive, action: leave)
             }
             .sharingFailureAlert($failure)

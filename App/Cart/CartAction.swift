@@ -7,43 +7,36 @@ extension View {
     /// that moves the item to my cart, and the same action on the leading swipe. The row's
     /// tap and its trailing swipe edge are left to the list.
     func cartAction(for row: Row) -> some View {
-        modifier(CartControl(row: row, inCart: false))
+        modifier(CartControl(row: row))
     }
 }
 
-/// The leading control and leading swipe of a row: into my cart from the list, back to the
-/// list from my cart.
-struct CartControl: ViewModifier {
+/// The leading control and leading swipe of a list row: into my cart.
+private struct CartControl: ViewModifier {
     let row: Row
-    let inCart: Bool
 
     @Environment(HomeState.self) private var state
     @State private var refusal: Refusal?
 
     func body(content: Content) -> some View {
         HStack(spacing: 12) {
-            Button(action: move) {
-                RowControlIcon(systemName: inCart ? "checkmark.circle.fill" : "circle", on: inCart)
+            Button(action: cart) {
+                RowControlIcon(systemName: "circle", on: false)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(inCart ? "Move \(row.name) back to the list" : "Add \(row.name) to my cart")
+            .accessibilityLabel("Add \(row.name) to my cart")
             content
         }
         .listRowInsets(.vertical, 0)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button(
-                inCart ? "Back to list" : "Add to my cart",
-                systemImage: inCart ? "cart.badge.minus" : "cart.badge.plus",
-                action: move
-            )
-            .tint(inCart ? .gray : .accentColor)
+            Button("Add to my cart", systemImage: "cart.badge.plus", action: cart).tint(.accentColor)
         }
         .refusalAlert($refusal)
     }
 
-    private func move() {
+    private func cart() {
         do {
-            try state.run(inCart ? .uncart(item: row.id) : .cart(item: row.id))
+            try state.run(.cart(item: row.id))
         } catch {
             refusal = error
         }

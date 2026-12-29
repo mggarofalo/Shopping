@@ -75,12 +75,10 @@ final class SharingTests: XCTestCase {
         snap("members-owner")
 
         app.row("Alex").swipeLeft()
-        app.buttons["Cancel the invitation for Alex"].firstMatch.tap()
-        let confirm = app.buttons.matching(NSPredicate(format: "label == %@", "Cancel the invitation for Alex"))
-        XCTAssertTrue(confirm.firstMatch.waitForExistence(timeout: 5))
         snap("cancel-invitation")
-        confirm.element(boundBy: confirm.count - 1).tap()
+        app.buttons["Cancel the invitation for Alex"].tap()
         XCTAssertTrue(app.row("Alex").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.sheets.count + app.alerts.count, 0, "Cancelling an invitation asks nothing.")
 
         app.tabBars.buttons["Groceries"].tap()
         XCTAssertTrue(app.row("Milk").exists, "The list on the phone became the Home's list.")

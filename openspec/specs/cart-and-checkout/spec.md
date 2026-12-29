@@ -14,11 +14,11 @@ The shopper SHALL be able to move a listed item to their cart with one action on
 - **THEN** `Milk` is no longer on my list and In my cart shows `Milk` with quantity 2
 
 ### Requirement: Take an item out of my cart
-The shopper SHALL be able to remove an item from their cart. The item SHALL return to my list unchanged.
+The shopper SHALL be able to take an item out of their cart with one tap on its row in In my cart. The tap SHALL do nothing else, and the row SHALL leave In my cart at once. The item SHALL return to my list unchanged.
 
 #### Scenario: Uncart
-- **WHEN** I remove `Milk` from my cart
-- **THEN** `Milk` is back on my list with the same quantity and note
+- **WHEN** I tap `Milk` in In my cart
+- **THEN** `Milk` is no longer in In my cart and is back on my list with the same quantity and note
 
 ### Requirement: My cart follows me
 My cart SHALL be the same on every device signed in as me, including my Watch, once they have synced.
