@@ -9,6 +9,7 @@ import SwiftUI
 /// It stays until `Restore` or `Dismiss`.
 struct RestoreNotice: View {
     let notice: Notice
+    let overwrite: Overwrite
 
     @Environment(HomeState.self) private var state
     @State private var refusal: Refusal?
@@ -32,8 +33,6 @@ struct RestoreNotice: View {
             refusal = error
         }
     }
-
-    private var overwrite: Overwrite { notice.overwrite }
 
     /// The typed name of the member whose change won, when iCloud said who it was.
     private var changedBy: String {
@@ -74,7 +73,7 @@ struct RestoreNotice: View {
 #Preview {
     List {
         ForEach(CartPreview.overwrites, id: \.path) { overwrite in
-            RestoreNotice(notice: Notice(overwrite: overwrite, by: Fixture.alexID))
+            RestoreNotice(notice: Notice(overwrite: overwrite, by: Fixture.alexID), overwrite: overwrite)
         }
     }
     .environment(CartPreview.overwritten)

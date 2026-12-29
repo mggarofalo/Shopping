@@ -74,20 +74,21 @@ Each device keeps these in its own `home.json`: its last 20 changes (for Undo an
 
 ## Before deploying
 
-Six steps, from the schema review (SHOPPING-577). The order matters: the file is imported before any app runs, so that saving a record does not create a field with a type CloudKit guessed. The app then runs once against Development, because the system record type of a share, `cloudkit.share`, is reported to appear in a schema only after a share has been saved there; a deploy made before that would leave Production unable to take an invitation. That report is from Apple's developer forum (thread 841618) by way of the review, and is not verified.
+Five steps. The order matters: the file is imported before any app runs, so that saving a record does not create a field with a type CloudKit guessed. The file also names CloudKit's own two types, `Users` and `cloudkit.share`, as Development exports them. The schema review (SHOPPING-577) had the app run once against Development before the deploy, because `cloudkit.share` was reported to appear in a schema only after a share had been saved there (Apple's developer forum, thread 841618, not verified). That run is no longer a step: the owner will not sign a simulator in to iCloud, and importing the file with the `cloudkit.share` block put the type in Development without any app running.
 
 `cktool` is `xcrun cktool`, and every command takes `--team-id 649367BDD4 --container-id iCloud.com.mggarofalo.milkandbananas`.
 
 1. **The owner saves a management token** ([apple-account.md](apple-account.md), step 2). Nothing below works without it.
-2. **An agent exports, validates and imports.** `cktool export-schema --environment development` first: if it shows a `Users` type, add that block to the schema file as the export prints it, and make `Schema.schemaFile` emit it, so the test that ties the file to the code still passes. Then `cktool validate-schema --environment development --file cloudkit/schema.ckdb` and `cktool import-schema --environment development --validate --file cloudkit/schema.ckdb`.
-3. **One run of the app against Development,** on a simulator signed in to the owner's iCloud account. It creates the Home and invites once, which saves the zone-wide share. The steps are below.
-4. **An agent exports Development again and compares it with the file.** Expected: the file's seven types, `cloudkit.share` and `Users`, and nothing else. A field the file does not have means the app writes something the schema does not describe: stop.
-5. **The owner deploys.** CloudKit Console → the container → Deploy Schema Changes → read the list → Deploy. This is the step that cannot be undone.
-6. **An agent checks Production.** `cktool export-schema --environment production`, compared with the export of step 4.
+2. **An agent exports, validates and imports.** `cktool export-schema --environment development` first: a system type it shows (`Users`, `cloudkit.share`) goes in the schema file as the export prints it, and `Schema.schemaFile` emits it, so the test that ties the file to the code still passes. Then `cktool validate-schema --environment development --file cloudkit/schema.ckdb` and `cktool import-schema --environment development --validate --file cloudkit/schema.ckdb`. Done by the orchestrator on 2026-12-28: the export showed `Users`; the file with that block validated, was imported, and the export afterwards showed the seven types and `Users`; the file with the `cloudkit.share` block was then imported the same way. Both blocks are in the file and in `Schema.schemaFile` (SHOPPING-580).
+3. **An agent exports Development again and compares it with the file.** Expected: the file's seven types, `cloudkit.share` and `Users`, and nothing else.
+4. **The owner deploys.** CloudKit Console → the container → Deploy Schema Changes → read the list → Deploy. This is the step that cannot be undone.
+5. **An agent checks Production.** `cktool export-schema --environment production`, compared with the export of step 3.
+
+Without the run, nothing has saved a record to Development before the deploy. What ties the file to what the app writes is the package test that compares the file with `Schema.schemaFile`, the text generated from the field table the app saves with. The first records the app really saves go to Production, from the owner's phone.
 
 ### The run against Development
 
-A Debug build run from Xcode or `xcodebuild` uses the Development environment; only the App Store export moves an app to Production. A simulator build needs no provisioning profile: Xcode signs it for local running and puts the entitlements of `Config/App.entitlements` in the binary. The usual test command passes `CODE_SIGNING_ALLOWED=NO`, which leaves them out, so this run does not pass it.
+Not a required step; kept for anyone who can sign a simulator in to iCloud. A Debug build run from Xcode or `xcodebuild` uses the Development environment; only the App Store export moves an app to Production. A simulator build needs no provisioning profile: Xcode signs it for local running and puts the entitlements of `Config/App.entitlements` in the binary. The usual test command passes `CODE_SIGNING_ALLOWED=NO`, which leaves them out, so this run does not pass it.
 
 1. An agent makes a simulator and opens it: `xcrun simctl create Shopping-schema "iPhone 18 Pro"`, `xcrun simctl boot <id>`, `open -a Simulator`.
 2. The owner signs that simulator in to iCloud: Settings → Apple Account. Apple's page "Enabling CloudKit in your app" says to "enter your iCloud account credentials on a simulator" before running the app. Two-factor sign-in needs a person.
@@ -100,7 +101,7 @@ A Debug build run from Xcode or `xcodebuild` uses the Development environment; o
 
    `UITests/DevelopmentCloudRun.swift` adds an item, creates the Home as `Owner`, invites a guest and waits for the share sheet with the link. Without the variable it is skipped, so CI never runs it. If it fails it prints what the app said.
 4. The agent saves the app's log for the report: `xcrun simctl spawn <id> log show --last 10m --predicate 'subsystem == "com.mggarofalo.milkandbananas"'`. The lines of category `sync` show the zone, the share and each record sent.
-5. Afterwards the owner may sign the simulator out, and the agent deletes it. The Development data can be cleared in the Console with Reset Environment; before the first deploy that also deletes the record types, so do it only before step 2 or after step 5.
+5. Afterwards the owner may sign the simulator out, and the agent deletes it. The Development data can be cleared in the Console with Reset Environment; before the first deploy that also deletes the record types, so do it only before step 2 or after the deploy.
 
 `DEVELOPMENT_TEAM` puts the team in the app's identifier; without it a simulator build is signed as `FAKETEAMID.com.mggarofalo.milkandbananas`.
 

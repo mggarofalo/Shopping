@@ -85,8 +85,8 @@ The path, with who does each step:
    ```
 
    Development can be reset (`cktool reset-schema`), so mistakes here cost nothing.
-4. **Run the app once against Development (the owner signs a simulator in to iCloud; an agent does the rest).** The app creates the Home and makes one invitation, so the share's own record type exists before the deploy. The steps are in [sync-schema.md](sync-schema.md), "The run against Development".
-5. **Export Development and compare it with the file (an agent).** This is the only check that what the app writes matches the file.
+4. **No run of the app against Development is needed.** The schema file carries the share's own record type, `cloudkit.share`, and importing it put that type in Development (2026-12-28). The optional run is in [sync-schema.md](sync-schema.md), "The run against Development".
+5. **Export Development and compare it with the file (an agent).** Expected: the file's types and nothing else.
 6. **Deploy to Production (the owner, in the browser).** CloudKit Console → the container → **Deploy Schema Changes** → review the list → **Deploy**. Apple's pages name the Console as the thing that promotes a schema; this is the step that cannot be undone, so it stays a person's click after reading the list.
 7. **Check (an agent).** `xcrun cktool export-schema … --environment production` and compare with the export of step 5.
 

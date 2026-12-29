@@ -233,7 +233,7 @@ public final class HomeState {
                     try await store.save(contents)
                     saved = contents
                     // Only what is on disk is handed to iCloud, so nothing rolled back is sent.
-                    if let cloud, let unsent = contents.sync?.unsent, unsent != queued {
+                    if let cloud, let unsent = contents.sync?.sendable, unsent != queued {
                         queued = unsent
                         await cloud.enqueue(pending())
                     }

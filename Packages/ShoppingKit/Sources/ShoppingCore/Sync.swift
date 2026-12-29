@@ -27,6 +27,10 @@ public struct SyncState: Codable, Equatable, Sendable {
     public internal(set) var tags: [String: Data] = [:]
     /// The sync engine's saved state.
     public var engine: Data?
+    /// `true` from joining someone else's Home until the first fetch has brought all of
+    /// it. Nothing is sent meanwhile, so what the server holds then is the Home's own and
+    /// what is unsent is what this phone brings.
+    public internal(set) var joining: Bool?
 
     public init(role: Role, zoneOwner: String, userID: String, participantID: String? = nil) {
         self.role = role
@@ -46,6 +50,11 @@ public struct SyncState: Codable, Equatable, Sendable {
             unsent[change.id] = entry.base == change.after ? nil : entry
         }
     }
+}
+
+extension SyncState {
+    /// The unsent records that may be sent now.
+    public var sendable: [String: Unsent] { joining == true ? [:] : unsent }
 }
 
 /// A record this device changed and has not sent.
@@ -124,18 +133,30 @@ public struct ServerRecord: Sendable {
     }
 }
 
-/// A value of mine that another member's change replaced, kept until I dismiss it or
-/// restore it.
+/// Something the top of the list says until I dismiss it: a value of mine that another
+/// member's change replaced, which I can also restore, or the categories my joining added
+/// to the Home.
 public struct Notice: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
-    public let overwrite: Overwrite
+    /// My replaced value. `nil` for a notice of added categories.
+    public let overwrite: Overwrite?
     /// The member whose change it was. `nil` when that could not be told.
     public let by: String?
+    /// The names of the categories this phone brought to the Home, in their order.
+    public let addedCategories: [String]?
 
     public init(id: UUID = UUID(), overwrite: Overwrite, by: String?) {
         self.id = id
         self.overwrite = overwrite
         self.by = by
+        addedCategories = nil
+    }
+
+    public init(id: UUID = UUID(), addedCategories: [String]) {
+        self.id = id
+        overwrite = nil
+        by = nil
+        self.addedCategories = addedCategories
     }
 }
 
@@ -236,9 +257,11 @@ extension JSONValue {
     ///
     /// A deletion, mine or the server's, stands, unless the record is a catalog item that
     /// the other side renamed, recategorised or listed since: that item is kept, or made again.
-    /// When both phones made the record, an item keeps the server's values wherever mine
-    /// are the defaults and can be bought at the stores of both, a cart entry is mine, and
-    /// anything else is the server's. A phone that joins a Home made all its records.
+    /// When both phones made the record, an item keeps the server's category, and its other
+    /// values wherever mine are the defaults, and can be bought at the stores of both; a
+    /// cart entry is mine, and anything else is the server's. A phone that joins a Home
+    /// made all its records, so this is the owner's rule for a joiner's items: "when
+    /// merging items use the target category and ignore the source category".
     static func merged(
         _ kind: RecordKind, base: JSONValue?, mine: JSONValue?, server: JSONValue?
     ) -> (record: JSONValue?, relisted: (from: String, to: String)?) {
@@ -293,6 +316,7 @@ extension JSONValue {
             switch change.path.first {
             case "listing": if moved || serverID != mineID { continue }
             case "purchasedAt", "purchasedBy": if !applies { continue }
+            case "categoryRef": if madeByBoth { continue }
             default: break
             }
             record = record.setting(change.after, at: change.path[...])
