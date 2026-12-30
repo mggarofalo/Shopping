@@ -5,18 +5,20 @@ import SwiftUI
 struct RootView: View {
     @Environment(HomeState.self) private var state
     @Environment(Invitations.self) private var invitations
+    @Environment(Navigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var invitations = invitations
-        TabView {
-            Tab("Groceries", systemImage: "list.bullet") {
+        @Bindable var navigation = navigation
+        TabView(selection: $navigation.tab) {
+            Tab("Groceries", systemImage: "list.bullet", value: .groceries) {
                 NavigationStack { GroceriesTab() }
             }
-            Tab("Catalog", systemImage: "books.vertical") {
+            Tab("Catalog", systemImage: "books.vertical", value: .catalog) {
                 NavigationStack { CatalogView() }
             }
-            Tab("Settings", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape", value: .settings) {
                 NavigationStack { SettingsView() }
             }
         }
@@ -36,10 +38,12 @@ struct RootView: View {
 /// and the search narrow both, so their controls sit here, in the bar above whichever is showing.
 struct GroceriesTab: View {
     @Environment(HomeState.self) private var state
-    @State private var showsCart = false
+    @Environment(Navigation.self) private var navigation
 
     var body: some View {
         @Bindable var state = state
+        @Bindable var navigation = navigation
+        let showsCart = navigation.showsCart
         Group {
             if showsCart {
                 CartView()
@@ -50,7 +54,7 @@ struct GroceriesTab: View {
         .searchable(text: $state.filter.search, prompt: showsCart ? "Search my cart" : "Search the list")
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Show", selection: $showsCart) {
+                Picker("Show", selection: $navigation.showsCart) {
                     Image(systemName: "list.bullet").accessibilityLabel("List").tag(false)
                     Image(systemName: state.cart.total > 0 ? "cart.fill" : "cart")
                         .accessibilityLabel("In my cart").tag(true)
@@ -64,5 +68,5 @@ struct GroceriesTab: View {
 }
 
 #Preview {
-    RootView().previewHome().environment(Invitations())
+    RootView().previewHome().environment(Invitations()).environment(Navigation())
 }

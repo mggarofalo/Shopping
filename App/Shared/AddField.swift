@@ -13,10 +13,15 @@ struct AddField: UIViewRepresentable {
     var borderStyle = UITextField.BorderStyle.roundedRect
     /// The least height the field takes, so all of a taller container is the field to a finger.
     var minHeight: CGFloat = 0
+    /// A number that goes up each time the field is to take the keyboard without a tap, and
+    /// the last one a field took. Together they let a request made before the field exists
+    /// be taken once, by the field that then appears.
+    var focus = 0
+    var focusTaken = Binding.constant(0)
     /// Called on Return. Returns whether the field keeps the keyboard.
     let submit: () -> Bool
 
-    func makeUIView(context: Context) -> UITextField {
+    func makeUIView(context: Context) -> Field {
         let field = Field()
         field.minHeight = minHeight
         field.placeholder = placeholder
@@ -33,9 +38,13 @@ struct AddField: UIViewRepresentable {
         return field
     }
 
-    func updateUIView(_ field: UITextField, context: Context) {
+    func updateUIView(_ field: Field, context: Context) {
         context.coordinator.parent = self
         if field.text != text { field.text = text }
+        if focus != focusTaken.wrappedValue {
+            focusTaken.wrappedValue = focus
+            field.takeKeyboard()
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -44,8 +53,26 @@ struct AddField: UIViewRepresentable {
 
     /// Marks the moment the field is asked to take the keyboard, which a tap does at once.
     /// (`textFieldShouldBeginEditing` is no use for this: UIKit also calls it with no tap.)
-    private final class Field: UITextField {
+    final class Field: UITextField {
         var minHeight: CGFloat = 0
+        private var takesKeyboardInWindow = false
+
+        /// Takes the keyboard now, or the moment the field is in a window: at a cold start
+        /// and after a change of tab the request comes first.
+        func takeKeyboard() {
+            if window == nil {
+                takesKeyboardInWindow = true
+            } else {
+                _ = becomeFirstResponder()
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, takesKeyboardInWindow else { return }
+            takesKeyboardInWindow = false
+            _ = becomeFirstResponder()
+        }
 
         override var intrinsicContentSize: CGSize {
             let size = super.intrinsicContentSize

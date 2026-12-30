@@ -83,7 +83,14 @@ Built (SHOPPING-576, SHOPPING-579):
 
 ## 8. Shortcuts
 
-Two Home Screen quick actions and two Shortcuts actions, Add item and Search catalog. Each opens the app at the add field or the catalog search. App Shortcuts always register one Siri phrase each; that phrase only opens the app, and no spoken item is parsed.
+Two Home Screen quick actions and two Shortcuts actions, Add item and Search catalog (SHOPPING-582).
+
+- **Where the app is** lives in `Navigation` (`App/Navigation.swift`), an observable object made at the composition root: the tab, list or cart, whether the catalog's search field has the keyboard, and a count of requests for the add field to take it. The views bind to it, so a way in sets the screen in one step and nothing is presented.
+- **Quick actions** are static, in `Config/App-Info.plist`, so the icon offers them before the app has ever run. The scene delegate gets the one chosen, at launch in the connection options and while running in `windowScene(_:performActionFor:)`, and hands it to `Navigation`.
+- **The add field's cursor.** `AddField` is given the request count and takes each request once. A request that comes before the field is in a window, as at a cold start, is taken in `didMoveToWindow`: no delay and no second keyboard.
+- **Shortcuts actions** are App Intents in `App/Shortcuts/`. The system runs an intent in the app's own process and starts that process in the background when the app is not running, so `App.init` has run and the intent finds the launch's `HomeState` through `AppDependencyManager`. There is no second process, file or sync state: `Add item` calls `HomeState.add(name:)`, which the add field also calls, waits for the save, and answers. `Search catalog` runs in the foreground and sets `Navigation`.
+- **App Shortcuts** (`Shortcuts`) offer both in Shortcuts and Spotlight with no setup. Their phrases hold no item: a phrase cannot carry free text, so Siri asks for the name and the app gets it as one string. Nothing in the app parses it.
+- **Not handled:** a sheet that was open when the app was left stays open over the screen a way in chose.
 
 ## 9. Code structure
 

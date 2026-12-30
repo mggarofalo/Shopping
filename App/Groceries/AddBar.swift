@@ -14,6 +14,7 @@ struct AddBar: View {
     let added: (String) -> Void
 
     @Environment(HomeState.self) private var state
+    @Environment(Navigation.self) private var navigation
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var category: String?
     @State private var stores: [String] = []
@@ -23,6 +24,7 @@ struct AddBar: View {
 
     var body: some View {
         @Bindable var state = state
+        @Bindable var navigation = navigation
         VStack(spacing: 8) {
             if !state.addMatches.isEmpty {
                 matches
@@ -33,7 +35,8 @@ struct AddBar: View {
             // The system's glass, like the tab bar under it. The field fills it, so a tap anywhere takes focus.
             HStack(spacing: 0) {
                 AddField(
-                    placeholder: "Add an item", text: $state.addText, borderStyle: .none, minHeight: 44, submit: submit
+                    placeholder: "Add an item", text: $state.addText, borderStyle: .none, minHeight: 44,
+                    focus: navigation.addFieldFocus, focusTaken: $navigation.addFieldFocusTaken, submit: submit
                 )
                 if !state.addText.isEmpty {
                     options
@@ -174,5 +177,5 @@ private struct AddNotice: Equatable {
 }
 
 #Preview {
-    Color.clear.safeAreaInset(edge: .bottom) { AddBar { _ in } }.previewHome()
+    Color.clear.safeAreaInset(edge: .bottom) { AddBar { _ in } }.previewHome().environment(Navigation())
 }

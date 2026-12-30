@@ -6,13 +6,14 @@ import SwiftUI
 /// the list or take it off, and a form to create, edit or delete an item.
 struct CatalogView: View {
     @Environment(HomeState.self) private var state
+    @Environment(Navigation.self) private var navigation
     @State private var draft: ItemDraft?
     @State private var deletion: ItemDeletion?
     @State private var refusal: Refusal?
-    @State private var searching = false
 
     var body: some View {
         @Bindable var state = state
+        @Bindable var navigation = navigation
         List {
             ForEach(state.catalog) { section in
                 Section(section.title) {
@@ -40,7 +41,7 @@ struct CatalogView: View {
             }
         }
         .searchable(
-            text: $state.catalogSearch, isPresented: $searching, prompt: "Search the catalog"
+            text: $state.catalogSearch, isPresented: $navigation.searchesCatalog, prompt: "Search the catalog"
         )
         .navigationTitle("Catalog")
         .navigationBarTitleDisplayMode(.inline)
@@ -52,7 +53,7 @@ struct CatalogView: View {
             }
         }
         // An active search covers New Item, so a save from the form closes it.
-        .sheet(item: $draft) { ItemForm(draft: $0) { searching = false } }
+        .sheet(item: $draft) { ItemForm(draft: $0) { navigation.searchesCatalog = false } }
         .deleteConfirmation($deletion)
         .refusalAlert($refusal)
     }
@@ -72,5 +73,5 @@ struct CatalogView: View {
 }
 
 #Preview {
-    NavigationStack { CatalogView() }.previewHome()
+    NavigationStack { CatalogView() }.previewHome().environment(Navigation())
 }
