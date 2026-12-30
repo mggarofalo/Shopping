@@ -79,7 +79,7 @@ struct AddBar: View {
             HStack {
                 ForEach(state.addMatches) { match in
                     Button(match.name, systemImage: match.onList ? "checkmark" : "plus") {
-                        add(.list(item: match.id))
+                        add { () throws(Refusal) in try state.add(item: match.id) }
                     }
                     .accessibilityHint(match.onList ? "Already on the list" : "Adds it to the list")
                 }
@@ -128,29 +128,29 @@ struct AddBar: View {
     private func submit() -> Bool {
         guard !state.addText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         Signpost.add.begin()
-        add(.add(
-            name: state.addText, category: category,
-            stores: stores, oneTime: oneTime
-        ))
+        add { () throws(Refusal) in
+            try state.add(name: state.addText, category: category, stores: stores, oneTime: oneTime)
+        }
         return true
     }
 
-    private func add(_ command: Command) {
+    private func add(_ addition: () throws(Refusal) -> Addition) {
         do {
-            let wasListed = lists(command)
-            let item = try state.run(command)
+            let addition = try addition()
             state.addText = ""
             category = nil
             stores = []
             oneTime = false
-            guard let item, let record = state.home.items[item] else { return }
-            if state.home.isInCart(item) {
-                say(AddNotice(text: "\(record.name): already in my cart.", hiddenItem: nil))
+            let item = addition.item
+            if addition.outcome == .alreadyInMyCart {
+                say(AddNotice(text: "\(addition.name): already in my cart.", hiddenItem: nil))
                 return
             }
             added(item)
-            let what = wasListed ? "\(record.name): already on the list" : "Added \(record.name)"
-            if let store = state.stores.first(where: { $0.id == state.filter.store }), !record.isEligible(at: store.id) {
+            let wasListed = addition.outcome == .alreadyListed
+            let what = wasListed ? "\(addition.name): already on the list" : "Added \(addition.name)"
+            if let store = state.stores.first(where: { $0.id == state.filter.store }),
+               state.home.items[item]?.isEligible(at: store.id) == false {
                 say(AddNotice(text: "\(what), hidden at \(store.name).", hiddenItem: item))
             } else {
                 say(wasListed ? AddNotice(text: "\(what).", hiddenItem: nil) : nil)
@@ -158,16 +158,6 @@ struct AddBar: View {
         } catch {
             refusal = error
         }
-    }
-
-    /// Whether the command names an item that is already listed, so that running it changes nothing.
-    private func lists(_ command: Command) -> Bool {
-        let item: String? = switch command {
-        case .list(let item): item
-        case .add(let name, _, _, false): state.home.catalogID(named: name)
-        default: nil
-        }
-        return item.flatMap { state.home.items[$0]?.listing } != nil
     }
 
     private func say(_ notice: AddNotice?) {
