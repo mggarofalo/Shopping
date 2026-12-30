@@ -6,6 +6,7 @@ import SwiftUI
 /// the list or take it off, and a form to create, edit or delete an item.
 struct CatalogView: View {
     @Environment(HomeState.self) private var state
+    @Environment(Navigation.self) private var navigation
     @State private var draft: ItemDraft?
     @State private var deletion: ItemDeletion?
     @State private var refusal: Refusal?
@@ -55,6 +56,13 @@ struct CatalogView: View {
         .sheet(item: $draft) { ItemForm(draft: $0) { searching = false } }
         .deleteConfirmation($deletion)
         .refusalAlert($refusal)
+        .onChange(of: navigation.arrivals, initial: true) {
+            switch navigation.destination {
+            case .catalogSearch: searching = true
+            case .catalogMatches: searching = false
+            case .addField, nil: break
+            }
+        }
     }
 
     private func toggle(_ row: Row) {
@@ -72,5 +80,5 @@ struct CatalogView: View {
 }
 
 #Preview {
-    NavigationStack { CatalogView() }.previewHome()
+    NavigationStack { CatalogView() }.previewHome().environment(Navigation())
 }

@@ -91,5 +91,5 @@ struct GroceryListView: View {
 }
 
 #Preview {
-    NavigationStack { GroceryListView() }.previewHome()
+    NavigationStack { GroceryListView() }.previewHome().environment(Navigation())
 }

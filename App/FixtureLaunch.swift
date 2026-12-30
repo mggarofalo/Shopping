@@ -18,12 +18,18 @@ struct FixtureLaunch {
     let cloud: String?
     /// `-invitation <link>`: an invitation link opened as the app launches.
     let invitation: URL?
+    /// `-search <text>`: the catalog search a `Search catalog` shortcut would open the app on.
+    let search: String?
+    /// `-quick-action <type>`: the app icon's quick action the launch came from, `add` or `search`.
+    let quickAction: String?
 
     init?() throws {
         guard let name = UserDefaults.standard.string(forKey: "fixture") else { return nil }
         let run = UserDefaults.standard.string(forKey: "fixture-run")
         cloud = UserDefaults.standard.string(forKey: "cloud")
         invitation = UserDefaults.standard.string(forKey: "invitation").flatMap(URL.init)
+        search = UserDefaults.standard.string(forKey: "search")
+        quickAction = UserDefaults.standard.string(forKey: "quick-action")
         directory = FileManager.default.temporaryDirectory.appending(path: "fixture-\(run ?? UUID().uuidString)")
         // `home.json` is the file HomeStore reads; see docs/design.md §9.
         let file = directory.appending(path: "home.json")

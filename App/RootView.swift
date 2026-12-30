@@ -5,19 +5,28 @@ import SwiftUI
 struct RootView: View {
     @Environment(HomeState.self) private var state
     @Environment(Invitations.self) private var invitations
+    @Environment(Navigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
+    @State private var tab = AppTab.groceries
 
     var body: some View {
         @Bindable var invitations = invitations
-        TabView {
-            Tab("Groceries", systemImage: "list.bullet") {
+        TabView(selection: $tab) {
+            Tab("Groceries", systemImage: "list.bullet", value: .groceries) {
                 NavigationStack { GroceriesTab() }
             }
-            Tab("Catalog", systemImage: "books.vertical") {
+            Tab("Catalog", systemImage: "books.vertical", value: .catalog) {
                 NavigationStack { CatalogView() }
             }
-            Tab("Settings", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape", value: .settings) {
                 NavigationStack { SettingsView() }
+            }
+        }
+        .onChange(of: navigation.arrivals, initial: true) {
+            switch navigation.destination {
+            case .addField: tab = .groceries
+            case .catalogSearch, .catalogMatches: tab = .catalog
+            case nil: break
             }
         }
         .onChange(of: scenePhase) {
@@ -36,6 +45,7 @@ struct RootView: View {
 /// and the search narrow both, so their controls sit here, in the bar above whichever is showing.
 struct GroceriesTab: View {
     @Environment(HomeState.self) private var state
+    @Environment(Navigation.self) private var navigation
     @State private var showsCart = false
 
     var body: some View {
@@ -60,9 +70,16 @@ struct GroceriesTab: View {
             ToolbarItem(placement: .topBarTrailing) { FilterMenu() }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: navigation.arrivals, initial: true) {
+            if navigation.destination == .addField { showsCart = false }
+        }
     }
 }
 
+private enum AppTab: Hashable {
+    case groceries, catalog, settings
+}
+
 #Preview {
-    RootView().previewHome().environment(Invitations())
+    RootView().previewHome().environment(Invitations()).environment(Navigation())
 }
