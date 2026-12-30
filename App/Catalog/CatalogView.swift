@@ -10,10 +10,10 @@ struct CatalogView: View {
     @State private var draft: ItemDraft?
     @State private var deletion: ItemDeletion?
     @State private var refusal: Refusal?
+    @State private var searching = false
 
     var body: some View {
         @Bindable var state = state
-        @Bindable var navigation = navigation
         List {
             ForEach(state.catalog) { section in
                 Section(section.title) {
@@ -41,7 +41,7 @@ struct CatalogView: View {
             }
         }
         .searchable(
-            text: $state.catalogSearch, isPresented: $navigation.searchesCatalog, prompt: "Search the catalog"
+            text: $state.catalogSearch, isPresented: $searching, prompt: "Search the catalog"
         )
         .navigationTitle("Catalog")
         .navigationBarTitleDisplayMode(.inline)
@@ -53,9 +53,16 @@ struct CatalogView: View {
             }
         }
         // An active search covers New Item, so a save from the form closes it.
-        .sheet(item: $draft) { ItemForm(draft: $0) { navigation.searchesCatalog = false } }
+        .sheet(item: $draft) { ItemForm(draft: $0) { searching = false } }
         .deleteConfirmation($deletion)
         .refusalAlert($refusal)
+        .onChange(of: navigation.arrivals, initial: true) {
+            switch navigation.destination {
+            case .catalogSearch: searching = true
+            case .catalogMatches: searching = false
+            case .addField, nil: break
+            }
+        }
     }
 
     private func toggle(_ row: Row) {

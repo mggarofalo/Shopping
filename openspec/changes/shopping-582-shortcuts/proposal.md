@@ -26,7 +26,7 @@ None.
 
 ## Impact
 
-- `App/Shortcuts/` (new: the two intents and their provider), `App/Navigation.swift` (new: which tab and screen the app shows, so something outside a view can set it), `App/RootView.swift`, `App/Groceries/AddBar.swift`, `App/Shared/AddField.swift`, `App/Catalog/CatalogView.swift`, `App/Sharing/AppDelegate.swift`, `Config/App-Info.plist`.
+- `App/Shortcuts/` (new: the two intents and their provider), `App/Navigation.swift` (new: where a way in leads, so something outside a view can say it), `App/RootView.swift`, `App/Groceries/AddBar.swift`, `App/Shared/AddField.swift`, `App/Catalog/CatalogView.swift`, `App/Sharing/AppDelegate.swift`, `Config/App-Info.plist`.
 - `Packages/ShoppingKit`: `HomeState.add(name:)`, which the add field and the action both call.
 - The escalation rule: nothing is added. The action runs in the app's own process, which the system starts in the background when the app is not running, so it uses the same `HomeState`, the same `home.json` and the same sync state as the screens.
 
