@@ -6,6 +6,7 @@ import SwiftUI
 /// the add field pinned below. Tapping a row opens its editor.
 struct GroceryListView: View {
     @Environment(HomeState.self) private var state
+    @Environment(\.isWide) private var isWide
     @State private var editing: Row?
     @State private var lastAdded: String?
     @State private var refusal: Refusal?
@@ -59,6 +60,9 @@ struct GroceryListView: View {
         .sheet(item: $editing) { row in
             if let item = state.home.items[row.id], let listing = item.listing {
                 ListingEditor(row: row, item: ItemEdit(item), listing: ListingEdit(listing))
+                    // Half the height on an iPhone. A wide window gets the sheet the item form has;
+                    // the sheet itself is narrow, so the width is read out here.
+                    .presentationDetents(isWide ? [.large] : [.medium, .large])
             }
         }
         .refusalAlert($refusal)

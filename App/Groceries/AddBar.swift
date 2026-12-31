@@ -47,6 +47,7 @@ struct AddBar: View {
             .padding(.horizontal)
         }
         .padding(.vertical, 8)
+        .readableWidth()
         .refusalAlert($refusal)
         // The line is about the last add. It goes when the next one starts or the store changes.
         .onChange(of: state.addText) {

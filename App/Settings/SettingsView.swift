@@ -29,6 +29,7 @@ struct SettingsView: View {
             }
         }
         .listSectionSpacing(.compact)
+        .readableColumn()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
     }

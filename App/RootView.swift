@@ -46,6 +46,7 @@ struct RootView: View {
 struct GroceriesTab: View {
     @Environment(HomeState.self) private var state
     @Environment(Navigation.self) private var navigation
+    @Environment(\.isWide) private var isWide
     @State private var showsCart = false
 
     var body: some View {
@@ -59,13 +60,16 @@ struct GroceriesTab: View {
         }
         .searchable(text: $state.filter.search, prompt: showsCart ? "Search my cart" : "Search the list")
         .toolbar {
-            ToolbarItem(placement: .principal) {
+            // A wide window's bar has the tabs in its middle, and would put the switch on a row of its own.
+            ToolbarItem(placement: isWide ? .topBarLeading : .principal) {
                 Picker("Show", selection: $showsCart) {
                     Image(systemName: "list.bullet").accessibilityLabel("List").tag(false)
                     Image(systemName: state.cart.total > 0 ? "cart.fill" : "cart")
                         .accessibilityLabel("In my cart").tag(true)
                 }
                 .pickerStyle(.segmented)
+                // At the bar's edge a segmented control is given a button's room unless it keeps its own.
+                .fixedSize()
             }
             ToolbarItem(placement: .topBarTrailing) { FilterMenu() }
         }

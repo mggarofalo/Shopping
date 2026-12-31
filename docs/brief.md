@@ -2,7 +2,7 @@
 
 ## What it is
 
-One shared grocery list for one household, on iPhone and Apple Watch. It shows what to buy, filtered by the store you are in, and what is in each shopper's cart. Checking out removes what you bought. It works offline and catches up later.
+One shared grocery list for one household, on iPhone, iPad and Apple Watch. It shows what to buy, filtered by the store you are in, and what is in each shopper's cart. Checking out removes what you bought. It works offline and catches up later.
 
 It is a current-state app. It answers "what is on the list?" and "what is in the cart?", and nothing about the past.
 
@@ -33,6 +33,7 @@ The app's display name is **Milk & Bananas**.
 - Adding items or managing the catalog on the Watch.
 - Per-store trip lists, a Finish/Reopen flow, pricing, recurring templates, automatic store assignment.
 - Migration layers, legacy modes, schema version chains.
-- A third-party crash SDK, iPad, Mac, widgets.
+- A third-party crash SDK, Mac, widgets.
+- A second window on iPad, or a layout of its own there: the iPad shows the iPhone's screens, laid out by the system for the room it has.
 
 The user's words behind these choices are in [decisions.md](decisions.md).
