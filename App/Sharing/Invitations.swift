@@ -25,7 +25,8 @@ extension CloudHome: JoiningCloud {
 
 /// Joins a Home from an opened invitation and holds why the last one did not work, for the
 /// root view to say. Made once, at the composition root, where it also attaches iCloud to
-/// the Home: after the launch read, so the first frame waits for neither.
+/// the Home and looks for the Home this iCloud account is already in: after the launch
+/// read, so the first frame waits for none of it.
 @MainActor @Observable
 final class Invitations {
     var failure: SharingFailure?
@@ -34,6 +35,13 @@ final class Invitations {
 
     init(state: HomeState, cloud: some JoiningCloud) {
         let attached = Task { await state.attach(cloud) }
+        // A device new to someone already in a Home, an iPad or a second iPhone, comes to
+        // that Home with nothing asked. `RootView` looks again at each return to the
+        // foreground. A failure is in the log and nothing says it.
+        Task {
+            await attached.value
+            _ = try? await state.findHome()
+        }
         accept = { invitation throws(CloudFailure) in
             await attached.value
             try await cloud.accept(invitation)

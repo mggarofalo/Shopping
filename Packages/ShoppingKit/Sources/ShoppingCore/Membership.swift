@@ -14,19 +14,20 @@ extension Home {
     /// Ties the Home on this device to a Home in iCloud. Nothing local is dropped: every
     /// record is queued to be sent, and where the server already has a record of that
     /// name the merge rule decides. The Home's own name is not queued; `settling` sends
-    /// it only when the server turns out to have none. In someone else's Home the queue
+    /// it only when the server turns out to have none. Unless this device has just
+    /// `created` the Home, iCloud holds records this device has not seen, and the queue
     /// waits for the first fetch (`arrived`).
-    public func adopting(_ sync: SyncState) -> SyncState {
+    public func adopting(_ sync: SyncState, created: Bool) -> SyncState {
         var state = sync
         var blank = Home(name: name)
         blank.members = [:]
         state.note(blank.changes(to: self))
-        if sync.role == .member { state.joining = true }
+        if !created { state.joining = true }
         return state
     }
 
-    /// The Home once a joining phone's first fetch has brought everything the server
-    /// holds. Asked whether a joiner's categories are dropped, the owner said: "no, I meant
+    /// The Home once the first fetch of a device that came to it, by an invitation or as
+    /// another device of someone already in it, has brought everything the server holds. Asked whether a joiner's categories are dropped, the owner said: "no, I meant
     /// when merging items use the target category and ignore the source category. new
     /// categories can be added (but with a warning)". A category still unsent is one the
     /// Home lacked: it goes after the Home's own, and `added` names those for the warning.

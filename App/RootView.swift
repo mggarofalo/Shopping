@@ -33,7 +33,8 @@ struct RootView: View {
             // Launch already discards expired one-time items; this covers a return from the background.
             guard scenePhase == .active else { return }
             state.discardExpiredOneTimeItems()
-            // The other members' changes. A failure is in the log; pull to refresh says it.
+            // The other members' changes or, in no Home, the Home this iCloud account is in.
+            // A failure is in the log; pull to refresh says it.
             Task { try? await state.refresh() }
         }
         .sharingFailureAlert($invitations.failure)

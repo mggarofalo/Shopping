@@ -78,35 +78,43 @@ public struct Outgoing: Sendable {
 extension HomeState {
     // MARK: - For views
 
-    /// Puts the Home on this device in iCloud under `name`, or joins the one this account
-    /// already has. `creator` is the name the other members will see for me.
+    /// Puts the Home on this device in iCloud under `name`. `creator` is the name the other
+    /// members will see for me. An account has one Home: when it already has one, this
+    /// device comes to that Home as `findHome` would, and the two names are not used.
     public func createHome(named name: String, creator: String) async throws {
         guard sync == nil, let cloud else { throw CloudFailure.notAllowed }
         _ = try home.named(name, creator: creator)
         let found = try await cloud.locate()
         let location = if let found { found } else { try await cloud.create() }
-        // iCloud took a while: an invitation may have been accepted meanwhile, and the
-        // names go onto the Home as it is now, with whatever was added while waiting.
+        // iCloud took a while. The app's own look may have brought this device to the Home
+        // the account has, which is all this would do; or an invitation was accepted.
+        if sync != nil, found != nil { return }
         guard sync == nil else { throw CloudFailure.notAllowed }
+        // The names go onto the Home as it is now, with whatever was added while waiting.
         show(try home.named(name, creator: creator), nil)
-        await adopt(location)
+        await adopt(location, created: found == nil)
     }
 
     /// Looks for a Home this iCloud account already has and starts using it. A new device
-    /// of someone already in a Home, such as a Watch, needs only this.
+    /// of someone already in a Home, an iPad or a Watch, needs only this: the app calls it
+    /// once iCloud is attached, and `refresh` on every return to the foreground.
     @discardableResult
     public func findHome() async throws(CloudFailure) -> Bool {
         guard sync == nil, let cloud else { return false }
         guard let location = try await cloud.locate() else { return false }
         // iCloud took a while: another call, or an accepted invitation, may have got there first.
-        if sync == nil { await adopt(location) }
+        if sync == nil { await adopt(location, created: false) }
         return true
     }
 
-    /// Pull to refresh, and every return to the foreground.
+    /// Pull to refresh, and every return to the foreground: fetches the other members'
+    /// changes. While the Home is on this device only, looks for the one the account has.
     public func refresh() async throws(CloudFailure) {
-        guard sync != nil, let cloud else { return }
-        try await cloud.refresh()
+        guard sync != nil else {
+            try await findHome()
+            return
+        }
+        try await cloud?.refresh()
     }
 
     /// Invites someone under the name typed for them. The link goes in the share sheet.
@@ -174,7 +182,7 @@ extension HomeState {
     /// This account accepted an invitation to the Home at `location`.
     public func joined(_ location: SyncState) async throws(CloudFailure) {
         guard sync == nil else { throw .notAllowed }
-        await adopt(location)
+        await adopt(location, created: false)
     }
 
     /// The unsent records on disk that may be sent: the value says whether the record is
@@ -214,7 +222,7 @@ extension HomeState {
         return saved.sync == sync
     }
 
-    /// A fetch brought everything the server holds: place what a joining phone brought,
+    /// A fetch brought everything the server holds: place what a device new to the Home brought,
     /// and work out which member I am.
     public func fetchFinished() async {
         guard let sync else { return }
@@ -247,11 +255,12 @@ extension HomeState {
 
     // MARK: - Pieces
 
-    private func adopt(_ location: SyncState) async {
-        // Someone else's Home, however this device came to it: nothing done on this phone
-        // before is undone there.
-        if location.role == .member { undoList = UndoList() }
-        sync = home.adopting(location)
+    /// `created`: this device has just made the Home, so it holds nothing but what is here.
+    private func adopt(_ location: SyncState, created: Bool) async {
+        // A Home that was there before, however this device came to it: nothing done on
+        // this device before is undone there.
+        if !created { undoList = UndoList() }
+        sync = home.adopting(location, created: created)
         syncStatus = .ok
         show(home, nil)
         save()
