@@ -64,7 +64,7 @@ struct Device {
     /// The phone that makes the Home from what it holds.
     static func owner(_ home: Home = Home(name: "Our house", localMemberName: "Sam")) -> Device {
         var device = Device(home: home, sync: SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam"), prefix: "a")
-        device.sync = home.adopting(device.sync)
+        device.sync = home.adopting(device.sync, created: true)
         device.settle()
         return device
     }
@@ -72,7 +72,7 @@ struct Device {
     /// A phone that joined through the participant `participantID`.
     static func member(user: String = "_alex", participantID: String? = "p-alex", home: Home = Home(name: "Home")) -> Device {
         var device = Device(home: home, sync: SyncState(role: .member, zoneOwner: "_sam", userID: user, participantID: participantID), prefix: user)
-        device.sync = home.adopting(device.sync)
+        device.sync = home.adopting(device.sync, created: false)
         return device
     }
 

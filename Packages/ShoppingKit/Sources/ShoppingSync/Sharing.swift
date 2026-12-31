@@ -9,21 +9,27 @@ extension CloudHome {
         zoneID.map { CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: $0) }
     }
 
-    public func locate(creating: Bool) async throws(CloudFailure) -> SyncState? {
+    public func locate() async throws(CloudFailure) -> SyncState? {
         try await attempt("locate") {
             let user = try await self.container.userRecordID().recordName
             let own = try await self.container.privateCloudDatabase.allRecordZones().map(\.zoneID)
             let joined = try await self.container.sharedCloudDatabase.allRecordZones().map(\.zoneID)
             self.log("locate: user=\(user) private=\(own.map(\.zoneName)) shared=\(joined.map { "\($0.zoneName)/\($0.ownerName)" })")
-            let owner = SyncState(role: .owner, zoneOwner: CKCurrentUserDefaultName, userID: user)
-            if own.contains(where: { $0.zoneName == Schema.zoneName }) { return owner }
-            if let zone = joined.first(where: { $0.zoneName == Schema.zoneName }) {
-                return SyncState(role: .member, zoneOwner: zone.ownerName, userID: user)
+            if own.contains(where: { $0.zoneName == Schema.zoneName }) {
+                return SyncState(role: .owner, zoneOwner: CKCurrentUserDefaultName, userID: user)
             }
-            guard creating else { return nil }
+            return joined.first { $0.zoneName == Schema.zoneName }.map {
+                SyncState(role: .member, zoneOwner: $0.ownerName, userID: user)
+            }
+        }
+    }
+
+    public func create() async throws(CloudFailure) -> SyncState {
+        try await attempt("create") {
+            let user = try await self.container.userRecordID().recordName
             let zone = try await self.container.privateCloudDatabase.save(CKRecordZone(zoneName: Schema.zoneName))
             self.log("created zone \(zone.zoneID.zoneName)")
-            return owner
+            return SyncState(role: .owner, zoneOwner: CKCurrentUserDefaultName, userID: user)
         }
     }
 

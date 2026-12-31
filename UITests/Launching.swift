@@ -15,6 +15,7 @@ extension XCUIApplication {
     @MainActor
     func chooseStore(_ name: String) {
         buttons["Filters"].tap()
+        _ = store(name).waitForExistence(timeout: 5)
         store(name).tap()
     }
 
@@ -28,7 +29,13 @@ extension XCUIApplication {
     @MainActor
     func chooseCategory(_ name: String) {
         buttons["Filters"].tap()
-        buttons["Category"].tap()
+        // On a slow simulator a tap on `Category` can land while the menu is still opening
+        // and be lost, so the submenu never opens.
+        _ = buttons["Category"].waitForExistence(timeout: 5)
+        for _ in 0..<3 where !buttons[name].exists {
+            buttons["Category"].tap()
+            if buttons[name].waitForExistence(timeout: 5) { break }
+        }
         buttons[name].tap()
     }
 

@@ -27,9 +27,9 @@ public struct SyncState: Codable, Equatable, Sendable {
     public internal(set) var tags: [String: Data] = [:]
     /// The sync engine's saved state.
     public var engine: Data?
-    /// `true` from joining someone else's Home until the first fetch has brought all of
-    /// it. Nothing is sent meanwhile, so what the server holds then is the Home's own and
-    /// what is unsent is what this phone brings.
+    /// `true` from coming to a Home that was already in iCloud until the first fetch has
+    /// brought all of it. Nothing is sent meanwhile, so what the server holds then is the
+    /// Home's own and what is unsent is what this device brings.
     public internal(set) var joining: Bool?
 
     public init(role: Role, zoneOwner: String, userID: String, participantID: String? = nil) {

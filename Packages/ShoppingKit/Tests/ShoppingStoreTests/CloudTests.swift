@@ -19,9 +19,14 @@ actor FakeCloud: HomeCloud {
         log.append(name)
     }
 
-    func locate(creating: Bool) throws(CloudFailure) -> SyncState? {
+    func locate() throws(CloudFailure) -> SyncState? {
         try step("locate")
-        return found ?? (creating ? SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam") : nil)
+        return found
+    }
+
+    func create() throws(CloudFailure) -> SyncState {
+        try step("create")
+        return SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam")
     }
 
     func start(_ sync: SyncState) { log.append("start") }
@@ -194,6 +199,141 @@ struct CloudTests {
         #expect(state.me == "member-1" && state.unclaimed.isEmpty)
         #expect(state.cart.sections.flatMap(\.rows).map(\.name) == ["Milk"], "What I carted while waiting is mine.")
         #expect(state.pending().keys.sorted() == ["cart-item-milk-member-1"])
+    }
+
+    /// The Home the owner's first phone made, as a fetch brings it.
+    var ourHouse: [ServerRecord] {
+        [
+            server(.home, Home.recordID, ["name": .string("Our house")]),
+            server(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
+            server(.category, "category-produce", ["name": .string("Produce"), "order": .number(0)]),
+            server(.category, "category-dairy", ["name": .string("Dairy"), "order": .number(1)]),
+            server(.item, "item-milk", [
+                "name": .string("Milk"), "categoryRef": .string("category-dairy"), "listing": .object(["id": .string("l1")]),
+            ]),
+        ]
+    }
+
+    static let ownersHome = SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam")
+
+    /// He asked: "why aren't my list and catalog syncing to my ipad?"
+    @Test("home-sharing · A device finds the Home my account is in: the owner's second device shows it, as the member the account is")
+    func secondDeviceOfTheOwner() async throws {
+        await cloud.find(Self.ownersHome)
+        let state = try await open()
+        #expect(state.role == nil, "Attaching iCloud looks for nothing: the app does, after the first frame.")
+        try await state.refresh()
+        #expect(state.role == .owner && state.syncStatus == .ok)
+        await state.receive(ourHouse)
+        await state.fetchFinished()
+        #expect(state.home.name == "Our house" && state.list.sections.flatMap(\.rows).map(\.name) == ["Milk"])
+        #expect(state.me == "member-_sam" && state.unclaimed.isEmpty)
+        #expect(state.members.map(\.name) == ["Sam"] && state.members.first.map { $0.isMe && $0.isOwner } == true)
+        await state.waitForSave()
+        #expect(state.pending().isEmpty && state.notices.isEmpty, "A device with nothing of its own sends nothing.")
+        #expect(await cloud.log.filter { $0 != "enqueue" } == ["locate", "start"], "The Home is looked for once, and nothing is made.")
+
+        // From now on a return to the foreground fetches.
+        try await state.refresh()
+        #expect(await cloud.log.last == "refresh")
+    }
+
+    @Test("home-sharing · A device finds the Home my account is in: a member's second device is that member, and is not asked")
+    func secondDeviceOfAMember() async throws {
+        await cloud.find(SyncState(role: .member, zoneOwner: "_sam", userID: "_alex"))
+        let state = try await open()
+        try state.run(.add(name: "Tea"))
+        try state.run(.cart(item: "item-tea"))
+        #expect(try await state.findHome() && state.role == .member)
+        await state.receive(ourHouse + [
+            server(.member, "member-1", ["name": .string("Alex"), "participantID": .string("p-alex"), "userID": .string("_alex")], by: "_alex"),
+            server(.member, "member-2", ["name": .string("Robin"), "participantID": .string("p-robin")]),
+        ])
+        await state.fetchFinished()
+        #expect(state.me == "member-1" && state.unclaimed.isEmpty, "Robin is still invited, and nothing is asked.")
+        #expect(state.cart.sections.flatMap(\.rows).map(\.name) == ["Tea"], "What was in the cart on this device is in mine.")
+    }
+
+    @Test("home-sharing · Finding keeps what the device held: it is added as a joiner's is, on the owner's own device too")
+    func secondDeviceWithAList() async throws {
+        let state = try await open()
+        try state.run(.addEntry(.category, name: "Pantry"))
+        try state.run(.add(name: "Milk", category: "category-pantry"))
+        try state.run(.add(name: "Tea", category: "category-pantry"))
+        try state.run(.cart(item: "item-tea"))
+        await cloud.find(Self.ownersHome)
+        try await state.refresh()
+        #expect(state.role == .owner && state.list.total == 1 && state.cart.total == 1, "The device's rows stay while the Home is fetched.")
+        await state.waitForSave()
+        #expect(state.pending().isEmpty, "Nothing is sent before the Home has been fetched.")
+        #expect(state.undoTitle == nil, "Nothing done here before the Home is undone in it.")
+
+        await state.receive(ourHouse)
+        await state.fetchFinished()
+        #expect(state.home.items.count == 2 && state.home.items["item-milk"]?.categoryRef == "category-dairy", "Milk is one item, in the Home's category.")
+        #expect(state.home.items["item-tea"]?.categoryRef == "category-pantry", "An item only this device had keeps its category.")
+        #expect(state.categories.map(\.name) == ["Produce", "Dairy", "Pantry"], "A category the Home lacked goes after its own.")
+        #expect(state.notices.map(\.addedCategories) == [["Pantry"]])
+        #expect(state.me == "member-_sam" && state.cart.sections.flatMap(\.rows).map(\.name) == ["Tea"])
+        await state.waitForSave()
+        let pending = state.pending()
+        #expect(Set(pending.keys) == ["category-pantry", "item-tea", "cart-item-tea-member-_sam"], "Only what the Home lacked is sent.")
+        #expect(await cloud.queued == pending)
+    }
+
+    @Test("home-sharing · Looking for my Home is silent: with none, signed out or offline nothing changes, and the next return finds it")
+    func nothingToFind() async throws {
+        let state = try await open()
+        try state.run(.add(name: "Milk"))
+        await state.waitForSave()
+        let before = try Data(contentsOf: directory.appending(path: "home.json"))
+        try await state.refresh()
+        #expect(try await state.findHome() == false)
+        for failure in [CloudFailure.signedOut, .unreachable] {
+            await cloud.fail(failure)
+            // The app drops this error: nothing says it.
+            await #expect(throws: failure) { try await state.refresh() }
+        }
+        #expect(state.role == nil && state.syncStatus == .local && state.saveError == nil && state.list.total == 1)
+        #expect(try Data(contentsOf: directory.appending(path: "home.json")) == before, "Looking writes nothing.")
+        #expect(await cloud.log == ["locate", "locate"])
+        #expect(await cloud.queued.isEmpty)
+
+        await cloud.fail(nil)
+        await cloud.find(Self.ownersHome)
+        try await state.refresh()
+        #expect(state.role == .owner && state.list.total == 1)
+    }
+
+    @Test("home-sharing · Creating never makes a second Home: Create on a second device joins the Home the account has")
+    func createOnASecondDevice() async throws {
+        let state = try await open()
+        try state.run(.addEntry(.category, name: "Pantry"))
+        try state.run(.add(name: "Tea", category: "category-pantry"))
+        await cloud.find(Self.ownersHome)
+        try await state.createHome(named: "Mine", creator: "Sammy")
+        #expect(state.role == .owner)
+        #expect(await !cloud.log.contains("create"), "No Home is made.")
+        await state.waitForSave()
+        #expect(state.pending().isEmpty, "Nothing is sent before the Home has been fetched.")
+
+        await state.receive(ourHouse)
+        await state.fetchFinished()
+        #expect(state.home.name == "Our house" && state.members.map(\.name) == ["Sam"] && state.me == "member-_sam")
+        #expect(state.categories.map(\.name) == ["Produce", "Dairy", "Pantry"] && state.notices.map(\.addedCategories) == [["Pantry"]])
+        await state.waitForSave()
+        #expect(Set(state.pending().keys) == ["category-pantry", "item-tea"], "Neither the typed Home name nor the typed member is sent.")
+    }
+
+    @Test("home-sharing · Creating never makes a second Home: Create while the app is still looking is not an error")
+    func createWhileLooking() async throws {
+        await cloud.find(Self.ownersHome)
+        let state = try await open()
+        async let looked = state.findHome()
+        async let created: Void = state.createHome(named: "Mine", creator: "Sammy")
+        _ = try await (looked, created)
+        #expect(state.role == .owner)
+        #expect(await cloud.log.filter { $0 == "start" }.count == 1, "The Home is adopted once.")
     }
 
     @Test("home-sharing · Create a Home: the list already on the phone becomes the Home's, and is sent")

@@ -54,6 +54,21 @@ final class SharingTests: XCTestCase {
         XCTAssertFalse(sheet.exists, "The share sheet closes.")
     }
 
+    /// A device finds the Home my account is in, and Finding keeps what the device held:
+    /// he asked "why aren't my list and catalog syncing to my ipad?". Nothing is tapped
+    /// before the Home's list is there.
+    func testASecondDeviceFindsMyHome() {
+        let app = launched("-cloud", "hasHome")
+        XCTAssertTrue(app.row("Oat milk").waitForExistence(timeout: 10), "The Home's list arrives with nothing done.")
+        XCTAssertTrue(app.row("Milk").exists, "What the device held is still listed.")
+        snap("found-home-list")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.row("Sam").waitForExistence(timeout: 5), "I am the member my account already is.")
+        XCTAssertEqual(app.row("Sam").value as? String, "Me · Owner")
+        XCTAssertFalse(app.buttons["Create Home"].exists)
+        snap("found-home-members")
+    }
+
     /// One Home: a phone in no Home keeps its list and is offered Create and Join. Create,
     /// Invite by name and link, Member list, Cancel an invitation.
     func testCreateInviteAndCancel() {

@@ -99,7 +99,7 @@ final class SettingsTests: XCTestCase {
         let field = app.textFields["Add an item"]
         field.tap()
         field.typeText("Test item\n\n")
-        XCTAssertTrue(app.row("Test item").exists)
+        XCTAssertTrue(app.row("Test item").waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Settings"].tap()
         app.buttons["Import from the old app"].tap()

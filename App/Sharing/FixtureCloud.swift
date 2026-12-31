@@ -8,6 +8,8 @@ import ShoppingStore
 /// drive every sharing screen:
 ///
 /// - Create Home makes this iPhone the owner, and Invite returns a link.
+/// - With `-cloud hasHome` this iCloud account already owns `Our house`, made on another
+///   device where I am Sam, so the app finds it at launch.
 /// - Opening any icloud.com link joins Sam's Home, where `Alex` and `Robin` are invited, so
 ///   the app has to ask which one I am.
 /// - Everything unsent is taken as it is when the Home starts and at each refresh.
@@ -15,9 +17,9 @@ import ShoppingStore
 ///   still invited joins, and sets that item's quantity to 1.
 actor FixtureCloud: JoiningCloud {
     /// `-cloud <mode>`. `offline`: nothing reaches iCloud. `signedOut`: everything works and
-    /// the Home then reports that iCloud is signed out.
+    /// the Home then reports that iCloud is signed out. `hasHome`: the account owns a Home.
     enum Mode: String {
-        case works, offline, signedOut
+        case works, offline, signedOut, hasHome
     }
 
     private let state: HomeState
@@ -36,19 +38,34 @@ actor FixtureCloud: JoiningCloud {
         if mode == .offline { throw .unreachable }
     }
 
-    func locate(creating: Bool) throws(CloudFailure) -> SyncState? {
+    private var mine: SyncState { SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_me") }
+
+    func locate() throws(CloudFailure) -> SyncState? {
         try reach()
-        return creating ? SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_me") : nil
+        return mode == .hasHome ? mine : nil
+    }
+
+    func create() throws(CloudFailure) -> SyncState {
+        try reach()
+        return mine
     }
 
     func start(_ sync: SyncState) async {
+        // A Home this iPhone did not make has records of its own: Sam's, with two people
+        // invited, or mine from my other device.
+        let ourHouse = [
+            record(.home, Home.recordID, ["name": .string("Our house")]),
+            record(.item, "item-oat%20milk", ["name": .string("Oat milk"), "listing": .object(["id": .string("l-1")])]),
+        ]
         if sync.role == .member {
-            await state.receive([
-                record(.home, Home.recordID, ["name": .string("Our house")]),
+            await state.receive(ourHouse + [
                 record(.member, "member-_sam", ["name": .string("Sam"), "userID": .string("_sam")]),
                 record(.member, "member-1", ["name": .string("Alex"), "participantID": .string("p-1")]),
                 record(.member, "member-2", ["name": .string("Robin"), "participantID": .string("p-2")]),
-                record(.item, "item-oat%20milk", ["name": .string("Oat milk"), "listing": .object(["id": .string("l-1")])]),
+            ])
+        } else if mode == .hasHome {
+            await state.receive(ourHouse + [
+                record(.member, "member-_me", ["name": .string("Sam"), "userID": .string("_me")], by: SyncState.currentUser),
             ])
         }
         await state.fetchFinished()

@@ -24,11 +24,7 @@ struct WatchRootView: View {
             // Not tied to the view: a wrist that drops mid-fetch does not cancel it.
             Task {
                 await iCloud.value
-                if state.role == nil {
-                    _ = try? await state.findHome()
-                } else {
-                    try? await state.refresh()
-                }
+                try? await state.refresh()
             }
         }
     }
