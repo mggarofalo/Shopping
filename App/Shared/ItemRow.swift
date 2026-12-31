@@ -86,8 +86,8 @@ struct RowControlIcon: View {
 }
 
 extension View {
-    /// How the list, In my cart and the catalog show their rows: full width on one left edge,
-    /// with no card around a category. The style is `grouped` on a ground the colour of its
+    /// How the list, In my cart and the catalog show their rows: on one left edge, with no card
+    /// around a category, and in one column when the window is wide. The style is `grouped` on a ground the colour of its
     /// rows, not `plain`: a plain list took about 9 ms longer to show an added row (Debug,
     /// simulator; SHOPPING-571).
     func itemListStyle() -> some View {
@@ -97,6 +97,7 @@ extension View {
             .listSectionSpacing(.compact)
             .scrollEdgeEffectStyle(.hard, for: .bottom)
             .environment(\.defaultMinListRowHeight, 44)
+            .readableColumn()
     }
 }
 

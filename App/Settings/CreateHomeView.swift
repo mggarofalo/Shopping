@@ -18,6 +18,7 @@ struct CreateHomeView: View {
                 .textContentType(.givenName)
                 .onSubmit(create)
         }
+        .readableColumn()
         .navigationTitle("Create Home")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

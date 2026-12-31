@@ -41,6 +41,7 @@ struct EntriesView: View {
             }
         }
         .contentMargins(.top, 8, for: .scrollContent)
+        .readableColumn()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

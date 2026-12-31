@@ -69,7 +69,6 @@ struct ListingEditor: View {
             }
             .saveErrorAlertInSheet()
         }
-        .presentationDetents([.medium, .large])
     }
 
     /// Why the typed quantity cannot be saved, or `nil` when it can.

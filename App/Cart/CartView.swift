@@ -47,6 +47,7 @@ struct CartView: View {
                 .controlSize(.large)
                 .padding(.horizontal)
                 .padding(.bottom, 8)
+                .readableWidth()
             }
         }
         .toolbar {
