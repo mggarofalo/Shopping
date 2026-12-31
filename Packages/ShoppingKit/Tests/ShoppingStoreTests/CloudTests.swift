@@ -19,9 +19,14 @@ actor FakeCloud: HomeCloud {
         log.append(name)
     }
 
-    func locate(creating: Bool) throws(CloudFailure) -> SyncState? {
+    func locate() throws(CloudFailure) -> SyncState? {
         try step("locate")
-        return found ?? (creating ? SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam") : nil)
+        return found
+    }
+
+    func create() throws(CloudFailure) -> SyncState {
+        try step("create")
+        return SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_sam")
     }
 
     func start(_ sync: SyncState) { log.append("start") }

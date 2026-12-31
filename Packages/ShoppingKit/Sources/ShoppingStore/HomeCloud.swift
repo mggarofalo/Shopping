@@ -4,9 +4,10 @@ import ShoppingCore
 /// What `HomeState` asks of iCloud. `ShoppingSync` implements it with CloudKit; nothing in
 /// this target or in a view knows CloudKit.
 public protocol HomeCloud: Sendable {
-    /// Finds the Home this iCloud account owns or has joined. With `creating`, makes one
-    /// when there is none. `nil`: there is none.
-    func locate(creating: Bool) async throws(CloudFailure) -> SyncState?
+    /// Finds the Home this iCloud account owns or has joined. `nil`: there is none.
+    func locate() async throws(CloudFailure) -> SyncState?
+    /// Makes this account's Home, for when `locate` found none.
+    func create() async throws(CloudFailure) -> SyncState
     /// Starts syncing the Home at `sync`, and fetches.
     func start(_ sync: SyncState) async
     func stop() async
@@ -82,7 +83,8 @@ extension HomeState {
     public func createHome(named name: String, creator: String) async throws {
         guard sync == nil, let cloud else { throw CloudFailure.notAllowed }
         _ = try home.named(name, creator: creator)
-        guard let location = try await cloud.locate(creating: true) else { throw CloudFailure.failed("No Home was made.") }
+        let found = try await cloud.locate()
+        let location = if let found { found } else { try await cloud.create() }
         // iCloud took a while: an invitation may have been accepted meanwhile, and the
         // names go onto the Home as it is now, with whatever was added while waiting.
         guard sync == nil else { throw CloudFailure.notAllowed }
@@ -95,7 +97,7 @@ extension HomeState {
     @discardableResult
     public func findHome() async throws(CloudFailure) -> Bool {
         guard sync == nil, let cloud else { return false }
-        guard let location = try await cloud.locate(creating: false) else { return false }
+        guard let location = try await cloud.locate() else { return false }
         // iCloud took a while: another call, or an accepted invitation, may have got there first.
         if sync == nil { await adopt(location) }
         return true

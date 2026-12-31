@@ -36,9 +36,14 @@ actor FixtureCloud: JoiningCloud {
         if mode == .offline { throw .unreachable }
     }
 
-    func locate(creating: Bool) throws(CloudFailure) -> SyncState? {
+    func locate() throws(CloudFailure) -> SyncState? {
         try reach()
-        return creating ? SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_me") : nil
+        return nil
+    }
+
+    func create() throws(CloudFailure) -> SyncState {
+        try reach()
+        return SyncState(role: .owner, zoneOwner: SyncState.currentUser, userID: "_me")
     }
 
     func start(_ sync: SyncState) async {
