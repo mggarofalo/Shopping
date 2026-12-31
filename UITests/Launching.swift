@@ -15,6 +15,7 @@ extension XCUIApplication {
     @MainActor
     func chooseStore(_ name: String) {
         buttons["Filters"].tap()
+        _ = store(name).waitForExistence(timeout: 5)
         store(name).tap()
     }
 
@@ -29,6 +30,8 @@ extension XCUIApplication {
     func chooseCategory(_ name: String) {
         buttons["Filters"].tap()
         buttons["Category"].tap()
+        // The submenu takes a moment to open on a slow simulator.
+        _ = buttons[name].waitForExistence(timeout: 5)
         buttons[name].tap()
     }
 
