@@ -1,0 +1,73 @@
+DEFINE SCHEMA
+
+    RECORD TYPE Users (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        roles           LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE "cloudkit.share" (
+        "___createTime"               TIMESTAMP,
+        "___createdBy"                REFERENCE,
+        "___etag"                     STRING,
+        "___modTime"                  TIMESTAMP,
+        "___modifiedBy"               REFERENCE,
+        "___recordID"                 REFERENCE,
+        "cloudkit.thumbnailImageData" BYTES,
+        "cloudkit.title"              STRING,
+        "cloudkit.type"               STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Home (
+        name STRING
+    );
+
+    RECORD TYPE Member (
+        name STRING,
+        participantID STRING,
+        userID STRING
+    );
+
+    RECORD TYPE Store (
+        name STRING,
+        order INT64
+    );
+
+    RECORD TYPE Category (
+        name STRING,
+        order INT64
+    );
+
+    RECORD TYPE Person (
+        name STRING,
+        order INT64
+    );
+
+    RECORD TYPE Item (
+        name STRING,
+        categoryRef STRING,
+        storeRefs LIST<STRING>,
+        note STRING,
+        oneTime INT64,
+        listingID STRING,
+        quantity INT64,
+        listNote STRING,
+        personRef STRING,
+        purchasedAt TIMESTAMP,
+        purchasedBy STRING
+    );
+
+    RECORD TYPE CartEntry (
+        itemRef STRING,
+        memberRef STRING,
+        listingID STRING
+    );
